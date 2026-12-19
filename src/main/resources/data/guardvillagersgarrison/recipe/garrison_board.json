@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": { "#": "#minecraft:planks", "P": "minecraft:paper", "S": "minecraft:iron_sword" },
+  "pattern": [ "###", "PSP", "###" ],
+  "result": { "id": "guardvillagersgarrison:garrison_board" }
+}
