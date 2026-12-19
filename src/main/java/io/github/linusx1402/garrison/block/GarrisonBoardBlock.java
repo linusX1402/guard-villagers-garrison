@@ -1,7 +1,9 @@
 package io.github.linusx1402.garrison.block;
 
 import io.github.linusx1402.garrison.data.GarrisonData;
+import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.SettlementKind;
+import io.github.linusx1402.garrison.network.ServerHandlers;
 import io.github.linusx1402.garrison.settlement.SettlementDetector;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -44,9 +46,16 @@ public class GarrisonBoardBlock extends HorizontalDirectionalBlock {
 
     /** Joins the settlement covering the board, or founds a BOARD settlement. Breaking the board deletes nothing. */
     private static void registerBoardSettlement(ServerLevel level, BlockPos pos) {
-        // The detector returns a known settlement or registers a village not seen before, so one settlement results.
-        if (SettlementDetector.findOrRegister(level, pos).isPresent()) return;
-        GarrisonData.get(level.getServer()).registerSettlement(SettlementKind.BOARD, level.dimension(), pos);
+        resolveSettlement(level, pos);
+    }
+
+    /**
+     * The settlement a board belongs to, always derived from its position on the server. The detector returns a
+     * known settlement or registers a village not seen before, so a board inside a village never makes a second one.
+     */
+    public static Settlement resolveSettlement(ServerLevel level, BlockPos pos) {
+        return SettlementDetector.findOrRegister(level, pos)
+                .orElseGet(() -> GarrisonData.get(level.getServer()).registerSettlement(SettlementKind.BOARD, level.dimension(), pos));
     }
 
     @Override
@@ -58,7 +67,8 @@ public class GarrisonBoardBlock extends HorizontalDirectionalBlock {
         return InteractionResult.SUCCESS_SERVER;
     }
 
-    /** Server-side hook for the Garrison Board screen (S08 opens it here). */
+    /** Sends the board snapshot after the server-side checks; the client opens its screen when it arrives. */
     public static void openBoard(ServerPlayer player, BlockPos pos) {
+        ServerHandlers.openBoard(player, pos);
     }
 }

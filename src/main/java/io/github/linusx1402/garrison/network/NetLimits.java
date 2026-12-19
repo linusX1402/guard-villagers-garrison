@@ -1,0 +1,17 @@
+package io.github.linusx1402.garrison.network;
+
+/** Distances and list sizes shared by the payload codecs and the server handlers. */
+public final class NetLimits {
+    /** Board and guard actions from the screens. */
+    public static final double BOARD_REACH = 8;
+    public static final double GUARD_REACH = 8;
+    /** The nearest point of a baton target must be this close to the player. */
+    public static final double BATON_REACH = 64;
+    /** Guards listed in one snapshot. */
+    public static final int LISTED_GUARDS = 128;
+    public static final int TRUSTED_PLAYERS = 64;
+    /** Names in snapshots are cut to this length. */
+    public static final int TEXT = 32;
+
+    private NetLimits() {}
+}

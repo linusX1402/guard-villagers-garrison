@@ -1,0 +1,869 @@
+package io.github.linusx1402.garrison.gametest;
+
+import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
+import io.github.linusx1402.garrison.command.TerritoryService;
+import io.github.linusx1402.garrison.data.GarrisonData;
+import io.github.linusx1402.garrison.model.*;
+import io.github.linusx1402.garrison.network.*;
+import io.github.linusx1402.garrison.registry.ModAttachments;
+import io.github.linusx1402.garrison.registry.ModBlocks;
+import io.github.linusx1402.garrison.registry.ModDataComponents;
+import io.github.linusx1402.garrison.registry.ModItems;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.gametest.framework.TestData;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.RegisterGameTestsEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import tallestegg.guardvillagers.GuardEntityType;
+import tallestegg.guardvillagers.common.entities.Guard;
+
+/** S08: payload handlers, territory and trust services, guard gestures, snapshots. Handlers are called directly with mock players. */
+// Dedicated-server dist only: the integrated server of runClient would otherwise sync these tests to the client and fail the join.
+@EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
+public final class NetworkGameTests {
+    private static int arenas;
+
+    private NetworkGameTests() {}
+
+    @SubscribeEvent
+    static void onRegisterGameTests(RegisterGameTestsEvent event) {
+        register(event, "net_board_snapshot", NetworkGameTests::boardSnapshot);
+        register(event, "net_board_accepts", NetworkGameTests::boardAccepts);
+        register(event, "net_board_refuses", NetworkGameTests::boardRefuses);
+        register(event, "net_guard_actions", NetworkGameTests::guardActions);
+        register(event, "net_baton_accepts", NetworkGameTests::batonAccepts);
+        register(event, "net_baton_refuses", NetworkGameTests::batonRefuses);
+        register(event, "net_baton_sync", NetworkGameTests::batonSync);
+        register(event, "net_gestures", NetworkGameTests::gestures);
+        register(event, "net_rate_limit", NetworkGameTests::rateLimit);
+        register(event, "net_classes_load_on_server", NetworkGameTests::classesLoad);
+    }
+
+    private static void register(RegisterGameTestsEvent event, String name, Consumer<Arena> body) {
+        Identifier id = Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, name);
+        var env = event.registerEnvironment(id);
+        event.registerTest(id, new GarrisonGameTests.LambdaTest(
+                // The server ticks as fast as it can, so loading the arena takes many ticks.
+                new TestData<>(env, Identifier.withDefaultNamespace("empty"), 4400, 1, true), helper -> {
+                    Arena arena = new Arena(helper);
+                    helper.startSequence().thenWaitUntil(() -> helper.assertTrue(arena.ready(), "chunks tick"))
+                            .thenExecute(() -> {
+                                arena.prepare();
+                                body.accept(arena);
+                            });
+                }));
+    }
+
+    // ---- fixtures -------------------------------------------------------------------------------------------
+
+    /** Flat ground far from every other test; a board stands at the centre and founds the arena's settlement. */
+    private static final class Arena {
+        private static final int CHUNKS = 3;
+        final GameTestHelper helper;
+        final ServerLevel level;
+        final BlockPos centre;
+        Settlement settlement;
+        private final List<Entity> spawned = new ArrayList<>();
+
+        Arena(GameTestHelper helper) {
+            this.helper = helper;
+            this.level = helper.getLevel();
+            BlockPos corner = helper.absolutePos(BlockPos.ZERO).offset(40_000 + 1000 * arenas++, 0, 0);
+            forceChunks(corner, true);
+            this.centre = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, corner);
+        }
+
+        private void forceChunks(BlockPos around, boolean forced) {
+            int cx = around.getX() >> 4;
+            int cz = around.getZ() >> 4;
+            for (int x = -CHUNKS; x <= CHUNKS; x++) {
+                for (int z = -CHUNKS; z <= CHUNKS; z++) level.setChunkForced(cx + x, cz + z, forced);
+            }
+        }
+
+        boolean ready() {
+            int r = CHUNKS * 16 - 16;
+            return level.isPositionEntityTicking(centre) && level.isPositionEntityTicking(at(44, 2)) && level.isPositionEntityTicking(at(r, 0)) && level.isPositionEntityTicking(at(-r, 0))
+                    && level.isPositionEntityTicking(at(0, r)) && level.isPositionEntityTicking(at(0, -r));
+        }
+
+        void prepare() {
+            // A stone floor and open air around the centre, whatever the terrain is.
+            for (int x = -12; x <= 12; x++) {
+                for (int z = -12; z <= 12; z++) {
+                    level.setBlock(centre.offset(x, -1, z), Blocks.STONE.defaultBlockState(), 3);
+                    for (int y = 0; y <= 6; y++) level.setBlock(centre.offset(x, y, z), Blocks.AIR.defaultBlockState(), 3);
+                }
+            }
+            level.setBlock(centre, ModBlocks.GARRISON_BOARD.get().defaultBlockState(), 3);
+            settlement = GarrisonBoardBlock.resolveSettlement(level, centre);
+        }
+
+        BlockPos at(int x, int z) {
+            return centre.offset(x, 0, z);
+        }
+
+        GarrisonData data() {
+            return GarrisonData.get(level.getServer());
+        }
+
+        ServerPlayer player(boolean rank, BlockPos pos) {
+            ServerPlayer player = helper.makeMockServerPlayerInLevel();
+            player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+            if (rank) data().updateStanding(player.getUUID(), s -> s.withCommander(true));
+            return player;
+        }
+
+        ServerPlayer player(boolean rank) {
+            return player(rank, at(2, 0));
+        }
+
+        Guard guard(BlockPos pos, GuardDuty duty) {
+            return guard(level, pos, duty);
+        }
+
+        Guard guard(ServerLevel in, BlockPos pos, GuardDuty duty) {
+            Guard mob = GuardEntityType.GUARD.get().create(in, EntitySpawnReason.COMMAND);
+            mob.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+            mob.setPersistenceRequired();
+            mob.setData(ModAttachments.GUARD_DUTY, duty);
+            in.addFreshEntity(mob);
+            spawned.add(mob);
+            return mob;
+        }
+
+        Territory territory(Settlement in, ServerPlayer owner, String name) {
+            Territory t = Territory.create(UUID.randomUUID(), name, in.id(), owner.getUUID());
+            data().putTerritory(t);
+            return t;
+        }
+
+        /** A second settlement 44 blocks away; guards standing near it belong to it, not to the first. */
+        Settlement otherSettlement() {
+            return data().registerSettlement(SettlementKind.BOARD, level.dimension(), at(44, 0), 1);
+        }
+
+        String state() {
+            return GarrisonData.CODEC.encodeStart(NbtOps.INSTANCE, data()).getOrThrow().toString();
+        }
+
+        void check(boolean condition, String message) {
+            helper.assertTrue(condition, message);
+        }
+
+        void succeed() {
+            spawned.forEach(Entity::discard);
+            forceChunks(centre, false);
+            helper.succeed();
+        }
+    }
+
+    private static final class Inbox {
+        final List<CustomPacketPayload> got = new ArrayList<>();
+
+        <T extends CustomPacketPayload> List<T> all(Class<T> type) {
+            return got.stream().filter(type::isInstance).map(type::cast).toList();
+        }
+
+        <T extends CustomPacketPayload> T last(Class<T> type) {
+            List<T> all = all(type);
+            return all.isEmpty() ? null : all.get(all.size() - 1);
+        }
+
+        void clear() {
+            got.clear();
+        }
+    }
+
+    private static Inbox listen(ServerPlayer player) {
+        Inbox inbox = new Inbox();
+        GarrisonNetwork.intercept(player.getUUID(), inbox.got::add);
+        return inbox;
+    }
+
+    private static GuardDuty duty(Guard guard) {
+        return guard.getData(ModAttachments.GUARD_DUTY);
+    }
+
+    private static GuardDuty commandedBy(ServerPlayer player) {
+        return GuardDuty.UNASSIGNED.withCommander(Optional.of(player.getUUID()));
+    }
+
+    private static void hold(ServerPlayer player) {
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.BATON.get()));
+    }
+
+    private static void board(ServerPlayer player, BlockPos pos, BoardAction action) {
+        ServerHandlers.onBoardAction(player, new BoardActionPayload(pos, action));
+    }
+
+    private static void guardAction(ServerPlayer player, Guard guard, Optional<BlockPos> board, GuardAction action) {
+        ServerHandlers.onGuardAction(player, new GuardActionPayload(guard.getId(), board, action));
+    }
+
+    private static void baton(ServerPlayer player, UUID territory, BatonAction action) {
+        ServerHandlers.onBatonAction(player, new BatonActionPayload(territory, action));
+    }
+
+    /** The key of the last refusal sent to the player, or null when the last result was a success or there was none. */
+    private static String refusalKey(Inbox inbox) {
+        ActionResultPayload last = inbox.last(ActionResultPayload.class);
+        if (last == null || last.success()) return null;
+        return last.message().getContents() instanceof TranslatableContents t ? t.getKey() : "?";
+    }
+
+    private static boolean succeeded(Inbox inbox) {
+        ActionResultPayload last = inbox.last(ActionResultPayload.class);
+        return last != null && last.success();
+    }
+
+    /** Runs {@code call}; it must answer with a refusal carrying {@code key} and leave the world data as it was. */
+    private static void refused(Arena a, Inbox inbox, String key, String what, Runnable call) {
+        String before = a.state();
+        inbox.clear();
+        call.run();
+        String got = refusalKey(inbox);
+        a.check(key.equals(got), what + ": expected refusal " + key + " but got " + got);
+        a.check(before.equals(a.state()), what + ": world data changed");
+    }
+
+    private static void accepted(Arena a, Inbox inbox, String what, Runnable call) {
+        inbox.clear();
+        call.run();
+        a.check(succeeded(inbox), what + ": expected success but got " + refusalKey(inbox));
+    }
+
+    private static final String NET = "message.guardvillagersgarrison.net.";
+    private static final String TERRITORY = "message.guardvillagersgarrison.territory.";
+    private static final String TRUST = "message.guardvillagersgarrison.trust.";
+    private static final String ORDER = "message.guardvillagersgarrison.order.";
+
+    // ---- snapshots ------------------------------------------------------------------------------------------
+
+    private static void boardSnapshot(Arena a) {
+        Settlement other = a.otherSettlement();
+        a.check(!other.id().equals(a.settlement.id()), "second settlement exists");
+        ServerPlayer viewer = a.player(true);
+        ServerPlayer stranger = a.player(false);
+        ServerPlayer friend = a.player(true);
+        Inbox inbox = listen(viewer);
+        a.data().updateStanding(viewer.getUUID(), s -> s.withTrusted(friend.getUUID(), true).withLastKnownName("Viewer").withReputation(42));
+        a.data().updateStanding(friend.getUUID(), s -> s.withTrusted(stranger.getUUID(), true).withReputation(321));
+
+        Guard free = a.guard(a.at(10, 0), GuardDuty.UNASSIGNED);
+        Guard own = a.guard(a.at(-10, 0), commandedBy(viewer).withRole(GuardRole.HOME));
+        Guard theirs = a.guard(a.at(0, 10), commandedBy(friend));
+        Guard faraway = a.guard(a.at(44, 0), GuardDuty.UNASSIGNED);
+        Guard ownFaraway = a.guard(a.at(44, 2), commandedBy(viewer));
+        Territory mine = a.territory(a.settlement, viewer, "Mine");
+        Territory friends = a.territory(a.settlement, friend, "Friends");
+        a.territory(other, viewer, "Elsewhere");
+
+        GarrisonBoardBlock.openBoard(viewer, a.centre);
+        BoardViewPayload view = inbox.last(BoardViewPayload.class);
+        a.check(view != null && view.open() && view.boardPos().equals(a.centre), "opening the board sends an open view");
+        BoardSnapshot s = view.snapshot();
+        a.check(s.settlementId().equals(a.settlement.id()) && s.centre().equals(a.settlement.center()), "snapshot of the board's settlement");
+        a.check(s.rank().reputation() == 42 && s.rank().commander(), "own rank progress");
+        Set<Integer> listed = s.guards().stream().map(GuardEntry::entityId).collect(Collectors.toSet());
+        a.check(listed.equals(Set.of(free.getId(), own.getId(), theirs.getId(), ownFaraway.getId())),
+                "settlement guards plus own nearby guards, not the other settlement's: " + listed + " (far unclaimed is " + faraway.getId() + ", own far is " + ownFaraway.getId() + " alive=" + ownFaraway.isAlive()
+                + " found=" + (a.level.getEntity(ownFaraway.getId()) != null) + " pos=" + ownFaraway.blockPosition() + " player=" + viewer.blockPosition() + ")");
+        GuardEntry ownEntry = s.guards().stream().filter(g -> g.entityId() == own.getId()).findFirst().orElseThrow();
+        GuardEntry theirEntry = s.guards().stream().filter(g -> g.entityId() == theirs.getId()).findFirst().orElseThrow();
+        GuardEntry freeEntry = s.guards().stream().filter(g -> g.entityId() == free.getId()).findFirst().orElseThrow();
+        a.check(ownEntry.relation() == GuardEntry.Relation.OWN && ownEntry.maySimple() && ownEntry.mayFull()
+                && ownEntry.role() == GuardRole.HOME, "own guard entry");
+        a.check(theirEntry.relation() == GuardEntry.Relation.OTHER && !theirEntry.maySimple() && !theirEntry.mayFull(), "other player's guard: no orders");
+        a.check(freeEntry.relation() == GuardEntry.Relation.UNCLAIMED && freeEntry.mayFull() && freeEntry.commanderName().isEmpty(), "unclaimed guard");
+        a.check(s.territories().size() == 2
+                        && s.territories().stream().filter(t -> t.territory().id().equals(mine.id())).allMatch(TerritoryEntry::mayEdit)
+                        && s.territories().stream().filter(t -> t.territory().id().equals(friends.id())).noneMatch(TerritoryEntry::mayEdit),
+                "territories of the settlement only, with edit flags");
+        a.check(s.trusted().size() == 1 && s.trusted().get(0).player().equals(friend.getUUID()), "own trust list only");
+        a.check(s.activeTerritory().isEmpty() && !s.hasBaton(), "no baton, no active territory");
+
+        // Another viewer gets neither the first player's trust list nor their reputation.
+        Inbox strangerInbox = listen(stranger);
+        GarrisonBoardBlock.openBoard(stranger, a.centre);
+        BoardSnapshot ss = strangerInbox.last(BoardViewPayload.class).snapshot();
+        a.check(ss.trusted().isEmpty() && ss.rank().reputation() == 0 && !ss.rank().commander(), "stranger sees only their own standing");
+        GuardEntry strangerView = ss.guards().stream().filter(g -> g.entityId() == own.getId()).findFirst().orElseThrow();
+        a.check(strangerView.relation() == GuardEntry.Relation.OTHER && !strangerView.maySimple(), "stranger may not order that guard");
+        a.check(ss.guards().stream().noneMatch(g -> g.entityId() == ownFaraway.getId()), "own far guard of another player is not listed");
+
+        // Orders view.
+        ServerHandlers.openOrders(viewer, free);
+        GuardOrdersViewPayload orders = inbox.last(GuardOrdersViewPayload.class);
+        a.check(orders != null && orders.open() && orders.snapshot().guard().entityId() == free.getId()
+                && orders.snapshot().territories().size() == 2, "orders view of a guard lists its settlement's territories");
+        a.succeed();
+    }
+
+    // ---- board actions --------------------------------------------------------------------------------------
+
+    private static void boardAccepts(Arena a) {
+        ServerPlayer owner = a.player(true);
+        Inbox inbox = listen(owner);
+        BlockPos board = a.centre;
+
+        accepted(a, inbox, "create", () -> board(owner, board, new BoardAction.CreateTerritory("  North wall  ")));
+        Territory created = a.data().territoriesOf(a.settlement.id()).stream().findFirst().orElseThrow();
+        a.check(created.name().equals("North wall") && created.ownerId().equals(owner.getUUID())
+                && created.settlementId().equals(a.settlement.id()), "created territory: trimmed name, sender as owner, board's settlement");
+        a.check(inbox.last(BoardViewPayload.class) != null && !inbox.last(BoardViewPayload.class).open(), "an update view follows an action");
+
+        accepted(a, inbox, "rename", () -> board(owner, board, new BoardAction.RenameTerritory(created.id(), "Gate")));
+        a.check(a.data().territory(created.id()).orElseThrow().name().equals("Gate"), "renamed");
+
+        // Select writes the baton in the inventory (not only the hand).
+        owner.getInventory().setItem(20, new ItemStack(ModItems.BATON.get()));
+        accepted(a, inbox, "select", () -> board(owner, board, new BoardAction.SelectTerritory(created.id())));
+        a.check(created.id().equals(owner.getInventory().getItem(20).get(ModDataComponents.ACTIVE_TERRITORY.get())), "baton stores the territory");
+
+        // Removing a post leaves its guard an area guard; deleting the territory sends guards home.
+        UUID postId = UUID.randomUUID();
+        a.data().putTerritory(a.data().territory(created.id()).orElseThrow().withPosts(List.of(new Post(postId, a.at(4, 4)))));
+        Guard area = a.guard(a.at(5, 0), commandedBy(owner).withRole(GuardRole.AREA).withTerritoryId(Optional.of(created.id())));
+        Guard post = a.guard(a.at(6, 0), commandedBy(owner).withRole(GuardRole.POST).withTerritoryId(Optional.of(created.id())).withPostId(Optional.of(postId)));
+        owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.BATON.get()));
+        a.check(TerritoryService.removePost(owner, created.id(), postId).success(), "post removed");
+        a.check(duty(post).role() == GuardRole.AREA && duty(post).postId().isEmpty() && duty(post).territoryId().equals(Optional.of(created.id())),
+                "removing a post leaves the guard an area guard of the territory");
+        accepted(a, inbox, "delete", () -> board(owner, board, new BoardAction.DeleteTerritory(created.id())));
+        a.check(a.data().territory(created.id()).isEmpty(), "deleted");
+        for (Guard g : List.of(area, post)) {
+            GuardDuty d = duty(g);
+            a.check(d.role() == GuardRole.HOME && d.territoryId().isEmpty() && d.postId().isEmpty()
+                            && d.home().equals(Optional.of(GlobalPos.of(a.level.dimension(), a.settlement.center())))
+                            && d.commander().equals(Optional.of(owner.getUUID())),
+                    "deleted territory sends guards home to the settlement centre");
+        }
+
+        // Trust: a player known by name only, then an online one.
+        UUID offline = UUID.randomUUID();
+        a.data().updateStanding(offline, s -> s.withLastKnownName("Zed_Offline"));
+        accepted(a, inbox, "trust offline", () -> board(owner, board, new BoardAction.AddTrust("zed_offline")));
+        a.check(a.data().standing(owner.getUUID()).trusts(offline), "known player trusted (case-insensitive)");
+        BoardSnapshot snap = inbox.last(BoardViewPayload.class).snapshot();
+        a.check(snap.trusted().size() == 1 && snap.trusted().get(0).name().equals("Zed_Offline"), "trust list shows the known name");
+        ServerPlayer bystander = a.player(false);
+        String bystanderName = bystander.getGameProfile().name();
+        ServerPlayer found = a.level.getServer().getPlayerList().getPlayerByName(bystanderName);
+        inbox.clear();
+        board(owner, board, new BoardAction.AddTrust(bystanderName));
+        if (found.getUUID().equals(owner.getUUID())) {
+            a.check((TRUST + "self").equals(refusalKey(inbox)), "the name resolved to the sender: refused");
+        } else {
+            a.check(succeeded(inbox) && a.data().standing(owner.getUUID()).trusts(found.getUUID()), "online player trusted by name");
+            a.check(a.data().standing(found.getUUID()).trusted().isEmpty(), "their own trust list is untouched");
+        }
+        accepted(a, inbox, "untrust", () -> board(owner, board, new BoardAction.RemoveTrust(offline)));
+        a.check(!a.data().standing(owner.getUUID()).trusts(offline), "trust removed");
+
+        // Refresh sends a view and no result.
+        inbox.clear();
+        board(owner, board, new BoardAction.Refresh());
+        a.check(inbox.last(BoardViewPayload.class) != null && inbox.last(ActionResultPayload.class) == null, "refresh answers with a view only");
+
+        // Rank confirmation needs reputation and service.
+        ServerPlayer rookie = a.player(false);
+        Inbox rookieInbox = listen(rookie);
+        refused(a, rookieInbox, NET + "rank_not_ready", "confirm without requirements", () -> board(rookie, board, new BoardAction.ConfirmRank()));
+        a.data().updateStanding(rookie.getUUID(), s -> s.withReputation(GarrisonConfig.REPUTATION_THRESHOLD.get() + 1).withRaidWon(true));
+        accepted(a, rookieInbox, "confirm", () -> board(rookie, board, new BoardAction.ConfirmRank()));
+        a.check(a.data().standing(rookie.getUUID()).commander(), "rank granted");
+        a.succeed();
+    }
+
+    private static void boardRefuses(Arena a) {
+        Settlement other = a.otherSettlement();
+        ServerPlayer owner = a.player(true);
+        ServerPlayer rankless = a.player(false);
+        ServerPlayer rival = a.player(true);
+        ServerPlayer far = a.player(true, a.at(11, 11));
+        Inbox ownerBox = listen(owner);
+        Inbox ranklessBox = listen(rankless);
+        Inbox rivalBox = listen(rival);
+        Inbox farBox = listen(far);
+        BlockPos board = a.centre;
+        Territory mine = a.territory(a.settlement, owner, "Mine");
+        Territory foreign = a.territory(other, owner, "Foreign");
+        ServerLevel nether = a.level.getServer().getLevel(Level.NETHER);
+        a.check(nether != null, "the test server has a nether level");
+        Settlement netherSettlement = a.data().registerSettlement(SettlementKind.BOARD, Level.NETHER, a.centre);
+        Territory netherTerritory = a.territory(netherSettlement, owner, "Nether");
+        hold(owner);
+        hold(rival);
+
+        refused(a, ranklessBox, TERRITORY + "no_rank", "create without rank", () -> board(rankless, board, new BoardAction.CreateTerritory("X")));
+        refused(a, ownerBox, TERRITORY + "bad_name", "overlong name", () -> board(owner, board, new BoardAction.CreateTerritory("x".repeat(33))));
+        refused(a, ownerBox, TERRITORY + "bad_name", "blank name", () -> board(owner, board, new BoardAction.CreateTerritory("   ")));
+        refused(a, ownerBox, TERRITORY + "bad_name", "control character", () -> board(owner, board, new BoardAction.CreateTerritory("a\nb")));
+        refused(a, ownerBox, TERRITORY + "bad_name", "overlong rename", () -> board(owner, board, new BoardAction.RenameTerritory(mine.id(), "y".repeat(40))));
+        refused(a, farBox, NET + "too_far", "board 15 blocks away", () -> board(far, board, new BoardAction.CreateTerritory("X")));
+        refused(a, ownerBox, NET + "no_board", "no board at that position", () -> board(owner, a.at(3, 3), new BoardAction.CreateTerritory("X")));
+        refused(a, ownerBox, NET + "no_board", "forged position far outside the world", () -> board(owner, new BlockPos(0, 100_000, 0), new BoardAction.Refresh()));
+        refused(a, ownerBox, NET + "foreign_territory", "territory of another settlement (rename)", () -> board(owner, board, new BoardAction.RenameTerritory(foreign.id(), "Z")));
+        refused(a, ownerBox, NET + "foreign_territory", "territory of another settlement (delete)", () -> board(owner, board, new BoardAction.DeleteTerritory(foreign.id())));
+        refused(a, ownerBox, NET + "foreign_territory", "territory of another settlement (select)", () -> board(owner, board, new BoardAction.SelectTerritory(foreign.id())));
+        refused(a, ownerBox, NET + "foreign_territory", "territory of another dimension", () -> board(owner, board, new BoardAction.DeleteTerritory(netherTerritory.id())));
+        refused(a, ownerBox, NET + "unknown_territory", "unknown territory id", () -> board(owner, board, new BoardAction.DeleteTerritory(UUID.randomUUID())));
+        refused(a, ownerBox, TERRITORY + "wrong_dimension", "service: territory of another dimension", () -> {
+            var r = TerritoryService.rename(owner, netherTerritory.id(), "Z");
+            ownerBox.got.add(new ActionResultPayload(r.success(), r.success() ? Component.empty() : r.refusal()));
+        });
+        refused(a, rivalBox, TERRITORY + "denied", "wrong owner (rename)", () -> board(rival, board, new BoardAction.RenameTerritory(mine.id(), "Mine now")));
+        refused(a, rivalBox, TERRITORY + "denied", "wrong owner (delete)", () -> board(rival, board, new BoardAction.DeleteTerritory(mine.id())));
+        refused(a, rivalBox, TERRITORY + "denied", "wrong owner (select)", () -> board(rival, board, new BoardAction.SelectTerritory(mine.id())));
+        refused(a, ranklessBox, TERRITORY + "denied", "no rank (rename)", () -> board(rankless, board, new BoardAction.RenameTerritory(mine.id(), "Q")));
+        ServerPlayer noBaton = a.player(true);
+        Inbox noBatonBox = listen(noBaton);
+        UUID ownTerritory = a.territory(a.settlement, noBaton, "NoBaton").id();
+        refused(a, noBatonBox, TERRITORY + "no_baton", "select without a baton", () -> board(noBaton, board, new BoardAction.SelectTerritory(ownTerritory)));
+
+        // Full list: the 33rd territory is refused.
+        ServerPlayer filler = a.player(true);
+        Inbox fillerBox = listen(filler);
+        int have = a.data().territoriesOf(a.settlement.id()).size();
+        for (int i = have; i < Limits.TERRITORIES_PER_SETTLEMENT; i++) a.territory(a.settlement, filler, "F" + i);
+        refused(a, fillerBox, TERRITORY + "limit_territories", "33rd territory", () -> board(filler, board, new BoardAction.CreateTerritory("One more")));
+
+        // Trust.
+        refused(a, ranklessBox, TRUST + "no_rank", "trust without rank", () -> board(rankless, board, new BoardAction.AddTrust("test-mock-player")));
+        refused(a, ownerBox, TRUST + "unknown_player", "unknown name", () -> board(owner, board, new BoardAction.AddTrust("Nobody_Here")));
+        refused(a, ownerBox, TRUST + "bad_name", "overlong trust name", () -> board(owner, board, new BoardAction.AddTrust("n".repeat(33))));
+        refused(a, ownerBox, TRUST + "not_trusted", "remove someone not trusted", () -> board(owner, board, new BoardAction.RemoveTrust(UUID.randomUUID())));
+        refused(a, ranklessBox, TRUST + "no_rank", "untrust without rank", () -> board(rankless, board, new BoardAction.RemoveTrust(UUID.randomUUID())));
+        UUID known = UUID.randomUUID();
+        a.data().updateStanding(known, s -> s.withLastKnownName("Known_One"));
+        a.data().updateStanding(owner.getUUID(), s -> {
+            for (int i = 0; i < NetLimits.TRUSTED_PLAYERS; i++) s = s.withTrusted(UUID.randomUUID(), true);
+            return s;
+        });
+        refused(a, ownerBox, TRUST + "full", "full trust list", () -> board(owner, board, new BoardAction.AddTrust("Known_One")));
+        refused(a, rivalBox, TRUST + "not_trusted", "removal only reaches the sender's own list", () -> board(rival, board, new BoardAction.RemoveTrust(known)));
+        a.check(a.data().standing(owner.getUUID()).trusted().size() == NetLimits.TRUSTED_PLAYERS, "other players' lists untouched");
+        a.succeed();
+    }
+
+    // ---- guard actions --------------------------------------------------------------------------------------
+
+    private static void guardActions(Arena a) {
+        Settlement other = a.otherSettlement();
+        ServerPlayer owner = a.player(true);
+        ServerPlayer rankless = a.player(false);
+        ServerPlayer rival = a.player(true);
+        Inbox box = listen(owner);
+        Inbox ranklessBox = listen(rankless);
+        Inbox rivalBox = listen(rival);
+        BlockPos board = a.centre;
+        Territory territory = a.territory(a.settlement, owner, "T");
+        Territory foreign = a.territory(other, owner, "Foreign");
+        UUID postId = UUID.randomUUID();
+        a.data().putTerritory(territory.withPosts(List.of(new Post(postId, a.at(5, 5)))));
+
+        Guard near = a.guard(a.at(4, 2), GuardDuty.UNASSIGNED);
+        Optional<BlockPos> noBoard = Optional.empty();
+        accepted(a, box, "follow", () -> guardAction(owner, near, noBoard, new GuardAction.Follow()));
+        a.check(near.isFollowing() && duty(near).leader().equals(Optional.of(owner.getUUID())), "follows");
+        accepted(a, box, "stop", () -> guardAction(owner, near, noBoard, new GuardAction.StopFollowing()));
+        a.check(!near.isFollowing(), "stopped");
+        accepted(a, box, "stay", () -> guardAction(owner, near, noBoard, new GuardAction.Stay()));
+        a.check(duty(near).role() == GuardRole.STAY && duty(near).commander().equals(Optional.of(owner.getUUID())), "stay claims");
+        accepted(a, box, "home", () -> guardAction(owner, near, noBoard, new GuardAction.SetHome()));
+        a.check(duty(near).role() == GuardRole.HOME, "home");
+        accepted(a, box, "assign", () -> guardAction(owner, near, noBoard, new GuardAction.Assign(territory.id(), GuardRole.POST, Optional.of(postId))));
+        a.check(duty(near).role() == GuardRole.POST && duty(near).postId().equals(Optional.of(postId)), "assigned to the post");
+        accepted(a, box, "rename", () -> guardAction(owner, near, noBoard, new GuardAction.Rename("Rex")));
+        a.check(near.getCustomName().getString().equals("Rex"), "renamed");
+        a.check(box.last(GuardOrdersViewPayload.class) != null && !box.last(GuardOrdersViewPayload.class).open(), "an orders update follows");
+        accepted(a, box, "release", () -> guardAction(owner, near, noBoard, new GuardAction.Release()));
+        a.check(duty(near).equals(GuardDuty.UNASSIGNED), "released");
+
+        // Refusals leave the guard as it was.
+        Guard mine = a.guard(a.at(4, -2), commandedBy(owner).withRole(GuardRole.HOME));
+        GuardDuty before = duty(mine);
+        refused(a, ranklessBox, ORDER + "denied", "no rank, someone else's guard", () -> guardAction(rankless, mine, noBoard, new GuardAction.Stay()));
+        refused(a, rivalBox, ORDER + "denied", "ranked but not trusted", () -> guardAction(rival, mine, noBoard, new GuardAction.Stay()));
+        refused(a, ranklessBox, ORDER + "denied", "no rank, full order", () -> guardAction(rankless, mine, noBoard, new GuardAction.Release()));
+        refused(a, box, NET + "foreign_territory", "territory of another settlement", () -> guardAction(owner, mine, noBoard, new GuardAction.Assign(foreign.id(), GuardRole.AREA, Optional.empty())));
+        refused(a, box, NET + "unknown_territory", "unknown territory", () -> guardAction(owner, mine, noBoard, new GuardAction.Assign(UUID.randomUUID(), GuardRole.AREA, Optional.empty())));
+        refused(a, box, ORDER + "bad_post", "post of no territory", () -> guardAction(owner, mine, noBoard, new GuardAction.Assign(territory.id(), GuardRole.POST, Optional.of(UUID.randomUUID()))));
+        refused(a, box, ORDER + "bad_name", "overlong guard name", () -> guardAction(owner, mine, noBoard, new GuardAction.Rename("g".repeat(40))));
+        a.check(duty(mine).equals(before) && mine.getCustomName() == null, "refused orders changed nothing");
+
+        // Distance: 8 blocks without a board.
+        Guard distant = a.guard(a.at(11, 5), commandedBy(owner));
+        refused(a, box, NET + "too_far", "guard 11 blocks away", () -> guardAction(owner, distant, noBoard, new GuardAction.Stay()));
+        refused(a, box, NET + "unknown_guard", "unknown entity id", () -> ServerHandlers.onGuardAction(owner, new GuardActionPayload(-5, noBoard, new GuardAction.Stay())));
+        refused(a, box, NET + "unknown_guard", "an entity that is not a guard", () -> ServerHandlers.onGuardAction(owner, new GuardActionPayload(owner.getId(), noBoard, new GuardAction.Stay())));
+        Guard dead = a.guard(a.at(3, 3), commandedBy(owner));
+        dead.discard();
+        refused(a, box, NET + "unknown_guard", "removed guard", () -> guardAction(owner, dead, noBoard, new GuardAction.Stay()));
+
+        // Wrong dimension: the guard exists, but in another level.
+        ServerLevel nether = a.level.getServer().getLevel(Level.NETHER);
+        nether.getChunk(0, 0);
+        Guard elsewhere = a.guard(nether, new BlockPos(2, 70, 2), commandedBy(owner));
+        refused(a, box, NET + "unknown_guard", "guard in another dimension", () -> guardAction(owner, elsewhere, noBoard, new GuardAction.Stay()));
+        refused(a, box, NET + "unknown_guard", "guard in another dimension, through a board", () -> guardAction(owner, elsewhere, Optional.of(board), new GuardAction.Stay()));
+
+        // From the board: the limit is the settlement, not 8 blocks.
+        Guard listed = a.guard(a.at(-30, 0), commandedBy(owner));
+        accepted(a, box, "board action on a guard 30 blocks away", () -> guardAction(owner, listed, Optional.of(board), new GuardAction.Stay()));
+        a.check(duty(listed).role() == GuardRole.STAY, "board stay");
+        a.check(box.last(BoardViewPayload.class) != null, "a board update follows a board action");
+        Guard otherSettlementGuard = a.guard(a.at(44, 0), GuardDuty.UNASSIGNED);
+        refused(a, rivalBox, NET + "not_listed", "guard of another settlement from this board", () -> guardAction(rival, otherSettlementGuard, Optional.of(board), new GuardAction.Stay()));
+        Guard nearBoard = a.guard(a.at(1, 1), GuardDuty.UNASSIGNED);
+        refused(a, rivalBox, NET + "too_far", "board action from far from the board", () -> {
+            rival.setPos(a.at(20, 20).getX(), a.centre.getY(), a.at(20, 20).getZ());
+            guardAction(rival, nearBoard, Optional.of(board), new GuardAction.Stay());
+        });
+        refused(a, box, NET + "no_board", "board action with a position that holds no board", () -> guardAction(owner, listed, Optional.of(a.at(1, 1)), new GuardAction.Stay()));
+        refused(a, box, NET + "foreign_territory", "board assign with a foreign territory", () -> guardAction(owner, listed, Optional.of(board),
+                new GuardAction.Assign(foreign.id(), GuardRole.AREA, Optional.empty())));
+        accepted(a, box, "board assign", () -> guardAction(owner, listed, Optional.of(board), new GuardAction.Assign(territory.id(), GuardRole.AREA, Optional.empty())));
+        a.check(duty(listed).role() == GuardRole.AREA, "board assign");
+        a.succeed();
+    }
+
+    // ---- baton actions --------------------------------------------------------------------------------------
+
+    private static void batonAccepts(Arena a) {
+        ServerPlayer owner = a.player(true);
+        Inbox box = listen(owner);
+        hold(owner);
+        Territory t = a.territory(a.settlement, owner, "T");
+        UUID id = t.id();
+        BlockPos spot = a.at(4, 4);
+        int cx = a.centre.getX();
+        int cy = a.centre.getY();
+        int cz = a.centre.getZ();
+
+        accepted(a, box, "rect area", () -> baton(owner, id, new BatonAction.AddArea(RectArea.of(cx - 5, cy, cz - 5, cx + 5, cy + 10, cz + 5))));
+        accepted(a, box, "circle area", () -> baton(owner, id, new BatonAction.AddArea(CircleArea.of(cx + 20, cz, 10, cy, cy + 5))));
+        Territory current = a.data().territory(id).orElseThrow();
+        a.check(current.areas().size() == 2, "two areas");
+        accepted(a, box, "post", () -> baton(owner, id, new BatonAction.AddPost(spot)));
+        accepted(a, box, "patrol 1", () -> baton(owner, id, new BatonAction.AddPatrolPoint(spot)));
+        accepted(a, box, "patrol 2", () -> baton(owner, id, new BatonAction.AddPatrolPoint(a.at(-4, 4))));
+        current = a.data().territory(id).orElseThrow();
+        a.check(current.posts().size() == 1 && current.patrol().size() == 2, "post and patrol points stored");
+        UUID areaId = current.areas().get(0).id();
+        UUID postId = current.posts().get(0).id();
+        accepted(a, box, "remove patrol point", () -> baton(owner, id, new BatonAction.RemovePatrolPoint(0)));
+        a.check(a.data().territory(id).orElseThrow().patrol().equals(List.of(a.at(-4, 4))), "first point removed");
+        accepted(a, box, "clear patrol", () -> baton(owner, id, new BatonAction.ClearPatrol()));
+        a.check(a.data().territory(id).orElseThrow().patrol().isEmpty(), "patrol cleared");
+        accepted(a, box, "remove area", () -> baton(owner, id, new BatonAction.RemoveArea(areaId)));
+        a.check(a.data().territory(id).orElseThrow().areas().size() == 1, "area removed");
+        // Removing the post sends its post guards back to the area.
+        Guard postGuard = a.guard(a.at(1, 1), commandedBy(owner).withRole(GuardRole.POST).withTerritoryId(Optional.of(id)).withPostId(Optional.of(postId)));
+        accepted(a, box, "remove post", () -> baton(owner, id, new BatonAction.RemovePost(postId)));
+        a.check(a.data().territory(id).orElseThrow().posts().isEmpty() && duty(postGuard).role() == GuardRole.AREA && duty(postGuard).postId().isEmpty(),
+                "post removed, guard back on the area");
+
+        // A trusted ranked player may edit too.
+        ServerPlayer helper2 = a.player(true);
+        Inbox helperBox = listen(helper2);
+        hold(helper2);
+        a.data().updateStanding(owner.getUUID(), s -> s.withTrusted(helper2.getUUID(), true));
+        accepted(a, helperBox, "trusted editor", () -> baton(helper2, id, new BatonAction.AddPost(spot)));
+        a.succeed();
+    }
+
+    private static void batonRefuses(Arena a) {
+        ServerPlayer owner = a.player(true);
+        ServerPlayer rival = a.player(true);
+        ServerPlayer rankless = a.player(false);
+        ServerPlayer empty = a.player(true);
+        Inbox box = listen(owner);
+        Inbox rivalBox = listen(rival);
+        Inbox ranklessBox = listen(rankless);
+        Inbox emptyBox = listen(empty);
+        hold(owner);
+        hold(rival);
+        hold(rankless);
+        Territory t = a.territory(a.settlement, owner, "T");
+        UUID id = t.id();
+        int cx = a.centre.getX();
+        int cy = a.centre.getY();
+        int cz = a.centre.getZ();
+        BlockPos spot = a.at(4, 4);
+
+        refused(a, emptyBox, NET + "no_baton", "no baton in hand", () -> baton(empty, id, new BatonAction.AddPost(spot)));
+        refused(a, ranklessBox, TERRITORY + "denied", "no rank", () -> baton(rankless, id, new BatonAction.AddPost(spot)));
+        refused(a, rivalBox, TERRITORY + "denied", "wrong owner", () -> baton(rival, id, new BatonAction.AddPost(spot)));
+        refused(a, box, TERRITORY + "unknown_territory", "unknown territory", () -> baton(owner, UUID.randomUUID(), new BatonAction.AddPost(spot)));
+        refused(a, box, TERRITORY + "shape_size", "rectangle 129 wide", () -> baton(owner, id, new BatonAction.AddArea(RectArea.of(cx, cy, cz, cx + 128, cy + 2, cz + 5))));
+        refused(a, box, TERRITORY + "shape_size", "rectangle 65 high", () -> baton(owner, id, new BatonAction.AddArea(RectArea.of(cx, cy, cz, cx + 5, cy + 64, cz + 5))));
+        refused(a, box, TERRITORY + "shape_size", "circle radius 65", () -> baton(owner, id, new BatonAction.AddArea(CircleArea.of(cx, cz, 65, cy, cy + 3))));
+        refused(a, box, TERRITORY + "shape_size", "circle radius 0", () -> baton(owner, id, new BatonAction.AddArea(CircleArea.of(cx, cz, 0, cy, cy + 3))));
+        refused(a, box, TERRITORY + "shape_bounds", "below the world", () -> baton(owner, id, new BatonAction.AddArea(RectArea.of(cx, a.level.getMinY() - 5, cz, cx + 3, a.level.getMinY() + 2, cz + 3))));
+        refused(a, box, TERRITORY + "shape_bounds", "above the world", () -> baton(owner, id, new BatonAction.AddArea(RectArea.of(cx, a.level.getMaxY() - 2, cz, cx + 3, a.level.getMaxY() + 5, cz + 3))));
+        refused(a, box, TERRITORY + "shape_bounds", "absurd coordinates", () -> baton(owner, id, new BatonAction.AddArea(RectArea.of(Integer.MIN_VALUE, cy, cz, Integer.MAX_VALUE, cy + 3, cz + 3))));
+        refused(a, box, TERRITORY + "shape_bounds", "absurd circle", () -> baton(owner, id, new BatonAction.AddArea(CircleArea.of(Integer.MAX_VALUE, cz, 60, cy, cy + 3))));
+        refused(a, box, TERRITORY + "shape_far_centre", "shape reaching beyond 192 blocks of the centre", () -> baton(owner, id,
+                new BatonAction.AddArea(RectArea.of(cx + 150, cy, cz, cx + 193, cy + 3, cz + 3))));
+        refused(a, box, TERRITORY + "shape_far_player", "shape more than 64 blocks from the player", () -> baton(owner, id,
+                new BatonAction.AddArea(RectArea.of(cx + 100, cy, cz, cx + 120, cy + 3, cz + 3))));
+        refused(a, box, TERRITORY + "shape_far_centre", "post 193 blocks from the centre", () -> baton(owner, id, new BatonAction.AddPost(a.at(193, 0))));
+        refused(a, box, TERRITORY + "shape_far_player", "post 70 blocks from the player", () -> baton(owner, id, new BatonAction.AddPost(a.at(70, 0))));
+        refused(a, box, TERRITORY + "shape_bounds", "post above the world", () -> baton(owner, id, new BatonAction.AddPost(new BlockPos(cx, a.level.getMaxY() + 1, cz))));
+        refused(a, box, TERRITORY + "no_floor", "post in mid-air", () -> baton(owner, id, new BatonAction.AddPost(a.centre.above(8))));
+        a.level.setBlock(a.at(6, 6), Blocks.STONE.defaultBlockState(), 3);
+        refused(a, box, TERRITORY + "no_headroom", "post inside a block", () -> baton(owner, id, new BatonAction.AddPatrolPoint(a.at(6, 6))));
+        a.level.setBlock(a.at(7, 7).above(), Blocks.STONE.defaultBlockState(), 3);
+        refused(a, box, TERRITORY + "no_headroom", "post under a low ceiling", () -> baton(owner, id, new BatonAction.AddPatrolPoint(a.at(7, 7))));
+        refused(a, box, TERRITORY + "bad_index", "patrol index out of range", () -> baton(owner, id, new BatonAction.RemovePatrolPoint(0)));
+        refused(a, box, TERRITORY + "unknown_area", "unknown area", () -> baton(owner, id, new BatonAction.RemoveArea(UUID.randomUUID())));
+        refused(a, box, TERRITORY + "unknown_post", "unknown post", () -> baton(owner, id, new BatonAction.RemovePost(UUID.randomUUID())));
+
+        // Unloaded chunk: a spot 100 blocks out, with the player standing 62 blocks out on the same line.
+        ServerPlayer edge = a.player(true, a.at(0, 62));
+        Inbox edgeBox = listen(edge);
+        hold(edge);
+        UUID edgeTerritory = a.territory(a.settlement, edge, "Edge").id();
+        BlockPos beyond = a.at(0, 100);
+        a.check(!a.level.isLoaded(beyond), "the test spot lies in an unloaded chunk");
+        refused(a, edgeBox, TERRITORY + "unloaded", "post in an unloaded chunk", () -> baton(edge, edgeTerritory, new BatonAction.AddPost(beyond)));
+
+        // Another dimension's territory, even for its owner.
+        Settlement netherSettlement = a.data().registerSettlement(SettlementKind.BOARD, Level.NETHER, a.centre);
+        UUID netherTerritory = a.territory(netherSettlement, owner, "N").id();
+        refused(a, box, TERRITORY + "wrong_dimension", "territory in another dimension", () -> baton(owner, netherTerritory, new BatonAction.AddPost(spot)));
+
+        // Full lists.
+        Territory full = a.territory(a.settlement, owner, "Full");
+        List<AreaEntry> areas = new ArrayList<>();
+        List<Post> posts = new ArrayList<>();
+        List<BlockPos> patrol = new ArrayList<>();
+        for (int i = 0; i < 32; i++) {
+            areas.add(new AreaEntry(UUID.randomUUID(), RectArea.of(cx, cy, cz, cx + 1, cy + 1, cz + 1)));
+            posts.add(new Post(UUID.randomUUID(), a.at(-10, i % 8)));
+            patrol.add(a.at(-9, i % 8));
+        }
+        a.data().putTerritory(full.withAreas(areas).withPosts(posts).withPatrol(patrol));
+        refused(a, box, TERRITORY + "limit_areas", "33rd area", () -> baton(owner, full.id(), new BatonAction.AddArea(RectArea.of(cx, cy, cz, cx + 2, cy + 2, cz + 2))));
+        refused(a, box, TERRITORY + "limit_posts", "33rd post", () -> baton(owner, full.id(), new BatonAction.AddPost(spot)));
+        refused(a, box, TERRITORY + "limit_patrol", "33rd patrol point", () -> baton(owner, full.id(), new BatonAction.AddPatrolPoint(spot)));
+        a.succeed();
+    }
+
+    // ---- baton sync -----------------------------------------------------------------------------------------
+
+    private static void batonSync(Arena a) {
+        Settlement other = a.otherSettlement();
+        ServerPlayer owner = a.player(true);
+        Inbox box = listen(owner);
+        Territory t1 = a.territory(a.settlement, owner, "One");
+        Territory t2 = a.territory(a.settlement, owner, "Two");
+        Territory elsewhere = a.territory(other, owner, "Elsewhere");
+
+        BatonSync.sync(owner);
+        a.check(box.all(BatonTerritoryPayload.class).isEmpty(), "no baton: nothing sent");
+        hold(owner);
+        BatonSync.sync(owner);
+        BatonTerritoryPayload first = box.last(BatonTerritoryPayload.class);
+        a.check(first != null && first.active().isEmpty() && first.territories().size() == 2, "baton without selection: the settlement's territories");
+        int sent = box.all(BatonTerritoryPayload.class).size();
+        BatonSync.sync(owner);
+        a.check(box.all(BatonTerritoryPayload.class).size() == sent, "unchanged state is not sent twice");
+
+        owner.getMainHandItem().set(ModDataComponents.ACTIVE_TERRITORY.get(), t1.id());
+        BatonSync.sync(owner);
+        BatonTerritoryPayload second = box.last(BatonTerritoryPayload.class);
+        a.check(second.active().equals(Optional.of(t1.id())) && second.territories().stream().map(Territory::id).collect(Collectors.toSet()).equals(Set.of(t1.id(), t2.id())),
+                "active territory plus the settlement's other territories");
+        a.check(second.territories().stream().noneMatch(t -> t.id().equals(elsewhere.id())), "other settlement excluded");
+
+        // A territory change goes out at once.
+        a.data().putTerritory(t2.withName("Renamed"));
+        BatonSync.refreshAll(a.level.getServer());
+        a.check(box.last(BatonTerritoryPayload.class).territories().stream().anyMatch(t -> t.name().equals("Renamed")), "change pushed");
+
+        // Active territory of another dimension is not applicable: cleared.
+        Settlement netherSettlement = a.data().registerSettlement(SettlementKind.BOARD, Level.NETHER, a.centre);
+        Territory nether = a.territory(netherSettlement, owner, "N");
+        owner.getMainHandItem().set(ModDataComponents.ACTIVE_TERRITORY.get(), nether.id());
+        BatonSync.sync(owner);
+        a.check(box.last(BatonTerritoryPayload.class).isEmpty(), "territory of another dimension clears the baton state");
+
+        // Deleted territory clears too.
+        owner.getMainHandItem().set(ModDataComponents.ACTIVE_TERRITORY.get(), t1.id());
+        BatonSync.sync(owner);
+        a.check(!box.last(BatonTerritoryPayload.class).isEmpty(), "valid again");
+        a.data().removeTerritory(t1.id());
+        BatonSync.sync(owner);
+        a.check(box.last(BatonTerritoryPayload.class).isEmpty(), "deleted active territory clears");
+
+        // Putting the baton away clears; a player without rank never gets one.
+        owner.getMainHandItem().set(ModDataComponents.ACTIVE_TERRITORY.get(), t2.id());
+        BatonSync.sync(owner);
+        a.check(!box.last(BatonTerritoryPayload.class).isEmpty(), "valid again (2)");
+        owner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        BatonSync.sync(owner);
+        a.check(box.last(BatonTerritoryPayload.class).isEmpty(), "unequipped: cleared");
+
+        ServerPlayer rankless = a.player(false);
+        Inbox ranklessBox = listen(rankless);
+        hold(rankless);
+        BatonSync.sync(rankless);
+        a.check(ranklessBox.all(BatonTerritoryPayload.class).isEmpty(), "no rank: nothing sent");
+        a.succeed();
+    }
+
+    // ---- gestures -------------------------------------------------------------------------------------------
+
+    private static InteractionResult interact(ServerPlayer player, Entity target, boolean[] canceled) {
+        var event = new PlayerInteractEvent.EntityInteract(player, InteractionHand.MAIN_HAND, target, Vec3.ZERO);
+        NeoForge.EVENT_BUS.post(event);
+        canceled[0] = event.isCanceled();
+        return event.getCancellationResult();
+    }
+
+    private static void gestures(Arena a) {
+        ServerPlayer owner = a.player(true);
+        ServerPlayer rankless = a.player(false);
+        Inbox box = listen(owner);
+        Inbox ranklessBox = listen(rankless);
+        Territory t = a.territory(a.settlement, owner, "T");
+        Guard guard = a.guard(a.at(3, 1), GuardDuty.UNASSIGNED);
+        boolean[] canceled = new boolean[1];
+
+        // Plain right-click and unrelated items pass through (inventory click stays the base mod's).
+        interact(owner, guard, canceled);
+        a.check(!canceled[0] && duty(guard).equals(GuardDuty.UNASSIGNED), "empty-handed right-click is left alone");
+        owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.APPLE));
+        owner.setShiftKeyDown(true);
+        interact(owner, guard, canceled);
+        a.check(!canceled[0] && box.all(GuardOrdersViewPayload.class).isEmpty(), "sneaking with another item is left alone");
+        owner.setShiftKeyDown(false);
+        hold(owner);
+        // Villagers are not guards.
+        Entity villager = EntityTypes.VILLAGER.create(a.level, EntitySpawnReason.COMMAND);
+        interact(owner, villager, canceled);
+        a.check(!canceled[0], "other entities are left alone");
+
+        // Baton click without an active territory: message, no change, event still consumed.
+        InteractionResult result = interact(owner, guard, canceled);
+        a.check(canceled[0] && result == InteractionResult.SUCCESS_SERVER && duty(guard).equals(GuardDuty.UNASSIGNED), "baton without territory: consumed, nothing assigned");
+
+        owner.getMainHandItem().set(ModDataComponents.ACTIVE_TERRITORY.get(), t.id());
+        interact(owner, guard, canceled);
+        a.check(canceled[0] && duty(guard).role() == GuardRole.AREA && duty(guard).territoryId().equals(Optional.of(t.id()))
+                && duty(guard).commander().equals(Optional.of(owner.getUUID())), "baton click assigns the guard as an area guard");
+
+        // Unranked player, or a guard of someone else: refused.
+        hold(rankless);
+        rankless.getMainHandItem().set(ModDataComponents.ACTIVE_TERRITORY.get(), t.id());
+        Guard free = a.guard(a.at(3, -1), GuardDuty.UNASSIGNED);
+        interact(rankless, free, canceled);
+        a.check(canceled[0] && duty(free).equals(GuardDuty.UNASSIGNED), "unranked baton click assigns nothing");
+        ServerPlayer rival = a.player(true);
+        hold(rival);
+        rival.getMainHandItem().set(ModDataComponents.ACTIVE_TERRITORY.get(), t.id());
+        GuardDuty before = duty(guard);
+        interact(rival, guard, canceled);
+        a.check(duty(guard).equals(before), "another player's guard and territory: nothing changes");
+        // Territory of another settlement, guard here.
+        Settlement other = a.otherSettlement();
+        Territory foreign = a.territory(other, owner, "Foreign");
+        hold(owner);
+        owner.getMainHandItem().set(ModDataComponents.ACTIVE_TERRITORY.get(), foreign.id());
+        interact(owner, free, canceled);
+        a.check(duty(free).equals(GuardDuty.UNASSIGNED), "territory of another settlement is not applied");
+
+        // Sneak + empty hand: orders view for those with SIMPLE authority, a refusal otherwise.
+        owner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        owner.setShiftKeyDown(true);
+        box.clear();
+        result = interact(owner, guard, canceled);
+        GuardOrdersViewPayload view = box.last(GuardOrdersViewPayload.class);
+        a.check(canceled[0] && result == InteractionResult.SUCCESS_SERVER && view != null && view.open() && view.snapshot().guard().entityId() == guard.getId(),
+                "sneak + empty hand opens the orders view");
+        rankless.setShiftKeyDown(true);
+        rankless.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        interact(rankless, guard, canceled);
+        a.check(canceled[0] && ranklessBox.all(GuardOrdersViewPayload.class).isEmpty(), "no authority: no view");
+        // The unranked player's own recruit does open it (simple orders).
+        Guard recruit = a.guard(a.at(-3, 1), commandedBy(rankless));
+        interact(rankless, recruit, canceled);
+        a.check(ranklessBox.last(GuardOrdersViewPayload.class) != null && !ranklessBox.last(GuardOrdersViewPayload.class).snapshot().guard().mayFull(),
+                "own recruit: view opens, full orders not offered");
+        // Sneak + baton also opens the orders view.
+        hold(owner);
+        box.clear();
+        interact(owner, guard, canceled);
+        a.check(box.last(GuardOrdersViewPayload.class) != null, "sneak + baton opens the orders view");
+        owner.setShiftKeyDown(false);
+        a.succeed();
+    }
+
+    // ---- rate limit -----------------------------------------------------------------------------------------
+
+    private static void rateLimit(Arena a) {
+        ServerPlayer spammer = a.player(true);
+        ServerPlayer calm = a.player(true);
+        Inbox box = listen(spammer);
+        Inbox calmBox = listen(calm);
+        for (int i = 0; i < 100; i++) board(spammer, a.centre, new BoardAction.Refresh());
+        int views = box.all(BoardViewPayload.class).size();
+        a.check(views == 30, "a burst of 30 is served, got " + views);
+        a.check((NET + "rate_limited").equals(refusalKey(box)), "the rest is refused with a message");
+        board(calm, a.centre, new BoardAction.Refresh());
+        a.check(calmBox.last(BoardViewPayload.class) != null, "other players are not affected");
+        a.succeed();
+    }
+
+    // ---- server classes -------------------------------------------------------------------------------------
+
+    private static void classesLoad(Arena a) {
+        // Every class of the network package initialises on the GameTest server, which has no client side.
+        for (Class<?> type : List.of(GarrisonNetwork.class, ServerHandlers.class, SnapshotFactory.class, BatonSync.class,
+                ClientHooks.class, ClientCache.class, BoardActionPayload.class, GuardActionPayload.class, BatonActionPayload.class,
+                BoardViewPayload.class, GuardOrdersViewPayload.class, BatonTerritoryPayload.class, ActionResultPayload.class)) {
+            try {
+                Class.forName(type.getName(), true, type.getClassLoader());
+            } catch (ClassNotFoundException | LinkageError e) {
+                a.check(false, type.getName() + " failed to load on the server: " + e);
+            }
+        }
+        a.check(ClientCache.board().isEmpty() && ClientCache.baton().isEmpty(), "client cache starts empty");
+        a.succeed();
+    }
+}

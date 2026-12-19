@@ -53,7 +53,12 @@ public final class Authority {
                 territory.ownerId(), trusted);
     }
 
-    private static boolean isActing(ServerPlayer player) {
+    /** Creating a territory and editing one's own trust list: a live player with the rank. */
+    public static boolean mayCreateTerritory(ServerPlayer player) {
+        return isActing(player) && hasRank(player.level().getServer(), player.getUUID());
+    }
+
+    public static boolean isActing(ServerPlayer player) {
         return player.isAlive() && !player.isSpectator() && !player.isRemoved();
     }
 }

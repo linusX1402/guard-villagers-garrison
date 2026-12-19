@@ -119,6 +119,15 @@ public final class GarrisonData extends SavedData {
         if (territories.remove(id) != null) setDirty();
     }
 
+    /** A player already known to the mod, by last known name; never asks Mojang. */
+    public Optional<UUID> knownPlayerByName(String name) {
+        if (name.isEmpty()) return Optional.empty();
+        for (Map.Entry<UUID, PlayerStanding> e : standings.entrySet()) {
+            if (e.getValue().lastKnownName().equalsIgnoreCase(name)) return Optional.of(e.getKey());
+        }
+        return Optional.empty();
+    }
+
     public PlayerStanding standing(UUID player) {
         return standings.getOrDefault(player, PlayerStanding.EMPTY);
     }
