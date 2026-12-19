@@ -41,7 +41,7 @@ public final class GarrisonGameTests {
      * The test-function registry is frozen before mods load, so tests carry their code directly.
      * The codec is only used to serialise the instance, which the GameTest server never does.
      */
-    private static final class LambdaTest extends GameTestInstance {
+    static final class LambdaTest extends GameTestInstance {
         private final Consumer<GameTestHelper> body;
 
         LambdaTest(TestData<Holder<TestEnvironmentDefinition<?>>> data, Consumer<GameTestHelper> body) {

@@ -1,13 +1,49 @@
 package io.github.linusx1402.garrison.registry;
 
 import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.model.GuardDuty;
+import java.util.function.Supplier;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.neoforged.neoforge.attachment.AttachmentType;
+import net.neoforged.neoforge.attachment.IAttachmentHolder;
+import net.neoforged.neoforge.attachment.IAttachmentSerializer;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public final class ModAttachments {
+    private static final Logger LOGGER = LoggerFactory.getLogger(GarrisonMod.MOD_ID);
+
     public static final DeferredRegister<AttachmentType<?>> ATTACHMENT_TYPES =
             DeferredRegister.create(NeoForgeRegistries.ATTACHMENT_TYPES, GarrisonMod.MOD_ID);
 
+    /** Saved with the guard; no sync handler, so it never leaves the server. */
+    public static final Supplier<AttachmentType<GuardDuty>> GUARD_DUTY = ATTACHMENT_TYPES.register("guard_duty",
+            () -> AttachmentType.builder(() -> GuardDuty.UNASSIGNED).serialize(new DutySerializer()).build());
+
     private ModAttachments() {}
+
+    /** Reads leniently: bad saved data must never stop a guard from loading. */
+    static final class DutySerializer implements IAttachmentSerializer<GuardDuty> {
+        @Override
+        public GuardDuty read(IAttachmentHolder holder, ValueInput input) {
+            try {
+                var parsed = input.read(GuardDuty.MAP_CODEC);
+                if (parsed.isPresent()) return parsed.get();
+                LOGGER.warn("Malformed guard duty on {}; resetting to unassigned", holder);
+            } catch (RuntimeException e) {
+                LOGGER.warn("Unreadable guard duty on {}; resetting to unassigned", holder, e);
+            }
+            return GuardDuty.UNASSIGNED;
+        }
+
+        @Override
+        public boolean write(GuardDuty duty, ValueOutput output) {
+            if (duty.equals(GuardDuty.UNASSIGNED)) return false;
+            output.store(GuardDuty.MAP_CODEC, duty);
+            return true;
+        }
+    }
 }
