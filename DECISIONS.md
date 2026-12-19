@@ -58,6 +58,10 @@ Later: dormant follower recovery, mounted guards, barracks structure, patrol pai
 - Baton (craftable, works only with the rank; the item may change later): draws areas, places posts and patrol points, assigns a clicked guard.
 - Areas: rectangle from two corners, or circle from center and scrolled radius. Sneak-scroll switches mode. Height is adjustable.
 
+- All UI text must be fully readable at GUI scales 2, 3, 4 and auto and at the 320x240 minimum: it wraps or scrolls. Only guard, player and territory names may be shortened, with the full name in a tooltip.
+- The screens draw their own panel instead of a fixed background texture, so they fit small windows.
+- The action-bar messages of this mod are drawn by an own HUD layer that wraps. Messages from vanilla and other mods are left alone; the newest message wins.
+
 ## Guard behaviour
 
 - One territory and one role per guard. A territory can have many separate areas.

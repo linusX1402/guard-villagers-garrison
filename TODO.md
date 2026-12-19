@@ -8,7 +8,7 @@ All art is a placeholder. Replace a file by overwriting it with the same name an
 | `src/main/resources/assets/guardvillagersgarrison/textures/block/garrison_board_front.png` | Board, front face | 16x16 | Opaque. Faces the player when placed |
 | `src/main/resources/assets/guardvillagersgarrison/textures/block/garrison_board_side.png` | Board, left, right and back faces | 16x16 | Opaque |
 | `src/main/resources/assets/guardvillagersgarrison/textures/block/garrison_board_top.png` | Board, top face | 16x16 | Opaque. The bottom uses the vanilla oak planks texture |
-| `src/main/resources/assets/guardvillagersgarrison/textures/gui/garrison_board.png` | Board screen background | 256x256 | Only the top left 248x200 is used by the screen; the rest is transparent |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/garrison_board.png` | Board screen background | 256x256 | Not used at the moment: the screen draws its own panel. No need to make this one |
 | `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/role/home.png` | Home role icon | 16x16 | Transparent. Guard list and orders screen |
 | `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/role/stay.png` | Stay role icon | 16x16 | Transparent. Guard list and orders screen |
 | `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/role/area.png` | Area guard role icon | 16x16 | Transparent. Guard list and orders screen |
