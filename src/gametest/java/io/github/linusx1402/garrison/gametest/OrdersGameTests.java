@@ -1,0 +1,518 @@
+package io.github.linusx1402.garrison.gametest;
+
+import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.command.Authority;
+import io.github.linusx1402.garrison.command.GuardOrders;
+import io.github.linusx1402.garrison.data.GarrisonData;
+import io.github.linusx1402.garrison.model.GuardDuty;
+import io.github.linusx1402.garrison.model.GuardRole;
+import io.github.linusx1402.garrison.model.Post;
+import io.github.linusx1402.garrison.model.Settlement;
+import io.github.linusx1402.garrison.model.SettlementKind;
+import io.github.linusx1402.garrison.model.Territory;
+import io.github.linusx1402.garrison.registry.ModAttachments;
+import io.github.linusx1402.garrison.rules.CommandKind;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.gametest.framework.TestData;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BellBlockEntity;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.RegisterGameTestsEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import tallestegg.guardvillagers.GuardEntityType;
+import tallestegg.guardvillagers.HandlerEvents;
+import tallestegg.guardvillagers.common.entities.Guard;
+import tallestegg.guardvillagers.common.entities.GuardContainer;
+import tallestegg.guardvillagers.networking.GuardFollowPacket;
+import tallestegg.guardvillagers.networking.GuardSetPatrolPosPacket;
+
+/** S06: authority matrix, guard orders and the four gates on the base mod. */
+@EventBusSubscriber(modid = GarrisonMod.MOD_ID)
+public final class OrdersGameTests {
+    private OrdersGameTests() {}
+
+    @SubscribeEvent
+    static void onRegisterGameTests(RegisterGameTestsEvent event) {
+        register(event, "authority_matrix", OrdersGameTests::authorityMatrix);
+        register(event, "orders_simple_and_denied", OrdersGameTests::ordersSimpleAndDenied);
+        register(event, "orders_claim_rules", OrdersGameTests::claimRules);
+        register(event, "orders_assign_checks", OrdersGameTests::assignChecks);
+        register(event, "orders_rename_literal", OrdersGameTests::renameLiteral);
+        register(event, "orders_release", OrdersGameTests::releaseClears);
+        register(event, "operators_have_no_bypass", OrdersGameTests::operatorNoBypass);
+        register(event, "mixin_get_owner_follows_leader", OrdersGameTests::getOwnerMixin);
+        register(event, "mixin_convert_records_recruiter", OrdersGameTests::convertMixin);
+        register(event, "mixin_follow_packet", OrdersGameTests::followPacket);
+        register(event, "mixin_follow_packet_forged", OrdersGameTests::followPacketForged);
+        register(event, "mixin_patrol_packet", OrdersGameTests::patrolPacket);
+        register(event, "mixin_patrol_packet_forged", OrdersGameTests::patrolPacketForged);
+        register(event, "mixin_bell_stranger", OrdersGameTests::bellStranger);
+        register(event, "mixin_bell_own_and_hero", OrdersGameTests::bellOwnAndHero);
+        register(event, "release_command", OrdersGameTests::releaseCommand);
+    }
+
+    private static void register(RegisterGameTestsEvent event, String name, Consumer<GameTestHelper> body) {
+        Identifier id = Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, name);
+        var env = event.registerEnvironment(id);
+        event.registerTest(id, new GarrisonGameTests.LambdaTest(
+                new TestData<>(env, Identifier.withDefaultNamespace("empty"), 60, 1, true), body));
+    }
+
+    // ---- fixtures -------------------------------------------------------------------------------------------
+
+    private static GarrisonData data(GameTestHelper helper) {
+        return GarrisonData.get(helper.getLevel().getServer());
+    }
+
+    private static ServerPlayer player(GameTestHelper helper, boolean rank) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        Vec3 at = helper.absoluteVec(new Vec3(1.5, 1, 1.5));
+        player.setPos(at.x, at.y, at.z);
+        if (rank) data(helper).updateStanding(player.getUUID(), s -> s.withCommander(true));
+        return player;
+    }
+
+    private static Guard guard(GameTestHelper helper) {
+        return helper.spawn(GuardEntityType.GUARD.get(), new BlockPos(2, 1, 2));
+    }
+
+    private static Guard guard(GameTestHelper helper, GuardDuty duty) {
+        Guard guard = guard(helper);
+        guard.setData(ModAttachments.GUARD_DUTY, duty);
+        return guard;
+    }
+
+    private static GuardDuty commandedBy(ServerPlayer player) {
+        return GuardDuty.UNASSIGNED.withCommander(Optional.of(player.getUUID()));
+    }
+
+    private static GuardDuty duty(Guard guard) {
+        return guard.getData(ModAttachments.GUARD_DUTY);
+    }
+
+    private static void open(ServerPlayer player, Guard guard) {
+        player.containerMenu = new GuardContainer(player.containerMenu.containerId + 1, player.getInventory(), guard.guardInventory, guard);
+    }
+
+    private static void expect(GameTestHelper helper, boolean condition, String message) {
+        helper.assertTrue(condition, message);
+    }
+
+    private static void expectDenied(GameTestHelper helper, GuardOrders.Result result, String what) {
+        expect(helper, !result.success() && result.refusal() != null, what + " must be refused with a message");
+    }
+
+    /** A payload context whose work runs at once; the real one runs it on the main thread, which we are on. */
+    private static IPayloadContext context(ServerPlayer player) {
+        return (IPayloadContext) Proxy.newProxyInstance(IPayloadContext.class.getClassLoader(),
+                new Class<?>[]{IPayloadContext.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "player" -> player;
+                    case "enqueueWork" -> {
+                        if (args[0] instanceof Runnable r) {
+                            r.run();
+                            yield CompletableFuture.completedFuture(null);
+                        }
+                        yield CompletableFuture.completedFuture(((Supplier<?>) args[0]).get());
+                    }
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
+    // ---- matrix ---------------------------------------------------------------------------------------------
+
+    private enum Owner { OWN, UNCLAIMED, OTHER, OTHER_TRUSTS }
+
+    /** The permission table from the plan, written out independently of CommandPolicy. */
+    private static boolean expected(Owner owner, boolean rank, CommandKind kind) {
+        return switch (owner) {
+            case OWN -> rank || kind == CommandKind.SIMPLE;
+            case UNCLAIMED -> rank;
+            case OTHER -> false;
+            case OTHER_TRUSTS -> rank;
+        };
+    }
+
+    private static void authorityMatrix(GameTestHelper helper) {
+        for (Owner owner : Owner.values()) {
+            for (boolean rank : new boolean[]{false, true}) {
+                for (CommandKind kind : CommandKind.values()) {
+                    ServerPlayer actor = player(helper, rank);
+                    ServerPlayer other = player(helper, true);
+                    Guard guard = switch (owner) {
+                        case OWN -> guard(helper, commandedBy(actor));
+                        case UNCLAIMED -> guard(helper);
+                        case OTHER, OTHER_TRUSTS -> guard(helper, commandedBy(other));
+                    };
+                    if (owner == Owner.OTHER_TRUSTS) {
+                        data(helper).updateStanding(other.getUUID(), s -> s.withTrusted(actor.getUUID(), true));
+                    }
+                    boolean actual = Authority.mayCommand(actor, guard, kind);
+                    expect(helper, actual == expected(owner, rank, kind),
+                            owner + " rank=" + rank + " " + kind + " expected " + expected(owner, rank, kind));
+                }
+            }
+        }
+        helper.succeed();
+    }
+
+    // ---- orders ---------------------------------------------------------------------------------------------
+
+    private static void ordersSimpleAndDenied(GameTestHelper helper) {
+        ServerPlayer owner = player(helper, false);
+        Guard own = guard(helper, commandedBy(owner));
+        expect(helper, GuardOrders.follow(owner, own).success(), "own recruit follows without rank or Hero");
+        expect(helper, own.isFollowing() && duty(own).leader().equals(Optional.of(owner.getUUID())), "follow sets leader");
+        expect(helper, GuardOrders.stay(owner, own, new BlockPos(5, 6, 7)).success(), "own recruit stays");
+        expect(helper, !own.isFollowing() && duty(own).leader().isEmpty() && duty(own).role() == GuardRole.STAY
+                && duty(own).home().get().pos().equals(new BlockPos(5, 6, 7)), "stay ends following and sets the spot");
+        own.setPatrolling(true);
+        expect(helper, GuardOrders.setHome(owner, own).success() && duty(own).role() == GuardRole.HOME, "own recruit sets home");
+        expect(helper, !own.isPatrolling(), "set home clears the base Patrolling flag");
+        expect(helper, GuardOrders.follow(owner, own).success(), "follows again");
+        expect(helper, GuardOrders.stopFollowing(owner, own).success() && !own.isFollowing()
+                && duty(own).leader().isEmpty(), "stop following clears leader");
+        // FULL orders need the rank.
+        GuardDuty before = duty(own);
+        expectDenied(helper, GuardOrders.rename(owner, own, "Bob"), "rename without rank");
+        expectDenied(helper, GuardOrders.release(owner, own), "release without rank");
+        expectDenied(helper, GuardOrders.assign(owner, own, UUID.randomUUID(), GuardRole.AREA, Optional.empty()), "assign without rank");
+        expect(helper, duty(own).equals(before) && own.getCustomName() == null, "denied FULL orders change nothing");
+
+        // A stranger without rank on someone else's guard, and on an unclaimed one.
+        ServerPlayer stranger = player(helper, false);
+        Guard theirs = guard(helper, commandedBy(owner));
+        GuardDuty theirsBefore = duty(theirs);
+        expectDenied(helper, GuardOrders.follow(stranger, theirs), "stranger follow");
+        expectDenied(helper, GuardOrders.stay(stranger, theirs), "stranger stay");
+        expectDenied(helper, GuardOrders.setHome(stranger, theirs), "stranger home");
+        expectDenied(helper, GuardOrders.stopFollowing(stranger, theirs), "stranger stop");
+        expect(helper, duty(theirs).equals(theirsBefore), "stranger changed nothing");
+        Guard free = guard(helper);
+        expectDenied(helper, GuardOrders.stay(stranger, free), "rankless player on unclaimed guard");
+        expect(helper, duty(free).equals(GuardDuty.UNASSIGNED), "unclaimed guard untouched");
+
+        // Removed guards are not available even to the commander.
+        Guard gone = guard(helper, commandedBy(owner));
+        gone.discard();
+        expectDenied(helper, GuardOrders.stay(owner, gone), "removed guard");
+        helper.succeed();
+    }
+
+    private static void claimRules(GameTestHelper helper) {
+        ServerPlayer ranked = player(helper, true);
+        Guard free = guard(helper);
+        expect(helper, GuardOrders.follow(ranked, free).success(), "ranked follows unclaimed");
+        expect(helper, duty(free).commander().isEmpty() && duty(free).leader().isPresent(), "follow does not claim");
+        expect(helper, GuardOrders.stay(ranked, free).success() && duty(free).commander().equals(Optional.of(ranked.getUUID())),
+                "stay claims an unclaimed guard");
+        Guard homeFree = guard(helper);
+        expect(helper, GuardOrders.setHome(ranked, homeFree).success()
+                && duty(homeFree).commander().equals(Optional.of(ranked.getUUID())), "set home claims");
+        // A trusted rank on another player's guard does not take it over.
+        ServerPlayer boss = player(helper, true);
+        data(helper).updateStanding(boss.getUUID(), s -> s.withTrusted(ranked.getUUID(), true));
+        Guard bossGuard = guard(helper, commandedBy(boss));
+        expect(helper, GuardOrders.stay(ranked, bossGuard).success()
+                && duty(bossGuard).commander().equals(Optional.of(boss.getUUID())), "trusted order keeps the commander");
+        helper.succeed();
+    }
+
+    private static void assignChecks(GameTestHelper helper) {
+        var data = data(helper);
+        ServerPlayer owner = player(helper, true);
+        ServerPlayer stranger = player(helper, true);
+        Settlement settlement = data.registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(),
+                helper.absolutePos(new BlockPos(0, 1, 0)), 1);
+        UUID post = UUID.randomUUID();
+        Territory territory = new Territory(UUID.randomUUID(), "T", settlement.id(), owner.getUUID(),
+                List.of(), List.of(new Post(post, BlockPos.ZERO)), List.of());
+        data.putTerritory(territory);
+
+        Guard guard = guard(helper);
+        expect(helper, GuardOrders.assign(owner, guard, territory.id(), GuardRole.AREA, Optional.empty()).success(), "owner assigns area");
+        expect(helper, duty(guard).role() == GuardRole.AREA && duty(guard).territoryId().equals(Optional.of(territory.id()))
+                && duty(guard).commander().equals(Optional.of(owner.getUUID())), "assign records territory and claims");
+        expectDenied(helper, GuardOrders.assign(owner, guard, territory.id(), GuardRole.POST, Optional.of(UUID.randomUUID())), "post of another territory");
+        expectDenied(helper, GuardOrders.assign(owner, guard, territory.id(), GuardRole.POST, Optional.empty()), "post role without post");
+        expectDenied(helper, GuardOrders.assign(owner, guard, territory.id(), GuardRole.AREA, Optional.of(post)), "post given for area role");
+        expectDenied(helper, GuardOrders.assign(owner, guard, territory.id(), GuardRole.STAY, Optional.empty()), "non-assignment role");
+        expectDenied(helper, GuardOrders.assign(owner, guard, UUID.randomUUID(), GuardRole.AREA, Optional.empty()), "unknown territory");
+        expect(helper, GuardOrders.assign(owner, guard, territory.id(), GuardRole.POST, Optional.of(post)).success()
+                && duty(guard).postId().equals(Optional.of(post)), "post assignment");
+
+        // A ranked stranger may not edit the owner's territory, even with an unclaimed guard.
+        Guard free = guard(helper);
+        expectDenied(helper, GuardOrders.assign(stranger, free, territory.id(), GuardRole.AREA, Optional.empty()), "territory not editable");
+        expect(helper, duty(free).equals(GuardDuty.UNASSIGNED), "guard untouched after refused assign");
+        data.updateStanding(owner.getUUID(), s -> s.withTrusted(stranger.getUUID(), true));
+        expect(helper, GuardOrders.assign(stranger, free, territory.id(), GuardRole.AREA, Optional.empty()).success(), "trusted editor assigns");
+        // Own territory, but a guard whose commander does not trust them.
+        ServerPlayer third = player(helper, true);
+        Guard ownersGuard = guard(helper, commandedBy(owner));
+        Territory thirds = Territory.create(UUID.randomUUID(), "3", settlement.id(), third.getUUID());
+        data.putTerritory(thirds);
+        expectDenied(helper, GuardOrders.assign(third, ownersGuard, thirds.id(), GuardRole.AREA, Optional.empty()), "guard of an untrusting commander");
+        helper.succeed();
+    }
+
+    private static void renameLiteral(GameTestHelper helper) {
+        ServerPlayer ranked = player(helper, true);
+        Guard guard = guard(helper, commandedBy(ranked));
+        expect(helper, GuardOrders.rename(ranked, guard, "  Bob  ").success() && guard.getCustomName().getString().equals("Bob"), "trims");
+        String tricky = "{\"text\":\"x\"}[@a]";
+        expect(helper, GuardOrders.rename(ranked, guard, tricky).success() && guard.getCustomName().getString().equals(tricky), "literal text");
+        expect(helper, GuardOrders.rename(ranked, guard, "x".repeat(32)).success(), "32 characters allowed");
+        expectDenied(helper, GuardOrders.rename(ranked, guard, "x".repeat(33)), "33 characters");
+        expectDenied(helper, GuardOrders.rename(ranked, guard, "a\nb"), "control character");
+        expect(helper, guard.getCustomName().getString().equals("x".repeat(32)), "refused rename keeps the old name");
+        helper.succeed();
+    }
+
+    private static void releaseClears(GameTestHelper helper) {
+        ServerPlayer ranked = player(helper, true);
+        Guard guard = guard(helper, commandedBy(ranked).withRole(GuardRole.POST).withTerritoryId(Optional.of(UUID.randomUUID()))
+                .withPostId(Optional.of(UUID.randomUUID())).withLeader(Optional.of(ranked.getUUID())));
+        guard.setFollowing(true);
+        guard.setPatrolling(true);
+        expect(helper, GuardOrders.release(ranked, guard).success(), "ranked commander releases");
+        expect(helper, duty(guard).equals(GuardDuty.UNASSIGNED) && !guard.isFollowing() && !guard.isPatrolling(), "release resets everything");
+        helper.succeed();
+    }
+
+    private static void operatorNoBypass(GameTestHelper helper) {
+        // Operators are ordinary players for orders: no rank means no authority over another player's guard.
+        ServerPlayer op = player(helper, false);
+        var list = helper.getLevel().getServer().getPlayerList();
+        list.op(op.nameAndId());
+        ServerPlayer boss = player(helper, true);
+        Guard guard = guard(helper, commandedBy(boss));
+        boolean simple = Authority.mayCommand(op, guard, CommandKind.SIMPLE);
+        boolean full = Authority.mayCommand(op, guard, CommandKind.FULL);
+        GuardOrders.Result release = GuardOrders.release(op, guard);
+        list.deop(op.nameAndId());
+        expect(helper, !simple && !full, "operator without rank has no authority");
+        expectDenied(helper, release, "operator release through orders");
+        helper.succeed();
+    }
+
+    // ---- mixins ---------------------------------------------------------------------------------------------
+
+    private static void getOwnerMixin(GameTestHelper helper) {
+        ServerPlayer leader = player(helper, false);
+        ServerPlayer opener = player(helper, false);
+        Guard guard = guard(helper, commandedBy(leader).withLeader(Optional.of(leader.getUUID())));
+        expect(helper, guard.getOwner() == null, "not following: base result (no owner id set)");
+        guard.setFollowing(true);
+        expect(helper, guard.getOwner() == leader, "following: the leader is the owner, no Hero needed");
+        guard.setOwnerId(opener.getUUID()); // what the base mod does when the inventory is opened
+        expect(helper, guard.getOwner() == leader, "opening the inventory does not redirect the guard");
+        guard.setData(ModAttachments.GUARD_DUTY, duty(guard).withLeader(Optional.empty()));
+        expect(helper, guard.getOwner() != leader, "no leader: base result");
+        helper.succeed();
+    }
+
+    private static void convertMixin(GameTestHelper helper) {
+        ServerPlayer recruiter = player(helper, false);
+        Villager villager = helper.spawn(EntityTypes.VILLAGER, new BlockPos(2, 1, 2));
+        try {
+            Method convert = HandlerEvents.class.getDeclaredMethod("convertVillager", LivingEntity.class, Player.class);
+            convert.setAccessible(true);
+            convert.invoke(null, villager, recruiter);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("could not call convertVillager", e);
+        }
+        var guards = helper.getLevel().getEntitiesOfClass(Guard.class, helper.getBounds().inflate(8));
+        boolean found = guards.stream().anyMatch(g -> duty(g).commander().equals(Optional.of(recruiter.getUUID())));
+        expect(helper, found, "converted guard has the converting player as commander");
+        helper.succeed();
+    }
+
+    private static void followPacket(GameTestHelper helper) {
+        ServerPlayer owner = player(helper, false);
+        Guard guard = guard(helper, commandedBy(owner));
+        open(owner, guard);
+        GuardFollowPacket.handle(new GuardFollowPacket(guard.getId()), context(owner));
+        expect(helper, guard.isFollowing() && duty(guard).leader().equals(Optional.of(owner.getUUID())),
+                "own recruit follows through the button without Hero of the Village");
+        expect(helper, guard.getOwner() == owner, "and the base follow goal sees the owner");
+        GuardFollowPacket.handle(new GuardFollowPacket(guard.getId()), context(owner));
+        expect(helper, !guard.isFollowing() && duty(guard).leader().isEmpty(), "second press stops following");
+
+        // Someone else with the inventory open: refused, nothing changes.
+        ServerPlayer stranger = player(helper, false);
+        open(stranger, guard);
+        GuardFollowPacket.handle(new GuardFollowPacket(guard.getId()), context(stranger));
+        expect(helper, !guard.isFollowing() && duty(guard).leader().isEmpty() && guard.getOwnerId() == null,
+                "stranger cannot make another player's guard follow");
+
+        // Unclaimed guard, Hero of the Village: base behaviour, leader stays empty.
+        Guard free = guard(helper);
+        ServerPlayer hero = player(helper, false);
+        hero.addEffect(new MobEffectInstance(MobEffects.HERO_OF_THE_VILLAGE, 600));
+        open(hero, free);
+        GuardFollowPacket.handle(new GuardFollowPacket(free.getId()), context(hero));
+        expect(helper, free.isFollowing() && duty(free).leader().isEmpty() && duty(free).commander().isEmpty(),
+                "Hero calls an unclaimed guard through the base path");
+        // Without Hero the same kind of guard stays put.
+        Guard free2 = guard(helper);
+        ServerPlayer plain = player(helper, false);
+        open(plain, free2);
+        GuardFollowPacket.handle(new GuardFollowPacket(free2.getId()), context(plain));
+        expect(helper, !free2.isFollowing(), "no Hero, no rank: unclaimed guard does not follow");
+        helper.succeed();
+    }
+
+    private static void followPacketForged(GameTestHelper helper) {
+        ServerPlayer owner = player(helper, false);
+        Guard guard = guard(helper, commandedBy(owner));
+        GuardDuty before = duty(guard);
+        ServerPlayer forger = player(helper, true);
+        // No menu open at all, then the menu of a different guard.
+        GuardFollowPacket.handle(new GuardFollowPacket(guard.getId()), context(forger));
+        Guard other = guard(helper);
+        open(forger, other);
+        GuardFollowPacket.handle(new GuardFollowPacket(guard.getId()), context(forger));
+        expect(helper, !guard.isFollowing() && duty(guard).equals(before) && guard.getOwnerId() == null,
+                "forged follow packet changes nothing");
+        // Even the real commander is refused without the inventory open.
+        GuardFollowPacket.handle(new GuardFollowPacket(guard.getId()), context(owner));
+        expect(helper, !guard.isFollowing(), "commander without open inventory is refused too");
+        // A Hero without the menu on an unclaimed guard: refused as well.
+        Guard free = guard(helper);
+        ServerPlayer hero = player(helper, false);
+        hero.addEffect(new MobEffectInstance(MobEffects.HERO_OF_THE_VILLAGE, 600));
+        GuardFollowPacket.handle(new GuardFollowPacket(free.getId()), context(hero));
+        expect(helper, !free.isFollowing(), "forged packet by a Hero changes nothing");
+        // An unknown entity id must not throw.
+        GuardFollowPacket.handle(new GuardFollowPacket(-12345), context(forger));
+        helper.succeed();
+    }
+
+    private static void patrolPacket(GameTestHelper helper) {
+        ServerPlayer owner = player(helper, false);
+        Guard guard = guard(helper, commandedBy(owner));
+        open(owner, guard);
+        GuardSetPatrolPosPacket.handle(new GuardSetPatrolPosPacket(guard.getId(), true), context(owner));
+        expect(helper, duty(guard).role() == GuardRole.STAY && !guard.isPatrolling()
+                && duty(guard).home().get().pos().equals(owner.blockPosition()), "press becomes stay at the player's position");
+        GuardSetPatrolPosPacket.handle(new GuardSetPatrolPosPacket(guard.getId(), false), context(owner));
+        expect(helper, duty(guard).role() == GuardRole.HOME && !guard.isPatrolling(), "release becomes set home");
+
+        // Someone else with the menu open on a commanded guard: refused.
+        ServerPlayer stranger = player(helper, false);
+        open(stranger, guard);
+        GuardDuty before = duty(guard);
+        GuardSetPatrolPosPacket.handle(new GuardSetPatrolPosPacket(guard.getId(), true), context(stranger));
+        expect(helper, duty(guard).equals(before) && !guard.isPatrolling(), "stranger cannot patrol-order a commanded guard");
+
+        // Unclaimed and unassigned: the base behaviour runs.
+        Guard free = guard(helper);
+        open(stranger, free);
+        GuardSetPatrolPosPacket.handle(new GuardSetPatrolPosPacket(free.getId(), true), context(stranger));
+        expect(helper, free.isPatrolling(), "unclaimed unassigned guard keeps the base patrol behaviour");
+        helper.succeed();
+    }
+
+    private static void patrolPacketForged(GameTestHelper helper) {
+        ServerPlayer owner = player(helper, false);
+        Guard guard = guard(helper, commandedBy(owner));
+        Guard free = guard(helper);
+        ServerPlayer forger = player(helper, true);
+        GuardDuty before = duty(guard);
+        GuardSetPatrolPosPacket.handle(new GuardSetPatrolPosPacket(guard.getId(), true), context(forger));
+        GuardSetPatrolPosPacket.handle(new GuardSetPatrolPosPacket(free.getId(), true), context(forger));
+        open(forger, free); // the menu of a different guard
+        GuardSetPatrolPosPacket.handle(new GuardSetPatrolPosPacket(guard.getId(), true), context(forger));
+        expect(helper, duty(guard).equals(before) && !guard.isPatrolling() && !free.isPatrolling(),
+                "forged patrol packets change nothing");
+        GuardSetPatrolPosPacket.handle(new GuardSetPatrolPosPacket(-777, true), context(forger));
+        helper.succeed();
+    }
+
+    private static void ring(GameTestHelper helper, ServerPlayer player, BlockPos bell) {
+        BlockPos abs = helper.absolutePos(bell);
+        player.setPos(abs.getX() + 0.5, abs.getY() + 1, abs.getZ() + 0.5);
+        if (helper.getLevel().getBlockEntity(abs) instanceof BellBlockEntity entity) entity.shaking = false;
+        HandlerEvents.onEntityInteract(new PlayerInteractEvent.RightClickBlock(player, InteractionHand.MAIN_HAND, abs,
+                new BlockHitResult(Vec3.atCenterOf(abs), Direction.UP, abs, false)));
+    }
+
+    private static void bellStranger(GameTestHelper helper) {
+        BlockPos bell = new BlockPos(3, 1, 3);
+        helper.setBlock(bell, Blocks.BELL);
+        ServerPlayer owner = player(helper, false);
+        Guard theirs = guard(helper, commandedBy(owner));
+        ServerPlayer stranger = player(helper, true);
+        stranger.addEffect(new MobEffectInstance(MobEffects.HERO_OF_THE_VILLAGE, 600));
+        GuardDuty before = duty(theirs);
+        ring(helper, stranger, bell);
+        expect(helper, !theirs.isFollowing() && duty(theirs).equals(before),
+                "a stranger (even ranked, with Hero) leaves another player's guards alone");
+        helper.succeed();
+    }
+
+    private static void bellOwnAndHero(GameTestHelper helper) {
+        BlockPos bell = new BlockPos(3, 1, 3);
+        helper.setBlock(bell, Blocks.BELL);
+        ServerPlayer owner = player(helper, false);
+        Guard own = guard(helper, commandedBy(owner));
+        ring(helper, owner, bell);
+        expect(helper, own.isFollowing() && duty(own).leader().equals(Optional.of(owner.getUUID())),
+                "the recruiter's bell makes their guard follow without Hero");
+        expect(helper, own.getOwner() == owner, "and the follow goal can see the leader");
+        ring(helper, owner, bell);
+        expect(helper, !own.isFollowing() && duty(own).leader().isEmpty(), "the second ring sends it back and clears the leader");
+
+        Guard free = guard(helper);
+        ServerPlayer plain = player(helper, false);
+        ring(helper, plain, bell);
+        expect(helper, !free.isFollowing(), "no Hero, no rank: unclaimed guard stays");
+        ServerPlayer hero = player(helper, false);
+        hero.addEffect(new MobEffectInstance(MobEffects.HERO_OF_THE_VILLAGE, 600));
+        ring(helper, hero, bell);
+        expect(helper, free.isFollowing() && duty(free).leader().isEmpty() && duty(free).commander().isEmpty(),
+                "a Hero can still call unclaimed guards, and nobody becomes leader");
+        helper.succeed();
+    }
+
+    // ---- command --------------------------------------------------------------------------------------------
+
+    private static void releaseCommand(GameTestHelper helper) {
+        ServerPlayer boss = player(helper, true);
+        Guard guard = guard(helper, commandedBy(boss).withRole(GuardRole.STAY));
+        var server = helper.getLevel().getServer();
+        String command = "garrison release " + guard.getStringUUID();
+        server.getCommands().performPrefixedCommand(
+                server.createCommandSourceStack().withPermission(LevelBasedPermissionSet.ALL).withSuppressedOutput(), command);
+        expect(helper, duty(guard).role() == GuardRole.STAY && duty(guard).commander().isPresent(),
+                "a source without operator rights cannot release");
+        server.getCommands().performPrefixedCommand(
+                server.createCommandSourceStack().withPermission(LevelBasedPermissionSet.GAMEMASTER).withSuppressedOutput(), command);
+        expect(helper, duty(guard).equals(GuardDuty.UNASSIGNED), "operator release leaves the guard unassigned and unclaimed");
+        helper.succeed();
+    }
+}

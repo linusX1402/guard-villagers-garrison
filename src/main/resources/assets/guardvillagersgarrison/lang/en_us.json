@@ -4,6 +4,17 @@
   "_s05_reputation": "",
 
   "_s06_orders": "",
+  "message.guardvillagersgarrison.order.denied": "You are not allowed to give that order to this guard.",
+  "message.guardvillagersgarrison.order.unavailable": "That guard is not available.",
+  "message.guardvillagersgarrison.order.no_inventory": "Open the guard's inventory to give orders.",
+  "message.guardvillagersgarrison.order.bad_role": "That role cannot be assigned here.",
+  "message.guardvillagersgarrison.order.no_territory": "That territory no longer exists.",
+  "message.guardvillagersgarrison.order.territory_denied": "You may not use that territory.",
+  "message.guardvillagersgarrison.order.wrong_dimension": "That territory is in another dimension.",
+  "message.guardvillagersgarrison.order.bad_post": "That post does not belong to this territory.",
+  "message.guardvillagersgarrison.order.bad_name": "Names are at most 32 characters without control characters.",
+  "commands.guardvillagersgarrison.release.none": "No guards were released.",
+  "commands.guardvillagersgarrison.release.done": "Released %s guard(s).",
 
   "_s07_content": "",
 
