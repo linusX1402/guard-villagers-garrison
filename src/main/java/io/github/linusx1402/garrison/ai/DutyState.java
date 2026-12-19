@@ -1,6 +1,7 @@
 package io.github.linusx1402.garrison.ai;
 
 import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.command.GuardOrders;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardRole;
@@ -10,6 +11,7 @@ import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.rules.LeashMath;
 import io.github.linusx1402.garrison.settlement.SettlementDetector;
 import java.util.Optional;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.server.level.ServerLevel;
@@ -32,6 +34,8 @@ public final class DutyState {
     private boolean ticked;
     private @Nullable GuardDuty validated;
     private boolean wasFollowing;
+    /** True for the tick after a follow ended: the guard was dismissed, not moved by someone else. */
+    private boolean dismissed;
     /** Set when the guard may have been left far from where it belongs. */
     private boolean checkDistance;
     private @Nullable BlockPos holdSpot;
@@ -87,6 +91,7 @@ public final class DutyState {
         boolean first = !ticked;
         ticked = true;
 
+        if (due(guard, VALIDATE_INTERVAL)) endRevokedFollow(guard, data);
         GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
         if (duty.role() == GuardRole.UNASSIGNED) {
             if (first || due(guard, SEARCH_INTERVAL)) duty = adoptSettlement(guard, duty, level);
@@ -103,17 +108,32 @@ public final class DutyState {
         if (follow != Follow.HOLDING) holdSpot = null;
         if (follow == Follow.NONE) {
             if (first || wasFollowing) checkDistance = true;
+            dismissed = wasFollowing;
             if (awayDuty != null && !sameAssignment(duty, awayDuty)) {
                 clearAway();
                 // A released guard settles here; a newly assigned one sets out for its new place.
                 checkDistance = duty.role() == GuardRole.HOME;
             }
-            if (!guard.isPatrolling()) settleIfStranded(guard, duty, level, data);
+            if (!guard.isPatrolling()) settleIfStranded(guard, duty, level, data, dismissed);
         } else {
             clearAway();
         }
         wasFollowing = follow != Follow.NONE;
         updateReturning(guard);
+    }
+
+    /**
+     * A follow whose leader is not the commander only lasts while the commander still trusts that leader.
+     * Trust removal ends it at once for loaded guards; this catches guards that were unloaded at that moment.
+     */
+    private static void endRevokedFollow(Guard guard, GarrisonData data) {
+        if (!guard.isFollowing()) return;
+        GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
+        if (duty.commander().isEmpty() || duty.leader().isEmpty() || duty.commander().equals(duty.leader())) return;
+        UUID leader = duty.leader().get();
+        if (!data.standing(duty.commander().get()).trusts(leader) || !data.standing(leader).commander()) {
+            GuardOrders.endUntrustedFollow(guard);
+        }
     }
 
     /** Spreads periodic work of different guards over different ticks. */
@@ -164,14 +184,16 @@ public final class DutyState {
     }
 
     /** Home guards settle where they were left; assigned guards wait there. */
-    private void settleIfStranded(Guard guard, GuardDuty duty, ServerLevel level, GarrisonData data) {
+    private void settleIfStranded(Guard guard, GuardDuty duty, ServerLevel level, GarrisonData data, boolean dismissed) {
         DutyZone zone = DutyZone.of(duty, data).orElse(null);
         if (zone == null) return;
         boolean otherDimension = !zone.dimension().equals(level.dimension());
         BlockPos here = guard.blockPosition();
         if (awaySpot == null && (otherDimension
                 || checkDistance && zone.returnDistance(here) > GarrisonConfig.MAX_RETURN_DISTANCE.get())) {
-            if (duty.role() == GuardRole.HOME) {
+            // Only a guard that was just dismissed takes its new surroundings as home. One moved by someone else
+            // (lead, boat, portal) keeps the commander's order and counts as away.
+            if (duty.role() == GuardRole.HOME && dismissed) {
                 guard.setData(ModAttachments.GUARD_DUTY, duty.withHome(Optional.of(GlobalPos.of(level.dimension(), here))));
             } else {
                 awaySpot = here;

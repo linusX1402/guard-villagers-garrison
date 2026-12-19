@@ -26,6 +26,8 @@ public final class Gates {
     enum FollowRoute { ORDERS, BASE, DENY }
 
     static FollowRoute routeFollow(ServerPlayer player, Guard guard, boolean baseAllows) {
+        // The base route does not check the mode, and a bell or an open menu outlives a mode change.
+        if (!Authority.isActing(player)) return FollowRoute.DENY;
         if (Authority.mayCommand(player, guard, CommandKind.SIMPLE)) return FollowRoute.ORDERS;
         // Unclaimed guards keep the base behaviour: whoever passes the base check (Hero of the Village) may call them.
         if (Authority.effectiveCommander(guard).isEmpty() && baseAllows) return FollowRoute.BASE;
@@ -79,6 +81,7 @@ public final class Gates {
         if (!(context.player() instanceof ServerPlayer player)) return false;
         Guard guard = target(player, packet.entityId());
         if (guard == null) return false;
+        if (!Authority.isActing(player)) return false;
         if (!inventoryOpen(player, guard)) return refuse(player, "no_inventory");
         GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
         boolean governed = Authority.effectiveCommander(guard).isPresent()

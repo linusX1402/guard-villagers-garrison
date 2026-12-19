@@ -30,7 +30,7 @@ Later: dormant follower recovery, mounted guards, barracks structure, patrol pai
 - Target effort: a few in-game days of trading and defending, or one won raid plus some trading. Configurable.
 - Reputation is **one global score per player**, stored by our mod. Vanilla trading, curing and crimes feed into it.
 - Diminishing returns: the activity multiplier is global, the general help multiplier is per village. Floor 1%, gradual recovery over time, raids decay hardest.
-- Creative, spectator and fake players neither earn nor lose reputation. Mobs from spawners, spawn eggs, dispensers and commands give nothing.
+- Creative, spectator and fake players neither earn nor lose reputation. Mobs from spawners, spawn eggs, dispensers and commands give nothing, and neither do mobs they turn into (drowned, frozen, split slimes) or villagers cured from such zombie villagers.
 - Only players who get the vanilla raid win (they killed a raider) are credited for a raid.
 
 ## Settlements
@@ -46,6 +46,11 @@ Later: dormant follower recovery, mounted guards, barracks structure, patrol pai
 - Our mod stores its own commander per guard. The base mod changes its owner whenever someone opens a guard's inventory, so that value is not used for authority.
 - Following works for commanders and for a player's own recruits without Hero of the Village.
 - Inventory access stays as in the base mod.
+- Taking away someone's trust ends any follow they were leading for you, at once if the guard is loaded, otherwise within a second of it loading.
+- A guard that is led and has no commander becomes claimed by its leader when a trusted player gives it a stay, home or assignment order. A leader without the rank is replaced by the player who gave the order.
+- Spectators and dead players cannot give orders, edit territories or change trust, including through the bell and the base mod's inventory buttons.
+- Trust by name needs a name that matches exactly one known player. The name is refreshed at login; another account that logs in under it takes it over.
+- Removing an area, post or patrol point with the baton has no distance limit, since only players who may edit the territory can do it. Adding is limited to 64 blocks.
 
 ## Board and baton
 
@@ -58,6 +63,7 @@ Later: dormant follower recovery, mounted guards, barracks structure, patrol pai
 - One territory and one role per guard. A territory can have many separate areas.
 - Guards chase a limited, configurable distance outside their territory, then return. Posted guards have a much shorter limit.
 - Unassigned village guards automatically get a home at their village.
+- A home guard that someone else moves far from home (lead, boat, portal) keeps its home and counts as away. Only a guard whose follow just ended takes the spot as its new home.
 - A guard that cannot reach its post waits beside it and retries every 10 seconds instead of wandering off.
 
 ## Base mod facts (source read at commit b7776ef)

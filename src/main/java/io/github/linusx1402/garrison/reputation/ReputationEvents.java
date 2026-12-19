@@ -6,6 +6,8 @@ import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Activity;
 import io.github.linusx1402.garrison.model.Settlement;
+import io.github.linusx1402.garrison.registry.ModAttachments;
+import net.minecraft.world.entity.monster.zombie.ZombieVillager;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
@@ -29,8 +31,11 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.StatAwardEvent;
+import net.neoforged.neoforge.event.entity.living.FinalizeSpawnEvent;
+import net.neoforged.neoforge.event.entity.living.LivingConversionEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.MobSplitEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import org.slf4j.Logger;
 import tallestegg.guardvillagers.common.entities.Guard;
@@ -72,6 +77,7 @@ public final class ReputationEvents {
     }
 
     private static void reward(ServerPlayer player, Activity activity, ReputationEventHandler target, ServerLevel level) {
+        if (activity == Activity.CURE && curedFromUnearnedSource(target, level)) return;
         if (!firstThisTick(player, activity.name())) return;
         BlockPos at = target instanceof Entity e ? e.blockPosition() : player.blockPosition();
         ReputationService.reward(player, activity, settlementAt(level, at));
@@ -112,11 +118,49 @@ public final class ReputationEvents {
 
     static boolean isEarnedHostileKill(ServerLevel level, LivingEntity dead) {
         if (!(dead instanceof Mob mob) || !(dead instanceof Enemy)) return false;
+        if (isUnearned(mob)) return false;
         EntitySpawnReason reason = mob.getSpawnType();
         if (reason != null && UNEARNED_SPAWNS.contains(reason)) return false;
         // Raid members are paid by the raid reward. Raid.removeFromRaid already cleared the raider's own raid
         // link by the time the death event fires, so the raid at its position counts as well.
         return !(dead instanceof Raider raider && raider.hasRaid());
+    }
+
+    static boolean isUnearned(Mob mob) {
+        return mob.getData(ModAttachments.UNEARNED);
+    }
+
+    static void markUnearned(Mob mob) {
+        mob.setData(ModAttachments.UNEARNED, Boolean.TRUE);
+    }
+
+    /** Fires for every spawn route, also for spawners with custom entity data, which skip Mob.finalizeSpawn. */
+    @SubscribeEvent
+    static void onFinalizeSpawn(FinalizeSpawnEvent event) {
+        if (UNEARNED_SPAWNS.contains(event.getSpawnType())) markUnearned(event.getEntity());
+    }
+
+    /** NeoForge copies attachments on conversion; this covers the cases where that copy comes too late. */
+    @SubscribeEvent
+    static void onConversion(LivingConversionEvent.Post event) {
+        if (event.getEntity() instanceof Mob from && event.getOutcome() instanceof Mob to && isUnearned(from)) markUnearned(to);
+    }
+
+    /** Slime and magma cube children are as farmable as their parent. */
+    @SubscribeEvent
+    static void onSplit(MobSplitEvent event) {
+        if (isUnearned(event.getParent())) event.getChildren().forEach(ReputationEvents::markUnearned);
+    }
+
+    /**
+     * The cure event fires before NeoForge copies attachments to the new villager, while the zombie villager still
+     * stands at the same spot. Find it there.
+     */
+    private static boolean curedFromUnearnedSource(ReputationEventHandler target, ServerLevel level) {
+        if (!(target instanceof Entity villager)) return false;
+        if (villager instanceof Mob mob && isUnearned(mob)) return true;
+        return !level.getEntitiesOfClass(ZombieVillager.class, villager.getBoundingBox().inflate(0.5),
+                z -> !z.isRemoved() && isUnearned(z)).isEmpty();
     }
 
     @SubscribeEvent
@@ -135,6 +179,14 @@ public final class ReputationEvents {
         if (event.getValue() <= player.getStats().getValue(stat)) return;
         // Raid only awards the stat to players who landed a kill on a raider.
         ReputationService.reward(player, Activity.RAID, settlementAt(player.level(), player.blockPosition()));
+    }
+
+    /** Keeps the name used for trust by name current, and takes it away from older accounts that held it. */
+    @SubscribeEvent
+    static void onLogin(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            GarrisonData.get(player.level().getServer()).recordName(player.getUUID(), player.getGameProfile().name());
+        }
     }
 
     @SubscribeEvent

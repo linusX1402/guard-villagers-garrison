@@ -136,7 +136,8 @@ public final class ServerHandlers {
         if (board != null) {
             GarrisonNetwork.send(player, new BoardViewPayload(payload.boardPos().get(),
                     SnapshotFactory.board(player, board.level(), board.settlement()), false));
-        } else {
+        } else if (Authority.mayCommand(player, guard, io.github.linusx1402.garrison.rules.CommandKind.SIMPLE)) {
+            // The view only goes to someone who could open it; a refused stranger gets the result alone.
             GarrisonNetwork.send(player, new GuardOrdersViewPayload(SnapshotFactory.orders(player, guard), false));
         }
     }

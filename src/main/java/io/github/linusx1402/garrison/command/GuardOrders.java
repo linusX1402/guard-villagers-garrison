@@ -14,6 +14,7 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.Nullable;
@@ -141,6 +142,12 @@ public final class GuardOrders {
         update(guard, d -> d.withLeader(willFollow ? Optional.of(player.getUUID()) : Optional.empty()));
     }
 
+    /** The leader lost the commander's trust: stop at once, without any order from a player. */
+    public static void endUntrustedFollow(Guard guard) {
+        endFollowing(guard);
+        clearLeader(guard);
+    }
+
     static void clearLeader(Guard guard) {
         update(guard, d -> d.withLeader(Optional.empty()));
     }
@@ -166,11 +173,14 @@ public final class GuardOrders {
 
     /** A ranked player claims a guard nobody commands; follow never calls this. */
     private static Optional<UUID> claimant(ServerPlayer player, Guard guard) {
-        // Stored commander empty, and nobody but this player leads it right now.
-        boolean unclaimed = guard.getData(ModAttachments.GUARD_DUTY).commander().isEmpty()
-                && Authority.effectiveCommander(guard).map(player.getUUID()::equals).orElse(true);
-        return unclaimed && Authority.hasRank(player.level().getServer(), player.getUUID())
-                ? Optional.of(player.getUUID()) : Optional.empty();
+        if (guard.getData(ModAttachments.GUARD_DUTY).commander().isPresent()) return Optional.empty();
+        MinecraftServer server = player.level().getServer();
+        if (!Authority.hasRank(server, player.getUUID())) return Optional.empty();
+        // A led, unclaimed guard: the online leader holds the claim if they have the rank, else the acting player.
+        // Otherwise the order would end the follow and leave the guard unclaimed for anyone to take.
+        UUID owner = Authority.effectiveCommander(guard).filter(leader -> Authority.hasRank(server, leader))
+                .orElse(player.getUUID());
+        return Optional.of(owner);
     }
 
     private static Result check(ServerPlayer player, Guard guard, CommandKind kind) {

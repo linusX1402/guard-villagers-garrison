@@ -24,6 +24,15 @@ public final class ModAttachments {
     public static final Supplier<AttachmentType<GuardDuty>> GUARD_DUTY = ATTACHMENT_TYPES.register("guard_duty",
             () -> AttachmentType.builder(() -> GuardDuty.UNASSIGNED).serialize(new DutySerializer()).build());
 
+    /**
+     * Set on mobs that arrived by a farmable route (spawner, spawn egg, dispenser, command), and on what they
+     * convert or split into. Killing or curing such a mob earns nothing. Copied on conversion by NeoForge.
+     */
+    public static final Supplier<AttachmentType<Boolean>> UNEARNED = ATTACHMENT_TYPES.register("unearned",
+            () -> AttachmentType.builder(() -> Boolean.FALSE)
+                    .serialize(com.mojang.serialization.Codec.BOOL.fieldOf("unearned"), Boolean::booleanValue)
+                    .copyOnDeath().build());
+
     /** Working state of the duty AI; not saved. */
     public static final Supplier<AttachmentType<DutyState>> DUTY_STATE = ATTACHMENT_TYPES.register("duty_state",
             () -> AttachmentType.builder(DutyState::new).build());

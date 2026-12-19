@@ -119,13 +119,23 @@ public final class GarrisonData extends SavedData {
         if (territories.remove(id) != null) setDirty();
     }
 
-    /** A player already known to the mod, by last known name; never asks Mojang. */
-    public Optional<UUID> knownPlayerByName(String name) {
-        if (name.isEmpty()) return Optional.empty();
+    /** Players already known to the mod under this name (case-insensitive); never asks Mojang. */
+    public List<UUID> knownPlayersByName(String name) {
+        List<UUID> found = new ArrayList<>();
+        if (name.isEmpty()) return found;
         for (Map.Entry<UUID, PlayerStanding> e : standings.entrySet()) {
-            if (e.getValue().lastKnownName().equalsIgnoreCase(name)) return Optional.of(e.getKey());
+            if (e.getValue().lastKnownName().equalsIgnoreCase(name)) found.add(e.getKey());
         }
-        return Optional.empty();
+        return found;
+    }
+
+    /** Login: this account now owns the name; any other standing that still carries it forgets it. */
+    public void recordName(UUID player, String name) {
+        if (name.isEmpty()) return;
+        for (UUID other : knownPlayersByName(name)) {
+            if (!other.equals(player)) updateStanding(other, s -> s.withLastKnownName(""));
+        }
+        if (!standing(player).lastKnownName().equals(name)) updateStanding(player, s -> s.withLastKnownName(name));
     }
 
     public PlayerStanding standing(UUID player) {
