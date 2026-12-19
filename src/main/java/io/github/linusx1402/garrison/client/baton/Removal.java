@@ -1,0 +1,51 @@
+package io.github.linusx1402.garrison.client.baton;
+
+import io.github.linusx1402.garrison.model.Area;
+import io.github.linusx1402.garrison.model.AreaEntry;
+import io.github.linusx1402.garrison.model.CircleArea;
+import io.github.linusx1402.garrison.model.Post;
+import io.github.linusx1402.garrison.model.RectArea;
+import io.github.linusx1402.garrison.model.Territory;
+import net.minecraft.core.BlockPos;
+import org.jetbrains.annotations.Nullable;
+
+/** What the Remove mode would delete for a given aimed-at block: points first, then the smallest area. */
+public sealed interface Removal {
+    record OfPost(Post post) implements Removal {}
+
+    record OfPatrolPoint(int index, BlockPos pos) implements Removal {}
+
+    record OfArea(AreaEntry entry) implements Removal {}
+
+    /** {@code block} is the block the crosshair hit; points stand on top of it, so one above also matches. */
+    static @Nullable Removal find(Territory territory, int x, int y, int z) {
+        for (Post post : territory.posts()) {
+            if (aims(post.pos(), x, y, z)) return new OfPost(post);
+        }
+        for (int i = 0; i < territory.patrol().size(); i++) {
+            if (aims(territory.patrol().get(i), x, y, z)) return new OfPatrolPoint(i, territory.patrol().get(i));
+        }
+        AreaEntry best = null;
+        double bestVolume = Double.POSITIVE_INFINITY;
+        for (AreaEntry entry : territory.areas()) {
+            if (!entry.area().contains(x, y, z)) continue;
+            double volume = volume(entry.area());
+            if (volume < bestVolume) {
+                best = entry;
+                bestVolume = volume;
+            }
+        }
+        return best == null ? null : new OfArea(best);
+    }
+
+    private static boolean aims(BlockPos spot, int x, int y, int z) {
+        return spot.getX() == x && spot.getZ() == z && (spot.getY() == y || spot.getY() == y + 1);
+    }
+
+    static double volume(Area area) {
+        return switch (area) {
+            case RectArea r -> (double) r.sizeX() * r.sizeY() * r.sizeZ();
+            case CircleArea c -> Math.PI * c.radius() * c.radius() * (c.maxY() - c.minY() + 1);
+        };
+    }
+}

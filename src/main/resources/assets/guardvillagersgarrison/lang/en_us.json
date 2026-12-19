@@ -69,5 +69,28 @@
 
   "_s10_screens": "",
 
-  "_s11_baton": ""
+  "_s11_baton": "",
+  "key.category.guardvillagersgarrison.baton": "Garrison Baton",
+  "key.guardvillagersgarrison.baton_height": "Baton: adjust height (hold, then scroll)",
+  "message.guardvillagersgarrison.baton.hint": "Select a territory at a Garrison Board first (commanders only).",
+  "message.guardvillagersgarrison.baton.aim": "Aim at a block.",
+  "message.guardvillagersgarrison.baton.nothing_there": "Nothing to remove there.",
+  "message.guardvillagersgarrison.baton.mode.rectangle": "Rectangle",
+  "message.guardvillagersgarrison.baton.mode.circle": "Circle",
+  "message.guardvillagersgarrison.baton.mode.post": "Post",
+  "message.guardvillagersgarrison.baton.mode.patrol": "Patrol",
+  "message.guardvillagersgarrison.baton.mode.remove": "Remove",
+  "message.guardvillagersgarrison.baton.status": "%1$s: %2$s",
+  "message.guardvillagersgarrison.baton.status_height": "%1$s: %2$s | y %3$s to %4$s (%5$s high)",
+  "message.guardvillagersgarrison.baton.invalid": "%1$s: %2$s",
+  "message.guardvillagersgarrison.baton.status.rect_first": "click the first corner (sneak + scroll: mode)",
+  "message.guardvillagersgarrison.baton.status.rect_second": "click the opposite corner (%1$s x %2$s)",
+  "message.guardvillagersgarrison.baton.status.circle_first": "click the centre, radius %1$s (sneak + scroll: mode)",
+  "message.guardvillagersgarrison.baton.status.circle_second": "scroll for radius %1$s, click to confirm",
+  "message.guardvillagersgarrison.baton.status.post": "click a block to place a post",
+  "message.guardvillagersgarrison.baton.status.patrol": "click a block to add patrol point %1$s",
+  "message.guardvillagersgarrison.baton.status.remove_none": "aim at an area, post or patrol point",
+  "message.guardvillagersgarrison.baton.status.remove_post": "click to remove this post",
+  "message.guardvillagersgarrison.baton.status.remove_patrol": "click to remove patrol point %1$s",
+  "message.guardvillagersgarrison.baton.status.remove_area": "click to remove this area"
 }
