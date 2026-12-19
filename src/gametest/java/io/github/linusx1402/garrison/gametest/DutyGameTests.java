@@ -119,6 +119,8 @@ public final class DutyGameTests {
         <T extends Mob> T spawn(EntityType<T> type, BlockPos pos, Consumer<T> setup) {
             T mob = type.create(level, EntitySpawnReason.COMMAND);
             mob.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+            // Mock players from other tests stay in the world; without this a far-away mob despawns under them.
+            mob.setPersistenceRequired();
             setup.accept(mob);
             level.addFreshEntity(mob);
             spawned.add(mob);

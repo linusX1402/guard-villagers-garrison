@@ -155,7 +155,7 @@ public final class ReputationGameTests {
         ServerPlayer p = player(helper);
         ServerLevel level = helper.getLevel();
         Zombie zombie = EntityTypes.ZOMBIE.create(level, EntitySpawnReason.NATURAL);
-        zombie.snapTo(2_000_000.5, 100, 2_000_000.5, 0, 0);
+        zombie.snapTo(3_000_000.5, 100, 3_000_000.5, 0, 0);
         zombie.die(level.damageSources().playerAttack(p));
         check(helper, standing(helper, p).equals(PlayerStanding.EMPTY) || standing(helper, p).defenceKills() == 0,
                 "kills outside settlements earn nothing, got " + standing(helper, p));

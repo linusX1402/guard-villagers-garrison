@@ -2,7 +2,7 @@ package io.github.linusx1402.garrison.block;
 
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.SettlementKind;
-import java.util.Optional;
+import io.github.linusx1402.garrison.settlement.SettlementDetector;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -44,21 +44,9 @@ public class GarrisonBoardBlock extends HorizontalDirectionalBlock {
 
     /** Joins the settlement covering the board, or founds a BOARD settlement. Breaking the board deletes nothing. */
     private static void registerBoardSettlement(ServerLevel level, BlockPos pos) {
-        GarrisonData data = GarrisonData.get(level.getServer());
-        // Village detection may not have run yet, so ask it first; falls back to a BOARD settlement.
-        Optional<BlockPos> village = findVillageCenterNear(level, pos);
-        if (village.isPresent()) {
-            data.registerSettlement(SettlementKind.VILLAGE, level.dimension(), village.get());
-        }
-        data.registerSettlement(SettlementKind.BOARD, level.dimension(), pos);
-    }
-
-    /**
-     * Call site for SettlementDetector (S04): return the bell or centre of a vanilla village near {@code pos}.
-     * Empty until the detector is merged.
-     */
-    private static Optional<BlockPos> findVillageCenterNear(ServerLevel level, BlockPos pos) {
-        return Optional.empty();
+        // The detector returns a known settlement or registers a village not seen before, so one settlement results.
+        if (SettlementDetector.findOrRegister(level, pos).isPresent()) return;
+        GarrisonData.get(level.getServer()).registerSettlement(SettlementKind.BOARD, level.dimension(), pos);
     }
 
     @Override
