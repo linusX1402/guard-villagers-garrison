@@ -1,0 +1,67 @@
+# Guard Villagers: Garrison - decisions
+
+Agreed on 2026-12-19. Where this file and `guard_villagers_expansion_design_v0.5.md` disagree, this file wins.
+
+## Project
+
+| Topic | Decision |
+|---|---|
+| Name / mod ID | Guard Villagers: Garrison / `guardvillagersgarrison` |
+| Form | Separate NeoForge mod that depends on Guard Villagers 6.x, Minecraft 26.4.x |
+| Audience | Public release, singleplayer and servers |
+| License | MIT |
+| Language | English only at first, all text translatable |
+| Textures | Original placeholders, listed in `TODO.md` with location, purpose and size. Never copy base mod assets (all rights reserved) |
+| Repository | Private on GitHub |
+| Decision log | This file only, not the licosa wiki |
+| Toolchain | JDK 25 (Temurin), NeoForge 26.4.x |
+
+## First version
+
+In scope: home position, reputation and commander rank, Garrison Board, baton with area preview, territories, assignment, roles (area guard, post guard, simple patrol).
+
+Later: dormant follower recovery, mounted guards, barracks structure, patrol pairs, night watch, reinforcements, painted walkways, skill progression.
+
+## Rank and reputation
+
+- Commander rank is **global for the whole world and permanent** once earned. This replaces the per-settlement rule in the design document.
+- To earn it: reach the reputation threshold, complete one defence service (a raid, or enough hostile kills), then confirm at a Garrison Board.
+- Target effort: a few in-game days of trading and defending, or one won raid plus some trading. Configurable.
+- Reputation is **one global score per player**, stored by our mod. Vanilla trading, curing and crimes feed into it.
+- Diminishing returns: the activity multiplier is global, the general help multiplier is per village. Floor 1%, gradual recovery over time, raids decay hardest.
+
+## Settlements
+
+- Villages are detected automatically, so villages without a board still count.
+- A Garrison Board can also turn any other place, such as a castle, into a settlement.
+- A detected village is registered once with a saved ID at its bell or center. Later detections near that point count as the same village. A board placed inside it joins that village instead of creating a second one.
+
+## Command permissions
+
+- Commanders can order unclaimed guards and their own guards. Another player's guards need that player's permission.
+- Without the rank, a player can give their own recruits simple orders only: follow, stay, set home.
+- Our mod stores its own commander per guard. The base mod changes its owner whenever someone opens a guard's inventory, so that value is not used for authority.
+- Following works for commanders and for a player's own recruits without Hero of the Village.
+- Inventory access stays as in the base mod.
+
+## Board and baton
+
+- Board (craftable): standing, guard list, names, assignments, roles, rank confirmation.
+- Baton (craftable, works only with the rank; the item may change later): draws areas, places posts and patrol points, assigns a clicked guard.
+- Areas: rectangle from two corners, or circle from center and scrolled radius. Sneak-scroll switches mode. Height is adjustable.
+
+## Guard behaviour
+
+- One territory and one role per guard. A territory can have many separate areas.
+- Guards chase a limited, configurable distance outside their territory, then return. Posted guards have a much shorter limit.
+- Unassigned village guards automatically get a home at their village.
+
+## Base mod facts (source read at commit b7776ef)
+
+- Code is MIT, assets are all rights reserved.
+- Following already teleports at 12 blocks or more, but only when the guard has no target and the owner is loaded in the same level.
+- Following requires Hero of the Village by default (`followHero`).
+- Inventory access needs reputation 15, Hero of the Village, or being the stored owner.
+- A single patrol position per guard already exists (`PatrolPos`, `Patrolling`).
+- The server does not check permission in `GuardSetPatrolPosPacket`.
+- Guards spawn at configured village pieces, 6 per village by default.
