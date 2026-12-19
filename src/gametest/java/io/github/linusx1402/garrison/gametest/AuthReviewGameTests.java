@@ -97,6 +97,9 @@ public final class AuthReviewGameTests {
         register(event, "fix_l2_spectator_and_dead_refused", 60, AuthReviewGameTests::l2);
         register(event, "fix_l3_led_guard_stays_claimed", 60, AuthReviewGameTests::l3);
         register(event, "fix_l5_moved_home_guard_keeps_home", 4000, AuthReviewGameTests::l5);
+        register(event, "fix_r2_revoked_follow_keeps_home", 4000, AuthReviewGameTests::r2);
+        register(event, "fix_r3_away_clears_when_back", 4000, AuthReviewGameTests::r3);
+        register(event, "fix_m2_mark_survives_save", 60, AuthReviewGameTests::m2Save);
         register(event, "fix_l7_trust_by_name", 60, AuthReviewGameTests::l7);
         register(event, "fix_l8_acting_state_everywhere", 60, AuthReviewGameTests::l8Acting);
         register(event, "fix_l8_leader_branch", 60, AuthReviewGameTests::l8Leader);
@@ -232,6 +235,8 @@ public final class AuthReviewGameTests {
         helper.startSequence()
                 .thenWaitUntil(() -> expect(helper, !stale.isFollowing() && duty(stale).leader().isEmpty(),
                         "the periodic check ends a follow whose leader lost the trust"))
+                // The checks of different guards run on different ticks (every 20); let the others have their turn.
+                .thenIdle(25)
                 .thenExecute(() -> {
                     expect(helper, fine.isFollowing() && ownLeader.isFollowing(),
                             "a trusted leader and the commander themselves keep following");
@@ -310,8 +315,9 @@ public final class AuthReviewGameTests {
         helper.succeed();
     }
 
-    private static void cure(GameTestHelper helper, ServerPlayer p, EntitySpawnReason reason) throws ReflectiveOperationException {
+    private static void cure(GameTestHelper helper, ServerPlayer p, EntitySpawnReason reason, boolean inBoat) throws ReflectiveOperationException {
         ZombieVillager zombie = helper.spawn(EntityTypes.ZOMBIE_VILLAGER, BlockPos.ZERO, reason);
+        if (inBoat) zombie.startRiding(helper.spawn(EntityTypes.OAK_BOAT, BlockPos.ZERO), true, false);
         Method start = ZombieVillager.class.getDeclaredMethod("startConverting", UUID.class, int.class);
         start.setAccessible(true);
         start.invoke(zombie, p.getUUID(), 100);
@@ -324,9 +330,14 @@ public final class AuthReviewGameTests {
         settlementHere(helper);
         ServerPlayer p = inLevel(helper, GameType.SURVIVAL);
         try {
-            cure(helper, p, EntitySpawnReason.SPAWN_ITEM_USE);
+            cure(helper, p, EntitySpawnReason.SPAWN_ITEM_USE, false);
             expect(helper, standing(helper, p).reputation() == 0, "curing an egg-spawned zombie villager pays nothing, got " + standing(helper, p));
-            cure(helper, p, EntitySpawnReason.NATURAL);
+            // A marked one in a boat is dismounted somewhere else than where it stood: still unearned.
+            cure(helper, p, EntitySpawnReason.SPAWN_ITEM_USE, true);
+            expect(helper, standing(helper, p).reputation() == 0, "an egg-spawned zombie villager cured in a boat pays nothing, got " + standing(helper, p));
+            // A marked one standing beside a natural one must not withhold the natural one's reward.
+            helper.spawn(EntityTypes.ZOMBIE_VILLAGER, BlockPos.ZERO, EntitySpawnReason.SPAWN_ITEM_USE);
+            cure(helper, p, EntitySpawnReason.NATURAL, false);
         } catch (ReflectiveOperationException e) {
             throw new AssertionError(e);
         }
@@ -415,6 +426,14 @@ public final class AuthReviewGameTests {
         expect(helper, !Gates.followPacket(new GuardFollowPacket(own.getId()), context(dead)) && !own.isFollowing(), "dead sender: follow packet");
         GuardDuty before = duty(own);
         expect(helper, !Gates.patrolPacket(new GuardSetPatrolPosPacket(own.getId(), true), context(dead)) && duty(own).equals(before), "dead sender: patrol packet");
+        // The case the isActing line exists for: a dead Hero of the Village at an unclaimed guard (base route).
+        ServerPlayer deadHero = player(helper, false);
+        deadHero.addEffect(new MobEffectInstance(MobEffects.HERO_OF_THE_VILLAGE, 600));
+        Guard unclaimed = guard(helper, GuardDuty.UNASSIGNED);
+        open(deadHero, unclaimed);
+        deadHero.setHealth(0);
+        expect(helper, !Gates.followPacket(new GuardFollowPacket(unclaimed.getId()), context(deadHero)), "dead Hero: follow packet");
+        expect(helper, !Gates.patrolPacket(new GuardSetPatrolPosPacket(unclaimed.getId(), true), context(deadHero)), "dead Hero: patrol packet");
         helper.succeed();
     }
 
@@ -603,5 +622,73 @@ public final class AuthReviewGameTests {
         expect(helper, !create && !edit && !rename && !trust, "operators get no territory or trust powers without the rank");
         expect(helper, data(helper).territory(t.id()).orElseThrow().name().equals("T"), "the territory is unchanged");
         helper.succeed();
+    }
+
+    // ---- follow-up fixes -------------------------------------------------------------------------------------
+
+    private static void m2Save(GameTestHelper helper) {
+        var access = helper.getLevel().registryAccess();
+        Zombie farmed = helper.spawn(EntityTypes.ZOMBIE, BlockPos.ZERO, EntitySpawnReason.SPAWNER);
+        Zombie natural = helper.spawn(EntityTypes.ZOMBIE, BlockPos.ZERO, EntitySpawnReason.NATURAL);
+        for (Zombie source : new Zombie[]{farmed, natural}) {
+            var out = net.minecraft.world.level.storage.TagValueOutput.createWithContext(net.minecraft.util.ProblemReporter.DISCARDING, access);
+            source.saveWithoutId(out);
+            Zombie loaded = EntityTypes.ZOMBIE.create(helper.getLevel(), EntitySpawnReason.LOAD);
+            loaded.load(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING, access, out.buildResult()));
+            expect(helper, loaded.getData(ModAttachments.UNEARNED) == (source == farmed),
+                    (source == farmed ? "the mark survives save and load" : "an unmarked mob stays unmarked"));
+        }
+        helper.succeed();
+    }
+
+    /** A HOME guard far from its home, and a commander who takes away the trust of its leader. */
+    private static void r2(GameTestHelper helper) {
+        whenTicking(helper, () -> {
+            ServerPlayer commander = player(helper, true);
+            ServerPlayer friend = player(helper, true);
+            trust(helper, commander, friend);
+            BlockPos far = helper.absolutePos(new BlockPos(-400, 1, 0));
+            GuardDuty home = commandedBy(commander).withRole(GuardRole.HOME)
+                    .withHome(Optional.of(GlobalPos.of(helper.getLevel().dimension(), far)));
+            Guard loaded = guard(helper, home);
+            Guard stale = guard(helper, home.withLeader(Optional.of(UUID.randomUUID())));
+            stale.setFollowing(true);
+            // Loaded case: the friend leads it first, so the duty has seen the follow; then trust goes.
+            loaded.setFollowing(true);
+            loaded.setData(ModAttachments.GUARD_DUTY, home.withLeader(Optional.of(friend.getUUID())));
+            helper.startSequence()
+                    .thenIdle(30)
+                    .thenExecute(() -> expect(helper, TrustService.remove(commander, friend.getUUID()).success(), "trust removed"))
+                    .thenWaitUntil(() -> expect(helper, DutyState.of(loaded).isAway() && DutyState.of(stale).isAway(),
+                            "both guards count as away, loaded=" + DutyState.of(loaded).isAway() + " stale=" + DutyState.of(stale).isAway()))
+                    .thenExecute(() -> {
+                        expect(helper, duty(loaded).home().equals(home.home()), "loaded guard keeps the commander's home: " + duty(loaded));
+                        expect(helper, duty(stale).home().equals(home.home()), "unloaded guard keeps the commander's home: " + duty(stale));
+                        done(helper);
+                    });
+        });
+    }
+
+    /** An away guard that is carried back into range is no longer away. */
+    private static void r3(GameTestHelper helper) {
+        BlockPos spot = helper.absolutePos(new BlockPos(2, 1, 2));
+        BlockPos homePos = spot.offset(200, 0, 0);
+        ServerLevel level = helper.getLevel();
+        level.setChunkForced(homePos.getX() >> 4, homePos.getZ() >> 4, true);
+        ServerPlayer commander = player(helper, true);
+        whenTicking(helper, () -> {
+            GuardDuty home = commandedBy(commander).withRole(GuardRole.HOME)
+                    .withHome(Optional.of(GlobalPos.of(level.dimension(), homePos)));
+            Guard guard = guard(helper, home);
+            helper.startSequence()
+                    .thenWaitUntil(() -> expect(helper, DutyState.of(guard).isAway(), "the guard first counts as away"))
+                    .thenExecute(() -> guard.teleportTo(homePos.getX() + 0.5, homePos.getY() + 2, homePos.getZ() + 0.5))
+                    .thenWaitUntil(() -> expect(helper, level.isPositionEntityTicking(homePos) && !DutyState.of(guard).isAway(),
+                            "brought home, the guard is no longer away"))
+                    .thenExecute(() -> {
+                        level.setChunkForced(homePos.getX() >> 4, homePos.getZ() >> 4, false);
+                        done(helper);
+                    });
+        });
     }
 }

@@ -7,7 +7,6 @@ import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Activity;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.registry.ModAttachments;
-import net.minecraft.world.entity.monster.zombie.ZombieVillager;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
@@ -55,6 +54,9 @@ public final class ReputationEvents {
     /** Last game tick at which a (player, kind) pair was handled. Bounded by players times kinds. */
     private static final Map<Seen, Long> LAST_SEEN = new HashMap<>();
 
+    /** Cured villagers waiting for their conversion event, which names the zombie villager they came from. */
+    private static final Map<Entity, ServerPlayer> PENDING_CURES = new java.util.WeakHashMap<>();
+
     private ReputationEvents() {}
 
     /** Called from the {@code ServerLevel.onReputationEvent} mixin. Never throws: vanilla must run on regardless. */
@@ -64,7 +66,8 @@ public final class ReputationEvents {
             if (type == ReputationEventType.TRADE) {
                 reward(player, Activity.TRADE, target, level);
             } else if (type == ReputationEventType.ZOMBIE_VILLAGER_CURED) {
-                reward(player, Activity.CURE, target, level);
+                // Paid in onConversion, which knows the real source; the cure event fires first.
+                if (target instanceof Entity villager) PENDING_CURES.put(villager, player);
             } else if (type == ReputationEventType.VILLAGER_HURT) {
                 crime(player, type.toString(), GarrisonConfig.PENALTY_HURT.get());
             } else if (type == ReputationEventType.VILLAGER_KILLED) {
@@ -77,7 +80,6 @@ public final class ReputationEvents {
     }
 
     private static void reward(ServerPlayer player, Activity activity, ReputationEventHandler target, ServerLevel level) {
-        if (activity == Activity.CURE && curedFromUnearnedSource(target, level)) return;
         if (!firstThisTick(player, activity.name())) return;
         BlockPos at = target instanceof Entity e ? e.blockPosition() : player.blockPosition();
         ReputationService.reward(player, activity, settlementAt(level, at));
@@ -143,24 +145,23 @@ public final class ReputationEvents {
     /** NeoForge copies attachments on conversion; this covers the cases where that copy comes too late. */
     @SubscribeEvent
     static void onConversion(LivingConversionEvent.Post event) {
-        if (event.getEntity() instanceof Mob from && event.getOutcome() instanceof Mob to && isUnearned(from)) markUnearned(to);
+        ServerPlayer curer = PENDING_CURES.remove(event.getOutcome());
+        boolean unearned = event.getEntity() instanceof Mob from && isUnearned(from);
+        if (unearned && event.getOutcome() instanceof Mob to) markUnearned(to);
+        if (curer != null && !unearned && event.getOutcome() instanceof ReputationEventHandler villager
+                && event.getOutcome().level() instanceof ServerLevel level) {
+            try {
+                reward(curer, Activity.CURE, villager, level);
+            } catch (RuntimeException e) {
+                LOGGER.error("Garrison could not process a cure", e);
+            }
+        }
     }
 
     /** Slime and magma cube children are as farmable as their parent. */
     @SubscribeEvent
     static void onSplit(MobSplitEvent event) {
         if (isUnearned(event.getParent())) event.getChildren().forEach(ReputationEvents::markUnearned);
-    }
-
-    /**
-     * The cure event fires before NeoForge copies attachments to the new villager, while the zombie villager still
-     * stands at the same spot. Find it there.
-     */
-    private static boolean curedFromUnearnedSource(ReputationEventHandler target, ServerLevel level) {
-        if (!(target instanceof Entity villager)) return false;
-        if (villager instanceof Mob mob && isUnearned(mob)) return true;
-        return !level.getEntitiesOfClass(ZombieVillager.class, villager.getBoundingBox().inflate(0.5),
-                z -> !z.isRemoved() && isUnearned(z)).isEmpty();
     }
 
     @SubscribeEvent
@@ -191,6 +192,7 @@ public final class ReputationEvents {
 
     @SubscribeEvent
     static void onServerStopped(ServerStoppedEvent event) {
+        PENDING_CURES.clear();
         LAST_SEEN.clear();
     }
 }

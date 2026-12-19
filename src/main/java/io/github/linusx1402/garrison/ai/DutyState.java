@@ -47,6 +47,12 @@ public final class DutyState {
         return guard.getData(ModAttachments.DUTY_STATE);
     }
 
+    /** Called when trust removal ends a follow: a guard left far away counts as away, it is not dismissed. */
+    public void followRevoked() {
+        wasFollowing = false;
+        checkDistance = true;
+    }
+
     /** True for an assigned guard that waits where it was dismissed because its assignment is too far away. */
     public boolean isAway() {
         return awaySpot != null;
@@ -114,6 +120,7 @@ public final class DutyState {
                 // A released guard settles here; a newly assigned one sets out for its new place.
                 checkDistance = duty.role() == GuardRole.HOME;
             }
+            if (awaySpot != null) releaseIfBack(guard, duty, level, data);
             if (!guard.isPatrolling()) settleIfStranded(guard, duty, level, data, dismissed);
         } else {
             clearAway();
@@ -201,6 +208,15 @@ public final class DutyState {
             }
         }
         checkDistance = false;
+    }
+
+    /** An away guard that was brought back into range goes back to its normal zone. */
+    private void releaseIfBack(Guard guard, GuardDuty duty, ServerLevel level, GarrisonData data) {
+        DutyZone zone = DutyZone.of(duty, data).orElse(null);
+        if (zone != null && zone.dimension().equals(level.dimension())
+                && zone.returnDistance(guard.blockPosition()) <= GarrisonConfig.MAX_RETURN_DISTANCE.get()) {
+            clearAway();
+        }
     }
 
     private void clearAway() {

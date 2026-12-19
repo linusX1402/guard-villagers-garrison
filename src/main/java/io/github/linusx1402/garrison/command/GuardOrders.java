@@ -145,6 +145,8 @@ public final class GuardOrders {
     /** The leader lost the commander's trust: stop at once, without any order from a player. */
     public static void endUntrustedFollow(Guard guard) {
         endFollowing(guard);
+        // Not a dismissal: the commander did not send the guard away, so its stored home must survive.
+        io.github.linusx1402.garrison.ai.DutyState.of(guard).followRevoked();
         clearLeader(guard);
     }
 
