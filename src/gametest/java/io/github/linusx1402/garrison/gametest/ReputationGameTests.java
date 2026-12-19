@@ -26,6 +26,7 @@ import net.minecraft.world.entity.raid.Raid;
 import net.minecraft.world.entity.raid.Raider;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.level.GameType;
+import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
@@ -34,7 +35,8 @@ import tallestegg.guardvillagers.GuardEntityType;
 import tallestegg.guardvillagers.common.entities.Guard;
 
 /** S05: reputation sources, decay, rank rules. Every test uses a fresh mock player, so standings never overlap. */
-@EventBusSubscriber(modid = GarrisonMod.MOD_ID)
+// Dedicated-server dist only: the integrated server of runClient would otherwise sync these tests to the client and fail the join.
+@EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
 public final class ReputationGameTests {
     private ReputationGameTests() {}
 
