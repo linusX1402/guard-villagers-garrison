@@ -30,6 +30,8 @@ Later: dormant follower recovery, mounted guards, barracks structure, patrol pai
 - Target effort: a few in-game days of trading and defending, or one won raid plus some trading. Configurable.
 - Reputation is **one global score per player**, stored by our mod. Vanilla trading, curing and crimes feed into it.
 - Diminishing returns: the activity multiplier is global, the general help multiplier is per village. Floor 1%, gradual recovery over time, raids decay hardest.
+- Creative, spectator and fake players neither earn nor lose reputation. Mobs from spawners, spawn eggs, dispensers and commands give nothing.
+- Only players who get the vanilla raid win (they killed a raider) are credited for a raid.
 
 ## Settlements
 
@@ -56,6 +58,7 @@ Later: dormant follower recovery, mounted guards, barracks structure, patrol pai
 - One territory and one role per guard. A territory can have many separate areas.
 - Guards chase a limited, configurable distance outside their territory, then return. Posted guards have a much shorter limit.
 - Unassigned village guards automatically get a home at their village.
+- A guard that cannot reach its post waits beside it and retries every 10 seconds instead of wandering off.
 
 ## Base mod facts (source read at commit b7776ef)
 
