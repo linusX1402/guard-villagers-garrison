@@ -2,6 +2,11 @@
   "_s04_ai": "",
 
   "_s05_reputation": "",
+  "garrison.reputation.rank_ready": "You have earned enough trust to command guards. Confirm your rank at a Garrison Board.",
+  "garrison.command.reputation.get": "%1$s has %2$s reputation",
+  "garrison.command.reputation.get.commander": "%1$s has %2$s reputation and is a commander",
+  "garrison.command.reputation.set": "%1$s now has %2$s reputation",
+  "garrison.command.commander.grant": "%1$s is now a commander",
 
   "_s06_orders": "",
 
