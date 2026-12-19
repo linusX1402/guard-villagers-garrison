@@ -22,6 +22,9 @@
   "commands.guardvillagersgarrison.release.done": "Released %s guard(s).",
 
   "_s07_content": "",
+  "block.guardvillagersgarrison.garrison_board": "Garrison Board",
+  "item.guardvillagersgarrison.baton": "Commander's Baton",
+  "itemGroup.guardvillagersgarrison": "Guard Villagers: Garrison",
 
   "_s08_network": "",
 

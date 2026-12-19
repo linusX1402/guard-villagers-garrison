@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/orientable_with_bottom",
+  "textures": {
+    "front": "guardvillagersgarrison:block/garrison_board_front",
+    "side": "guardvillagersgarrison:block/garrison_board_side",
+    "top": "guardvillagersgarrison:block/garrison_board_top",
+    "bottom": "minecraft:block/oak_planks"
+  }
+}
