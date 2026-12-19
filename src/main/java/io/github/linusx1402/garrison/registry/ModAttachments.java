@@ -1,6 +1,7 @@
 package io.github.linusx1402.garrison.registry;
 
 import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.ai.DutyState;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import java.util.function.Supplier;
 import net.minecraft.world.level.storage.ValueInput;
@@ -22,6 +23,10 @@ public final class ModAttachments {
     /** Saved with the guard; no sync handler, so it never leaves the server. */
     public static final Supplier<AttachmentType<GuardDuty>> GUARD_DUTY = ATTACHMENT_TYPES.register("guard_duty",
             () -> AttachmentType.builder(() -> GuardDuty.UNASSIGNED).serialize(new DutySerializer()).build());
+
+    /** Working state of the duty AI; not saved. */
+    public static final Supplier<AttachmentType<DutyState>> DUTY_STATE = ATTACHMENT_TYPES.register("duty_state",
+            () -> AttachmentType.builder(DutyState::new).build());
 
     private ModAttachments() {}
 
