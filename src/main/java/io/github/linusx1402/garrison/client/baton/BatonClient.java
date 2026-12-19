@@ -186,9 +186,11 @@ public final class BatonClient implements ClientListener {
         }
         Component text = flash != null && tick < flashUntil ? flash : status(held, evaluate(1.0F));
         if (!text.equals(lastStatus) || tick - lastStatusTick >= STATUS_REFRESH_TICKS) {
-            lastStatus = text;
-            lastStatusTick = tick;
-            io.github.linusx1402.garrison.client.WrappedOverlay.show(text);
+            // Held back while a foreign overlay message is on the bar; then we simply try again next tick.
+            if (io.github.linusx1402.garrison.client.WrappedOverlay.showStatus(text, !text.equals(lastStatus))) {
+                lastStatus = text;
+                lastStatusTick = tick;
+            }
         }
     }
 

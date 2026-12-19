@@ -33,9 +33,44 @@ public final class WrappedOverlay {
 
     private WrappedOverlay() {}
 
-    public static void show(Component text) {
+    /** Implemented by the Hud through a mixin: drops the vanilla overlay message. */
+    public interface VanillaOverlay {
+        void garrison$clearVanillaOverlay();
+    }
+
+    private static long foreignUntil;
+    private static long clock;
+
+    /** A message of ours that must show now (server refusals): it replaces whatever is on the bar. */
+    public static void show(Component text, boolean narrate) {
         message = text;
         ticksLeft = TICKS;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.gui != null) ((VanillaOverlay) mc.gui.hud).garrison$clearVanillaOverlay();
+        if (narrate) mc.getNarrator().saySystemQueued(text);
+    }
+
+    /**
+     * The baton's periodic status. Does not wipe a foreign message that is still on the bar.
+     * @return false when it was held back, so the caller tries again next tick
+     */
+    public static boolean showStatus(Component text, boolean narrate) {
+        if (clock < foreignUntil) return false;
+        show(text, narrate);
+        return true;
+    }
+
+    /** Called when anything else sets a vanilla overlay message: the newest message wins. */
+    public static void onForeign() {
+        message = null;
+        ticksLeft = 0;
+        foreignUntil = clock + TICKS;
+    }
+
+    public static void clear() {
+        message = null;
+        ticksLeft = 0;
+        foreignUntil = 0;
     }
 
     @SubscribeEvent
@@ -45,15 +80,21 @@ public final class WrappedOverlay {
 
     @SubscribeEvent
     static void tick(ClientTickEvent.Post event) {
+        if (!Minecraft.getInstance().isPaused()) clock++;
         if (ticksLeft > 0 && !Minecraft.getInstance().isPaused()) ticksLeft--;
     }
 
-    /** Overlay messages from the server (refusals, confirmations) come here, not to the one-line vanilla bar. */
+    /** Our own overlay messages from the server come here; everything else is left to vanilla and other mods. */
     @SubscribeEvent
     static void onSystemMessage(ClientChatReceivedEvent.System event) {
-        if (!event.isOverlay()) return;
-        show(event.getMessage());
+        if (!event.isOverlay() || !OwnMessages.isOurs(event.getMessage())) return;
+        show(event.getMessage(), true); // cancelling skips vanilla's narration, so narrate here
         event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    static void onLogout(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
+        clear();
     }
 
     private static void render(GuiGraphicsExtractor graphics) {

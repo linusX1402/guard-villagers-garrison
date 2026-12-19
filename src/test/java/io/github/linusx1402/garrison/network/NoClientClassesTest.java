@@ -26,7 +26,8 @@ class NoClientClassesTest {
         try (Stream<Path> files = Files.walk(root)) {
             scanned = files.filter(p -> p.toString().replace('\\', '/').contains("/garrison/")
                     && p.toString().endsWith(".class")
-                    && !p.toString().replace('\\', '/').contains("/garrison/client/")).toList();
+                    && !p.toString().replace('\\', '/').contains("/garrison/client/")
+                    && !p.toString().replace('\\', '/').contains("/garrison/mixin/client/")).toList(); // client-only mixins
         }
         assertTrue(scanned.size() > 40, "scanned the mod's common classes");
         assertNotNull(GuardInteractionEvents.class);

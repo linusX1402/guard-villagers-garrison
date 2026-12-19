@@ -17,6 +17,9 @@ config="guardvillagersgarrison.reputation.mixins.json"
 [[mixins]]
 config="guardvillagersgarrison.basemod.mixins.json"
 
+[[mixins]]
+config="guardvillagersgarrison.client.mixins.json"
+
 [[dependencies.${mod_id}]]
     modId="neoforge"
     type="required"
