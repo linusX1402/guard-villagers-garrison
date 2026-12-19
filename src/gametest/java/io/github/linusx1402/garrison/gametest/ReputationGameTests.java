@@ -51,6 +51,9 @@ public final class ReputationGameTests {
         register(event, "rep_penalties_keep_rank", ReputationGameTests::penaltiesKeepRank);
         register(event, "rep_guard_crimes", ReputationGameTests::guardCrimes);
         register(event, "rep_confirm_needs_both", ReputationGameTests::confirmNeedsBoth);
+        register(event, "rep_commands_operator", ReputationGameTests::commandsAsOperator);
+        register(event, "rep_commands_refused", ReputationGameTests::commandsRefusedWithoutPermission);
+        register(event, "rep_grant_permanent", ReputationGameTests::grantIsPermanent);
         register(event, "rep_ineligible_players", ReputationGameTests::ineligiblePlayers);
     }
 
@@ -223,6 +226,82 @@ public final class ReputationGameTests {
         check(helper, ReputationService.progress(c).mayConfirm(), "both conditions met");
         check(helper, ReputationService.confirmRank(c) && ReputationService.isCommander(helper.getLevel().getServer(), c.getUUID()), "rank confirmed");
         check(helper, !ReputationService.confirmRank(c) && !ReputationService.progress(c).mayConfirm(), "second confirm is refused");
+        helper.succeed();
+    }
+
+    @SuppressWarnings("deprecation")
+    private static ServerPlayer onlinePlayer(GameTestHelper helper) {
+        ServerPlayer p = helper.makeMockServerPlayerInLevel();
+        // Mock players all share one name, so a position selector is the only way to address exactly one.
+        net.minecraft.world.phys.Vec3 at = helper.absoluteVec(new net.minecraft.world.phys.Vec3(0.5, 2, 0.5));
+        p.setPos(at);
+        return p;
+    }
+
+    private static String id(ServerPlayer p) {
+        return String.format(java.util.Locale.ROOT, "@a[x=%.2f,y=%.2f,z=%.2f,distance=..0.5,limit=1]", p.getX(), p.getY(), p.getZ());
+    }
+
+    /** Runs through the server command pipeline; a refused command simply changes nothing. */
+    private static void run(GameTestHelper helper, net.minecraft.commands.CommandSourceStack source, String command) {
+        helper.getLevel().getServer().getCommands().performPrefixedCommand(source, command);
+    }
+
+    private static net.minecraft.commands.CommandSourceStack operator(GameTestHelper helper) {
+        return helper.getLevel().getServer().createCommandSourceStack(helper.getLevel());
+    }
+
+    private static void commandsAsOperator(GameTestHelper helper) {
+        ServerPlayer target = onlinePlayer(helper);
+        String id = id(target);
+        var op = operator(helper);
+        double max = GarrisonConfig.REPUTATION_MAX.get();
+        double min = GarrisonConfig.REPUTATION_MIN.get();
+        run(helper, op, "garrison reputation set " + id + " 40");
+        check(helper, near(standing(helper, target).reputation(), 40), "set to 40, got " + standing(helper, target).reputation());
+        run(helper, op, "garrison reputation add " + id + " 15.5");
+        check(helper, near(standing(helper, target).reputation(), 55.5), "add gives 55.5, got " + standing(helper, target).reputation());
+        run(helper, op, "garrison reputation add " + id + " -10");
+        check(helper, near(standing(helper, target).reputation(), 45.5), "negative add gives 45.5");
+        run(helper, op, "garrison reputation set " + id + " 99999");
+        check(helper, near(standing(helper, target).reputation(), max), "clamped to max");
+        run(helper, op, "garrison reputation set " + id + " -99999");
+        check(helper, near(standing(helper, target).reputation(), min), "clamped to min");
+        run(helper, op, "garrison reputation get " + id);
+        check(helper, !standing(helper, target).commander(), "reputation commands never grant the rank");
+        run(helper, op, "garrison commander grant " + id);
+        check(helper, ReputationService.isCommander(helper.getLevel().getServer(), target.getUUID()), "grant makes commander");
+        helper.succeed();
+    }
+
+    private static void commandsRefusedWithoutPermission(GameTestHelper helper) {
+        ServerPlayer player = onlinePlayer(helper);
+        String id = id(player);
+        ReputationService.setReputation(player, 7);
+        PlayerStanding before = standing(helper, player);
+        net.minecraft.server.permissions.PermissionSet selectorsOnly =
+                permission -> permission.equals(net.minecraft.server.permissions.Permissions.COMMANDS_ENTITY_SELECTORS);
+        // May write entity selectors but holds no command level, so only the subcommands' own requirement can refuse.
+        var source = player.createCommandSourceStack().withPermission(selectorsOnly);
+        for (String command : new String[]{"garrison reputation get " + id, "garrison reputation set " + id + " 500",
+                "garrison reputation add " + id + " 500", "garrison commander grant " + id}) {
+            run(helper, source, command);
+        }
+        check(helper, standing(helper, player).equals(before), "standing unchanged: " + standing(helper, player));
+        // Control: the same selector works once the source is a game master, so the refusals above came from the permission.
+        run(helper, source.withPermission(net.minecraft.server.permissions.LevelBasedPermissionSet.GAMEMASTER), "garrison reputation set " + id + " 33");
+        check(helper, near(standing(helper, player).reputation(), 33), "control command works with permission, got " + standing(helper, player).reputation());
+        helper.succeed();
+    }
+
+    private static void grantIsPermanent(GameTestHelper helper) {
+        ServerPlayer target = onlinePlayer(helper);
+        String id = id(target);
+        var op = operator(helper);
+        run(helper, op, "garrison commander grant " + id);
+        run(helper, op, "garrison reputation set " + id + " -150");
+        PlayerStanding s = standing(helper, target);
+        check(helper, s.commander() && s.reputation() < GarrisonConfig.REPUTATION_THRESHOLD.get(), "rank kept below threshold: " + s);
         helper.succeed();
     }
 
