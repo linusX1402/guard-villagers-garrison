@@ -188,7 +188,7 @@ public final class BatonClient implements ClientListener {
         if (!text.equals(lastStatus) || tick - lastStatusTick >= STATUS_REFRESH_TICKS) {
             lastStatus = text;
             lastStatusTick = tick;
-            player.sendOverlayMessage(text);
+            io.github.linusx1402.garrison.client.WrappedOverlay.show(text);
         }
     }
 

@@ -224,7 +224,7 @@ public final class BoardScreen extends GarrisonScreen {
         add(create);
         y = Ui.buttons(this, cx, y + Ui.ROW_PITCH, listW, List.of(new Ui.Btn(Component.translatable(K + "create"), commander,
                 Component.translatable(K + "need_rank"), b -> {
-                    act(new BoardAction.CreateTerritory(createName.trim()));
+                    act(new BoardAction.CreateTerritory(Limits.clampName(createName)));
                     createName = "";
                 })));
         List<ScrollList.Row> rows = new ArrayList<>();
@@ -259,7 +259,7 @@ public final class BoardScreen extends GarrisonScreen {
         y += Ui.ROW_PITCH;
         boolean active = s.activeTerritory().filter(t.id()::equals).isPresent();
         y = Ui.buttons(this, x, y, w, List.of(
-                new Ui.Btn(Component.translatable(K + "rename"), entry.mayEdit(), denied, b -> act(new BoardAction.RenameTerritory(t.id(), renameName.trim()))),
+                new Ui.Btn(Component.translatable(K + "rename"), entry.mayEdit(), denied, b -> act(new BoardAction.RenameTerritory(t.id(), Limits.clampName(renameName)))),
                 new Ui.Btn(Component.translatable(active ? K + "baton_active" : K + "baton"), s.hasBaton() && entry.mayEdit(),
                         Component.translatable(s.hasBaton() ? K + "may_not_edit" : K + "need_baton"), b -> act(new BoardAction.SelectTerritory(t.id()))),
                 new Ui.Btn(Component.translatable(confirmDelete ? K + "delete_confirm" : K + "delete"), entry.mayEdit(), denied, b -> {
@@ -330,7 +330,7 @@ public final class BoardScreen extends GarrisonScreen {
         add(box);
         y = Ui.buttons(this, cx, y + Ui.ROW_PITCH, cw, List.of(new Ui.Btn(Component.translatable(K + "trust_add"), commander,
                 Component.translatable(K + "need_rank"), b -> {
-                    act(new BoardAction.AddTrust(trustName.trim()));
+                    act(new BoardAction.AddTrust(Limits.clampName(trustName)));
                     trustName = "";
                 })));
         if (s.trusted().isEmpty()) {

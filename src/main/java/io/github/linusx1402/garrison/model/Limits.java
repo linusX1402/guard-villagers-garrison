@@ -3,6 +3,13 @@ package io.github.linusx1402.garrison.model;
 /** Size limits from the plan, applied to every network list and string. */
 public final class Limits {
     public static final int NAME_LENGTH = 32;
+
+    /** Trims and cuts a typed name to the maximum, so a programmatic EditBox.setValue can never send too much. */
+    public static String clampName(String name) {
+        String t = name.trim();
+        return t.length() > NAME_LENGTH ? t.substring(0, NAME_LENGTH).trim() : t;
+    }
+
     public static final int TERRITORIES_PER_SETTLEMENT = 32;
     public static final int AREAS_PER_TERRITORY = 32;
     public static final int POSTS_PER_TERRITORY = 32;

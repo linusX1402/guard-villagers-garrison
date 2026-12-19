@@ -86,6 +86,7 @@
   "screen.guardvillagersgarrison.guard.no_territory": "No territory",
   "screen.guardvillagersgarrison.guard.unknown_territory": "Unknown territory",
   "screen.guardvillagersgarrison.guard.unclaimed": "unclaimed",
+  "screen.guardvillagersgarrison.guard.unknown_commander": "an unknown player",
   "screen.guardvillagersgarrison.guard.state": "%1$s, health %2$s/%3$s",
   "screen.guardvillagersgarrison.guard.territory": "Territory: %s",
   "screen.guardvillagersgarrison.guard.commander": "Commander: %s",

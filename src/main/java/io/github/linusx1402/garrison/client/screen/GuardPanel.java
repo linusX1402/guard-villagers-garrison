@@ -67,7 +67,8 @@ final class GuardPanel {
     }
 
     static Component commanderName(GuardEntry guard) {
-        return guard.commanderName().isEmpty() ? Component.translatable(K + "unclaimed") : Component.literal(guard.commanderName());
+        return !guard.commanderName().isEmpty() ? Component.literal(guard.commanderName())
+                : Component.translatable(K + (guard.relation() == GuardEntry.Relation.UNCLAIMED ? "unclaimed" : "unknown_commander"));
     }
 
     /** The lines of a list row: name, territory, commander. Short, so the fixed words never get cut. */
@@ -204,7 +205,7 @@ final class GuardPanel {
         host.add(box);
         y += Ui.ROW_PITCH;
         return Ui.buttons(host, x, y, w, List.of(
-                new Ui.Btn(Component.translatable(K + "rename"), b -> act(host, guard, boardPos, new GuardAction.Rename(state.name.trim()))),
+                new Ui.Btn(Component.translatable(K + "rename"), b -> act(host, guard, boardPos, new GuardAction.Rename(Limits.clampName(state.name)))),
                 new Ui.Btn(Component.translatable(state.confirmRelease ? K + "release_confirm" : K + "release"), b -> {
                     if (state.confirmRelease) {
                         state.confirmRelease = false;

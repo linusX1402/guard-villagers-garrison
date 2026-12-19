@@ -72,4 +72,36 @@ class ScreenTextBudgetTest {
         }
         assertTrue(tooLong.isEmpty(), "messages that need more than three status rows: " + tooLong);
     }
+
+    /**
+     * The baton texts are drawn by WrappedOverlay, wrapped to the GUI width minus a margin (320 - 24 = 296 px at the
+     * minimum). Every composed text, with the largest numbers, must fit four wrapped lines at worst-case glyph width,
+     * and no word may be wider than a line.
+     */
+    @Test
+    void batonTextsFitWrappedAtWidth320() throws Exception {
+        final int line = 296;
+        Map<String, com.google.gson.JsonElement> lang = lang();
+        List<String> bad = new ArrayList<>();
+        String p = "message.guardvillagersgarrison.";
+        String height = lang.get(p + "baton.status_height").getAsString()
+                .replace("%1$s", "Rectangle").replace("%3$s", "-128").replace("%4$s", "-65").replace("%5$s", "64");
+        for (var e : lang.entrySet()) {
+            String key = e.getKey();
+            if (!key.startsWith(p)) continue;
+            if (key.contains(".baton.status.") || key.equals(p + "baton.hint") || key.equals(p + "baton.aim")
+                    || key.equals(p + "baton.nothing_there") || key.startsWith(p + "territory.") || key.startsWith(p + "net.")) {
+                String text = e.getValue().getAsString();
+                if (key.contains(".baton.status.")) {
+                    text = height.replace("%2$s", text).replace("%1$s", "128").replace("%2$s", "128");
+                    text = text.replace("%1$s", "128");
+                } else {
+                    text = "Refused: " + text.replace("%1$s", "128").replace("%2$s", "128");
+                }
+                if (width(text) > 4 * line) bad.add(key + " (" + width(text) + " px)");
+                for (String word : text.split("\\s+")) if (width(word) > line) bad.add(key + ": " + word);
+            }
+        }
+        assertTrue(bad.isEmpty(), "baton texts that do not fit wrapped at width 320: " + bad);
+    }
 }
