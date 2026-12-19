@@ -1,0 +1,55 @@
+package io.github.linusx1402.garrison.client.screen;
+
+import java.util.List;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * A list row: optional icon and up to three lines. Lines hold names of unbounded length, so they are cut to the
+ * row and the full text is in the tooltip. The selected row carries a ">" marker and an outline.
+ */
+final class RowButton extends Button.Plain {
+    private final Font font;
+    private final List<Component> lines;
+    private final @Nullable Identifier icon;
+    private final boolean selected;
+
+    RowButton(int x, int y, int width, int height, ScrollList.Row row, Font font, OnPress onPress) {
+        super(x, y, width, height, row.narration(), onPress, DEFAULT_NARRATION);
+        this.font = font;
+        this.lines = row.lines();
+        this.icon = row.icon();
+        this.selected = row.selected();
+        Component all = Component.empty();
+        for (int i = 0; i < row.tooltip().size(); i++) {
+            if (i > 0) all = all.copy().append("\n");
+            all = all.copy().append(row.tooltip().get(i));
+        }
+        setTooltip(Tooltip.create(all));
+    }
+
+    @Override
+    protected void extractContents(GuiGraphicsExtractor graphics) {
+        extractDefaultSprite(graphics);
+        int left = getX() + 3;
+        if (selected) {
+            graphics.outline(getX(), getY(), getWidth(), getHeight(), 0xFFFFFF55);
+            graphics.text(font, ">", left, getY() + 3, 0xFFFFFF55);
+            left += 7;
+        }
+        if (icon != null) {
+            graphics.blitSprite(GuiPipeline.TEXTURED, icon, left, getY() + 2, 10, 10);
+        }
+        left += 12;
+        int room = getX() + getWidth() - 3 - left;
+        for (int i = 0; i < lines.size(); i++) {
+            graphics.text(font, Ui.fit(lines.get(i), font, room), left, getY() + 2 + i * 10, i == 0 && active ? 0xFFFFFFFF : 0xFFC0C0C0);
+        }
+    }
+}
