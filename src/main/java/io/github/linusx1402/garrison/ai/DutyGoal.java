@@ -33,6 +33,8 @@ public final class DutyGoal extends Goal {
     /** Paths reach about 20 blocks (the guard's follow range); longer trips are walked in legs of this length. */
     private static final int LEG_LENGTH = 16;
     private static final int DIRECT_DISTANCE = 20;
+    /** Closer to the goal than this, a failed path means waiting instead of trying a way around. */
+    private static final int DETOUR_DISTANCE = 8;
     private static final int PATH_INTERVAL = 20;
     private static final int BACKOFF = 200;
     private static final int STROLL_RANGE = 10;
@@ -206,8 +208,8 @@ public final class DutyGoal extends Goal {
         trip = null;
         backoffUntil = now + BACKOFF;
         failures++;
-        // Inside the zone a detour would only lead the guard off its post.
-        detour = !zone.contains(here);
+        // Next to the goal the direct search already covered the surroundings; a detour would only lead the guard away.
+        detour = !zone.contains(here) && Math.sqrt(failed.goal().distSqr(here)) > DETOUR_DISTANCE;
         if (failed.kind() == Kind.PATROL && failures >= PATROL_ATTEMPTS) {
             nextPatrolPoint(zone);
             failures = 0;

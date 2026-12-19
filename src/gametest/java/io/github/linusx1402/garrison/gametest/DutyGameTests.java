@@ -66,7 +66,7 @@ public final class DutyGameTests {
         register(event, "duty_present_leader_suspends", 300, DutyGameTests::presentLeaderSuspends);
         register(event, "duty_far_dismissed_assigned_waits", 400, DutyGameTests::farDismissedAssignedWaits);
         register(event, "duty_fifty_idle_guards", 1200, DutyGameTests::fiftyIdleGuards);
-        register(event, "duty_unreachable_post_backs_off", 1200, DutyGameTests::unreachablePostBacksOff);
+        register(event, "duty_unreachable_post_backs_off", 4400, DutyGameTests::unreachablePostBacksOff);
         register(event, "duty_zone_fallbacks", 40, DutyGameTests::zoneFallbacks);
         register(event, "settlement_bell", 200, DutyGameTests::bellSettlement);
         register(event, "settlement_without_bell", 200, DutyGameTests::settlementWithoutBell);
@@ -418,11 +418,16 @@ public final class DutyGameTests {
         }
         Guard guard = a.guard(a.centre, assigned(GuardRole.POST, a.territory(List.of(), List.of(post), List.of())));
         int[] paths = countPaths(a, List.of(guard));
-        a.helper.startSequence().thenIdle(1000).thenExecute(() -> {
-            a.check(flatDistance(guard, post) <= 8, "guard waits near the post, at " + flatDistance(guard, post));
-            a.check(paths[0] > 0 && paths[0] <= 20, "paths planned in 1000 ticks: " + paths[0]);
-            a.succeed();
-        });
+        double[] farthest = {0};
+        a.helper.startSequence()
+                .thenWaitUntil(() -> a.check(flatDistance(guard, post) <= 3, "guard gets as close as it can, at " + flatDistance(guard, post)))
+                // Long enough for many attempts: walking off was a random choice after each failed one.
+                .thenExecuteFor(4000, () -> farthest[0] = Math.max(farthest[0], flatDistance(guard, post)))
+                .thenExecute(() -> {
+                    a.check(farthest[0] <= 4, "guard waits at the wall, but walked off to " + farthest[0]);
+                    a.check(paths[0] > 5 && paths[0] <= 4000 / 200 + 5, "one path per back-off in 4000 ticks: " + paths[0]);
+                    a.succeed();
+                });
     }
 
     private static void zoneFallbacks(Arena a) {
