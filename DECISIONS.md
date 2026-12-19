@@ -9,6 +9,7 @@ Agreed on 2026-12-19. Where this file and `guard_villagers_expansion_design_v0.5
 | Name / mod ID | Guard Villagers: Garrison / `guardvillagersgarrison` |
 | Form | Separate NeoForge mod that depends on Guard Villagers 6.x, Minecraft 26.4.x |
 | Audience | Public release, singleplayer and servers |
+| Dedicated servers | Guard Villagers 6.0.0 crashes on dedicated servers. We wait for a base mod fix and do not patch it ourselves. Until then, document v1 as singleplayer and LAN only. Multiplayer permissions stay in scope |
 | License | MIT |
 | Language | English only at first, all text translatable |
 | Textures | Original placeholders, listed in `TODO.md` with location, purpose and size. Never copy base mod assets (all rights reserved) |
