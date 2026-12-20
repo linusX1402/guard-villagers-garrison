@@ -96,6 +96,12 @@ tasks.withType(ProcessResources).configureEach {
     }
 }
 
+tasks.named('jar') {
+    from('LICENSE') {
+        into 'META-INF'
+    }
+}
+
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
