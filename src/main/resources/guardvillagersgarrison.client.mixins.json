@@ -1,0 +1,10 @@
+{
+  "required": true,
+  "package": "io.github.linusx1402.garrison.mixin.client",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["HudMixin"],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "minVersion": "0.8"
+}

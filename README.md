@@ -1,0 +1,88 @@
+# Guard Villagers: Garrison
+
+A NeoForge add-on for [Guard Villagers](https://modrinth.com/mod/guard-villagers). Guards get a home, a post or a
+territory, and players who prove themselves to the villages earn the rank of commander to give them orders.
+
+**Singleplayer and LAN only for now.** Guard Villagers 6.0.0 crashes dedicated servers at startup, with or without
+this add-on. We wait for a fix there. Guard Villagers and this add-on must be installed by everyone who joins.
+
+## Requirements
+
+- Minecraft 26.4.x, NeoForge 26.4.0.32-beta or newer
+- Guard Villagers 6.x
+
+## Becoming a commander
+
+1. Earn reputation (100 by default): trade with villagers, cure zombie villagers, kill hostile mobs in a village, win raids.
+   Repeating the same thing earns less for a while. Hurting villagers or guards costs reputation.
+2. Complete one defence service: win a raid, or kill 25 hostile mobs inside settlements.
+3. Confirm the rank at a Garrison Board. It is permanent and counts everywhere.
+
+Without the rank you can still tell guards you recruited yourself to follow, stay or make a place their home.
+Guards without orders stay around their village.
+
+## Garrison Board
+
+Craft it from 6 planks, 2 paper and an iron sword (sword in the middle, paper beside it). Right-click it to see your standing, the guards,
+the territories and your trust list. Place it in a village to manage that village, or anywhere else, such as a castle,
+to found a settlement of its own.
+
+Players you trust may command all your guards and edit all your territories. They need the rank too.
+
+## Commander's Baton
+
+Craft it from a gold ingot and 2 sticks, diagonally. Choose a territory on the board with "Edit with baton" first.
+
+| Input | Effect |
+|---|---|
+| Right-click a block | Set a corner, centre, post or patrol point, or remove what you aim at |
+| Sneak + scroll | Change mode: rectangle, circle, post, patrol, remove |
+| Scroll (circle) | Change the radius |
+| Left Alt + scroll | Move the top edge, with Sneak the bottom edge (the key can be changed) |
+| Right-click a guard | Assign it to the territory as area guard |
+| Sneak + right-click a guard | Open its orders (also with an empty hand) |
+
+A territory can have several separate areas. Its guards are area guards, post guards or patrols. They chase enemies a
+limited distance and then return.
+
+## Commands
+
+All need operator permission (cheats in singleplayer).
+
+- `/garrison territory list [<position>]`: territories of the nearest settlement. Click a command in the list to put it in the chat box.
+- `/garrison territory delete <territory> [<position>]`: delete any territory, whoever owns it. This cannot be undone.
+  You, or the position, must be inside the settlement. When names look alike, use the ID shown in the list.
+  Behind `/execute in <dimension> run`, names are not suggested, because the game only tells us where you stand.
+- `/garrison reputation get|set|add <player> ...`, `/garrison commander grant <player>`
+- `/garrison release <guards>`: free guards from their commander
+
+## Configuration
+
+`config/guardvillagersgarrison-local.toml`: reputation, rewards and how fast they shrink, service, chase distances and settlement size.
+
+## Known limits
+
+- Only loaded guards are listed.
+- Guards never teleport home. One left more than 160 blocks from its assignment waits there until you fetch it or give it new orders.
+- Trust covers all your guards and territories; it cannot be limited to some.
+- When a territory is deleted, its loaded guards go to the centre of the settlement. Unloaded ones go back to the home they had before.
+
+## Building
+
+Needs JDK 25.
+
+```
+./gradlew build              # jar in build/libs, runs unit tests
+./gradlew runGameTestServer  # game tests (sources in src/gametest, not in the jar)
+./gradlew runClient
+./gradlew runClientBackground  # never takes focus or the mouse, no sound, no pausing, no fullscreen
+```
+
+`runClientBackground` is for automated checks while you work. It has its own worlds and options in `runs/clientBackground`.
+
+Guard Villagers is fetched from Modrinth Maven and is never bundled. Design decisions are in `DECISIONS.md`,
+placeholder textures in `TODO.md`.
+
+## License
+
+MIT, see `LICENSE`.

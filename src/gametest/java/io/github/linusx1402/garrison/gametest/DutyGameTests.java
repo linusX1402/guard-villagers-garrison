@@ -1,0 +1,576 @@
+package io.github.linusx1402.garrison.gametest;
+
+import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.ai.DutyGoal;
+import io.github.linusx1402.garrison.ai.DutyState;
+import io.github.linusx1402.garrison.ai.DutyZone;
+import io.github.linusx1402.garrison.ai.LeashGoal;
+import io.github.linusx1402.garrison.data.GarrisonData;
+import io.github.linusx1402.garrison.model.*;
+import io.github.linusx1402.garrison.registry.ModAttachments;
+import io.github.linusx1402.garrison.settlement.SettlementDetector;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.gametest.framework.TestData;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.PoiTypeTags;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.goal.WrappedGoal;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.RegisterGameTestsEvent;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import tallestegg.guardvillagers.GuardEntityType;
+import tallestegg.guardvillagers.common.entities.Guard;
+
+/** S04: village detection, duty movement and the chase limit. */
+// Dedicated-server dist only: the integrated server of runClient would otherwise sync these tests to the client and fail the join.
+@EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
+public final class DutyGameTests {
+    private static int arenas;
+
+    private DutyGameTests() {}
+
+    @SubscribeEvent
+    static void onRegisterGameTests(RegisterGameTestsEvent event) {
+        register(event, "duty_home_returns", 1500, DutyGameTests::homeReturns);
+        register(event, "duty_home_does_not_drift", 2500, DutyGameTests::homeDoesNotDrift);
+        register(event, "duty_post_holds", 800, DutyGameTests::postHolds);
+        register(event, "duty_patrol_in_order", 2500, DutyGameTests::patrolInOrder);
+        register(event, "duty_area_stays_inside", 1500, DutyGameTests::areaStaysInside);
+        register(event, "duty_two_areas", 8000, DutyGameTests::movesBetweenAreas);
+        register(event, "duty_leash_drops_target", 1200, DutyGameTests::leashDropsTarget);
+        register(event, "duty_out_of_reach_not_targeted", 400, DutyGameTests::outOfReachNotTargeted);
+        register(event, "duty_base_patrol_suspends", 300, DutyGameTests::basePatrolSuspends);
+        register(event, "duty_goals_added_once", 40, DutyGameTests::goalsAddedOnce);
+        register(event, "duty_dangling_ids_repaired", 100, DutyGameTests::danglingIdsRepaired);
+        register(event, "duty_offline_leader_holds", 600, DutyGameTests::offlineLeaderHolds);
+        register(event, "duty_present_leader_suspends", 300, DutyGameTests::presentLeaderSuspends);
+        register(event, "duty_far_dismissed_assigned_waits", 400, DutyGameTests::farDismissedAssignedWaits);
+        register(event, "duty_far_return_survives_reload", 1500, DutyGameTests::farReturnSurvivesReload);
+        register(event, "duty_deleted_while_unloaded", 600, DutyGameTests::deletedWhileUnloaded);
+        register(event, "duty_fifty_idle_guards", 1200, DutyGameTests::fiftyIdleGuards);
+        register(event, "duty_unreachable_post_backs_off", 4400, DutyGameTests::unreachablePostBacksOff);
+        register(event, "duty_zone_fallbacks", 40, DutyGameTests::zoneFallbacks);
+        register(event, "settlement_bell", 200, DutyGameTests::bellSettlement);
+        register(event, "settlement_without_bell", 200, DutyGameTests::settlementWithoutBell);
+    }
+
+    private static void register(RegisterGameTestsEvent event, String name, int ticks, Consumer<Arena> body) {
+        Identifier id = Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, name);
+        var env = event.registerEnvironment(id);
+        event.registerTest(id, new GarrisonGameTests.LambdaTest(
+                // The server ticks as fast as it can, so loading the arena takes many ticks.
+                new TestData<>(env, Identifier.withDefaultNamespace("empty"), ticks + 20_000, 1, true), helper -> {
+                    Arena arena = new Arena(helper);
+                    helper.startSequence().thenWaitUntil(() -> helper.assertTrue(arena.ready(), "chunks tick"))
+                            .thenExecute(() -> body.accept(arena));
+                }));
+    }
+
+    /** Open flat ground far from all other tests, so settlements and guards of different tests never meet. */
+    private static final class Arena {
+        private static final int CHUNKS = 5;
+        final GameTestHelper helper;
+        final ServerLevel level;
+        final BlockPos centre;
+        private final List<Entity> spawned = new ArrayList<>();
+
+        Arena(GameTestHelper helper) {
+            this.helper = helper;
+            this.level = helper.getLevel();
+            BlockPos corner = helper.absolutePos(BlockPos.ZERO).offset(0, 0, 1000 + 400 * arenas++);
+            forceChunks(corner, true);
+            this.centre = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, corner);
+        }
+
+        private void forceChunks(BlockPos around, boolean forced) {
+            int cx = around.getX() >> 4;
+            int cz = around.getZ() >> 4;
+            for (int x = -CHUNKS; x <= CHUNKS; x++) {
+                for (int z = -CHUNKS; z <= CHUNKS; z++) level.setChunkForced(cx + x, cz + z, forced);
+            }
+        }
+
+        boolean ready() {
+            int r = CHUNKS * 16 - 16;
+            return level.isPositionEntityTicking(centre) && level.isPositionEntityTicking(at(r, 0)) && level.isPositionEntityTicking(at(-r, 0))
+                    && level.isPositionEntityTicking(at(0, r)) && level.isPositionEntityTicking(at(0, -r));
+        }
+
+        BlockPos at(int x, int z) {
+            return centre.offset(x, 0, z);
+        }
+
+        <T extends Mob> T spawn(EntityType<T> type, BlockPos pos, Consumer<T> setup) {
+            T mob = type.create(level, EntitySpawnReason.COMMAND);
+            mob.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+            // Mock players from other tests stay in the world; without this a far-away mob despawns under them.
+            mob.setPersistenceRequired();
+            setup.accept(mob);
+            level.addFreshEntity(mob);
+            spawned.add(mob);
+            return mob;
+        }
+
+        Guard guard(BlockPos pos, GuardDuty duty) {
+            return spawn(GuardEntityType.GUARD.get(), pos, g -> g.setData(ModAttachments.GUARD_DUTY, duty));
+        }
+
+        GarrisonData data() {
+            return GarrisonData.get(level.getServer());
+        }
+
+        Territory territory(List<Area> areas, List<BlockPos> posts, List<BlockPos> patrol) {
+            Settlement s = data().registerSettlement(SettlementKind.BOARD, level.dimension(), centre);
+            Territory t = Territory.create(UUID.randomUUID(), "Test", s.id(), UUID.randomUUID())
+                    .withAreas(areas.stream().map(a -> new AreaEntry(UUID.randomUUID(), a)).toList())
+                    .withPosts(posts.stream().map(p -> new Post(UUID.randomUUID(), p)).toList())
+                    .withPatrol(patrol);
+            data().putTerritory(t);
+            return t;
+        }
+
+        RectArea rect(int x1, int z1, int x2, int z2) {
+            return RectArea.of(centre.getX() + x1, centre.getY(), centre.getZ() + z1, centre.getX() + x2, centre.getY() + 4, centre.getZ() + z2);
+        }
+
+        GuardDuty home(BlockPos pos) {
+            return GuardDuty.UNASSIGNED.withRole(GuardRole.HOME).withHome(Optional.of(GlobalPos.of(level.dimension(), pos)));
+        }
+
+        void check(boolean condition, String message) {
+            helper.assertTrue(condition, message);
+        }
+
+        void succeed() {
+            spawned.forEach(Entity::discard);
+            forceChunks(centre, false);
+            helper.succeed();
+        }
+    }
+
+    private static GuardDuty assigned(GuardRole role, Territory t) {
+        return GuardDuty.UNASSIGNED.withRole(role).withTerritoryId(Optional.of(t.id()))
+                .withPostId(t.posts().stream().findFirst().map(Post::id));
+    }
+
+    private static GuardDuty duty(Guard guard) {
+        return guard.getData(ModAttachments.GUARD_DUTY);
+    }
+
+    private static double flatDistance(Entity entity, BlockPos pos) {
+        return Math.hypot(entity.getBlockX() - pos.getX(), entity.getBlockZ() - pos.getZ());
+    }
+
+    private static boolean running(Guard guard, Class<? extends Goal> type) {
+        return guard.goalSelector.getAvailableGoals().stream().anyMatch(g -> type.isInstance(g.getGoal()) && g.isRunning());
+    }
+
+    private static void homeReturns(Arena a) {
+        Guard guard = a.guard(a.at(60, 0), a.home(a.centre));
+        a.helper.startSequence()
+                .thenWaitUntil(() -> a.check(flatDistance(guard, a.centre) <= 32, "guard walks home, at " + flatDistance(guard, a.centre)))
+                .thenExecute(a::succeed);
+    }
+
+    private static void homeDoesNotDrift(Arena a) {
+        Guard guard = a.guard(a.at(25, 0), a.home(a.centre));
+        double[] walked = {0};
+        BlockPos[] last = {guard.blockPosition()};
+        a.helper.startSequence().thenExecuteFor(2000, () -> {
+            a.check(flatDistance(guard, a.centre) <= 33, "guard left its home radius");
+            walked[0] += flatDistance(guard, last[0]);
+            last[0] = guard.blockPosition();
+        }).thenExecute(() -> {
+            a.check(walked[0] > 10, "home guard strolls, walked " + walked[0]);
+            a.succeed();
+        });
+    }
+
+    private static void postHolds(Arena a) {
+        BlockPos post = a.at(14, 5);
+        Guard guard = a.guard(a.centre, assigned(GuardRole.POST, a.territory(List.of(), List.of(post), List.of())));
+        a.helper.startSequence()
+                .thenWaitUntil(() -> a.check(guard.blockPosition().equals(post), "guard reaches its post"))
+                .thenExecuteFor(200, () -> a.check(guard.blockPosition().equals(post), "guard holds its post"))
+                .thenExecute(a::succeed);
+    }
+
+    private static void patrolInOrder(Arena a) {
+        List<BlockPos> points = List.of(a.at(0, 0), a.at(12, 0), a.at(6, 10));
+        a.guard(a.at(-3, 0), assigned(GuardRole.PATROL, a.territory(List.of(), List.of(), points)));
+        Guard guard = (Guard) a.spawned.getFirst();
+        List<Integer> visits = new ArrayList<>();
+        a.helper.onEachTick(() -> {
+            for (int i = 0; i < points.size(); i++) {
+                if (flatDistance(guard, points.get(i)) <= 1.5 && (visits.isEmpty() || visits.getLast() != i)) visits.add(i);
+            }
+        });
+        a.helper.startSequence().thenWaitUntil(() -> a.check(visits.size() >= 5, "visits so far " + visits)).thenExecute(() -> {
+            a.check(visits.subList(0, 5).equals(List.of(0, 1, 2, 0, 1)), "points in order, was " + visits);
+            a.succeed();
+        });
+    }
+
+    private static void areaStaysInside(Arena a) {
+        Territory t = a.territory(List.of(a.rect(-6, -6, 6, 6)), List.of(), List.of());
+        Guard guard = a.guard(a.at(30, 0), assigned(GuardRole.AREA, t));
+        a.helper.startSequence()
+                .thenWaitUntil(() -> a.check(flatDistance(guard, a.centre) <= 9 && t.distance(guard.getBlockX(), guard.getBlockY(), guard.getBlockZ()) == 0, "guard enters its area"))
+                .thenExecuteFor(600, () -> a.check(t.distance(guard.getBlockX(), guard.getBlockY(), guard.getBlockZ()) <= 1.5, "guard stays in its area"))
+                .thenExecute(a::succeed);
+    }
+
+    private static void movesBetweenAreas(Arena a) {
+        Territory t = a.territory(List.of(a.rect(-4, -4, 4, 4), a.rect(20, -4, 28, 4)), List.of(), List.of());
+        Guard guard = a.guard(a.centre, assigned(GuardRole.AREA, t));
+        a.helper.startSequence()
+                .thenWaitUntil(() -> a.check(guard.getBlockX() >= a.centre.getX() + 20, "guard visits the second area"))
+                .thenWaitUntil(() -> a.check(guard.getBlockX() <= a.centre.getX() + 4, "guard comes back to the first area"))
+                .thenExecute(a::succeed);
+    }
+
+    private static void leashDropsTarget(Arena a) {
+        Territory t = a.territory(List.of(), List.of(a.centre), List.of());
+        Guard guard = a.guard(a.centre, assigned(GuardRole.POST, t));
+        Mob husk = a.spawn(EntityTypes.HUSK, a.at(9, 0), h -> h.setNoAi(true));
+        double[] farthest = {0};
+        a.helper.onEachTick(() -> farthest[0] = Math.max(farthest[0], flatDistance(guard, a.centre)));
+        a.helper.startSequence()
+                .thenWaitUntil(() -> a.check(guard.getTarget() == husk, "guard targets an enemy within reach"))
+                .thenWaitUntil(() -> a.check(flatDistance(guard, a.centre) >= 3, "guard chases"))
+                .thenExecute(() -> husk.setPos(a.centre.getX() + 18.5, a.centre.getY(), a.centre.getZ() + 0.5))
+                .thenWaitUntil(() -> a.check(DutyState.of(guard).isReturning() && guard.getTarget() == null, "guard gives up"))
+                .thenWaitUntil(() -> {
+                    a.check(guard.getTarget() == null, "guard does not pick the enemy up again");
+                    a.check(guard.blockPosition().equals(a.centre), "guard is back at its post");
+                })
+                .thenExecute(() -> {
+                    a.check(husk.isAlive(), "enemy is still there");
+                    a.check(farthest[0] > 8 && farthest[0] < 12, "chase ended just past the limit, at " + farthest[0]);
+                    a.check(!DutyState.of(guard).isReturning(), "returning ends in the zone");
+                    a.succeed();
+                });
+    }
+
+    private static void outOfReachNotTargeted(Arena a) {
+        Territory t = a.territory(List.of(), List.of(a.centre), List.of());
+        Guard guard = a.guard(a.centre, assigned(GuardRole.POST, t));
+        Mob husk = a.spawn(EntityTypes.HUSK, a.at(14, 0), h -> h.setNoAi(true));
+        a.helper.startSequence().thenExecuteFor(200, () -> {
+            guard.setTarget(husk);
+            a.check(guard.getTarget() == null, "enemy beyond reach is never targeted");
+        }).thenExecute(() -> {
+            // The same enemy is fair game for a guard without duty limits, so the refusal above was ours.
+            guard.setPatrolPos(guard.blockPosition());
+            guard.setPatrolling(true);
+            guard.setTarget(husk);
+            a.check(guard.getTarget() == husk, "a suspended guard targets it");
+            a.succeed();
+        });
+    }
+
+    private static void basePatrolSuspends(Arena a) {
+        Guard guard = a.guard(a.centre, a.home(a.centre));
+        a.helper.startSequence()
+                .thenWaitUntil(() -> a.check(running(guard, DutyGoal.class), "duty runs"))
+                .thenExecute(() -> {
+                    guard.setPatrolPos(guard.blockPosition());
+                    guard.setPatrolling(true);
+                })
+                .thenExecuteAfter(5, () -> {})
+                .thenExecuteFor(60, () -> a.check(!running(guard, DutyGoal.class), "duty yields to the base patrol"))
+                .thenExecute(() -> guard.setPatrolling(false))
+                .thenWaitUntil(() -> a.check(running(guard, DutyGoal.class), "duty resumes"))
+                .thenExecute(a::succeed);
+    }
+
+    private static void goalsAddedOnce(Arena a) {
+        Guard guard = a.guard(a.centre, a.home(a.centre));
+        NeoForge.EVENT_BUS.post(new EntityJoinLevelEvent(guard, a.level));
+        NeoForge.EVENT_BUS.post(new EntityJoinLevelEvent(guard, a.level, true));
+        List<Goal> goals = guard.goalSelector.getAvailableGoals().stream().map(WrappedGoal::getGoal).toList();
+        a.check(goals.stream().filter(DutyGoal.class::isInstance).count() == 1, "one duty goal");
+        a.check(goals.stream().filter(LeashGoal.class::isInstance).count() == 1, "one leash goal");
+        a.succeed();
+    }
+
+    private static void danglingIdsRepaired(Arena a) {
+        Optional<UUID> commander = Optional.of(UUID.randomUUID());
+        Territory t = a.territory(List.of(a.rect(-4, -4, 4, 4)), List.of(), List.of());
+        Guard lostTerritory = a.guard(a.at(3, 3), GuardDuty.UNASSIGNED.withRole(GuardRole.PATROL)
+                .withTerritoryId(Optional.of(UUID.randomUUID())).withCommander(commander));
+        Guard lostPost = a.guard(a.centre, GuardDuty.UNASSIGNED.withRole(GuardRole.POST)
+                .withTerritoryId(Optional.of(t.id())).withPostId(Optional.of(UUID.randomUUID())).withCommander(commander));
+        a.helper.runAfterDelay(5, () -> {
+            GuardDuty home = duty(lostTerritory);
+            a.check(home.role() == GuardRole.HOME && home.territoryId().isEmpty() && home.commander().equals(commander), "falls back to home: " + home);
+            a.check(home.home().equals(Optional.of(GlobalPos.of(a.level.dimension(), a.centre))), "home at the settlement: " + home);
+            GuardDuty area = duty(lostPost);
+            a.check(area.role() == GuardRole.AREA && area.postId().isEmpty() && area.territoryId().equals(Optional.of(t.id()))
+                    && area.commander().equals(commander), "falls back to area guard: " + area);
+            a.succeed();
+        });
+    }
+
+    private static void offlineLeaderHolds(Arena a) {
+        BlockPos spot = a.at(50, 0);
+        // Home lies beyond the return distance, so dismissing the guard here must move its home.
+        Guard guard = a.spawn(GuardEntityType.GUARD.get(), spot, g -> {
+            g.setData(ModAttachments.GUARD_DUTY, a.home(a.at(-150, 0)).withLeader(Optional.of(UUID.randomUUID())));
+            g.setFollowing(true);
+        });
+        a.helper.startSequence()
+                .thenExecuteFor(200, () -> a.check(flatDistance(guard, spot) <= 1.5, "guard holds position"))
+                .thenExecute(() -> {
+                    a.check(duty(guard).home().orElseThrow().pos().equals(a.at(-150, 0)), "home unchanged while following");
+                    guard.setData(ModAttachments.GUARD_DUTY, duty(guard).withLeader(Optional.empty()));
+                    guard.setFollowing(false);
+                })
+                .thenExecuteAfter(3, () -> {
+                    a.check(flatDistance(guard, duty(guard).home().orElseThrow().pos()) <= 2, "the spot is the new home: " + duty(guard));
+                    a.succeed();
+                });
+    }
+
+    private static void presentLeaderSuspends(Arena a) {
+        var player = a.helper.makeMockServerPlayerInLevel();
+        Guard guard = a.spawn(GuardEntityType.GUARD.get(), a.centre, g -> {
+            g.setData(ModAttachments.GUARD_DUTY, a.home(a.centre).withLeader(Optional.of(player.getUUID())));
+            g.setFollowing(true);
+        });
+        a.helper.startSequence()
+                .thenIdle(5)
+                .thenExecuteFor(40, () -> a.check(!running(guard, DutyGoal.class), "following a present leader suspends duty"))
+                .thenExecute(() -> guard.setData(ModAttachments.GUARD_DUTY, duty(guard).withLeader(Optional.empty())))
+                // Still flagged as following, but without leader or owner, like an expired Hero of the Village follow.
+                .thenWaitUntil(() -> a.check(running(guard, DutyGoal.class), "duty resumes after an expired follow"))
+                .thenExecute(() -> {
+                    a.level.getServer().getPlayerList().remove(player);
+                    a.succeed();
+                });
+    }
+
+    private static void farDismissedAssignedWaits(Arena a) {
+        BlockPos spot = a.at(50, 0);
+        BlockPos far = a.at(-150, 0);
+        Guard guard = a.guard(spot, assigned(GuardRole.POST, a.territory(List.of(), List.of(far, a.at(50, 8)), List.of())));
+        a.helper.startSequence()
+                .thenIdle(3)
+                .thenExecuteFor(200, () -> {
+                    a.check(DutyState.of(guard).isAway(), "guard counts as away");
+                    a.check(flatDistance(guard, spot) <= 1.5, "guard waits where it was left");
+                })
+                .thenExecute(() -> {
+                    Territory t = a.data().territory(duty(guard).territoryId().orElseThrow()).orElseThrow();
+                    guard.setData(ModAttachments.GUARD_DUTY, duty(guard).withPostId(Optional.of(t.posts().get(1).id())));
+                })
+                .thenWaitUntil(() -> a.check(guard.blockPosition().equals(a.at(50, 8)), "a new assignment ends the wait"))
+                .thenExecute(a::succeed);
+    }
+
+    /** What unloading and loading does: the entity data goes through NBT into a new guard. */
+    private static Guard reload(Arena a, Guard old) {
+        var access = a.level.registryAccess();
+        var out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, access);
+        old.saveWithoutId(out);
+        old.discard();
+        Guard loaded = GuardEntityType.GUARD.get().create(a.level, EntitySpawnReason.LOAD);
+        loaded.load(TagValueInput.create(ProblemReporter.DISCARDING, access, out.buildResult()));
+        return loaded;
+    }
+
+    private static Guard join(Arena a, Guard guard) {
+        a.level.addFreshEntity(guard);
+        a.spawned.add(guard);
+        return guard;
+    }
+
+    private static void farReturnSurvivesReload(Arena a) {
+        BlockPos spot = a.at(50, 0);
+        Territory t = a.territory(List.of(), List.of(a.at(-170, 0), a.at(-170, 4)), List.of());
+        GuardDuty assigned = assigned(GuardRole.POST, t);
+        Guard walker = a.guard(spot, assigned);
+        Guard waiter = a.guard(a.at(50, 20), assigned);
+        // Carried away from home by someone else: DECISIONS.md says it counts as away.
+        Guard home = a.guard(a.at(50, -20), a.home(a.at(-170, 0)));
+        Guard[] loaded = new Guard[3];
+        a.helper.startSequence()
+                .thenWaitUntil(() -> a.check(DutyState.of(walker).isAway() && DutyState.of(waiter).isAway() && DutyState.of(home).isAway(), "all count as away at first"))
+                .thenExecute(() -> walker.setData(ModAttachments.GUARD_DUTY, duty(walker).withPostId(Optional.of(t.posts().get(1).id()))))
+                .thenWaitUntil(() -> a.check(!DutyState.of(walker).isAway() && flatDistance(walker, spot) >= 5, "a new order sends it on its way"))
+                .thenExecute(() -> {
+                    a.check(flatDistance(walker, a.at(-170, 4)) > 160, "still beyond the return distance");
+                    // Twice without a tick in between: a chunk can load and save again before its entities tick.
+                    loaded[0] = join(a, reload(a, reload(a, walker)));
+                    loaded[1] = join(a, reload(a, waiter));
+                    loaded[2] = join(a, reload(a, home));
+                })
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    a.check(flatDistance(loaded[0], a.at(-170, 4)) > 160, "reloaded beyond the return distance");
+                    a.check(!DutyState.of(loaded[0]).isAway(), "the walking guard is not away after the reload");
+                })
+                .thenWaitUntil(() -> a.check(flatDistance(loaded[0], spot) >= 25, "it walks on, at " + flatDistance(loaded[0], spot)))
+                .thenExecute(() -> {
+                    a.check(DutyState.of(loaded[1]).isAway() && flatDistance(loaded[1], a.at(50, 20)) <= 2, "a waiting guard still waits");
+                    a.check(DutyState.of(loaded[2]).isAway() && duty(loaded[2]).home().equals(duty(home).home()), "a home guard moved far away stays away");
+                    a.succeed();
+                });
+    }
+
+    private static void deletedWhileUnloaded(Arena a) {
+        BlockPos spot = a.at(50, 0);
+        Territory t = a.territory(List.of(), List.of(a.at(0, 0)), List.of());
+        // On its way to a nearby post, with an old home far beyond the return distance.
+        GuardDuty duty = assigned(GuardRole.POST, t).withHome(Optional.of(GlobalPos.of(a.level.dimension(), a.at(-1000, 0))));
+        Guard walker = a.guard(spot, duty);
+        Guard[] loaded = new Guard[1];
+        BlockPos[] at = new BlockPos[1];
+        a.helper.startSequence()
+                .thenWaitUntil(() -> a.check(flatDistance(walker, spot) >= 3, "it sets out"))
+                .thenExecute(() -> {
+                    Guard unloaded = reload(a, walker);
+                    a.data().removeTerritory(t.id());
+                    loaded[0] = join(a, unloaded);
+                    at[0] = unloaded.blockPosition();
+                })
+                .thenIdle(5)
+                .thenExecuteFor(200, () -> {
+                    a.check(duty(loaded[0]).role() == GuardRole.HOME && duty(loaded[0]).territoryId().isEmpty(), "it is a home guard now");
+                    a.check(DutyState.of(loaded[0]).isAway(), "far from its home it counts as away");
+                    a.check(flatDistance(loaded[0], at[0]) <= 2, "and waits instead of walking 1000 blocks");
+                })
+                .thenExecute(a::succeed);
+    }
+
+    /** Counts new path objects per guard; every plan the goal makes leaves one behind for at least a tick. */
+    private static int[] countPaths(Arena a, List<Guard> guards) {
+        int[] paths = {0};
+        Path[] last = new Path[guards.size()];
+        a.helper.onEachTick(() -> {
+            for (int i = 0; i < last.length; i++) {
+                Path path = guards.get(i).getNavigation().getPath();
+                if (path != null && path != last[i]) paths[0]++;
+                last[i] = path;
+            }
+        });
+        return paths;
+    }
+
+    private static void fiftyIdleGuards(Arena a) {
+        List<Guard> guards = new ArrayList<>();
+        for (int i = 0; i < 50; i++) guards.add(a.guard(a.at(i % 10 * 2 - 10, i / 10 * 2 - 5), a.home(a.centre)));
+        int[] paths = countPaths(a, guards);
+        a.helper.startSequence().thenIdle(1000).thenExecute(() -> {
+            // One stroll per 60 ticks and guard is the shortest possible rhythm, a path per tick would be 50000.
+            a.check(paths[0] > 50 && paths[0] < 50 * 1000 / 60, "paths planned by 50 guards in 1000 ticks: " + paths[0]);
+            a.succeed();
+        });
+    }
+
+    private static void unreachablePostBacksOff(Arena a) {
+        BlockPos post = a.at(12, 0);
+        for (BlockPos pos : BlockPos.betweenClosed(post.offset(-1, 0, -1), post.offset(1, 3, 1))) {
+            if (pos.getX() != post.getX() || pos.getZ() != post.getZ()) a.level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        }
+        Guard guard = a.guard(a.centre, assigned(GuardRole.POST, a.territory(List.of(), List.of(post), List.of())));
+        int[] paths = countPaths(a, List.of(guard));
+        double[] farthest = {0};
+        a.helper.startSequence()
+                .thenWaitUntil(() -> a.check(flatDistance(guard, post) <= 3, "guard gets as close as it can, at " + flatDistance(guard, post)))
+                // Long enough for many attempts: walking off was a random choice after each failed one.
+                .thenExecuteFor(4000, () -> farthest[0] = Math.max(farthest[0], flatDistance(guard, post)))
+                .thenExecute(() -> {
+                    a.check(farthest[0] <= 4, "guard waits at the wall, but walked off to " + farthest[0]);
+                    a.check(paths[0] > 5 && paths[0] <= 4000 / 200 + 5, "one path per back-off in 4000 ticks: " + paths[0]);
+                    a.succeed();
+                });
+    }
+
+    private static void zoneFallbacks(Arena a) {
+        GarrisonData data = new GarrisonData();
+        Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, a.centre);
+        Territory empty = Territory.create(UUID.randomUUID(), "Empty", s.id(), UUID.randomUUID());
+        Territory onePoint = Territory.create(UUID.randomUUID(), "One", s.id(), UUID.randomUUID())
+                .withAreas(List.of(new AreaEntry(UUID.randomUUID(), a.rect(0, 0, 4, 4)))).withPatrol(List.of(a.centre));
+        Territory route = empty.withPatrol(List.of(a.centre, a.at(40, 0)));
+        data.putTerritory(empty);
+        data.putTerritory(onePoint);
+        GuardDuty home = a.home(a.centre);
+        for (GuardRole role : List.of(GuardRole.AREA, GuardRole.POST, GuardRole.PATROL)) {
+            GuardDuty duty = home.withRole(role).withTerritoryId(Optional.of(empty.id()));
+            a.check(DutyZone.of(duty, data).orElseThrow().role() == GuardRole.HOME, role + " without areas behaves as HOME");
+            duty = home.withRole(role).withTerritoryId(Optional.of(onePoint.id()));
+            a.check(DutyZone.of(duty, data).orElseThrow().role() == GuardRole.AREA, role + " falls back to AREA");
+        }
+        a.check(DutyZone.of(GuardDuty.UNASSIGNED, data).isEmpty(), "unassigned guards have no zone");
+        data.putTerritory(route);
+        DutyZone patrol = DutyZone.of(home.withRole(GuardRole.PATROL).withTerritoryId(Optional.of(route.id())), data).orElseThrow();
+        a.check(patrol.role() == GuardRole.PATROL, "two points make a patrol");
+        a.check(patrol.contains(a.at(48, 0)) && !patrol.contains(a.at(49, 0)), "8 blocks around a patrol point");
+        a.check(Math.abs(patrol.distance(a.at(20, 0)) - 12) < 0.01, "distance between patrol points");
+        a.succeed();
+    }
+
+    private static void occupyPoi(Arena a, BlockPos pos) {
+        a.check(a.level.getPoiManager().take(type -> type.is(PoiTypeTags.VILLAGE), (type, p) -> p.equals(pos), pos, 1).isPresent(),
+                "point of interest at " + pos + " can be taken");
+    }
+
+    private static void bellSettlement(Arena a) {
+        BlockPos bell = a.at(30, 0);
+        a.level.setBlockAndUpdate(bell, Blocks.BELL.defaultBlockState());
+        a.check(SettlementDetector.findOrRegister(a.level, a.centre).isEmpty(), "a lone bell is no village");
+        occupyPoi(a, bell);
+        Settlement found = SettlementDetector.findOrRegister(a.level, a.centre).orElseThrow();
+        a.check(found.center().equals(bell) && found.kind() == SettlementKind.VILLAGE, "registered at the bell: " + found);
+        a.check(SettlementDetector.findOrRegister(a.level, a.at(-20, 0)).orElseThrow().id().equals(found.id()), "found again");
+
+        Optional<UUID> commander = Optional.of(UUID.randomUUID());
+        Guard guard = a.guard(a.centre, GuardDuty.UNASSIGNED.withCommander(commander));
+        a.helper.runAfterDelay(3, () -> {
+            GuardDuty duty = duty(guard);
+            a.check(duty.role() == GuardRole.HOME && duty.commander().equals(commander)
+                    && duty.home().equals(Optional.of(GlobalPos.of(a.level.dimension(), bell))), "guard gets a home: " + duty);
+            a.level.removeBlock(bell, false);
+            a.succeed();
+        });
+    }
+
+    private static void settlementWithoutBell(Arena a) {
+        BlockPos first = a.at(10, 0);
+        BlockPos second = a.at(20, 10);
+        for (BlockPos pos : List.of(first, second)) {
+            a.level.setBlockAndUpdate(pos, Blocks.COMPOSTER.defaultBlockState());
+            occupyPoi(a, pos);
+        }
+        Settlement found = SettlementDetector.findOrRegister(a.level, a.centre).orElseThrow();
+        a.check(found.center().equals(a.at(15, 5)), "centre of the occupied points: " + found);
+        a.level.removeBlock(first, false);
+        a.level.removeBlock(second, false);
+        a.succeed();
+    }
+}

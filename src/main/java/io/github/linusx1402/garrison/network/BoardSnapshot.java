@@ -1,0 +1,46 @@
+package io.github.linusx1402.garrison.network;
+
+import io.github.linusx1402.garrison.model.SettlementKind;
+import io.github.linusx1402.garrison.model.Limits;
+import io.github.linusx1402.garrison.reputation.RankProgress;
+import io.netty.buffer.ByteBuf;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+
+/**
+ * Everything a board screen draws. It holds the viewer's own rank progress and trust list only; nobody else's
+ * reputation or trust list is ever included.
+ *
+ * @param activeTerritory the territory stored on a baton in the viewer's inventory, if any
+ * @param guards loaded guards of the settlement plus the viewer's own nearby guards, at most {@link NetLimits#LISTED_GUARDS}
+ */
+public record BoardSnapshot(RankProgress rank, UUID settlementId, SettlementKind kind, BlockPos centre,
+                            List<TerritoryEntry> territories, boolean hasBaton, Optional<UUID> activeTerritory,
+                            List<GuardEntry> guards, List<TrustEntry> trusted) {
+    static final StreamCodec<ByteBuf, RankProgress> RANK_CODEC = StreamCodec.composite(
+            ByteBufCodecs.DOUBLE, RankProgress::reputation,
+            ByteBufCodecs.DOUBLE, RankProgress::threshold,
+            ByteBufCodecs.VAR_INT, RankProgress::kills,
+            ByteBufCodecs.VAR_INT, RankProgress::requiredKills,
+            ByteBufCodecs.BOOL, RankProgress::raidWon,
+            ByteBufCodecs.BOOL, RankProgress::mayConfirm,
+            ByteBufCodecs.BOOL, RankProgress::commander,
+            RankProgress::new);
+
+    public static final StreamCodec<ByteBuf, BoardSnapshot> STREAM_CODEC = StreamCodec.composite(
+            RANK_CODEC, BoardSnapshot::rank,
+            UUIDUtil.STREAM_CODEC, BoardSnapshot::settlementId,
+            SettlementKind.STREAM_CODEC, BoardSnapshot::kind,
+            BlockPos.STREAM_CODEC, BoardSnapshot::centre,
+            TerritoryEntry.STREAM_CODEC.apply(ByteBufCodecs.list(Limits.TERRITORIES_PER_SETTLEMENT)), BoardSnapshot::territories,
+            ByteBufCodecs.BOOL, BoardSnapshot::hasBaton,
+            ActionCodecs.OPTIONAL_UUID, BoardSnapshot::activeTerritory,
+            GuardEntry.STREAM_CODEC.apply(ByteBufCodecs.list(NetLimits.LISTED_GUARDS)), BoardSnapshot::guards,
+            TrustEntry.STREAM_CODEC.apply(ByteBufCodecs.list(NetLimits.TRUSTED_PLAYERS)), BoardSnapshot::trusted,
+            BoardSnapshot::new);
+}

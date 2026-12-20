@@ -1,0 +1,63 @@
+package io.github.linusx1402.garrison.command;
+
+import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.network.ServerHandlers;
+import io.github.linusx1402.garrison.registry.ModItems;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import tallestegg.guardvillagers.common.entities.Guard;
+
+/**
+ * Two gestures on a guard, decided on the server and mirrored on the client so the swing and the base mod's own
+ * click behave the same on both sides:
+ * <ul>
+ *   <li>baton in the main hand, not sneaking: assign the guard to the baton's territory as an area guard;</li>
+ *   <li>sneaking with a baton or an empty main hand: open the orders view.</li>
+ * </ul>
+ * Anything else (plain right-click, other items, villagers) passes through, so the inventory click and villager
+ * conversion are untouched.
+ */
+@EventBusSubscriber(modid = GarrisonMod.MOD_ID)
+public final class GuardInteractionEvents {
+    private GuardInteractionEvents() {}
+
+    enum Gesture { ASSIGN, ORDERS, NONE }
+
+    static Gesture gesture(Player player) {
+        ItemStack held = player.getMainHandItem();
+        boolean baton = held.is(ModItems.BATON.get());
+        if (baton && !player.isShiftKeyDown()) return Gesture.ASSIGN;
+        if (player.isShiftKeyDown() && (baton || held.isEmpty())) return Gesture.ORDERS;
+        return Gesture.NONE;
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    static void onInteract(PlayerInteractEvent.EntityInteract event) {
+        if (event.getHand() != InteractionHand.MAIN_HAND || !(event.getTarget() instanceof Guard guard)) return;
+        Player player = event.getEntity();
+        Gesture gesture = gesture(player);
+        if (gesture == Gesture.NONE) return;
+        event.setCanceled(true);
+        if (player.level().isClientSide()) {
+            event.setCancellationResult(InteractionResult.SUCCESS);
+            return;
+        }
+        event.setCancellationResult(InteractionResult.SUCCESS_SERVER);
+        if (player instanceof ServerPlayer serverPlayer) handle(serverPlayer, guard, gesture);
+    }
+
+    static void handle(ServerPlayer player, Guard guard, Gesture gesture) {
+        switch (gesture) {
+            case ASSIGN -> ServerHandlers.assignWithBaton(player, guard);
+            case ORDERS -> ServerHandlers.openOrders(player, guard);
+            case NONE -> {}
+        }
+    }
+}

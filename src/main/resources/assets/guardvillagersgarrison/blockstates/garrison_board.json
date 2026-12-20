@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=east": { "model": "guardvillagersgarrison:block/garrison_board", "y": 90 },
+    "facing=north": { "model": "guardvillagersgarrison:block/garrison_board" },
+    "facing=south": { "model": "guardvillagersgarrison:block/garrison_board", "y": 180 },
+    "facing=west": { "model": "guardvillagersgarrison:block/garrison_board", "y": 270 }
+  }
+}

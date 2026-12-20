@@ -1,0 +1,42 @@
+modLoader="javafml"
+loaderVersion="${loader_version_range}"
+license="${mod_license}"
+issueTrackerURL="https://github.com/linusX1402/guard-villagers-garrison/issues"
+
+[[mods]]
+modId="${mod_id}"
+version="${mod_version}"
+displayName="${mod_name}"
+authors="${mod_authors}"
+iconFile="icon.png"
+description='''${mod_description}'''
+
+[[mixins]]
+config="guardvillagersgarrison.reputation.mixins.json"
+
+[[mixins]]
+config="guardvillagersgarrison.basemod.mixins.json"
+
+[[mixins]]
+config="guardvillagersgarrison.client.mixins.json"
+
+[[dependencies.${mod_id}]]
+    modId="neoforge"
+    type="required"
+    versionRange="${neo_version_range}"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="minecraft"
+    type="required"
+    versionRange="${minecraft_version_range}"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="guardvillagers"
+    type="required"
+    versionRange="${gv_version_range}"
+    ordering="AFTER"
+    side="BOTH"

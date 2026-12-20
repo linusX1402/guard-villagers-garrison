@@ -1,0 +1,133 @@
+package io.github.linusx1402.garrison.reputation;
+
+import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.data.GarrisonData;
+import io.github.linusx1402.garrison.model.Activity;
+import io.github.linusx1402.garrison.model.PlayerStanding;
+import io.github.linusx1402.garrison.model.RepeatCounter;
+import io.github.linusx1402.garrison.rules.ReputationMath;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.UnaryOperator;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.ChatFormatting;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+
+/** The one place that turns activity into reputation, service progress and the commander rank. */
+public final class ReputationService {
+    private ReputationService() {}
+
+    /** Creative, spectator and fake players neither earn nor lose anything. */
+    public static boolean isEligible(ServerPlayer player) {
+        return !player.isFakePlayer() && !player.isCreative() && !player.isSpectator();
+    }
+
+    /**
+     * Rewards one activity. The activity multiplier is global; the help multiplier belongs to {@code settlementId}
+     * and is 1 when there is none. Kills add to service, a raid win marks it done.
+     */
+    public static void reward(ServerPlayer player, Activity activity, Optional<UUID> settlementId) {
+        if (!isEligible(player)) return;
+        long now = player.level().getGameTime();
+        ReputationMath.Curve activityCurve = curve(activity);
+        ReputationMath.Curve helpCurve = settlementId.isPresent()
+                ? new ReputationMath.Curve(GarrisonConfig.DECAY_VILLAGE_HELP.get(), GarrisonConfig.RECOVERY_VILLAGE_HELP.get())
+                : new ReputationMath.Curve(1.0, 0.0);
+        double base = base(activity);
+        double floor = GarrisonConfig.DECAY_FLOOR.get();
+        double min = GarrisonConfig.REPUTATION_MIN.get();
+        double max = GarrisonConfig.REPUTATION_MAX.get();
+
+        update(player, s -> {
+            ReputationMath.Result r = ReputationMath.reward(s.reputation(), base, toCounter(s.activity(activity)), activityCurve,
+                    toCounter(settlementId.map(s::help).orElse(RepeatCounter.ZERO)), helpCurve, now, floor, min, max);
+            PlayerStanding next = s.withReputation(r.reputation())
+                    .withActivity(activity, new RepeatCounter(r.activity().count(), r.activity().lastTick()));
+            if (settlementId.isPresent()) {
+                next = next.withHelp(settlementId.get(), new RepeatCounter(r.help().count(), r.help().lastTick()));
+            }
+            if (activity == Activity.HOSTILE_KILL) next = next.withDefenceKills((int) Math.min(Integer.MAX_VALUE, next.defenceKills() + 1L));
+            if (activity == Activity.RAID) next = next.withRaidWon(true);
+            return next;
+        });
+    }
+
+    /** Lowers reputation by a positive amount. The commander rank is never touched. */
+    public static void penalize(ServerPlayer player, double amount) {
+        if (!isEligible(player)) return;
+        double min = GarrisonConfig.REPUTATION_MIN.get();
+        double max = GarrisonConfig.REPUTATION_MAX.get();
+        update(player, s -> s.withReputation(ReputationMath.penalise(s.reputation(), amount, min, max)));
+    }
+
+    public static boolean isCommander(MinecraftServer server, UUID player) {
+        return GarrisonData.get(server).standing(player).commander();
+    }
+
+    public static RankProgress progress(ServerPlayer player) {
+        return progress(GarrisonData.get(player.level().getServer()).standing(player.getUUID()));
+    }
+
+    static RankProgress progress(PlayerStanding s) {
+        double threshold = GarrisonConfig.REPUTATION_THRESHOLD.get();
+        int required = GarrisonConfig.KILLS_FOR_SERVICE.get();
+        boolean ready = !s.commander() && s.reputation() >= threshold && (s.raidWon() || s.defenceKills() >= required);
+        return new RankProgress(s.reputation(), threshold, s.defenceKills(), required, s.raidWon(), ready, s.commander());
+    }
+
+    /** Checks every condition itself; the caller only has to check that the player stands at a board. */
+    public static boolean confirmRank(ServerPlayer player) {
+        if (!progress(player).mayConfirm()) return false;
+        update(player, s -> s.withCommander(true));
+        return true;
+    }
+
+    // Admin paths: no eligibility check, they are not earnings.
+
+    public static void setReputation(ServerPlayer player, double value) {
+        double min = GarrisonConfig.REPUTATION_MIN.get();
+        double max = GarrisonConfig.REPUTATION_MAX.get();
+        update(player, s -> s.withReputation(ReputationMath.clamp(value, min, max)));
+    }
+
+    public static void grantCommander(ServerPlayer player) {
+        update(player, s -> s.withCommander(true));
+    }
+
+    private static void update(ServerPlayer player, UnaryOperator<PlayerStanding> change) {
+        GarrisonData data = GarrisonData.get(player.level().getServer());
+        boolean wasReady = progress(data.standing(player.getUUID())).mayConfirm();
+        String name = player.getName().getString();
+        data.updateStanding(player.getUUID(), s -> change.apply(s).withLastKnownName(name));
+        if (!wasReady && progress(data.standing(player.getUUID())).mayConfirm()) notifyReady(player);
+    }
+
+    private static void notifyReady(ServerPlayer player) {
+        if (player.connection == null) return;
+        player.sendSystemMessage(Component.translatable("garrison.reputation.rank_ready").withStyle(Style.EMPTY.withColor(ChatFormatting.GOLD)));
+    }
+
+    private static ReputationMath.Counter toCounter(RepeatCounter c) {
+        return new ReputationMath.Counter(c.count(), c.lastGameTime());
+    }
+
+    private static ReputationMath.Curve curve(Activity a) {
+        return switch (a) {
+            case TRADE -> new ReputationMath.Curve(GarrisonConfig.DECAY_TRADE.get(), GarrisonConfig.RECOVERY_TRADE.get());
+            case CURE -> new ReputationMath.Curve(GarrisonConfig.DECAY_CURE.get(), GarrisonConfig.RECOVERY_CURE.get());
+            case HOSTILE_KILL -> new ReputationMath.Curve(GarrisonConfig.DECAY_KILL.get(), GarrisonConfig.RECOVERY_KILL.get());
+            case RAID -> new ReputationMath.Curve(GarrisonConfig.DECAY_RAID.get(), GarrisonConfig.RECOVERY_RAID.get());
+        };
+    }
+
+    private static double base(Activity a) {
+        return switch (a) {
+            case TRADE -> GarrisonConfig.REWARD_TRADE.get();
+            case CURE -> GarrisonConfig.REWARD_CURE.get();
+            case HOSTILE_KILL -> GarrisonConfig.REWARD_HOSTILE_KILL.get();
+            case RAID -> GarrisonConfig.REWARD_RAID.get();
+        };
+    }
+}

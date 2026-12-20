@@ -1,0 +1,168 @@
+package io.github.linusx1402.garrison.network;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import io.github.linusx1402.garrison.model.AreaEntry;
+import io.github.linusx1402.garrison.model.CircleArea;
+import io.github.linusx1402.garrison.model.GuardRole;
+import io.github.linusx1402.garrison.model.Limits;
+import io.github.linusx1402.garrison.model.Post;
+import io.github.linusx1402.garrison.model.RectArea;
+import io.github.linusx1402.garrison.model.SettlementKind;
+import io.github.linusx1402.garrison.model.Territory;
+import io.github.linusx1402.garrison.reputation.RankProgress;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
+import io.netty.handler.codec.DecoderException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import org.junit.jupiter.api.Test;
+
+class PayloadCodecTest {
+    private static final UUID A = UUID.fromString("00000000-0000-0000-0000-00000000000a");
+    private static final UUID B = UUID.fromString("00000000-0000-0000-0000-00000000000b");
+
+    private static <T> T roundTrip(StreamCodec<ByteBuf, T> codec, T value) {
+        ByteBuf buf = Unpooled.buffer();
+        codec.encode(buf, value);
+        T out = codec.decode(buf);
+        assertEquals(0, buf.readableBytes(), "all bytes consumed");
+        return out;
+    }
+
+    private static Territory territory(int n) {
+        return new Territory(UUID.randomUUID(), "T" + n, A, B,
+                List.of(new AreaEntry(A, RectArea.of(0, 60, 0, 10, 70, 10)), new AreaEntry(B, CircleArea.of(5, 5, 12, 60, 70))),
+                List.of(new Post(A, new BlockPos(1, 64, 1))), List.of(new BlockPos(2, 64, 2)));
+    }
+
+    @Test
+    void boardActionsRoundTrip() {
+        for (BoardAction a : List.of(new BoardAction.ConfirmRank(), new BoardAction.CreateTerritory("North"),
+                new BoardAction.RenameTerritory(A, "x".repeat(32)), new BoardAction.DeleteTerritory(A),
+                new BoardAction.SelectTerritory(B), new BoardAction.AddTrust("Steve"), new BoardAction.RemoveTrust(A),
+                new BoardAction.Refresh())) {
+            assertEquals(new BoardActionPayload(new BlockPos(1, -2, 3), a),
+                    roundTrip(BoardActionPayload.STREAM_CODEC, new BoardActionPayload(new BlockPos(1, -2, 3), a)));
+        }
+    }
+
+    @Test
+    void guardActionsRoundTrip() {
+        for (GuardAction a : List.of(new GuardAction.Follow(), new GuardAction.StopFollowing(), new GuardAction.Stay(),
+                new GuardAction.SetHome(), new GuardAction.Assign(A, GuardRole.POST, Optional.of(B)),
+                new GuardAction.Assign(A, GuardRole.AREA, Optional.empty()), new GuardAction.Rename("Bob"), new GuardAction.Release())) {
+            for (Optional<BlockPos> board : List.of(Optional.<BlockPos>empty(), Optional.of(new BlockPos(5, 6, 7)))) {
+                GuardActionPayload p = new GuardActionPayload(77, board, a);
+                assertEquals(p, roundTrip(GuardActionPayload.STREAM_CODEC, p));
+            }
+        }
+    }
+
+    @Test
+    void batonActionsRoundTrip() {
+        for (BatonAction a : List.of(new BatonAction.AddArea(RectArea.of(0, 1, 2, 3, 4, 5)),
+                new BatonAction.AddArea(CircleArea.of(1, 2, 3, 4, 5)), new BatonAction.RemoveArea(A),
+                new BatonAction.AddPost(new BlockPos(1, 2, 3)), new BatonAction.RemovePost(B),
+                new BatonAction.AddPatrolPoint(new BlockPos(-1, 2, 3)), new BatonAction.RemovePatrolPoint(3),
+                new BatonAction.ClearPatrol())) {
+            BatonActionPayload p = new BatonActionPayload(A, a);
+            assertEquals(p, roundTrip(BatonActionPayload.STREAM_CODEC, p));
+        }
+    }
+
+    @Test
+    void unknownTagsAndOverlongNamesFailToDecode() {
+        for (StreamCodec<ByteBuf, ?> codec : List.of(BoardAction.STREAM_CODEC, GuardAction.STREAM_CODEC, BatonAction.STREAM_CODEC)) {
+            ByteBuf buf = Unpooled.buffer();
+            buf.writeByte(99);
+            assertThrows(DecoderException.class, () -> codec.decode(buf));
+        }
+        ByteBuf buf = Unpooled.buffer();
+        buf.writeByte(1);
+        ByteBufCodecs.stringUtf8(1000).encode(buf, "x".repeat(33));
+        assertThrows(DecoderException.class, () -> BoardAction.STREAM_CODEC.decode(buf), "33 characters exceed the name limit");
+        assertThrows(io.netty.handler.codec.EncoderException.class, () -> BoardAction.STREAM_CODEC.encode(Unpooled.buffer(),
+                new BoardAction.CreateTerritory("x".repeat(33))));
+    }
+
+    @Test
+    void snapshotsRoundTrip() {
+        GuardEntry guard = new GuardEntry(5, "Bob", GuardRole.AREA, Optional.of(A), "Alex", 18.5F, 20F,
+                GuardEntry.Relation.OTHER, true, false, true);
+        BoardSnapshot snapshot = new BoardSnapshot(new RankProgress(120.5, 100, 7, 25, false, false, true), A,
+                SettlementKind.BOARD, new BlockPos(9, 64, -9), List.of(new TerritoryEntry(territory(1), "Alex", true)),
+                true, Optional.of(B), List.of(guard), List.of(new TrustEntry(B, "Steve")));
+        assertEquals(snapshot, roundTrip(BoardSnapshot.STREAM_CODEC, snapshot));
+        BoardViewPayload view = new BoardViewPayload(new BlockPos(1, 2, 3), snapshot, true);
+        assertEquals(view, roundTrip(BoardViewPayload.STREAM_CODEC, view));
+        GuardOrdersViewPayload orders = new GuardOrdersViewPayload(new GuardOrdersSnapshot(guard, List.of()), false);
+        assertEquals(orders, roundTrip(GuardOrdersViewPayload.STREAM_CODEC, orders));
+        BatonTerritoryPayload baton = new BatonTerritoryPayload(Optional.of(A), List.of(territory(1), territory(2)));
+        assertEquals(baton, roundTrip(BatonTerritoryPayload.STREAM_CODEC, baton));
+        assertEquals(BatonTerritoryPayload.EMPTY, roundTrip(BatonTerritoryPayload.STREAM_CODEC, BatonTerritoryPayload.EMPTY));
+    }
+
+    @Test
+    void actionResultRoundTrips() {
+        ActionResultPayload result = new ActionResultPayload(false, Component.translatable("message.guardvillagersgarrison.net.too_far"));
+        assertEquals(result, roundTrip(ActionResultPayload.STREAM_CODEC, result));
+    }
+
+    /** Writes {@code count} elements with a loose bound, then decodes with the payload's real (tight) bound. */
+    private static <T> ByteBuf listBytes(StreamCodec<ByteBuf, T> element, List<T> items, ByteBuf prefix) {
+        element.apply(ByteBufCodecs.list(10_000)).encode(prefix, items);
+        return prefix;
+    }
+
+    @Test
+    void overLimitListsFailToDecode() {
+        List<Territory> tooMany = new ArrayList<>();
+        for (int i = 0; i <= Limits.TERRITORIES_PER_SETTLEMENT; i++) tooMany.add(territory(i));
+        ByteBuf baton = Unpooled.buffer();
+        ActionCodecs.OPTIONAL_UUID.encode(baton, Optional.empty());
+        listBytes(Territory.STREAM_CODEC, tooMany, baton);
+        assertThrows(DecoderException.class, () -> BatonTerritoryPayload.STREAM_CODEC.decode(baton));
+
+        // The same for the lists inside a territory.
+        List<BlockPos> patrol = new ArrayList<>();
+        for (int i = 0; i <= Limits.PATROL_POINTS; i++) patrol.add(new BlockPos(i, 64, 0));
+        ByteBuf t = Unpooled.buffer();
+        Territory.STREAM_CODEC.apply(ByteBufCodecs.list(1)); // codec exists
+        UUIDStub.write(t);
+        ByteBufCodecs.stringUtf8(32).encode(t, "T");
+        UUIDStub.write(t);
+        UUIDStub.write(t);
+        ByteBufCodecs.VAR_INT.encode(t, 0);
+        ByteBufCodecs.VAR_INT.encode(t, 0);
+        BlockPos.STREAM_CODEC.apply(ByteBufCodecs.list(10_000)).encode(t, patrol);
+        assertThrows(DecoderException.class, () -> Territory.STREAM_CODEC.decode(t));
+
+        List<GuardEntry> guards = new ArrayList<>();
+        for (int i = 0; i <= NetLimits.LISTED_GUARDS; i++) {
+            guards.add(new GuardEntry(i, "", GuardRole.HOME, Optional.empty(), "", 1, 1, GuardEntry.Relation.UNCLAIMED, false, false, false));
+        }
+        ByteBuf board = Unpooled.buffer();
+        BoardSnapshot.RANK_CODEC.encode(board, new RankProgress(0, 100, 0, 25, false, false, false));
+        net.minecraft.core.UUIDUtil.STREAM_CODEC.encode(board, A);
+        SettlementKind.STREAM_CODEC.encode(board, SettlementKind.BOARD);
+        BlockPos.STREAM_CODEC.encode(board, BlockPos.ZERO);
+        ByteBufCodecs.VAR_INT.encode(board, 0);
+        board.writeBoolean(false);
+        ActionCodecs.OPTIONAL_UUID.encode(board, Optional.empty());
+        listBytes(GuardEntry.STREAM_CODEC, guards, board);
+        assertThrows(DecoderException.class, () -> BoardSnapshot.STREAM_CODEC.decode(board));
+    }
+
+    private static final class UUIDStub {
+        static void write(ByteBuf buf) {
+            net.minecraft.core.UUIDUtil.STREAM_CODEC.encode(buf, A);
+        }
+    }
+}

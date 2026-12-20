@@ -1,0 +1,40 @@
+package io.github.linusx1402.garrison.network;
+
+import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.model.Limits;
+import io.github.linusx1402.garrison.model.Territory;
+import io.netty.buffer.ByteBuf;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
+/**
+ * S2C, to ranked players holding a baton: the active territory and the territories of its settlement (the active
+ * one included) for drawing. Empty means "nothing to draw": no baton, no rank, no active territory here.
+ */
+public record BatonTerritoryPayload(Optional<UUID> active, List<Territory> territories) implements CustomPacketPayload {
+    public static final BatonTerritoryPayload EMPTY = new BatonTerritoryPayload(Optional.empty(), List.of());
+
+    public static final Type<BatonTerritoryPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "baton_territory"));
+    public static final StreamCodec<ByteBuf, BatonTerritoryPayload> STREAM_CODEC = StreamCodec.composite(
+            ActionCodecs.OPTIONAL_UUID, BatonTerritoryPayload::active,
+            Territory.STREAM_CODEC.apply(ByteBufCodecs.list(Limits.TERRITORIES_PER_SETTLEMENT)), BatonTerritoryPayload::territories,
+            BatonTerritoryPayload::new);
+
+    public BatonTerritoryPayload {
+        territories = List.copyOf(territories);
+    }
+
+    public boolean isEmpty() {
+        return active.isEmpty() && territories.isEmpty();
+    }
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
+}

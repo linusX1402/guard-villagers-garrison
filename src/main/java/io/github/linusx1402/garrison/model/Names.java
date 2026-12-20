@@ -1,0 +1,37 @@
+package io.github.linusx1402.garrison.model;
+
+import java.text.Normalizer;
+
+/** What may stand in a territory name, and when two names look the same. Letters of every language are fine. */
+public final class Names {
+    private Names() {}
+
+    /**
+     * The name without characters that cannot be seen but change how the text around them looks: section signs,
+     * control, bidi and zero-width characters and blank fillers. Every kind of space becomes a plain one.
+     */
+    public static String clean(String name) {
+        StringBuilder out = new StringBuilder();
+        name.codePoints().forEach(c -> {
+            if (Character.isSpaceChar(c) || Character.isWhitespace(c)) {
+                if (!out.isEmpty() && out.charAt(out.length() - 1) != ' ') out.append(' ');
+            } else if (!invisible(c)) {
+                out.appendCodePoint(c);
+            }
+        });
+        return out.toString().strip();
+    }
+
+    /** Equal for names a reader cannot tell apart by their characters' shape variants, spacing or hidden characters. */
+    public static String key(String name) {
+        return clean(Normalizer.normalize(clean(name), Normalizer.Form.NFKC));
+    }
+
+    private static boolean invisible(int c) {
+        int type = Character.getType(c);
+        return c == '\u00a7' || type == Character.CONTROL || type == Character.FORMAT || type == Character.SURROGATE
+                || c == 0x034F || c == 0x2800 || c == 0x3164 || c == 0xFFA0
+                || c >= 0x115F && c <= 0x1160 || c >= 0x17B4 && c <= 0x17B5 || c >= 0x180B && c <= 0x180F
+                || c >= 0xFE00 && c <= 0xFE0F || c >= 0xE0000 && c <= 0xE0FFF;
+    }
+}

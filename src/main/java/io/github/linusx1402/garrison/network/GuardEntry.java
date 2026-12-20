@@ -1,0 +1,38 @@
+package io.github.linusx1402.garrison.network;
+
+import io.github.linusx1402.garrison.model.GuardRole;
+import io.netty.buffer.ByteBuf;
+import java.util.Optional;
+import java.util.UUID;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+
+/**
+ * One loaded guard as the viewer may see it. {@code name} is the custom name, empty for the default one.
+ * {@code commanderName} is empty for an unclaimed guard. The two permission flags are what the server would
+ * allow right now; they only decide which buttons to draw.
+ */
+public record GuardEntry(int entityId, String name, GuardRole role, Optional<UUID> territoryId, String commanderName,
+                         float health, float maxHealth, Relation relation, boolean maySimple, boolean mayFull,
+                         boolean away) {
+    public enum Relation {
+        OWN, UNCLAIMED, OTHER;
+
+        public static final StreamCodec<ByteBuf, Relation> STREAM_CODEC = ByteBufCodecs.enumCodec(Relation.class, Relation::ordinal);
+    }
+
+    public static final StreamCodec<ByteBuf, GuardEntry> STREAM_CODEC = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, GuardEntry::entityId,
+            ByteBufCodecs.stringUtf8(NetLimits.TEXT), GuardEntry::name,
+            GuardRole.STREAM_CODEC, GuardEntry::role,
+            ActionCodecs.OPTIONAL_UUID, GuardEntry::territoryId,
+            ByteBufCodecs.stringUtf8(NetLimits.TEXT), GuardEntry::commanderName,
+            ByteBufCodecs.FLOAT, GuardEntry::health,
+            ByteBufCodecs.FLOAT, GuardEntry::maxHealth,
+            Relation.STREAM_CODEC, GuardEntry::relation,
+            ByteBufCodecs.BOOL, GuardEntry::maySimple,
+            ByteBufCodecs.BOOL, GuardEntry::mayFull,
+            ByteBufCodecs.BOOL, GuardEntry::away,
+            GuardEntry::new);
+}

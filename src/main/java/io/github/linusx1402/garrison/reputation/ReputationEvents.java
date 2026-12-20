@@ -1,0 +1,200 @@
+package io.github.linusx1402.garrison.reputation;
+
+import com.mojang.logging.LogUtils;
+import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.data.GarrisonData;
+import io.github.linusx1402.garrison.model.Activity;
+import io.github.linusx1402.garrison.model.Settlement;
+import io.github.linusx1402.garrison.registry.ModAttachments;
+import io.github.linusx1402.garrison.settlement.SettlementDetector;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.stats.Stat;
+import net.minecraft.stats.Stats;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ReputationEventHandler;
+import net.minecraft.world.entity.ai.village.ReputationEventType;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.raid.Raider;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.StatAwardEvent;
+import net.neoforged.neoforge.event.entity.living.FinalizeSpawnEvent;
+import net.neoforged.neoforge.event.entity.living.LivingConversionEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.MobSplitEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import org.slf4j.Logger;
+import tallestegg.guardvillagers.common.entities.Guard;
+
+/** Feeds vanilla and NeoForge events into {@link ReputationService}. */
+@EventBusSubscriber(modid = GarrisonMod.MOD_ID)
+public final class ReputationEvents {
+    private static final Logger LOGGER = LogUtils.getLogger();
+
+    /** Mobs that arrived by these routes are farmable on demand, so killing them earns nothing. */
+    private static final Set<EntitySpawnReason> UNEARNED_SPAWNS = EnumSet.of(
+            EntitySpawnReason.SPAWNER, EntitySpawnReason.TRIAL_SPAWNER, EntitySpawnReason.SPAWN_ITEM_USE,
+            EntitySpawnReason.COMMAND, EntitySpawnReason.DISPENSER);
+
+    private record Seen(UUID player, String kind) {}
+
+    /** Last game tick at which a (player, kind) pair was handled. Bounded by players times kinds. */
+    private static final Map<Seen, Long> LAST_SEEN = new HashMap<>();
+
+    /** Cured villagers waiting for their conversion event, which names the zombie villager they came from. */
+    private static final Map<Entity, ServerPlayer> PENDING_CURES = new java.util.WeakHashMap<>();
+
+    private ReputationEvents() {}
+
+    /** Called from the {@code ServerLevel.onReputationEvent} mixin. Never throws: vanilla must run on regardless. */
+    public static void onReputationEvent(ServerLevel level, ReputationEventType type, Entity source, ReputationEventHandler target) {
+        try {
+            if (!(source instanceof ServerPlayer player)) return;
+            if (type == ReputationEventType.TRADE) {
+                reward(player, Activity.TRADE, target, level);
+            } else if (type == ReputationEventType.ZOMBIE_VILLAGER_CURED) {
+                // Paid in onConversion, which knows the real source; the cure event fires first.
+                if (target instanceof Entity villager) PENDING_CURES.put(villager, player);
+            } else if (type == ReputationEventType.VILLAGER_HURT) {
+                crime(player, type.toString(), GarrisonConfig.PENALTY_HURT.get());
+            } else if (type == ReputationEventType.VILLAGER_KILLED) {
+                // Reported once per witness; the dedupe turns that into one penalty.
+                crime(player, type.toString(), GarrisonConfig.PENALTY_KILL.get());
+            }
+        } catch (RuntimeException e) {
+            LOGGER.error("Garrison could not process reputation event {}", type, e);
+        }
+    }
+
+    private static void reward(ServerPlayer player, Activity activity, ReputationEventHandler target, ServerLevel level) {
+        if (!firstThisTick(player, activity.name())) return;
+        BlockPos at = target instanceof Entity e ? e.blockPosition() : player.blockPosition();
+        ReputationService.reward(player, activity, settlementAt(level, at));
+    }
+
+    private static void crime(ServerPlayer player, String kind, double penalty) {
+        if (!firstThisTick(player, kind)) return;
+        ReputationService.penalize(player, penalty);
+    }
+
+    private static boolean firstThisTick(ServerPlayer player, String kind) {
+        long now = player.level().getGameTime();
+        Long previous = LAST_SEEN.put(new Seen(player.getUUID(), kind), now);
+        return previous == null || previous != now;
+    }
+
+    /** Registers the village on the way: one without guards and without a board is not known yet, but it counts. */
+    private static Optional<UUID> settlementAt(ServerLevel level, BlockPos pos) {
+        return SettlementDetector.findOrRegister(level, pos).map(Settlement::id);
+    }
+
+    @SubscribeEvent
+    static void onDeath(LivingDeathEvent event) {
+        if (!(event.getEntity().level() instanceof ServerLevel level)) return;
+        // getEntity is the shooter for projectiles, so ranged kills are credited too.
+        if (!(event.getSource().getEntity() instanceof ServerPlayer player)) return;
+        LivingEntity dead = event.getEntity();
+        try {
+            if (dead instanceof Guard) {
+                crime(player, "guard_killed", GarrisonConfig.PENALTY_KILL.get());
+            } else if (isEarnedHostileKill(level, dead)) {
+                Optional<UUID> settlement = settlementAt(level, dead.blockPosition());
+                if (settlement.isPresent()) ReputationService.reward(player, Activity.HOSTILE_KILL, settlement);
+            }
+        } catch (RuntimeException e) {
+            LOGGER.error("Garrison could not process a kill", e);
+        }
+    }
+
+    static boolean isEarnedHostileKill(ServerLevel level, LivingEntity dead) {
+        if (!(dead instanceof Mob mob) || !(dead instanceof Enemy)) return false;
+        if (isUnearned(mob)) return false;
+        EntitySpawnReason reason = mob.getSpawnType();
+        if (reason != null && UNEARNED_SPAWNS.contains(reason)) return false;
+        // Raid members are paid by the raid reward. Raid.removeFromRaid already cleared the raider's own raid
+        // link by the time the death event fires, so the raid at its position counts as well.
+        return !(dead instanceof Raider raider && raider.hasRaid());
+    }
+
+    static boolean isUnearned(Mob mob) {
+        return mob.getData(ModAttachments.UNEARNED);
+    }
+
+    static void markUnearned(Mob mob) {
+        mob.setData(ModAttachments.UNEARNED, Boolean.TRUE);
+    }
+
+    /** Fires for every spawn route, also for spawners with custom entity data, which skip Mob.finalizeSpawn. */
+    @SubscribeEvent
+    static void onFinalizeSpawn(FinalizeSpawnEvent event) {
+        if (UNEARNED_SPAWNS.contains(event.getSpawnType())) markUnearned(event.getEntity());
+    }
+
+    /** NeoForge copies attachments on conversion; this covers the cases where that copy comes too late. */
+    @SubscribeEvent
+    static void onConversion(LivingConversionEvent.Post event) {
+        ServerPlayer curer = PENDING_CURES.remove(event.getOutcome());
+        boolean unearned = event.getEntity() instanceof Mob from && isUnearned(from);
+        if (unearned && event.getOutcome() instanceof Mob to) markUnearned(to);
+        if (curer != null && !unearned && event.getOutcome() instanceof ReputationEventHandler villager
+                && event.getOutcome().level() instanceof ServerLevel level) {
+            try {
+                reward(curer, Activity.CURE, villager, level);
+            } catch (RuntimeException e) {
+                LOGGER.error("Garrison could not process a cure", e);
+            }
+        }
+    }
+
+    /** Slime and magma cube children are as farmable as their parent. */
+    @SubscribeEvent
+    static void onSplit(MobSplitEvent event) {
+        if (isUnearned(event.getParent())) event.getChildren().forEach(ReputationEvents::markUnearned);
+    }
+
+    @SubscribeEvent
+    static void onGuardHurt(LivingDamageEvent.Post event) {
+        if (!(event.getEntity() instanceof Guard)) return;
+        if (!(event.getSource().getEntity() instanceof ServerPlayer player)) return;
+        crime(player, "guard_hurt", GarrisonConfig.PENALTY_HURT.get());
+    }
+
+    /** The stat event carries the new total and fires for every write, so only a real increase counts. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    static void onStat(StatAwardEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        Stat<?> stat = event.getStat();
+        if (stat.getType() != Stats.CUSTOM || !Stats.RAID_WIN.equals(stat.getValue())) return;
+        if (event.getValue() <= player.getStats().getValue(stat)) return;
+        // Raid only awards the stat to players who landed a kill on a raider.
+        ReputationService.reward(player, Activity.RAID, settlementAt(player.level(), player.blockPosition()));
+    }
+
+    /** Keeps the name used for trust by name current, and takes it away from older accounts that held it. */
+    @SubscribeEvent
+    static void onLogin(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            GarrisonData.get(player.level().getServer()).recordName(player.getUUID(), player.getGameProfile().name());
+        }
+    }
+
+    @SubscribeEvent
+    static void onServerStopped(ServerStoppedEvent event) {
+        PENDING_CURES.clear();
+        LAST_SEEN.clear();
+    }
+}
