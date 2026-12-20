@@ -82,7 +82,7 @@ public final class DutyGameTests {
         var env = event.registerEnvironment(id);
         event.registerTest(id, new GarrisonGameTests.LambdaTest(
                 // The server ticks as fast as it can, so loading the arena takes many ticks.
-                new TestData<>(env, Identifier.withDefaultNamespace("empty"), ticks + 4000, 1, true), helper -> {
+                new TestData<>(env, Identifier.withDefaultNamespace("empty"), ticks + 20_000, 1, true), helper -> {
                     Arena arena = new Arena(helper);
                     helper.startSequence().thenWaitUntil(() -> helper.assertTrue(arena.ready(), "chunks tick"))
                             .thenExecute(() -> body.accept(arena));

@@ -91,7 +91,7 @@ public final class AuthReviewGameTests {
     @SubscribeEvent
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         register(event, "fix_m1_trust_removed_ends_follow", 60, AuthReviewGameTests::m1Loaded);
-        register(event, "fix_m1_unloaded_follow_revalidated", 4000, AuthReviewGameTests::m1Unloaded);
+        register(event, "fix_m1_unloaded_follow_revalidated", 20_000, AuthReviewGameTests::m1Unloaded);
         register(event, "fix_m2_conversion_keeps_mark", 60, AuthReviewGameTests::m2Conversion);
         register(event, "fix_m2_cube_split_keeps_mark", 60, AuthReviewGameTests::m2Split);
         register(event, "fix_m2_cure_of_spawned_zombie_villager", 60, AuthReviewGameTests::m2Cure);
@@ -100,9 +100,9 @@ public final class AuthReviewGameTests {
         register(event, "fix_l1_refused_action_sends_no_view", 60, AuthReviewGameTests::l1);
         register(event, "fix_l2_spectator_and_dead_refused", 60, AuthReviewGameTests::l2);
         register(event, "fix_l3_led_guard_stays_claimed", 60, AuthReviewGameTests::l3);
-        register(event, "fix_l5_moved_home_guard_keeps_home", 4000, AuthReviewGameTests::l5);
-        register(event, "fix_r2_revoked_follow_keeps_home", 4000, AuthReviewGameTests::r2);
-        register(event, "fix_r3_away_clears_when_back", 4000, AuthReviewGameTests::r3);
+        register(event, "fix_l5_moved_home_guard_keeps_home", 20_000, AuthReviewGameTests::l5);
+        register(event, "fix_r2_revoked_follow_keeps_home", 20_000, AuthReviewGameTests::r2);
+        register(event, "fix_r3_away_clears_when_back", 20_000, AuthReviewGameTests::r3);
         register(event, "fix_m2_mark_survives_save", 60, AuthReviewGameTests::m2Save);
         register(event, "fix_l7_trust_by_name", 60, AuthReviewGameTests::l7);
         register(event, "fix_l8_acting_state_everywhere", 60, AuthReviewGameTests::l8Acting);

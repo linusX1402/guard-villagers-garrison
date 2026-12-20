@@ -73,7 +73,7 @@ public final class ReleaseGameTests {
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         Identifier id = Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "release_whole_story");
         event.registerTest(id, new GarrisonGameTests.LambdaTest(
-                new TestData<>(event.registerEnvironment(id), Identifier.withDefaultNamespace("empty"), 20_000, 1, true),
+                new TestData<>(event.registerEnvironment(id), Identifier.withDefaultNamespace("empty"), 40_000, 1, true),
                 helper -> new Story(helper).start()));
     }
 

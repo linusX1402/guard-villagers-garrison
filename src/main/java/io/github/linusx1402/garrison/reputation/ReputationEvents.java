@@ -7,6 +7,7 @@ import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Activity;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.registry.ModAttachments;
+import io.github.linusx1402.garrison.settlement.SettlementDetector;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
@@ -96,8 +97,9 @@ public final class ReputationEvents {
         return previous == null || previous != now;
     }
 
+    /** Registers the village on the way: one without guards and without a board is not known yet, but it counts. */
     private static Optional<UUID> settlementAt(ServerLevel level, BlockPos pos) {
-        return GarrisonData.get(level.getServer()).settlementAt(level.dimension(), pos).map(Settlement::id);
+        return SettlementDetector.findOrRegister(level, pos).map(Settlement::id);
     }
 
     @SubscribeEvent

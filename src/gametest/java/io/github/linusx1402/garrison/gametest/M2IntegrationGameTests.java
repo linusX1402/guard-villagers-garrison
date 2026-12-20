@@ -22,6 +22,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.PoiTypeTags;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
@@ -49,6 +52,7 @@ public final class M2IntegrationGameTests {
         register(event, "m2_follow_with_home", 400, M2IntegrationGameTests::followWithHome);
         register(event, "m2_follow_with_post", 400, M2IntegrationGameTests::followWithPost);
         register(event, "m2_board_in_unregistered_village", 200, M2IntegrationGameTests::boardInVillage);
+        register(event, "m2_kill_in_unregistered_village", 200, M2IntegrationGameTests::killInVillage);
         register(event, "m2_board_far_from_village", 200, M2IntegrationGameTests::boardFarAway);
     }
 
@@ -57,7 +61,7 @@ public final class M2IntegrationGameTests {
         var env = event.registerEnvironment(id);
         event.registerTest(id, new GarrisonGameTests.LambdaTest(
                 // The server ticks as fast as it can, so loading the arena takes many ticks.
-                new TestData<>(env, Identifier.withDefaultNamespace("empty"), ticks + 4000, 1, true), helper -> {
+                new TestData<>(env, Identifier.withDefaultNamespace("empty"), ticks + 20_000, 1, true), helper -> {
                     Arena arena = new Arena(helper);
                     helper.startSequence().thenWaitUntil(() -> helper.assertTrue(arena.ready(), "chunks tick"))
                             .thenExecute(() -> body.accept(arena));
@@ -204,6 +208,25 @@ public final class M2IntegrationGameTests {
                 + a.data().settlements().size() + " vs " + before);
         Settlement found = a.data().settlementAt(a.level.dimension(), a.at(20, 0)).orElseThrow();
         a.check(found.kind() == SettlementKind.VILLAGE && found.center().equals(bell), "it is the village at the bell: " + found);
+        a.level.removeBlock(bell, false);
+        a.succeed();
+    }
+
+    /** A village without guards and without a board still counts for reputation and service. */
+    private static void killInVillage(Arena a) {
+        BlockPos bell = a.at(30, 0);
+        a.level.setBlockAndUpdate(bell, Blocks.BELL.defaultBlockState());
+        a.check(a.level.getPoiManager().take(type -> type.is(PoiTypeTags.VILLAGE), (type, p) -> p.equals(bell), bell, 1).isPresent(),
+                "bell point of interest can be taken");
+        a.check(a.data().settlementAt(a.level.dimension(), bell).isEmpty(), "the village is not registered yet");
+        ServerPlayer player = (ServerPlayer) a.helper.makeMockServerPlayer(GameType.SURVIVAL);
+        var zombie = EntityTypes.ZOMBIE.create(a.level, EntitySpawnReason.NATURAL);
+        zombie.setPos(Vec3.atBottomCenterOf(a.at(20, 0)));
+        zombie.die(a.level.damageSources().playerAttack(player));
+        var standing = a.data().standing(player.getUUID());
+        a.check(standing.defenceKills() == 1 && standing.reputation() > 0, "the kill counts: " + standing);
+        Settlement found = a.data().settlementAt(a.level.dimension(), bell).orElseThrow();
+        a.check(found.kind() == SettlementKind.VILLAGE && found.center().equals(bell), "the village is registered at its bell: " + found);
         a.level.removeBlock(bell, false);
         a.succeed();
     }

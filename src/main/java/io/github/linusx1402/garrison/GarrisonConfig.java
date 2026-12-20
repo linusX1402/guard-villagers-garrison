@@ -16,7 +16,6 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.DoubleValue REWARD_RAID;
     public static final ModConfigSpec.DoubleValue PENALTY_HURT;
     public static final ModConfigSpec.DoubleValue PENALTY_KILL;
-    public static final ModConfigSpec.DoubleValue REPUTATION_RANGE;
 
     // Diminishing returns: factor applied per action, recovery per in-game day
     public static final ModConfigSpec.DoubleValue DECAY_TRADE;
@@ -67,8 +66,6 @@ public final class GarrisonConfig {
                 .defineInRange("penaltyHurt", 5.0, 0.0, 1000.0);
         PENALTY_KILL = b.comment("Reputation lost for killing a villager or guard (stored as a positive number).")
                 .defineInRange("penaltyKill", 25.0, 0.0, 1000.0);
-        REPUTATION_RANGE = b.comment("Distance in blocks within which actions count for a settlement.")
-                .defineInRange("range", 64.0, 8.0, 512.0);
         b.pop();
 
         b.comment("Diminishing returns. 'decay' multiplies the reward weight after every action of that kind;",

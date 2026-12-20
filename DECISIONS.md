@@ -35,7 +35,7 @@ Later: dormant follower recovery, mounted guards, barracks structure, patrol pai
 
 ## Settlements
 
-- Villages are detected automatically, so villages without a board still count.
+- Villages are detected automatically, so villages without a board still count. Detection happens when a guard there looks for a home, a board is placed, or a player earns reputation there. The base mod only puts guards in some villages.
 - A Garrison Board can also turn any other place, such as a castle, into a settlement.
 - A detected village is registered once with a saved ID at its bell or center. Later detections near that point count as the same village. A board placed inside it joins that village instead of creating a second one.
 
