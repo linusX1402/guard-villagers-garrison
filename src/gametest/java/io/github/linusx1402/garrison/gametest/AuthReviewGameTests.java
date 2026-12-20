@@ -37,10 +37,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestData;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.server.permissions.Permissions;
+import net.minecraft.server.players.ServerOpListEntry;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -613,13 +617,20 @@ public final class AuthReviewGameTests {
         data(helper).putTerritory(t);
         ServerPlayer op = player(helper, false);
         var list = helper.getLevel().getServer().getPlayerList();
-        list.op(op.nameAndId());
+        // Not PlayerList.op: the test server's default operator level is the lowest one.
+        list.getOps().add(new ServerOpListEntry(op.nameAndId(), LevelBasedPermissionSet.OWNER, false));
+        boolean control = op.permissions().hasPermission(Permissions.COMMANDS_OWNER);
         boolean create = TerritoryService.create(op, settlement, "Op").result().success();
         boolean edit = Authority.mayEditTerritory(op, t);
         boolean rename = TerritoryService.rename(op, t.id(), "Taken").success();
-        boolean trust = TrustService.add(op, "anyone").success();
+        boolean delete = TerritoryService.delete(op, t.id()).success();
+        // The owner is a name that would be accepted from a commander.
+        var trust = TrustService.add(op, owner.getGameProfile().name());
         list.deop(op.nameAndId());
-        expect(helper, !create && !edit && !rename && !trust, "operators get no territory or trust powers without the rank");
+        expect(helper, control, "control: the player has the highest operator level");
+        expect(helper, trust.refusal() != null && trust.refusal().getContents() instanceof TranslatableContents c
+                && c.getKey().endsWith("trust.no_rank"), "refused for the missing rank: " + trust.refusal());
+        expect(helper, !create && !edit && !rename && !delete, "operators get no territory or trust powers without the rank");
         expect(helper, data(helper).territory(t.id()).orElseThrow().name().equals("T"), "the territory is unchanged");
         helper.succeed();
     }

@@ -27,6 +27,8 @@ import net.minecraft.gametest.framework.TestData;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.server.permissions.Permissions;
+import net.minecraft.server.players.ServerOpListEntry;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -309,13 +311,16 @@ public final class OrdersGameTests {
         // Operators are ordinary players for orders: no rank means no authority over another player's guard.
         ServerPlayer op = player(helper, false);
         var list = helper.getLevel().getServer().getPlayerList();
-        list.op(op.nameAndId());
+        // Not PlayerList.op: the test server's default operator level is the lowest one.
+        list.getOps().add(new ServerOpListEntry(op.nameAndId(), LevelBasedPermissionSet.OWNER, false));
+        boolean control = op.permissions().hasPermission(Permissions.COMMANDS_OWNER);
         ServerPlayer boss = player(helper, true);
         Guard guard = guard(helper, commandedBy(boss));
         boolean simple = Authority.mayCommand(op, guard, CommandKind.SIMPLE);
         boolean full = Authority.mayCommand(op, guard, CommandKind.FULL);
         GuardOrders.Result release = GuardOrders.release(op, guard);
         list.deop(op.nameAndId());
+        expect(helper, control, "control: the player has the highest operator level");
         expect(helper, !simple && !full, "operator without rank has no authority");
         expectDenied(helper, release, "operator release through orders");
         helper.succeed();

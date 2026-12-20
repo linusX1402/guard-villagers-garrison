@@ -13,4 +13,4 @@ All art is a placeholder. Replace a file by overwriting it with the same name an
 | `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/role/area.png` | Area guard role icon | 16x16 | Transparent. Guard list and orders screen |
 | `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/role/post.png` | Post guard role icon | 16x16 | Transparent. Guard list and orders screen |
 | `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/role/patrol.png` | Patrol role icon | 16x16 | Transparent. Guard list and orders screen |
-| `src/main/resources/icon.png` | Mod icon | 128x128 | Shown in the mod list; set by `logoFile` in `neoforge.mods.toml` |
+| `src/main/resources/icon.png` | Mod icon | 128x128 | Shown in the mod list; set by `iconFile` in `neoforge.mods.toml` |
