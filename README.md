@@ -75,7 +75,10 @@ Needs JDK 25.
 ./gradlew build              # jar in build/libs, runs unit tests
 ./gradlew runGameTestServer  # game tests (sources in src/gametest, not in the jar)
 ./gradlew runClient
+./gradlew runClientBackground  # never takes focus or the mouse, no sound, no pausing, no fullscreen
 ```
+
+`runClientBackground` is for automated checks while you work. It has its own worlds and options in `runs/clientBackground`.
 
 Guard Villagers is fetched from Modrinth Maven and is never bundled. Design decisions are in `DECISIONS.md`,
 placeholder textures in `TODO.md`.

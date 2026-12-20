@@ -1,0 +1,12 @@
+# Dev-only mod for the runClientBackground run. Its source set is never packaged into the release jar.
+modLoader="javafml"
+loaderVersion="${loader_version_range}"
+license="${mod_license}"
+
+[[mods]]
+modId="garrison_background_client"
+version="${mod_version}"
+displayName="Garrison background client (dev only)"
+
+[[mixins]]
+config="garrison_background_client.mixins.json"

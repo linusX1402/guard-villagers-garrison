@@ -18,6 +18,10 @@ sourceSets {
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
         runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
     }
+    // Dev-only mod that keeps the window of runClientBackground from taking focus. Not in the release jar either.
+    backgroundClient {
+        compileClasspath += sourceSets.main.compileClasspath
+    }
 }
 
 repositories {
@@ -43,6 +47,15 @@ neoForge {
             client()
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
+        // Same client, but it never takes focus or the mouse, does not pause and is silent.
+        clientBackground {
+            client()
+            gameDirectory = layout.projectDirectory.dir('runs/clientBackground')
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            environment 'SDL_WINDOW_ACTIVATE_WHEN_SHOWN', '0'
+            // FML skips its early loading window when CI is set.
+            environment 'CI', 'true'
+        }
         server {
             server()
             programArgument '--nogui'
@@ -58,17 +71,27 @@ neoForge {
         }
     }
 
-
     mods {
         "${mod_id}" {
             sourceSet sourceSets.main
             sourceSet sourceSets.gametest
         }
+        garrison_background_client {
+            sourceSet sourceSets.backgroundClient
+        }
+    }
+
+    // Without this every run would load the background client mod.
+    runs.configureEach {
+        loadedMods = name == 'clientBackground'
+                ? [mods.getByName(project.mod_id), mods.garrison_background_client]
+                : [mods.getByName(project.mod_id)]
     }
 
     unitTest {
         enable()
         testedMod = mods.getByName(project.mod_id)
+        loadedMods = [mods.getByName(project.mod_id)]
     }
 }
 
