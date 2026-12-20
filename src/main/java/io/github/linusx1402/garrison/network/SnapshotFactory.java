@@ -149,7 +149,7 @@ public final class SnapshotFactory {
     }
 
     /** Online name, else the last name the mod saw, else empty. Never asks for a profile. */
-    static String nameOf(MinecraftServer server, GarrisonData data, UUID id) {
+    public static String nameOf(MinecraftServer server, GarrisonData data, UUID id) {
         ServerPlayer online = server.getPlayerList().getPlayer(id);
         return cut(online != null ? online.getGameProfile().name() : data.standing(id).lastKnownName());
     }

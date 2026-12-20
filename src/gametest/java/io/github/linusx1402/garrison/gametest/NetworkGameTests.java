@@ -382,13 +382,15 @@ public final class NetworkGameTests {
         ServerPlayer bystander = a.player(false);
         String bystanderName = bystander.getGameProfile().name();
         ServerPlayer found = a.level.getServer().getPlayerList().getPlayerByName(bystanderName);
+        // Mock players share one name, so this may be a player of another test that already trusts someone.
+        var foundTrusts = a.data().standing(found.getUUID()).trusted();
         inbox.clear();
         board(owner, board, new BoardAction.AddTrust(bystanderName));
         if (found.getUUID().equals(owner.getUUID())) {
             a.check((TRUST + "self").equals(refusalKey(inbox)), "the name resolved to the sender: refused");
         } else {
             a.check(succeeded(inbox) && a.data().standing(owner.getUUID()).trusts(found.getUUID()), "online player trusted by name");
-            a.check(a.data().standing(found.getUUID()).trusted().isEmpty(), "their own trust list is untouched");
+            a.check(a.data().standing(found.getUUID()).trusted().equals(foundTrusts), "their own trust list is untouched");
         }
         accepted(a, inbox, "untrust", () -> board(owner, board, new BoardAction.RemoveTrust(offline)));
         a.check(!a.data().standing(owner.getUUID()).trusts(offline), "trust removed");

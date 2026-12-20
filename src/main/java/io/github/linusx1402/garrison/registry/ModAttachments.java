@@ -33,9 +33,9 @@ public final class ModAttachments {
                     .serialize(com.mojang.serialization.Codec.BOOL.fieldOf("unearned"), Boolean::booleanValue)
                     .copyOnDeath().build());
 
-    /** Working state of the duty AI; not saved. */
+    /** Working state of the duty AI. Only whether an assigned guard was on its way is saved, see {@link DutyState}. */
     public static final Supplier<AttachmentType<DutyState>> DUTY_STATE = ATTACHMENT_TYPES.register("duty_state",
-            () -> AttachmentType.builder(DutyState::new).build());
+            () -> AttachmentType.builder(DutyState::new).serialize(new DutyState.Serializer()).build());
 
     private ModAttachments() {}
 

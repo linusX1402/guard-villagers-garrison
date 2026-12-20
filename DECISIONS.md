@@ -50,6 +50,7 @@ Later: dormant follower recovery, mounted guards, barracks structure, patrol pai
 - A guard that is led and has no commander becomes claimed by its leader when a trusted player gives it a stay, home or assignment order. A leader without the rank is replaced by the player who gave the order.
 - Spectators and dead players cannot give orders, edit territories or change trust, including through the bell and the base mod's inventory buttons.
 - Trust by name needs a name that matches exactly one known player. The name is refreshed at login; another account that logs in under it takes it over.
+- One commander can fill all 32 territory slots of a settlement, and only the owner or someone they trust can delete those territories on the board. Operators solve this with `/garrison territory list` and `/garrison territory delete`, which work on any territory, whoever owns it, and also from the console. Guards assigned there go home, as after a normal deletion. Alternatives considered: a limit per player, or leaving it for later.
 - Removing an area, post or patrol point with the baton has no distance limit, since only players who may edit the territory can do it. Adding is limited to 64 blocks.
 
 ## Board and baton
@@ -68,6 +69,7 @@ Later: dormant follower recovery, mounted guards, barracks structure, patrol pai
 - Guards chase a limited, configurable distance outside their territory, then return. Posted guards have a much shorter limit.
 - Unassigned village guards automatically get a home at their village.
 - A home guard that someone else moves far from home (lead, boat, portal) keeps its home and counts as away. Only a guard whose follow just ended takes the spot as its new home. An away guard that is brought back within range is no longer away.
+- An assigned guard on its way to its territory keeps walking after a save and reload, however far away it is. A guard that was waiting as away still waits.
 - A guard that cannot reach its post waits beside it and retries every 10 seconds instead of wandering off.
 
 ## Base mod facts (source read at commit b7776ef)

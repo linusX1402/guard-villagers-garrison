@@ -21,6 +21,7 @@ import net.minecraft.gametest.framework.TestData;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.PoiTypeTags;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
@@ -32,6 +33,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -65,6 +68,7 @@ public final class DutyGameTests {
         register(event, "duty_offline_leader_holds", 600, DutyGameTests::offlineLeaderHolds);
         register(event, "duty_present_leader_suspends", 300, DutyGameTests::presentLeaderSuspends);
         register(event, "duty_far_dismissed_assigned_waits", 400, DutyGameTests::farDismissedAssignedWaits);
+        register(event, "duty_far_return_survives_reload", 1500, DutyGameTests::farReturnSurvivesReload);
         register(event, "duty_fifty_idle_guards", 1200, DutyGameTests::fiftyIdleGuards);
         register(event, "duty_unreachable_post_backs_off", 4400, DutyGameTests::unreachablePostBacksOff);
         register(event, "duty_zone_fallbacks", 40, DutyGameTests::zoneFallbacks);
@@ -384,6 +388,56 @@ public final class DutyGameTests {
                 })
                 .thenWaitUntil(() -> a.check(guard.blockPosition().equals(a.at(50, 8)), "a new assignment ends the wait"))
                 .thenExecute(a::succeed);
+    }
+
+    /** What unloading and loading does: the entity data goes through NBT into a new guard. */
+    private static Guard reload(Arena a, Guard old) {
+        var access = a.level.registryAccess();
+        var out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, access);
+        old.saveWithoutId(out);
+        old.discard();
+        Guard loaded = GuardEntityType.GUARD.get().create(a.level, EntitySpawnReason.LOAD);
+        loaded.load(TagValueInput.create(ProblemReporter.DISCARDING, access, out.buildResult()));
+        return loaded;
+    }
+
+    private static Guard join(Arena a, Guard guard) {
+        a.level.addFreshEntity(guard);
+        a.spawned.add(guard);
+        return guard;
+    }
+
+    private static void farReturnSurvivesReload(Arena a) {
+        BlockPos spot = a.at(50, 0);
+        Territory t = a.territory(List.of(), List.of(a.at(-170, 0), a.at(-170, 4)), List.of());
+        GuardDuty assigned = assigned(GuardRole.POST, t);
+        Guard walker = a.guard(spot, assigned);
+        Guard waiter = a.guard(a.at(50, 20), assigned);
+        // Carried away from home by someone else: DECISIONS.md says it counts as away.
+        Guard home = a.guard(a.at(50, -20), a.home(a.at(-170, 0)));
+        Guard[] loaded = new Guard[3];
+        a.helper.startSequence()
+                .thenWaitUntil(() -> a.check(DutyState.of(walker).isAway() && DutyState.of(waiter).isAway() && DutyState.of(home).isAway(), "all count as away at first"))
+                .thenExecute(() -> walker.setData(ModAttachments.GUARD_DUTY, duty(walker).withPostId(Optional.of(t.posts().get(1).id()))))
+                .thenWaitUntil(() -> a.check(!DutyState.of(walker).isAway() && flatDistance(walker, spot) >= 5, "a new order sends it on its way"))
+                .thenExecute(() -> {
+                    a.check(flatDistance(walker, a.at(-170, 4)) > 160, "still beyond the return distance");
+                    // Twice without a tick in between: a chunk can load and save again before its entities tick.
+                    loaded[0] = join(a, reload(a, reload(a, walker)));
+                    loaded[1] = join(a, reload(a, waiter));
+                    loaded[2] = join(a, reload(a, home));
+                })
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    a.check(flatDistance(loaded[0], a.at(-170, 4)) > 160, "reloaded beyond the return distance");
+                    a.check(!DutyState.of(loaded[0]).isAway(), "the walking guard is not away after the reload");
+                })
+                .thenWaitUntil(() -> a.check(flatDistance(loaded[0], spot) >= 25, "it walks on, at " + flatDistance(loaded[0], spot)))
+                .thenExecute(() -> {
+                    a.check(DutyState.of(loaded[1]).isAway() && flatDistance(loaded[1], a.at(50, 20)) <= 2, "a waiting guard still waits");
+                    a.check(DutyState.of(loaded[2]).isAway() && duty(loaded[2]).home().equals(duty(home).home()), "a home guard moved far away stays away");
+                    a.succeed();
+                });
     }
 
     /** Counts new path objects per guard; every plan the goal makes leaves one behind for at least a tick. */

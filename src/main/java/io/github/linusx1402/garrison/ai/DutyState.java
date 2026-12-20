@@ -18,11 +18,18 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.CrossbowItem;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.neoforged.neoforge.attachment.IAttachmentHolder;
+import net.neoforged.neoforge.attachment.IAttachmentSerializer;
 import org.jspecify.annotations.Nullable;
 import tallestegg.guardvillagers.common.entities.Guard;
 import tallestegg.guardvillagers.configuration.GuardConfig;
 
-/** Per-guard working state shared by the goals and events. Server only and never saved. */
+/**
+ * Per-guard working state shared by the goals and events. Server only. The one thing saved is {@link #underway}:
+ * without it a guard that was walking back from far away would look stranded after a reload.
+ */
 public final class DutyState {
     private static final int VALIDATE_INTERVAL = 20;
     private static final int SEARCH_INTERVAL = 600;
@@ -42,6 +49,8 @@ public final class DutyState {
     private @Nullable BlockPos awaySpot;
     private @Nullable GuardDuty awayDuty;
     private boolean returning;
+    /** An assigned guard that is not waiting anywhere: it is in its zone or walks there, however far that is. */
+    private boolean underway;
 
     public static DutyState of(Guard guard) {
         return guard.getData(ModAttachments.DUTY_STATE);
@@ -113,7 +122,7 @@ public final class DutyState {
         Follow follow = follow(guard, duty);
         if (follow != Follow.HOLDING) holdSpot = null;
         if (follow == Follow.NONE) {
-            if (first || wasFollowing) checkDistance = true;
+            if (first && !underway || wasFollowing) checkDistance = true;
             dismissed = wasFollowing;
             if (awayDuty != null && !sameAssignment(duty, awayDuty)) {
                 clearAway();
@@ -126,6 +135,7 @@ public final class DutyState {
             clearAway();
         }
         wasFollowing = follow != Follow.NONE;
+        underway = follow == Follow.NONE && awaySpot == null && !checkDistance && hasTerritoryRole(duty);
         updateReturning(guard);
     }
 
@@ -141,6 +151,10 @@ public final class DutyState {
         if (!data.standing(duty.commander().get()).trusts(leader) || !data.standing(leader).commander()) {
             GuardOrders.endUntrustedFollow(guard);
         }
+    }
+
+    private static boolean hasTerritoryRole(GuardDuty duty) {
+        return duty.role() == GuardRole.AREA || duty.role() == GuardRole.POST || duty.role() == GuardRole.PATROL;
     }
 
     /** Spreads periodic work of different guards over different ticks. */
@@ -164,7 +178,7 @@ public final class DutyState {
     private static GuardDuty repair(GuardDuty duty, Guard guard, ServerLevel level, GarrisonData data) {
         GuardRole role = duty.role();
         Optional<Territory> territory = duty.territoryId().flatMap(data::territory);
-        if (role == GuardRole.AREA || role == GuardRole.POST || role == GuardRole.PATROL) {
+        if (hasTerritoryRole(duty)) {
             if (territory.isEmpty()) {
                 duty = duty.withRole(GuardRole.HOME).withTerritoryId(Optional.empty()).withPostId(Optional.empty());
             } else if (role == GuardRole.POST
@@ -236,6 +250,23 @@ public final class DutyState {
             returning = false;
         } else if (LeashMath.beyondLeash(distance, zone.chaseLimit())) {
             returning = true;
+        }
+    }
+
+    /** Writes nothing for guards that are not underway, so a guard from an older save is checked as before. */
+    public static final class Serializer implements IAttachmentSerializer<DutyState> {
+        @Override
+        public DutyState read(IAttachmentHolder holder, ValueInput input) {
+            DutyState state = new DutyState();
+            state.underway = input.getBooleanOr("underway", false);
+            return state;
+        }
+
+        @Override
+        public boolean write(DutyState state, ValueOutput output) {
+            if (!state.underway) return false;
+            output.putBoolean("underway", true);
+            return true;
         }
     }
 }

@@ -24,6 +24,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.entity.EntityTypeTest;
@@ -74,16 +75,31 @@ public final class TerritoryService {
 
     public static GuardOrders.Result delete(ServerPlayer player, UUID territoryId) {
         return edit(player, territoryId, (level, settlement, territory) -> {
-            GarrisonData.get(level.getServer()).removeTerritory(territoryId);
-            GlobalPos centre = GlobalPos.of(settlement.dimension(), settlement.center());
-            // Loaded guards are repaired now; unloaded ones by the duty validation when they load.
-            forGuards(level, g -> {
-                GuardDuty d = g.getData(ModAttachments.GUARD_DUTY);
-                if (d.territoryId().filter(territoryId::equals).isEmpty()) return d;
-                return d.withRole(GuardRole.HOME).withHome(Optional.of(centre))
-                        .withTerritoryId(Optional.empty()).withPostId(Optional.empty());
-            });
+            remove(level, settlement, territoryId);
             return GuardOrders.Result.OK;
+        });
+    }
+
+    /** Operator command path: no player authority, the caller has checked the command permission level. */
+    static boolean adminDelete(MinecraftServer server, UUID territoryId) {
+        GarrisonData data = GarrisonData.get(server);
+        Optional<Settlement> settlement = data.territory(territoryId).flatMap(t -> data.settlement(t.settlementId()));
+        ServerLevel level = settlement.map(s -> server.getLevel(s.dimension())).orElse(null);
+        if (level == null) return false;
+        remove(level, settlement.get(), territoryId);
+        return true;
+    }
+
+    /** Deletes the territory and sends its guards home. {@code level} is the settlement's level. */
+    private static void remove(ServerLevel level, Settlement settlement, UUID territoryId) {
+        GarrisonData.get(level.getServer()).removeTerritory(territoryId);
+        GlobalPos centre = GlobalPos.of(settlement.dimension(), settlement.center());
+        // Loaded guards are repaired now; unloaded ones by the duty validation when they load.
+        forGuards(level, g -> {
+            GuardDuty d = g.getData(ModAttachments.GUARD_DUTY);
+            if (d.territoryId().filter(territoryId::equals).isEmpty()) return d;
+            return d.withRole(GuardRole.HOME).withHome(Optional.of(centre))
+                    .withTerritoryId(Optional.empty()).withPostId(Optional.empty());
         });
     }
 
