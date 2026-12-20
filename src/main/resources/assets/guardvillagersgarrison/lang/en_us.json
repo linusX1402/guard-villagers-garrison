@@ -1,14 +1,10 @@
 {
-  "_s04_ai": "",
-
-  "_s05_reputation": "",
   "garrison.reputation.rank_ready": "You have earned enough trust to command guards. Confirm your rank at a Garrison Board.",
   "garrison.command.reputation.get": "%1$s has %2$s reputation",
   "garrison.command.reputation.get.commander": "%1$s has %2$s reputation and is a commander",
   "garrison.command.reputation.set": "%1$s now has %2$s reputation",
   "garrison.command.commander.grant": "%1$s is now a commander",
 
-  "_s06_orders": "",
   "message.guardvillagersgarrison.order.denied": "You are not allowed to give that order to this guard.",
   "message.guardvillagersgarrison.order.unavailable": "That guard is not available.",
   "message.guardvillagersgarrison.order.no_inventory": "Open the guard's inventory to give orders.",
@@ -28,15 +24,15 @@
   "commands.guardvillagersgarrison.territory.unknown_owner": "unknown",
   "commands.guardvillagersgarrison.territory.deleted": "Deleted the territory %1$s (owner: %2$s) of the settlement at %3$s. Its guards go home.",
   "commands.guardvillagersgarrison.territory.no_settlement": "There is no settlement in %s. Use /execute in to look in another dimension.",
-  "commands.guardvillagersgarrison.territory.unknown": "The nearest settlement has no territory called %s. Use /garrison territory list to see its territories.",
-  "commands.guardvillagersgarrison.territory.ambiguous": "More than one territory is called %s. Use /garrison territory list to see how to name each one.",
+  "commands.guardvillagersgarrison.territory.unknown": "This settlement has no territory called %s. Use /garrison territory list to see its territories.",
+  "commands.guardvillagersgarrison.territory.ambiguous": "More than one territory is called %1$s or looks like it. Use the ID of the one you mean:%2$s",
+  "commands.guardvillagersgarrison.territory.choice": "%1$s, owner: %2$s",
+  "commands.guardvillagersgarrison.territory.not_near": "There is no settlement within %s blocks of this position. Add the position of the settlement, as shown by /garrison territory list.",
 
-  "_s07_content": "",
   "block.guardvillagersgarrison.garrison_board": "Garrison Board",
   "item.guardvillagersgarrison.baton": "Commander's Baton",
   "itemGroup.guardvillagersgarrison": "Guard Villagers: Garrison",
 
-  "_s08_network": "",
   "message.guardvillagersgarrison.net.rate_limited": "You are doing that too fast.",
   "message.guardvillagersgarrison.net.no_board": "There is no Garrison Board there.",
   "message.guardvillagersgarrison.net.too_far": "You are too far away.",
@@ -78,7 +74,6 @@
   "message.guardvillagersgarrison.trust.full": "Your trust list is full.",
   "message.guardvillagersgarrison.trust.not_trusted": "That player is not on your trust list.",
 
-  "_s10_screens": "",
   "screen.guardvillagersgarrison.row_narration": "%1$s, %2$s",
   "screen.guardvillagersgarrison.scroll_up": "Scroll up",
   "screen.guardvillagersgarrison.scroll_down": "Scroll down",
@@ -181,7 +176,6 @@
   "screen.guardvillagersgarrison.board.trust_remove_narration": "Stop trusting %s",
   "screen.guardvillagersgarrison.board.trust_none": "You trust nobody yet.",
 
-  "_s11_baton": "",
   "key.category.guardvillagersgarrison.baton": "Garrison Baton",
   "key.guardvillagersgarrison.baton_height": "Baton: adjust height (hold, then scroll)",
   "message.guardvillagersgarrison.baton.hint": "Select a territory at a Garrison Board first (commanders only).",

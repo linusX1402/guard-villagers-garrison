@@ -122,7 +122,9 @@ public final class DutyState {
         Follow follow = follow(guard, duty);
         if (follow != Follow.HOLDING) holdSpot = null;
         if (follow == Follow.NONE) {
-            if (first && !underway || wasFollowing) checkDistance = true;
+            // Underway only counts for the assignment it was saved with: the territory may be gone since then.
+            boolean walkingOn = underway && hasTerritoryRole(duty);
+            if (first && !walkingOn || wasFollowing) checkDistance = true;
             dismissed = wasFollowing;
             if (awayDuty != null && !sameAssignment(duty, awayDuty)) {
                 clearAway();

@@ -7,6 +7,7 @@ import io.github.linusx1402.garrison.model.CircleArea;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Limits;
+import io.github.linusx1402.garrison.model.Names;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.RectArea;
 import io.github.linusx1402.garrison.model.Settlement;
@@ -237,12 +238,12 @@ public final class TerritoryService {
         return player.level().dimension().equals(settlement.dimension());
     }
 
-    /** Trimmed, 1 to 32 characters, no control characters; null otherwise. */
+    /** Without hidden characters (see {@link Names#clean}), 1 to 32 characters; null for control characters or section signs. */
     public static @Nullable String cleanName(@Nullable String raw) {
         if (raw == null) return null;
-        String name = raw.strip();
-        if (name.isEmpty() || name.length() > Limits.NAME_LENGTH || name.chars().anyMatch(Character::isISOControl)) return null;
-        return name;
+        if (raw.chars().anyMatch(c -> Character.isISOControl(c) || c == '\u00a7')) return null;
+        String name = Names.clean(raw);
+        return name.isEmpty() || name.length() > Limits.NAME_LENGTH ? null : name;
     }
 
     private static GuardOrders.Result checkShape(ServerPlayer player, ServerLevel level, Settlement settlement, Area area) {

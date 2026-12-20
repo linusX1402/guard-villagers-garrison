@@ -1,7 +1,9 @@
 package io.github.linusx1402.garrison.gametest;
 
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.command.TerritoryService;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardRole;
@@ -60,6 +62,8 @@ public final class TerritoryCommandGameTests {
         register(event, "territory_command_operator_deletes", TerritoryCommandGameTests::operatorDeletes);
         register(event, "territory_command_refused_without_permission", TerritoryCommandGameTests::refusedWithoutPermission);
         register(event, "territory_command_names", TerritoryCommandGameTests::names);
+        register(event, "territory_command_lookalikes", TerritoryCommandGameTests::lookalikes);
+        register(event, "territory_command_needs_nearby_settlement", TerritoryCommandGameTests::needsNearbySettlement);
         register(event, "territory_command_console", TerritoryCommandGameTests::console);
     }
 
@@ -159,10 +163,11 @@ public final class TerritoryCommandGameTests {
         }
     }
 
-    private static boolean inCommandTree(GameTestHelper helper, ServerPlayer player) {
+    /** The subcommands of /garrison that this player's client knows, or null when it does not know /garrison. */
+    private static List<String> commandTree(GameTestHelper helper, ServerPlayer player) {
         var garrison = server(helper).getCommands().suggestionBox().toPacket(player)
                 .getRoot(SuggestionBox.COMMAND_NODE_BUILDER).getChild("garrison");
-        return garrison != null && garrison.getChild("territory") != null;
+        return garrison == null ? null : garrison.getChildren().stream().map(n -> n.getName()).sorted().toList();
     }
 
     private static List<String> suggest(GameTestHelper helper, ServerPlayer player, String typed) {
@@ -232,10 +237,10 @@ public final class TerritoryCommandGameTests {
         expect(helper, exists(helper, t), "the territory is still there");
         expect(helper, suggest(helper, player, "garrison territory delete ").isEmpty(), "no territory names leak");
         expect(helper, suggest(helper, player, "garrison territory list ").isEmpty(), "no settlement positions leak");
-        expect(helper, !inCommandTree(helper, player), "the client never hears of the command");
+        expect(helper, commandTree(helper, player) == null, "the client never hears of /garrison");
         // Control: the same player as an operator.
         asOperatorAt(helper, player, settlement, () -> {
-            expect(helper, inCommandTree(helper, player), "control: an operator's client knows it");
+            same(helper, commandTree(helper, player), List.of("commander", "release", "reputation", "territory"), "control: an operator's client knows all of it");
             same(helper, suggest(helper, player, "garrison territory delete "), List.of("Gate"), "control: names are suggested");
             same(helper, run(helper, player.createCommandSourceStack(), "garrison territory delete Gate"), 1, "control: it works");
         });
@@ -278,6 +283,77 @@ public final class TerritoryCommandGameTests {
             for (String suggestion : suggest(helper, op, prefix)) same(helper, run(helper, source, prefix + suggestion), 1, suggestion);
             expect(helper, data(helper).territoriesOf(settlement.id()).isEmpty(), "every suggestion worked");
         });
+        helper.succeed();
+    }
+
+    private static void lookalikes(GameTestHelper helper) {
+        Settlement settlement = settlement(helper);
+        ServerPlayer op = player(helper);
+        data(helper).updateStanding(op.getUUID(), s -> s.withCommander(true));
+        UUID steve = UUID.randomUUID();
+        data(helper).updateStanding(steve, s -> s.withLastKnownName("LookalikeSteve"));
+
+        // New names: hidden characters never get in, through create or rename.
+        var created = TerritoryService.create(op, settlement, "\u202eGa\u200cte\u2069 ");
+        expect(helper, created.result().success(), "a name with hidden characters is accepted without them");
+        same(helper, data(helper).territory(created.id()).orElseThrow().name(), "Gate", "create cleans");
+        expect(helper, TerritoryService.rename(op, created.id(), "T\u00fcr\u200b \u5317").success(), "rename accepted");
+        same(helper, data(helper).territory(created.id()).orElseThrow().name(), "T\u00fcr \u5317", "rename cleans and keeps other languages");
+        expect(helper, !TerritoryService.rename(op, created.id(), "\u00a7kx").success() && !TerritoryService.rename(op, created.id(), "\u200b").success(),
+                "a section sign or nothing visible is refused");
+        data(helper).removeTerritory(created.id());
+
+        // Names saved before that rule.
+        Territory gate = territory(helper, settlement, "Gate", steve);
+        Territory fake = territory(helper, settlement, "Gate\u200c", UUID.randomUUID());
+        Territory forged = territory(helper, settlement, "\u202eWall\", owner: Nobody", steve);
+        List<Component> output = new ArrayList<>();
+        CommandSourceStack console = at(console(helper, output), settlement);
+        same(helper, run(helper, console, "garrison territory list"), 3, "all three are listed");
+        String text = String.join("\n", output.stream().map(Component::getString).toList());
+        expect(helper, text.chars().noneMatch(c -> Character.getType(c) == Character.FORMAT), "no hidden characters in the output");
+        expect(helper, text.contains("\"Wall\\\", owner: Nobody\", owner: LookalikeSteve"), "a name cannot close its quotes: " + text);
+        expect(helper, text.contains(fake.id().toString()) && text.contains(forged.id().toString()), "names with hidden characters go by ID: " + text);
+
+        String prefix = "garrison territory delete ";
+        for (String typed : List.of("Gate", "\"Gate\u200c\"", "\"\uff27ate\"")) {
+            same(helper, run(helper, console, prefix + typed), "commands.guardvillagersgarrison.territory.ambiguous", "lookalikes are ambiguous");
+        }
+        try {
+            server(helper).getCommands().parseBox().parse(prefix + "Gate", ParseContext.of(console)).unpack().executeAll(console, (c, ok, r) -> {});
+            expect(helper, false, "the command is refused");
+        } catch (CommandSyntaxException e) {
+            String message = e.getMessage();
+            expect(helper, message.contains(gate.id() + ", owner: LookalikeSteve") && message.contains(fake.id().toString()), "the refusal offers the IDs: " + message);
+        }
+        expect(helper, exists(helper, gate) && exists(helper, fake), "refusals delete nothing");
+        same(helper, run(helper, console, prefix + fake.id()), 1, "the ID works");
+        expect(helper, exists(helper, gate) && !exists(helper, fake), "and means only that one");
+        same(helper, run(helper, console, prefix + "Gate"), 1, "now the name is unique");
+        helper.succeed();
+    }
+
+    private static void needsNearbySettlement(GameTestHelper helper) {
+        Settlement settlement = settlement(helper);
+        Territory gate = territory(helper, settlement, "Gate", UUID.randomUUID());
+        CommandSourceStack console = console(helper, new ArrayList<>());
+        int radius = GarrisonConfig.SETTLEMENT_RADIUS.get();
+        CommandSourceStack far = console.withPosition(Vec3.atCenterOf(settlement.center().offset(radius + 1, 0, 0)));
+        String notNear = "commands.guardvillagersgarrison.territory.not_near";
+        same(helper, run(helper, far, "garrison territory delete Gate"), notNear, "just outside the settlement");
+        same(helper, run(helper, far, "garrison territory delete Gate " + (settlement.center().getX() + radius + 1) + " 64 0"), notNear, "a position outside it");
+        same(helper, run(helper, far, "garrison territory list"), 1, "list still finds the nearest one");
+        expect(helper, exists(helper, gate), "nothing was deleted");
+
+        ServerPlayer op = player(helper);
+        asOperatorAt(helper, op, settlement, () -> {
+            same(helper, suggest(helper, op, "garrison territory delete "), List.of("Gate"), "inside the settlement names are suggested");
+            same(helper, suggest(helper, op, "execute in minecraft:the_nether run garrison territory delete "), List.of(), "not behind /execute");
+            same(helper, suggest(helper, op, "execute in minecraft:the_nether run garrison territory list "), List.of(), "nor positions");
+            op.setPos(Vec3.atCenterOf(settlement.center().offset(radius + 1, 0, 0)));
+            same(helper, suggest(helper, op, "garrison territory delete "), List.of(), "nor where the command would be refused");
+        });
+        same(helper, run(helper, console.withPosition(Vec3.atCenterOf(settlement.center().offset(radius, 0, 0))), "garrison territory delete Gate"), 1, "at the edge it works");
         helper.succeed();
     }
 

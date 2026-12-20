@@ -69,6 +69,7 @@ public final class DutyGameTests {
         register(event, "duty_present_leader_suspends", 300, DutyGameTests::presentLeaderSuspends);
         register(event, "duty_far_dismissed_assigned_waits", 400, DutyGameTests::farDismissedAssignedWaits);
         register(event, "duty_far_return_survives_reload", 1500, DutyGameTests::farReturnSurvivesReload);
+        register(event, "duty_deleted_while_unloaded", 600, DutyGameTests::deletedWhileUnloaded);
         register(event, "duty_fifty_idle_guards", 1200, DutyGameTests::fiftyIdleGuards);
         register(event, "duty_unreachable_post_backs_off", 4400, DutyGameTests::unreachablePostBacksOff);
         register(event, "duty_zone_fallbacks", 40, DutyGameTests::zoneFallbacks);
@@ -438,6 +439,31 @@ public final class DutyGameTests {
                     a.check(DutyState.of(loaded[2]).isAway() && duty(loaded[2]).home().equals(duty(home).home()), "a home guard moved far away stays away");
                     a.succeed();
                 });
+    }
+
+    private static void deletedWhileUnloaded(Arena a) {
+        BlockPos spot = a.at(50, 0);
+        Territory t = a.territory(List.of(), List.of(a.at(0, 0)), List.of());
+        // On its way to a nearby post, with an old home far beyond the return distance.
+        GuardDuty duty = assigned(GuardRole.POST, t).withHome(Optional.of(GlobalPos.of(a.level.dimension(), a.at(-1000, 0))));
+        Guard walker = a.guard(spot, duty);
+        Guard[] loaded = new Guard[1];
+        BlockPos[] at = new BlockPos[1];
+        a.helper.startSequence()
+                .thenWaitUntil(() -> a.check(flatDistance(walker, spot) >= 3, "it sets out"))
+                .thenExecute(() -> {
+                    Guard unloaded = reload(a, walker);
+                    a.data().removeTerritory(t.id());
+                    loaded[0] = join(a, unloaded);
+                    at[0] = unloaded.blockPosition();
+                })
+                .thenIdle(5)
+                .thenExecuteFor(200, () -> {
+                    a.check(duty(loaded[0]).role() == GuardRole.HOME && duty(loaded[0]).territoryId().isEmpty(), "it is a home guard now");
+                    a.check(DutyState.of(loaded[0]).isAway(), "far from its home it counts as away");
+                    a.check(flatDistance(loaded[0], at[0]) <= 2, "and waits instead of walking 1000 blocks");
+                })
+                .thenExecute(a::succeed);
     }
 
     /** Counts new path objects per guard; every plan the goal makes leaves one behind for at least a tick. */

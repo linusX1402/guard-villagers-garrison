@@ -18,7 +18,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
 /**
  * Operator commands for reputation and the rank. There is deliberately no way to take the rank away.
- * The {@code /garrison} root has no requirement of its own so other steps can add subcommands to it.
+ * Every subcommand starts from {@link #root()}.
  */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID)
 public final class GarrisonCommand {
@@ -46,7 +46,15 @@ public final class GarrisonCommand {
                 .then(Commands.literal("grant").then(Commands.argument("player", EntityArgument.player())
                         .executes(c -> grant(c.getSource(), EntityArgument.getPlayer(c, "player")))));
 
-        dispatcher.register(Commands.literal("garrison").then(reputation).then(commander));
+        dispatcher.register(root().then(reputation).then(commander));
+    }
+
+    /**
+     * Brigadier merges the registrations but keeps only the first one's requirement, so all of them must use this
+     * root. It carries the requirement itself: otherwise every player would see an empty {@code /garrison}.
+     */
+    public static LiteralArgumentBuilder<CommandSourceStack> root() {
+        return Commands.literal("garrison").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS));
     }
 
     private static double current(ServerPlayer player) {

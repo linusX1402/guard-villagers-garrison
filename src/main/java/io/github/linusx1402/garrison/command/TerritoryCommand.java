@@ -4,17 +4,21 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.exceptions.Dynamic2CommandExceptionType;
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.data.GarrisonData;
+import io.github.linusx1402.garrison.model.Names;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.network.BatonSync;
 import io.github.linusx1402.garrison.network.SnapshotFactory;
+import io.github.linusx1402.garrison.reputation.GarrisonCommand;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
@@ -33,7 +37,6 @@ import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.util.StringUtil;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -43,6 +46,13 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  * {@code /garrison territory list [pos]} and {@code /garrison territory delete <territory> [pos]}: operators see
  * and delete the territories of a settlement, whoever owns them. The settlement is the one nearest to the
  * position, by default the source's own, in the source's dimension ({@code /execute in} reaches the others).
+ * Deleting cannot be undone, so it also needs the position to lie within the settlement radius.
+ *
+ * <p>Territory names are chosen by players. Output shows them cleaned and in quotes, so that they cannot pass for
+ * other parts of the line, and names that look the same count as the same name.
+ *
+ * <p>Completion only knows where the player stands, not where {@code /execute} will run the command, so behind
+ * {@code /execute} it offers nothing rather than the names of another place.
  */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID)
 public final class TerritoryCommand {
@@ -51,8 +61,10 @@ public final class TerritoryCommand {
             dimension -> Component.translatable(KEY + "no_settlement", dimension));
     private static final DynamicCommandExceptionType UNKNOWN = new DynamicCommandExceptionType(
             name -> Component.translatable(KEY + "unknown", name));
-    private static final DynamicCommandExceptionType AMBIGUOUS = new DynamicCommandExceptionType(
-            name -> Component.translatable(KEY + "ambiguous", name));
+    private static final Dynamic2CommandExceptionType AMBIGUOUS = new Dynamic2CommandExceptionType(
+            (name, choices) -> Component.translatable(KEY + "ambiguous", name, choices));
+    private static final DynamicCommandExceptionType NOT_NEAR = new DynamicCommandExceptionType(
+            radius -> Component.translatable(KEY + "not_near", radius));
     private static final SimpleCommandExceptionType GONE = new SimpleCommandExceptionType(
             Component.translatable("message.guardvillagersgarrison.territory.unknown_territory"));
 
@@ -69,7 +81,7 @@ public final class TerritoryCommand {
     }
 
     static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-        dispatcher.register(Commands.literal("garrison")
+        dispatcher.register(GarrisonCommand.root()
                 .then(Commands.literal("territory")
                         .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                         .then(Commands.literal("list")
@@ -96,10 +108,9 @@ public final class TerritoryCommand {
         int count = territories.size();
         source.sendSuccess(() -> Component.translatable(KEY + (count == 0 ? "list.empty" : "list.header"), centre, count), false);
         for (Territory t : territories) {
-            String command = "/garrison territory delete " + argument(t, territories) + " " + coordinates(settlement.center());
-            Component hint = Component.literal(command).withStyle(s -> s.withUnderlined(true)
-                    .withClickEvent(new ClickEvent.SuggestCommand(command)));
-            source.sendSuccess(() -> Component.translatable(KEY + "list.entry", t.name(), owner(source.getServer(), data, t),
+            String command = command(argument(t, territories), settlement);
+            Component hint = fillsChat(command, command);
+            source.sendSuccess(() -> Component.translatable(KEY + "list.entry", shown(t.name()), owner(source.getServer(), data, t),
                     t.areas().size(), t.posts().size(), t.patrol().size(), hint), false);
         }
         return count;
@@ -108,20 +119,45 @@ public final class TerritoryCommand {
     private static int delete(CommandContext<CommandSourceStack> context, BlockPos near) throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
         Settlement settlement = settlement(source, near);
+        int radius = GarrisonConfig.SETTLEMENT_RADIUS.get();
+        if (settlement.horizontalDistance(near) > radius) throw NOT_NEAR.create(radius);
         GarrisonData data = GarrisonData.get(source.getServer());
         String text = StringArgument.getString(context, "territory");
         List<Territory> matches = matches(text, data.territoriesOf(settlement.id()));
-        if (matches.isEmpty()) throw UNKNOWN.create(text);
-        if (matches.size() > 1) throw AMBIGUOUS.create(text);
+        if (matches.isEmpty()) throw UNKNOWN.create(shown(text));
+        if (matches.size() > 1) throw AMBIGUOUS.create(shown(text), choices(source.getServer(), data, settlement, matches));
         Territory territory = matches.getFirst();
         Component owner = owner(source.getServer(), data, territory);
         if (!TerritoryService.adminDelete(source.getServer(), territory.id())) throw GONE.create();
         BatonSync.refreshAll(source.getServer());
-        source.sendSuccess(() -> Component.translatable(KEY + "deleted", territory.name(), owner, centre(settlement)), true);
+        source.sendSuccess(() -> Component.translatable(KEY + "deleted", shown(territory.name()), owner, centre(settlement)), true);
         return 1;
     }
 
     // ---- addressing a territory -----------------------------------------------------------------------------
+
+    private static String command(String argument, Settlement settlement) {
+        return "/garrison territory delete " + argument + " " + coordinates(settlement.center());
+    }
+
+    private static Component fillsChat(String text, String command) {
+        return Component.literal(text).withStyle(s -> s.withUnderlined(true).withClickEvent(new ClickEvent.SuggestCommand(command)));
+    }
+
+    /** One line per territory: its ID, which fills in the command that deletes exactly this one, and its owner. */
+    private static Component choices(MinecraftServer server, GarrisonData data, Settlement settlement, List<Territory> territories) {
+        MutableComponent lines = Component.empty();
+        for (Territory t : territories) {
+            String id = t.id().toString();
+            lines.append("\n").append(Component.translatable(KEY + "choice", fillsChat(id, command(id, settlement)), owner(server, data, t)));
+        }
+        return lines;
+    }
+
+    /** A player-chosen name as it appears in output: no hidden characters, and quotes that the name cannot close. */
+    private static String shown(String name) {
+        return '"' + Names.clean(name).replace("\\", "\\\\").replace("\"", "\\\"") + '"';
+    }
 
     /** Every text that stands for this territory, shortest first. Only the last one is always unique. */
     private static List<String> names(Territory t) {
@@ -130,32 +166,39 @@ public final class TerritoryCommand {
     }
 
     private static List<Territory> matches(String text, Collection<Territory> territories) {
-        return territories.stream().filter(t -> names(t).contains(text)).toList();
+        String key = Names.key(text);
+        return territories.stream().filter(t -> names(t).stream().anyMatch(n -> Names.key(n).equals(key))).toList();
     }
 
-    /** The shortest text that means only this territory and that a player can type, quoted when it needs to be. */
+    /** The shortest text that means only this territory, quoted when it needs to be. A name with hidden characters is not offered. */
     private static String argument(Territory territory, Collection<Territory> territories) {
         String text = names(territory).stream()
-                .filter(n -> n.chars().allMatch(StringUtil::isAllowedChatCharacter) && matches(n, territories).size() == 1)
+                .filter(n -> n.equals(Names.clean(n)) && matches(n, territories).size() == 1)
                 .findFirst().orElse(territory.id().toString());
         return StringArgumentType.escapeIfRequired(text);
     }
 
     private static CompletableFuture<Suggestions> suggestTerritories(MinecraftServer server, SuggestionContext source, SuggestionsBuilder builder) {
         Level level = source.level();
-        if (level == null) return builder.buildFuture();
+        if (level == null || redirected(builder)) return builder.buildFuture();
         GarrisonData data = GarrisonData.get(server);
-        Optional<Settlement> settlement = data.settlementAt(level.dimension(), BlockPos.containing(source.position()), Integer.MAX_VALUE);
+        Optional<Settlement> settlement = data.settlementAt(level.dimension(), BlockPos.containing(source.position()));
         if (settlement.isEmpty()) return builder.buildFuture();
         Collection<Territory> territories = data.territoriesOf(settlement.get().id());
         String typed = unquoted(builder.getRemaining());
         for (Territory t : territories) {
             String argument = argument(t, territories);
             if (unquoted(argument).startsWith(typed) || t.name().toLowerCase(Locale.ROOT).startsWith(typed)) {
-                builder.suggest(argument, Component.translatable(KEY + "tooltip", t.name(), owner(server, data, t)));
+                builder.suggest(argument, Component.translatable(KEY + "tooltip", shown(t.name()), owner(server, data, t)));
             }
         }
         return builder.buildFuture();
+    }
+
+    /** True when the command is typed behind another one, such as /execute, that may move it somewhere else. */
+    private static boolean redirected(SuggestionsBuilder builder) {
+        String input = builder.getInput();
+        return !input.startsWith("garrison ", input.startsWith("/") ? 1 : 0);
     }
 
     /** So that a name matches whether or not the opening quote was typed. */
@@ -178,7 +221,7 @@ public final class TerritoryCommand {
 
     private static CompletableFuture<Suggestions> suggestSettlements(MinecraftServer server, SuggestionContext source, SuggestionsBuilder builder) {
         Level level = source.level();
-        if (level == null) return builder.buildFuture();
+        if (level == null || redirected(builder)) return builder.buildFuture();
         BlockPos here = BlockPos.containing(source.position());
         GarrisonData.get(server).settlements().stream()
                 .filter(s -> s.dimension().equals(level.dimension()))
