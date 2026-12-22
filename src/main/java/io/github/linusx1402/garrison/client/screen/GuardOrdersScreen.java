@@ -13,7 +13,7 @@ public final class GuardOrdersScreen extends GarrisonScreen {
     private final GuardPanel.State state = new GuardPanel.State();
 
     GuardOrdersScreen(GuardOrdersViewPayload view) {
-        super(Component.translatable("screen.guardvillagersgarrison.orders.title"), 260, 232);
+        super(Component.translatable("screen.guardvillagersgarrison.orders.title"), 300, 232);
         this.snapshot = view.snapshot();
     }
 
@@ -33,6 +33,17 @@ public final class GuardOrdersScreen extends GarrisonScreen {
         Entity guard = mc.level.getEntity(snapshot.guard().entityId());
         if (guard == null || !guard.isAlive() || guard.isRemoved()) return true;
         return mc.player.distanceToSqr(guard) > NetLimits.GUARD_REACH * NetLimits.GUARD_REACH;
+    }
+
+    @Override
+    protected boolean hasBack() {
+        return state.page != GuardPanel.Page.MAIN;
+    }
+
+    @Override
+    protected void onBack() {
+        state.page = GuardPanel.Page.MAIN;
+        rebuildFromTop();
     }
 
     @Override

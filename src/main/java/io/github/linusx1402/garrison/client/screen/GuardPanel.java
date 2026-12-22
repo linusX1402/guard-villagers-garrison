@@ -1,5 +1,10 @@
 package io.github.linusx1402.garrison.client.screen;
 
+import io.github.linusx1402.garrison.client.screen.widget.InkText;
+import io.github.linusx1402.garrison.client.screen.widget.MenuCard;
+import io.github.linusx1402.garrison.client.screen.widget.ProgressBar;
+import io.github.linusx1402.garrison.client.screen.widget.SpriteButton;
+import io.github.linusx1402.garrison.client.screen.widget.Swatch;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.model.Post;
@@ -12,40 +17,50 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.narration.NarratedElementType;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import io.github.linusx1402.garrison.client.screen.widget.MenuCard;
-import io.github.linusx1402.garrison.client.screen.widget.SpriteButton;
 
 /**
- * The guard details and the actions on one guard, shared by the board's guard tab and the orders screen. The
- * flags in the snapshot only decide what is drawn; the server decides what happens. Everything flows top to
- * bottom with wrapped text, so nothing is cut; the host scrolls what does not fit.
+ * The guard details and the actions on one guard, shared by the board's guard tab and the orders screen: a header
+ * (name, role, health, territory, commander) and either the command cards or one of the sub-pages (assign, rename,
+ * release). The flags in the snapshot only decide what is drawn; the server decides what happens. Everything flows
+ * top to bottom, so the host scrolls what does not fit.
  */
 final class GuardPanel {
     private static final String K = "screen.guardvillagersgarrison.guard.";
+    /** Narrowest card that still has room for its label and two lines of description. */
+    private static final int MIN_CARD_W = 130;
+    private static final int GAP = 3;
 
-    enum Page { ORDERS, ASSIGN, MANAGE }
+    enum Page { MAIN, ASSIGN, RENAME, RELEASE }
 
     /** What survives a rebuild. Reset whenever another guard is shown. */
     static final class State {
         int forEntity = Integer.MIN_VALUE;
-        Page page = Page.ORDERS;
+        Page page = Page.MAIN;
         String name = "";
         UUID territory;
         GuardRole role = GuardRole.AREA;
         UUID post;
-        boolean confirmRelease;
 
         void sync(GuardEntry guard, List<TerritoryEntry> territories) {
             if (forEntity != guard.entityId()) {
                 forEntity = guard.entityId();
-                page = Page.ORDERS;
+                page = Page.MAIN;
                 name = guard.name();
-                confirmRelease = false;
                 territory = guard.territoryId().filter(id -> territories.stream().anyMatch(t -> t.territory().id().equals(id)))
                         .orElse(territories.isEmpty() ? null : territories.get(0).territory().id());
                 role = guard.role() == GuardRole.POST || guard.role() == GuardRole.PATROL ? guard.role() : GuardRole.AREA;
@@ -104,139 +119,243 @@ final class GuardPanel {
     static int build(Host host, int x, int y, int w, GuardEntry guard, List<TerritoryEntry> territories,
                      Optional<BlockPos> boardPos, State state) {
         state.sync(guard, territories);
-        y = Ui.text(host, x, y, w, guardName(guard));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "state", Ui.roleName(guard.role()),
-                Ui.number(guard.health()), Ui.number(guard.maxHealth())));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "territory", territoryName(guard, territories))
-                .append(guard.away() ? Component.translatable(K + "away") : Component.empty()));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "commander", commanderName(guard)));
+        y = header(host, x, y, w, guard, territories);
         y += 2;
-
-        List<Page> pages = new ArrayList<>();
-        if (guard.maySimple()) pages.add(Page.ORDERS);
-        if (guard.mayFull()) {
-            pages.add(Page.ASSIGN);
-            pages.add(Page.MANAGE);
-        }
-        if (pages.isEmpty()) return Ui.text(host, x, y, w, Component.translatable(K + "no_orders"));
-        if (!pages.contains(state.page)) state.page = pages.get(0);
-        if (pages.size() > 1) y = pageButtons(host, x, y, w, pages, state);
+        if (!guard.maySimple() && !guard.mayFull()) return Ui.text(host, x, y, w, Component.translatable(K + "no_orders"));
+        if (state.page != Page.MAIN && !guard.mayFull()) state.page = Page.MAIN;
         return switch (state.page) {
-            case ORDERS -> orders(host, x, y, w, guard, boardPos);
+            case MAIN -> main(host, x, y, w, guard, boardPos, state);
             case ASSIGN -> assign(host, x, y, w, guard, territories, boardPos, state);
-            case MANAGE -> manage(host, x, y, w, guard, boardPos, state);
+            case RENAME -> rename(host, x, y, w, guard, boardPos, state);
+            case RELEASE -> release(host, x, y, w, guard, boardPos, state);
         };
     }
 
-    private static int pageButtons(Host host, int x, int y, int w, List<Page> pages, State state) {
-        var font = host.font();
-        List<Component> labels = pages.stream().map(p -> (Component) Component.translatable(K + "page." + p.name().toLowerCase(Locale.ROOT))).toList();
-        // A tab strip: equal tabs side by side without gaps; the current one is drawn pressed and underlined.
-        int tabW = w / pages.size();
-        for (int i = 0; i < pages.size(); i++) {
-            Page p = pages.get(i);
-            int bx = x + i * tabW;
-            int bw = i == pages.size() - 1 ? w - i * tabW : tabW;
-            if (p == state.page) {
-                host.add(Ui.selected(labels.get(i), bx, y, bw, 16));
-            } else {
-                host.add(Ui.button(labels.get(i), bx, y, bw, 16, b -> {
-                    state.page = p;
-                    state.confirmRelease = false;
-                    host.rebuildFromTop();
-                }));
-            }
+    // ---- header -------------------------------------------------------------------------------------------
+
+    private static int header(Host host, int x, int y, int w, GuardEntry guard, List<TerritoryEntry> territories) {
+        Font font = host.font();
+        Component full = guardName(guard);
+        Component shown = full;
+        if (font.width(full) > w) {
+            shown = Component.literal(font.plainSubstrByWidth(full.getString(), w - font.width("\u2026")) + "\u2026");
         }
-        return y + 20;
+        InkText name = new InkText(font, x, y, w, shown.copy().withStyle(ChatFormatting.BOLD)).maxLines(1);
+        if (shown != full) name.setTooltip(Tooltip.create(full));
+        host.add(name);
+        y += name.getHeight() + 2;
+
+        Identifier icon = Ui.roleIcon(guard.role());
+        int tx = x;
+        if (icon != null) {
+            host.add(new RoleIcon(icon, x, y - 1, Ui.roleName(guard.role())));
+            tx += 16;
+        }
+        y = Ui.text(host, tx, y, w - (tx - x), Ui.roleName(guard.role()));
+
+        double max = Math.max(1, guard.maxHealth());
+        Component hp = Component.translatable(K + "health", Ui.number(guard.health()), Ui.number(guard.maxHealth()));
+        host.add(new ProgressBar(font, x, y, w, 10, guard.health() / max, hp,
+                Component.translatable(K + "health_narration", Ui.number(guard.health()), Ui.number(guard.maxHealth()))));
+        y += 13;
+
+        y = Ui.text(host, x, y, w, Component.translatable(K + "territory", territoryName(guard, territories))
+                .append(guard.away() ? Component.translatable(K + "away") : Component.empty()));
+        return Ui.text(host, x, y, w, Component.translatable(K + "commander", commanderName(guard)));
     }
+
+    /** A 12x12 sprite that only narrates its text. */
+    private static final class RoleIcon extends AbstractWidget {
+        private final Identifier sprite;
+
+        RoleIcon(Identifier sprite, int x, int y, Component description) {
+            super(x, y, 12, 12, description);
+            this.sprite = sprite;
+            this.active = false;
+        }
+
+        @Override
+        protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
+            graphics.blitSprite(GuiPipeline.TEXTURED, sprite, getX(), getY(), 12, 12);
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput output) {
+            output.add(NarratedElementType.TITLE, getMessage());
+        }
+    }
+
+    // ---- main page: command cards ---------------------------------------------------------------------------
 
     private static void act(Host host, GuardEntry guard, Optional<BlockPos> boardPos, GuardAction action) {
         host.send(new GuardActionPayload(guard.entityId(), boardPos, action));
     }
 
-    private static int orders(Host host, int x, int y, int w, GuardEntry guard, Optional<BlockPos> boardPos) {
-        y = card(host, x, y, w, new ItemStack(Items.LEAD), "follow", b -> act(host, guard, boardPos, new GuardAction.Follow()));
-        y = card(host, x, y, w, new ItemStack(Items.BARRIER), "stop", b -> act(host, guard, boardPos, new GuardAction.StopFollowing()));
-        y = card(host, x, y, w, new ItemStack(Items.CAMPFIRE), "stay", b -> act(host, guard, boardPos, new GuardAction.Stay()));
-        return card(host, x, y, w, new ItemStack(Items.COMPASS), "home", b -> act(host, guard, boardPos, new GuardAction.SetHome()));
+    private record CardSpec(ItemStack icon, String key, Button.OnPress press) {}
+
+    private static int main(Host host, int x, int y, int w, GuardEntry guard, Optional<BlockPos> boardPos, State state) {
+        List<CardSpec> cards = new ArrayList<>();
+        if (guard.maySimple()) {
+            cards.add(new CardSpec(new ItemStack(Items.LEAD), "follow", b -> act(host, guard, boardPos, new GuardAction.Follow())));
+            cards.add(new CardSpec(new ItemStack(Items.BARRIER), "stop", b -> act(host, guard, boardPos, new GuardAction.StopFollowing())));
+            cards.add(new CardSpec(new ItemStack(Items.SHIELD), "stay", b -> act(host, guard, boardPos, new GuardAction.Stay())));
+            cards.add(new CardSpec(new ItemStack(Items.BED.red()), "home", b -> act(host, guard, boardPos, new GuardAction.SetHome())));
+        }
+        if (guard.mayFull()) {
+            cards.add(new CardSpec(new ItemStack(Items.FILLED_MAP), "assign", b -> go(host, state, Page.ASSIGN)));
+            cards.add(new CardSpec(new ItemStack(Items.NAME_TAG), "rename", b -> go(host, state, Page.RENAME)));
+            cards.add(new CardSpec(new ItemStack(Items.IRON_DOOR), "release", b -> go(host, state, Page.RELEASE)));
+        }
+        y = cards(host, x, y, w, cards);
+        if (!guard.mayFull()) y = Ui.text(host, x, y + 2, w, Component.translatable(K + "simple_only"), Theme.MUTED);
+        return y;
     }
 
-    /** A command card: icon, label and a description ({@code guard.<key>} and {@code guard.<key>.desc}); the text is on the card, no tooltip. */
-    private static int card(Host host, int x, int y, int w, ItemStack icon, String key, net.minecraft.client.gui.components.Button.OnPress press) {
-        Component desc = Component.translatable(K + key + ".desc");
-        MenuCard card = new MenuCard(host.font(), x, y, w, icon, Component.translatable(K + key), desc, press);
-        host.add(card);
-        return y + card.getHeight() + 3;
+    private static void go(Host host, State state, Page page) {
+        state.page = page;
+        host.rebuildFromTop();
+    }
+
+    /** Cards two per row when the column is wide enough, else one per row. Both cards of a row get the same height. */
+    private static int cards(Host host, int x, int y, int w, List<CardSpec> specs) {
+        Font font = host.font();
+        boolean two = (w - GAP) / 2 >= MIN_CARD_W;
+        int per = two ? 2 : 1;
+        int cardW = two ? (w - GAP) / 2 : w;
+        for (int i = 0; i < specs.size(); i += per) {
+            List<MenuCard> row = new ArrayList<>();
+            for (int j = i; j < Math.min(specs.size(), i + per); j++) {
+                CardSpec s = specs.get(j);
+                boolean second = two && j - i == 1;
+                int cx = x + (j - i) * (cardW + GAP);
+                int width = second ? w - cardW - GAP : cardW;
+                row.add(new MenuCard(font, cx, y, width, s.icon(), Component.translatable(K + "card." + s.key()),
+                        Component.translatable(K + "card." + s.key() + ".desc"), s.press()));
+            }
+            int h = row.stream().mapToInt(MenuCard::getHeight).max().orElse(0);
+            for (MenuCard card : row) {
+                card.setHeight(h);
+                host.add(card);
+            }
+            y += h + GAP;
+        }
+        return y;
+    }
+
+    // ---- sub-pages ------------------------------------------------------------------------------------------
+
+    private static int pageHeading(Host host, int x, int y, int w, String key) {
+        y = Ui.text(host, x, y, w, Component.translatable(K + "card." + key).withStyle(ChatFormatting.BOLD));
+        return Ui.text(host, x, y, w, Component.translatable(K + "page." + key + ".intro"), Theme.MUTED);
+    }
+
+    /** The primary button followed by a grey Cancel that returns to the command cards. */
+    private static int withCancel(Host host, int x, int y, int w, State state, Ui.Btn primary) {
+        return Ui.buttons(host, x, y, w, List.of(primary,
+                new Ui.Btn(Component.translatable(K + "cancel"), b -> go(host, state, Page.MAIN)).variant(SpriteButton.Variant.GREY)));
     }
 
     private static int assign(Host host, int x, int y, int w, GuardEntry guard, List<TerritoryEntry> territories,
                               Optional<BlockPos> boardPos, State state) {
-        if (territories.isEmpty()) return Ui.text(host, x, y, w, Component.translatable(K + "no_territories"));
+        y = pageHeading(host, x, y, w, "assign");
+        if (territories.isEmpty()) {
+            y = Ui.text(host, x, y + 2, w, Component.translatable(K + "no_territories"));
+            return Ui.buttons(host, x, y, w, List.of(new Ui.Btn(Component.translatable(K + "back"), b -> go(host, state, Page.MAIN))
+                    .variant(SpriteButton.Variant.GREY)));
+        }
+        Font font = host.font();
         TerritoryEntry current = territories.stream().filter(t -> t.territory().id().equals(state.territory)).findFirst().orElse(territories.get(0));
         List<Post> posts = current.territory().posts();
-        List<GuardRole> roles = new ArrayList<>(List.of(GuardRole.AREA));
-        if (!posts.isEmpty()) roles.add(GuardRole.POST);
-        if (!current.territory().patrol().isEmpty()) roles.add(GuardRole.PATROL);
-        if (!roles.contains(state.role)) state.role = GuardRole.AREA;
+        boolean hasPatrol = !current.territory().patrol().isEmpty();
+        if (state.role == GuardRole.POST && posts.isEmpty() || state.role == GuardRole.PATROL && !hasPatrol) state.role = GuardRole.AREA;
         if (state.role == GuardRole.POST && posts.stream().noneMatch(p -> p.id().equals(state.post))) state.post = posts.get(0).id();
 
-        y = Ui.text(host, x, y, w, Component.translatable(K + "pick_territory", current.territory().name()));
-        if (territories.size() > 1) {
-            y = Ui.buttons(host, x, y, w, List.of(new Ui.Btn(Component.translatable(K + "next_territory"), b -> {
-                state.territory = territories.get((territories.indexOf(current) + 1) % territories.size()).territory().id();
+        y = Ui.text(host, x, y + 2, w, Component.translatable(K + "step.territory").withStyle(ChatFormatting.BOLD));
+        for (TerritoryEntry t : territories) {
+            Component name = Component.literal(t.territory().name());
+            UUID id = t.territory().id();
+            ScrollList.Row row = new ScrollList.Row(List.of(name), List.of(name), Swatch.Shape.SQUARE, TerritoryColours.of(id), t == current, () -> {
+                state.territory = id;
                 state.post = null;
                 host.rebuild();
-            })));
+            });
+            host.add(new RowButton(x, y, w, 16, row, font, b -> row.onSelect().run()));
+            y += 18;
         }
-        y = Ui.text(host, x, y, w, Component.translatable(K + "pick_role", Ui.roleName(state.role)));
-        if (roles.size() > 1) {
-            y = Ui.buttons(host, x, y, w, List.of(new Ui.Btn(Component.translatable(K + "next_role"), b -> {
-                state.role = roles.get((roles.indexOf(state.role) + 1) % roles.size());
+
+        y = Ui.text(host, x, y + 2, w, Component.translatable(K + "step.duty").withStyle(ChatFormatting.BOLD));
+        GuardRole[] roles = {GuardRole.AREA, GuardRole.POST, GuardRole.PATROL};
+        boolean oneRow = (w - 4) / 3 >= Ui.widthFor(font, Component.translatable(K + "duty.patrol"));
+        int bw = oneRow ? (w - 4) / 3 : w;
+        for (int i = 0; i < roles.length; i++) {
+            GuardRole r = roles[i];
+            boolean ok = r == GuardRole.AREA || r == GuardRole.POST && !posts.isEmpty() || r == GuardRole.PATROL && hasPatrol;
+            int bx = oneRow ? x + i * (bw + 2) : x;
+            int width = oneRow && i == 2 ? w - 2 * (bw + 2) : bw;
+            SpriteButton b = new SpriteButton(font, bx, y, width, Ui.BUTTON_H, Component.translatable(K + "duty." + key(r)), button -> {
+                state.role = r;
                 host.rebuild();
-            })));
-        } else {
-            y = Ui.text(host, x, y, w, Component.translatable(K + "only_area"));
+            });
+            if (r == state.role) {
+                b.selected();
+            } else if (!ok) {
+                b.active = false;
+                b.whyNot(Component.translatable(K + (r == GuardRole.POST ? "no_posts" : "no_patrol")));
+            }
+            host.add(b);
+            if (!oneRow) y += Ui.ROW_PITCH;
         }
+        if (oneRow) y += Ui.ROW_PITCH;
+        y = Ui.text(host, x, y, w, Component.translatable(K + "duty." + key(state.role) + ".desc"), Theme.MUTED);
+
         boolean post = state.role == GuardRole.POST;
         if (post) {
-            Post chosen = posts.stream().filter(p -> p.id().equals(state.post)).findFirst().orElse(posts.get(0));
-            y = Ui.text(host, x, y, w, Component.translatable(K + "pick_post", chosen.pos().getX(), chosen.pos().getY(), chosen.pos().getZ()));
-            if (posts.size() > 1) {
-                y = Ui.buttons(host, x, y, w, List.of(new Ui.Btn(Component.translatable(K + "next_post"), b -> {
-                    state.post = posts.get((posts.indexOf(chosen) + 1) % posts.size()).id();
+            y = Ui.text(host, x, y + 2, w, Component.translatable(K + "step.post").withStyle(ChatFormatting.BOLD));
+            int colour = TerritoryColours.of(current.territory().id());
+            for (Post p : posts) {
+                Component label = Component.translatable(K + "post_row", p.pos().getX(), p.pos().getY(), p.pos().getZ());
+                ScrollList.Row row = new ScrollList.Row(List.of(label), List.of(label), Swatch.Shape.FLAG, colour, p.id().equals(state.post), () -> {
+                    state.post = p.id();
                     host.rebuild();
-                })));
+                });
+                host.add(new RowButton(x, y, w, 16, row, font, b -> row.onSelect().run()));
+                y += 18;
             }
         }
         UUID territory = current.territory().id();
         GuardRole role = state.role;
         Optional<UUID> postId = post ? Optional.ofNullable(state.post) : Optional.empty();
-        return Ui.buttons(host, x, y, w, List.of(new Ui.Btn(Component.translatable(K + "assign"),
-                b -> act(host, guard, boardPos, new GuardAction.Assign(territory, role, postId)))));
+        return withCancel(host, x, y + 2, w, state, new Ui.Btn(Component.translatable(K + "apply"), b -> {
+            state.page = Page.MAIN;
+            act(host, guard, boardPos, new GuardAction.Assign(territory, role, postId));
+        }).variant(SpriteButton.Variant.GREEN));
     }
 
-    private static int manage(Host host, int x, int y, int w, GuardEntry guard, Optional<BlockPos> boardPos, State state) {
+    private static String key(GuardRole role) {
+        return role.name().toLowerCase(Locale.ROOT);
+    }
+
+    private static int rename(Host host, int x, int y, int w, GuardEntry guard, Optional<BlockPos> boardPos, State state) {
+        y = pageHeading(host, x, y, w, "rename") + 2;
         EditBox box = new EditBox(host.font(), x, y, w, Ui.BUTTON_H, Component.translatable(K + "name_field"));
         box.setMaxLength(Limits.NAME_LENGTH);
         box.setHint(Component.translatable(K + "name_hint"));
         box.setValue(state.name);
         box.setResponder(v -> state.name = v);
         host.add(box);
-        y += Ui.ROW_PITCH;
-        y = Ui.buttons(host, x, y, w, List.of(
-                new Ui.Btn(Component.translatable(K + "rename"), b -> act(host, guard, boardPos, new GuardAction.Rename(Limits.clampName(state.name)))),
-                new Ui.Btn(Component.translatable(state.confirmRelease ? K + "release_confirm" : K + "release"), b -> {
-                    if (state.confirmRelease) {
-                        state.confirmRelease = false;
-                        act(host, guard, boardPos, new GuardAction.Release());
-                    } else {
-                        state.confirmRelease = true;
-                        host.rebuild();
-                    }
-                }).variant(state.confirmRelease ? SpriteButton.Variant.RED : SpriteButton.Variant.NORMAL)));
-        if (state.confirmRelease) {
-            y = Ui.text(host, x, y, w, Component.translatable(K + "release_desc"), Theme.NEGATIVE);
-        }
-        return y;
+        y += Ui.ROW_PITCH + 2;
+        return withCancel(host, x, y, w, state, new Ui.Btn(Component.translatable(K + "save"), b -> {
+            state.page = Page.MAIN;
+            act(host, guard, boardPos, new GuardAction.Rename(Limits.clampName(state.name)));
+        }).variant(SpriteButton.Variant.GREEN));
+    }
+
+    private static int release(Host host, int x, int y, int w, GuardEntry guard, Optional<BlockPos> boardPos, State state) {
+        y = pageHeading(host, x, y, w, "release");
+        y = Ui.text(host, x, y + 2, w, Component.translatable(K + "release_warning"), Theme.NEGATIVE);
+        return withCancel(host, x, y + 2, w, state, new Ui.Btn(Component.translatable(K + "release_confirm"), b -> {
+            state.page = Page.MAIN;
+            act(host, guard, boardPos, new GuardAction.Release());
+        }).variant(SpriteButton.Variant.RED));
     }
 }

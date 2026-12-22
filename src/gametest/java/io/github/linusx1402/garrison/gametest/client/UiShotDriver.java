@@ -293,9 +293,9 @@ public final class UiShotDriver {
         add("settle guards", 40, () -> {});
         page(mc, "guards-list", "guards", () -> clickList(mc), null);
         page(mc, "guards-orders-scrolled", "guards", () -> clickList(mc), () -> scroll(mc, 40));
-        page(mc, "guards-assign", "guards", () -> clickList(mc), null, LANG + "guard.page.assign");
-        page(mc, "guards-manage", "guards", () -> clickList(mc), null, LANG + "guard.page.manage");
-        page(mc, "guards-release-confirm", "guards", () -> clickList(mc), () -> clickIfPresent(mc, LANG + "guard.release"), LANG + "guard.page.manage");
+        page(mc, "guards-assign", "guards", () -> clickList(mc), null, LANG + "guard.card.assign");
+        page(mc, "guards-manage", "guards", () -> clickList(mc), null, LANG + "guard.card.rename");
+        page(mc, "guards-release-confirm", "guards", () -> clickList(mc), null, LANG + "guard.card.release");
         // Help.
         page(mc, "help-top", "help", null, null);
         page(mc, "help-bottom", "help", null, () -> scroll(mc, 200));
@@ -313,7 +313,7 @@ public final class UiShotDriver {
             for (int i = 0; i < 3; i++) command(mc, "summon guardvillagers:guard " + (board.getX() + 1 + i) + " " + base.getY() + " " + (base.getZ() + 3));
         });
         add("settle guards", 40, () -> {});
-        page(mc, "guards-release-confirm", "guards", () -> clickList(mc), () -> clickIfPresent(mc, LANG + "guard.release"), LANG + "guard.page.manage");
+        page(mc, "guards-release-confirm", "guards", () -> clickList(mc), null, LANG + "guard.card.release");
         page(mc, "help-top", "help", null, null);
         page(mc, "help-bottom", "help", null, () -> scroll(mc, 200));
         for (int notches : new int[] {4, 8, 12, 16, 20, 24, 28, 32}) page(mc, "help-scroll" + notches, "help", null, () -> scroll(mc, notches));

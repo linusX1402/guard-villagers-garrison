@@ -47,7 +47,7 @@ class ScreenTextBudgetTest {
         List<String> tooWide = new ArrayList<>();
         for (var e : lang().entrySet()) {
             String key = e.getKey();
-            boolean button = key.matches(SCREEN + "(guard\\.(follow|stop|stay|home|assign|rename|release|release_confirm|next_territory|next_role|next_post|page\\..*)"
+            boolean button = key.matches(SCREEN + "(guard\\.(apply|save|cancel|back|release_confirm|duty\\.(area|post|patrol))"
                     + "|board\\.(confirm|create|rename|cancel|baton|baton_active|delete|delete_confirm|trust_add|menu\\.(standing|guards|territories|trust|help))|close)");
             if (button && width(e.getValue().getAsString()) + PAD > DETAIL_COLUMN) tooWide.add(key + " = " + e.getValue().getAsString());
         }
@@ -125,6 +125,26 @@ class ScreenTextBudgetTest {
             }
         }
         assertTrue(bad.isEmpty(), "menu card texts that do not fit: " + bad);
+    }
+
+    /** Guard command cards sit two per row in the 300 px orders panel: a 134 px card leaves 97 px for text. */
+    @Test
+    void guardCommandCardsFitTheirTextColumn() throws Exception {
+        final int column = 97;
+        final int descMax = 2 * column * 9 / 10;
+        List<String> bad = new ArrayList<>();
+        for (var e : lang().entrySet()) {
+            String key = e.getKey();
+            if (!key.matches(SCREEN + "guard\\.card\\.(follow|stop|stay|home|assign|rename|release)(\\.desc)?")) continue;
+            String text = e.getValue().getAsString();
+            if (key.endsWith(".desc")) {
+                for (String word : text.split("\\s+")) if (width(word) > column) bad.add(key + ": " + word);
+                if (text.length() * 11 / 2 > descMax) bad.add(key + " needs more than two lines");
+            } else if (width(text) > column) {
+                bad.add(key + " is wider than the card text column");
+            }
+        }
+        assertTrue(bad.isEmpty(), "guard card texts that do not fit: " + bad);
     }
     /** Guide headings are one line next to a 16 px icon; the narrowest content column is 284 px. */
     @Test
