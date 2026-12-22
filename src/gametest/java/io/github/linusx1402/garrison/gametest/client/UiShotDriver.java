@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.AreaEntry;
+import io.github.linusx1402.garrison.model.CircleArea;
 import io.github.linusx1402.garrison.model.PlayerStanding;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.RectArea;
@@ -75,6 +76,7 @@ public final class UiShotDriver {
     private static File flag;
     /** World to use: the second word of the flag file, default {@code uishots}. A scenario that needs a pristine world (no rank yet) names a new one. */
     private static String world = "uishots";
+    private static boolean structures;
     private static BlockPos board = BlockPos.ZERO;
     private static BlockPos base = BlockPos.ZERO;
 
@@ -167,12 +169,17 @@ public final class UiShotDriver {
     // ---- planning --------------------------------------------------------------------------------------------
 
     private static void plan(Minecraft mc, String set) {
+        structures = set.equals("m4");
         enterWorld(mc);
         switch (set) {
             case "m1" -> planM1(mc);
             case "m2" -> planM2(mc);
             case "m2tail" -> planM2Tail(mc);
             case "m3" -> planM3(mc);
+            case "m4" -> planM4(mc);
+            case "m4small" -> {
+                mapPage(mc, "territories-map-small", "Northern Watch", null, 10, new int[][] {{1280, 540, 3}, {1280, 480, 3}});
+            }
             default -> {
                 LOG.error(P + "unknown scenario set '{}'", set);
                 steps.add(new Step("unknown set", 0, () -> true, () -> {}));
@@ -189,7 +196,7 @@ public final class UiShotDriver {
             } else {
                 LOG.info(P + "creating world");
                 LevelSettings settings = new LevelSettings(world, GameType.CREATIVE, LevelSettings.DifficultySettings.DEFAULT, true, WorldDataConfiguration.DEFAULT);
-                mc.createWorldOpenFlows().createFreshLevel(world, settings, new WorldOptions(1402L, false, false),
+                mc.createWorldOpenFlows().createFreshLevel(world, settings, new WorldOptions(1402L, structures, false),
                         WorldPresets::createNormalWorldDimensions, new TitleScreen());
             }
         });
@@ -456,6 +463,161 @@ public final class UiShotDriver {
         add("trust", 10, () -> ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.AddTrust("WWWWWWWWWWWWWWWW"))));
         add("settle trust", 20, () -> {});
         page(mc, "trust-long-name", "trust", null, null);
+    }
+
+    // ---- m4: the territory map ---------------------------------------------------------------------------------
+
+    /** The sizes at which the map shows: the two standard ones plus 1280x720 at scale 2 (GUI 640x360), where it fits. */
+    private static final int[][] MAP_SIZES = {{640, 480, 2}, {1280, 720, 3}, {1280, 720, 2}};
+
+    private static BlockPos village;
+    private static BlockPos centre = BlockPos.ZERO;
+
+    /**
+     * M4: the read-only territory map. Needs a pristine world (pass a new name). The player is teleported to the
+     * nearest village (found on the integrated server with the same lookup as {@code /locate}), the board is placed
+     * there. Territories are created by the real payload; their areas, posts and patrol are put in on the server
+     * (as in m2/m3, there is no command that writes a patrol of several points).
+     */
+    private static void planM4(Minecraft mc) {
+        add("locate village", 0, () -> onServer(mc, server -> {
+            var level = server.overworld();
+            var found = level.findNearestMapStructure(net.minecraft.tags.StructureTags.VILLAGE, BlockPos.ZERO, 100, false);
+            if (found == null) throw new IllegalStateException("no village within 100 chunks");
+            int y = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, found.getX(), found.getZ());
+            village = new BlockPos(found.getX(), y, found.getZ());
+            LOG.info(P + "village at {}", village);
+        }));
+        until("village found", () -> village != null, () -> command(mc, "tp @s " + village.getX() + " 200 " + village.getZ()));
+        add("settle tp", 100, () -> {});
+        until("landed", () -> mc.player.onGround() && mc.level.hasChunk(mc.player.blockPosition().getX() >> 4, mc.player.blockPosition().getZ() >> 4), () -> {
+            base = mc.player.blockPosition();
+            board = base.offset(2, 0, 0);
+            LOG.info(P + "at the village: player {}, board {}", base, board);
+        });
+        add("scene", 0, () -> {
+            command(mc, "setblock " + xyz(board) + " guardvillagersgarrison:garrison_board");
+            command(mc, "kill @e[type=" + GUARD + "]");
+            command(mc, "garrison commander grant @s");
+        });
+        add("settle scene", 30, () -> {});
+        // Hub unchanged, no territory yet (this also registers the settlement).
+        page(mc, "hub", "home", null, null);
+        add("create north", 0, () -> ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.CreateTerritory("Northern Watch"))));
+        add("settle north", 30, () -> {});
+        add("fill north", 0, () -> onServer(mc, server -> {
+            GarrisonData data = GarrisonData.get(server);
+            var settlement = data.settlementAt(mc.level.dimension(), board).orElseThrow();
+            centre = settlement.center();
+            LOG.info(P + "settlement centre {}", centre);
+            int cx = centre.getX(), cz = centre.getZ(), y = base.getY();
+            for (var t : data.territoriesOf(settlement.id())) {
+                if (!t.name().equals("Northern Watch")) continue;
+                data.putTerritory(t.withAreas(List.of(
+                                new AreaEntry(UUID.randomUUID(), RectArea.of(cx - 30, y - 10, cz - 25, cx - 5, y + 20, cz)),
+                                new AreaEntry(UUID.randomUUID(), CircleArea.of(cx + 25, cz + 20, 14, y - 10, y + 20))))
+                        .withPosts(List.of(new Post(UUID.randomUUID(), new BlockPos(cx - 18, y, cz - 12)), new Post(UUID.randomUUID(), new BlockPos(cx + 25, y, cz + 20))))
+                        .withPatrol(List.of(new BlockPos(cx - 28, y, cz - 22), new BlockPos(cx - 6, y, cz - 22), new BlockPos(cx - 6, y, cz - 2), new BlockPos(cx - 28, y, cz - 2))));
+            }
+        }));
+        add("settle fill north", 30, () -> {});
+        mapPage(mc, "territories-map-village", "Northern Watch", null, 10, MAP_SIZES);
+        mapPage(mc, "territories-map-narrow", "Northern Watch", null, 10, new int[][] {{640, 480, 2}});
+        mapPage(mc, "territories-map-small", "Northern Watch", null, 10, new int[][] {{1280, 720, 4}});
+        // Territory 2 and 3 (3 runs off the east edge of the 192-block square).
+        add("create others", 0, () -> {
+            ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.CreateTerritory("Mill Quarter")));
+            ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.CreateTerritory("East Fields")));
+        });
+        add("settle others", 30, () -> {});
+        add("fill others", 0, () -> onServer(mc, server -> {
+            GarrisonData data = GarrisonData.get(server);
+            var settlement = data.settlementAt(mc.level.dimension(), board).orElseThrow();
+            int cx = centre.getX(), cz = centre.getZ(), y = base.getY();
+            for (var t : data.territoriesOf(settlement.id())) {
+                if (t.name().equals("Mill Quarter")) {
+                    data.putTerritory(t.withAreas(List.of(new AreaEntry(UUID.randomUUID(), RectArea.of(cx + 10, y - 10, cz - 50, cx + 45, y + 20, cz - 20))))
+                            .withPosts(List.of(new Post(UUID.randomUUID(), new BlockPos(cx + 30, y, cz - 35))))
+                            .withPatrol(List.of(new BlockPos(cx + 14, y, cz - 46), new BlockPos(cx + 41, y, cz - 24))));
+                } else if (t.name().equals("East Fields")) {
+                    data.putTerritory(t.withAreas(List.of(new AreaEntry(UUID.randomUUID(), RectArea.of(cx + 70, y - 10, cz - 10, cx + 130, y + 20, cz + 30))))
+                            .withPosts(List.of(new Post(UUID.randomUUID(), new BlockPos(cx + 85, y, cz + 5))))
+                            .withPatrol(List.of(new BlockPos(cx + 80, y, cz), new BlockPos(cx + 120, y, cz + 10))));
+                }
+            }
+        }));
+        add("settle fill others", 30, () -> {});
+        mapPage(mc, "territories-map-two-territories", "Northern Watch", null, 10, MAP_SIZES);
+        mapPage(mc, "territories-map-second-selected", "Mill Quarter", null, 10, MAP_SIZES);
+        mapPage(mc, "territories-map-clipped", "East Fields", null, 10, MAP_SIZES);
+        // Tooltips on the 640x360 GUI: a post, a patrol point, an area, another territory's area.
+        mapPage(mc, "territories-map-tip-post", "Northern Watch", () -> hoverMap(mc, centre.getX() - 18, centre.getZ() - 12), 30, new int[][] {{1280, 720, 2}});
+        mapPage(mc, "territories-map-tip-patrol", "Northern Watch", () -> hoverMap(mc, centre.getX() - 6, centre.getZ() - 12), 30, new int[][] {{1280, 720, 2}});
+        mapPage(mc, "territories-map-tip-area", "Northern Watch", () -> hoverMap(mc, centre.getX() + 18, centre.getZ() + 20), 30, new int[][] {{1280, 720, 2}});
+        mapPage(mc, "territories-map-tip-other", "Northern Watch", () -> hoverMap(mc, centre.getX() + 40, centre.getZ() - 30), 30, new int[][] {{1280, 720, 2}});
+        // The red confirm.
+        openBoard(mc);
+        add("go territories", 10, () -> click(mc, LANG + "board.menu.territories"));
+        until("rows delete", () -> hasRow(mc), () -> {});
+        add("select for delete", 10, () -> clickRow(mc, "Northern Watch"));
+        add("delete", 10, () -> click(mc, LANG + "board.delete"));
+        shoot(mc, "territories-delete-confirm", null, 10, MAP_SIZES);
+        add("close delete", 10, () -> mc.gui.setScreen(null));
+        // Edge: render distance 2, so most of the square is outside the client's chunks.
+        add("render distance 2", 0, () -> mc.options.renderDistance().set(2));
+        add("settle chunks", 120, () -> {});
+        mapPage(mc, "territories-map-edge", "Northern Watch", null, 10, MAP_SIZES);
+        add("render distance back", 0, () -> mc.options.renderDistance().set(12));
+        add("settle back", 60, () -> {});
+    }
+
+    /** Opens the board, goes to Territories, selects the territory by name, shoots at the sizes, closes. */
+    private static void mapPage(Minecraft mc, String shot, String territory, Runnable prep, int prepWait, int[][] sizes) {
+        openBoard(mc);
+        add("go territories", 10, () -> click(mc, LANG + "board.menu.territories"));
+        until("rows of " + shot, () -> hasRow(mc), () -> {});
+        add("select " + territory, 10, () -> clickRow(mc, territory));
+        shoot(mc, shot, prep, prepWait, sizes);
+        add("close", 10, () -> mc.gui.setScreen(null));
+    }
+
+    /** Clicks the list row whose text contains the name. */
+    private static void clickRow(Minecraft mc, String name) {
+        Screen screen = mc.gui.screen();
+        for (AbstractWidget w : widgets(screen)) {
+            if (w.getClass().getSimpleName().equals("RowButton") && w.isVisible() && w.getMessage().getString().contains(name)) {
+                press(screen, w.getX() + w.getWidth() / 2.0, w.getY() + w.getHeight() / 2.0);
+                LOG.info(P + "clicked row '{}'", name);
+                return;
+            }
+        }
+        dump(mc);
+        throw new IllegalStateException("no row '" + name + "'");
+    }
+
+    /** Moves the mouse onto a world column of the map (same mapping as the widget: paper inset, 192 blocks across the inner square). */
+    private static void hoverMap(Minecraft mc, int worldX, int worldZ) {
+        Screen screen = mc.gui.screen();
+        AbstractWidget map = null;
+        for (AbstractWidget w : widgets(screen)) if (w.getClass().getSimpleName().equals("TerritoryMapWidget")) map = w;
+        if (map == null) throw new IllegalStateException("no map widget on the page");
+        int size = map.getWidth();
+        int inset = Math.max(3, size / 16);
+        double scale = (size - 2 * inset) / 192.0;
+        double gx = map.getX() + inset + (worldX + 0.5 - (centre.getX() - 96)) * scale;
+        double gz = map.getY() + inset + (worldZ + 0.5 - (centre.getZ() - 96)) * scale;
+        double guiScale = mc.getWindow().getGuiScale();
+        try {
+            for (String name : new String[] {"xpos", "ypos"}) {
+                var f = mc.mouseHandler.getClass().getDeclaredField(name);
+                f.setAccessible(true);
+                f.setDouble(mc.mouseHandler, (name.equals("xpos") ? gx : gz) * guiScale);
+            }
+            screen.mouseMoved(gx, gz);
+            LOG.info(P + "hover map block {},{} at gui {},{} (map {}px)", worldX, worldZ, gx, gz, size);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("cannot move the mouse", e);
+        }
     }
 
     private static Entity nearest(Minecraft mc, String typeId) {
