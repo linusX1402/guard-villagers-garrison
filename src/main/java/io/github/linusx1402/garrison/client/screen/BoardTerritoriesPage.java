@@ -58,13 +58,15 @@ final class BoardTerritoriesPage {
         y += Ui.ROW_PITCH + 4;
 
         List<ScrollList.Row> rows = new ArrayList<>();
-        for (TerritoryEntry t : s.territories()) {
+        for (int index = 0; index < s.territories().size(); index++) {
+            TerritoryEntry t = s.territories().get(index);
+            int colourIndex = index;
             var territory = t.territory();
             boolean selected = territory.id().equals(c.selectedTerritory);
             Component name = Component.literal(territory.name());
             Component counts = counts(territory.areas().size(), territory.posts().size());
             Component full = counts(territory.areas().size(), territory.posts().size(), territory.patrol().size());
-            rows.add(new ScrollList.Row(List.of(name, counts), List.of(name, full), Swatch.Shape.SQUARE, TerritoryColours.of(territory.id()), selected, () -> {
+            rows.add(new ScrollList.Row(List.of(name, counts), List.of(name, full), Swatch.Shape.SQUARE, TerritoryColours.of(colourIndex), selected, () -> {
                 c.selectedTerritory = territory.id();
                 c.confirmDelete = false;
                 c.renameName = territory.name();
@@ -111,7 +113,7 @@ final class BoardTerritoriesPage {
     static int detail(BoardContext c, TerritoryEntry entry, BoardSnapshot s, int x, int top, int w) {
         Host host = c.host();
         var t = entry.territory();
-        int colour = TerritoryColours.of(t.id());
+        int colour = TerritoryColours.of(s.territories().indexOf(entry));
         int y = top;
         // Header: swatch, bold name (clipped by wrapping), owner and counts.
         host.add(new Swatch(Swatch.Shape.SQUARE, x, y + 1, colour, Component.literal(t.name())));

@@ -43,7 +43,9 @@ final class GuardPanel {
     private static final String K = "screen.guardvillagersgarrison.guard.";
     /** Narrowest card that still has room for its label and two lines of description. */
     private static final int MIN_CARD_W = 130;
-    private static final int GAP = 3;
+    private static final int GAP = 2;
+    /** Narrowest health bar that still holds its "18.0 / 20.0" label. */
+    private static final int HEALTH_MIN_W = 64;
 
     enum Page { MAIN, ASSIGN, RENAME, RELEASE }
 
@@ -145,17 +147,25 @@ final class GuardPanel {
         host.add(name);
         y += name.getHeight() + 2;
 
-        Identifier icon = Ui.roleIcon(guard.role());
+        // A guard without territory has "home" or no role at all; neither is a duty, so say so instead of "Home".
+        boolean noDuty = guard.role() == GuardRole.UNASSIGNED || guard.role() == GuardRole.HOME;
+        Component roleText = noDuty ? Component.translatable(K + "no_duty") : Ui.roleName(guard.role());
+        Identifier icon = noDuty ? null : Ui.roleIcon(guard.role());
         int tx = x;
         if (icon != null) {
-            host.add(new RoleIcon(icon, x, y - 1, Ui.roleName(guard.role())));
+            host.add(new RoleIcon(icon, x, y - 1, roleText));
             tx += 16;
         }
-        y = Ui.text(host, tx, y, w - (tx - x), Ui.roleName(guard.role()));
-
+        // Role and health share a line when the bar still gets a usable width, else the bar goes below.
+        int roleW = font.width(roleText) + 2;
+        int barX = tx + roleW + 6;
+        boolean sameLine = x + w - barX >= HEALTH_MIN_W;
+        Ui.text(host, tx, y, roleW, roleText);
+        if (!sameLine) y += 11;
         double max = Math.max(1, guard.maxHealth());
         Component hp = Component.translatable(K + "health", Ui.number(guard.health()), Ui.number(guard.maxHealth()));
-        host.add(new ProgressBar(font, x, y, w, 10, guard.health() / max, hp,
+        int barW = sameLine ? x + w - barX : w;
+        host.add(new ProgressBar(font, sameLine ? barX : x, y - (sameLine ? 1 : 0), barW, 10, guard.health() / max, hp,
                 Component.translatable(K + "health_narration", Ui.number(guard.health()), Ui.number(guard.maxHealth()))));
         y += 13;
 
@@ -222,6 +232,16 @@ final class GuardPanel {
         boolean two = (w - GAP) / 2 >= MIN_CARD_W;
         int per = two ? 2 : 1;
         int cardW = two ? (w - GAP) / 2 : w;
+        // Full cards when they all fit under the header, else one-line cards (description in the tooltip).
+        int fullH = 0;
+        for (int i = 0; i < specs.size(); i += per) {
+            int rowH = 0;
+            for (int j = i; j < Math.min(specs.size(), i + per); j++) {
+                rowH = Math.max(rowH, MenuCard.heightFor(font, cardW, Component.translatable(K + "card." + specs.get(j).key() + ".desc")));
+            }
+            fullH += rowH + GAP;
+        }
+        boolean compact = y + fullH > host.contentBottom();
         for (int i = 0; i < specs.size(); i += per) {
             List<MenuCard> row = new ArrayList<>();
             for (int j = i; j < Math.min(specs.size(), i + per); j++) {
@@ -230,14 +250,14 @@ final class GuardPanel {
                 int cx = x + (j - i) * (cardW + GAP);
                 int width = second ? w - cardW - GAP : cardW;
                 row.add(new MenuCard(font, cx, y, width, s.icon(), Component.translatable(K + "card." + s.key()),
-                        Component.translatable(K + "card." + s.key() + ".desc"), s.press()));
+                        Component.translatable(K + "card." + s.key() + ".desc"), compact, s.press()));
             }
             int h = row.stream().mapToInt(MenuCard::getHeight).max().orElse(0);
             for (MenuCard card : row) {
                 card.setHeight(h);
                 host.add(card);
             }
-            y += h + GAP;
+            y += h + (compact ? 1 : GAP);
         }
         return y;
     }
@@ -245,8 +265,12 @@ final class GuardPanel {
     // ---- sub-pages ------------------------------------------------------------------------------------------
 
     private static int pageHeading(Host host, int x, int y, int w, String key) {
+        return pageHeading(host, x, y, w, key, Theme.MUTED);
+    }
+
+    private static int pageHeading(Host host, int x, int y, int w, String key, int introColour) {
         y = Ui.text(host, x, y, w, Component.translatable(K + "card." + key).withStyle(ChatFormatting.BOLD));
-        return Ui.text(host, x, y, w, Component.translatable(K + "page." + key + ".intro"), Theme.MUTED);
+        return Ui.text(host, x, y, w, Component.translatable(K + "page." + key + ".intro"), introColour);
     }
 
     /** The primary button followed by a grey Cancel that returns to the command cards. */
@@ -271,10 +295,12 @@ final class GuardPanel {
         if (state.role == GuardRole.POST && posts.stream().noneMatch(p -> p.id().equals(state.post))) state.post = posts.get(0).id();
 
         y = Ui.text(host, x, y + 2, w, Component.translatable(K + "step.territory").withStyle(ChatFormatting.BOLD));
-        for (TerritoryEntry t : territories) {
+        for (int index = 0; index < territories.size(); index++) {
+            TerritoryEntry t = territories.get(index);
+            int colourIndex = index;
             Component name = Component.literal(t.territory().name());
             UUID id = t.territory().id();
-            ScrollList.Row row = new ScrollList.Row(List.of(name), List.of(name), Swatch.Shape.SQUARE, TerritoryColours.of(id), t == current, () -> {
+            ScrollList.Row row = new ScrollList.Row(List.of(name), List.of(name), Swatch.Shape.SQUARE, TerritoryColours.of(colourIndex), t == current, () -> {
                 state.territory = id;
                 state.post = null;
                 host.rebuild();
@@ -311,7 +337,7 @@ final class GuardPanel {
         boolean post = state.role == GuardRole.POST;
         if (post) {
             y = Ui.text(host, x, y + 2, w, Component.translatable(K + "step.post").withStyle(ChatFormatting.BOLD));
-            int colour = TerritoryColours.of(current.territory().id());
+            int colour = TerritoryColours.of(territories.indexOf(current));
             for (Post p : posts) {
                 Component label = Component.translatable(K + "post_row", p.pos().getX(), p.pos().getY(), p.pos().getZ());
                 ScrollList.Row row = new ScrollList.Row(List.of(label), List.of(label), Swatch.Shape.FLAG, colour, p.id().equals(state.post), () -> {
@@ -351,7 +377,7 @@ final class GuardPanel {
     }
 
     private static int release(Host host, int x, int y, int w, GuardEntry guard, Optional<BlockPos> boardPos, State state) {
-        y = pageHeading(host, x, y, w, "release");
+        y = pageHeading(host, x, y, w, "release", Theme.TEXT);
         y = Ui.text(host, x, y + 2, w, Component.translatable(K + "release_warning"), Theme.NEGATIVE);
         return withCancel(host, x, y + 2, w, state, new Ui.Btn(Component.translatable(K + "release_confirm"), b -> {
             state.page = Page.MAIN;

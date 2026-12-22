@@ -33,7 +33,7 @@ public final class BoardScreen extends GarrisonScreen {
     private int ticks;
 
     BoardScreen(BoardViewPayload view) {
-        super(Component.translatable(K + "title"), 340, 232);
+        super(Component.translatable(K + "title"), 340, 360);
         this.ctx = new BoardContext(this, view);
     }
 

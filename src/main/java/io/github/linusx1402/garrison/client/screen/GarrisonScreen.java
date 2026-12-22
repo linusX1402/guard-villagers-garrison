@@ -26,9 +26,12 @@ abstract class GarrisonScreen extends Screen implements Host {
     static final int STRIP = 12;
     private static final int STATUS_ROWS = 3;
     private static final int SCROLL_STEP = 18;
+    private static final int MIN_H = 120;
 
     private final int prefW;
-    private final int prefH;
+    private final int maxH;
+    /** Bottom of the content before scrolling, measured by the last layout pass. */
+    private int measuredBottom;
     protected int px, py, pw, ph;
     /** Left edge and width of the content (the scroll strip is not included). */
     protected int cx, cw;
@@ -44,10 +47,11 @@ abstract class GarrisonScreen extends Screen implements Host {
     private int statusColour = Theme.TEXT;
     private int statusRowsShown = 1;
 
-    protected GarrisonScreen(Component title, int prefW, int prefH) {
+    /** @param maxH the tallest the panel gets; it is only as tall as its content needs, or the window allows. */
+    protected GarrisonScreen(Component title, int prefW, int maxH) {
         super(title);
         this.prefW = prefW;
-        this.prefH = prefH;
+        this.maxH = maxH;
     }
 
     /** The text of the title bar; a screen with pages overrides it. */
@@ -72,11 +76,23 @@ abstract class GarrisonScreen extends Screen implements Host {
 
     @Override
     protected final void init() {
+        pw = Math.min(prefW, width - 8);
+        int most = Math.min(maxH, height - 8);
+        layout(most);
+        // Measured with the most room; shrink the panel to what the content needs and lay out again.
+        int needed = measuredBottom - py + (ph - (contentBottom - py)) + 2;
+        int fitted = Math.min(most, Math.max(needed, Math.min(most, MIN_H)));
+        if (fitted < most) {
+            clearWidgets();
+            layout(fitted);
+        }
+    }
+
+    private void layout(int panelH) {
         lists.clear();
         content.clear();
         groups.clear();
-        pw = Math.min(prefW, width - 8);
-        ph = Math.min(prefH, height - 8);
+        ph = panelH;
         px = (width - pw) / 2;
         py = (height - ph) / 2;
         cx = px + 8;
@@ -102,6 +118,8 @@ abstract class GarrisonScreen extends Screen implements Host {
         collecting = true;
         buildContent();
         collecting = false;
+        measuredBottom = contentTop;
+        for (AbstractWidget w : content) measuredBottom = Math.max(measuredBottom, w.getBottom());
         applyScroll();
         statusWidget = add(new InkText(font, cx, statusY, pw - 16, status, statusColour).maxLines(STATUS_ROWS));
     }

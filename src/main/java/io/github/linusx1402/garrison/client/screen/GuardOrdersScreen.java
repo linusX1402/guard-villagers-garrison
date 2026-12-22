@@ -13,7 +13,7 @@ public final class GuardOrdersScreen extends GarrisonScreen {
     private final GuardPanel.State state = new GuardPanel.State();
 
     GuardOrdersScreen(GuardOrdersViewPayload view) {
-        super(Component.translatable("screen.guardvillagersgarrison.orders.title"), 300, 232);
+        super(Component.translatable("screen.guardvillagersgarrison.orders.title"), 340, 360);
         this.snapshot = view.snapshot();
     }
 

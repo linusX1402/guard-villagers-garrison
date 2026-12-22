@@ -23,9 +23,13 @@ import net.minecraft.world.item.Items;
  */
 public class ActivityRow extends AbstractWidget {
     public static final int HEIGHT = 20;
+    /** Vertical distance between two rows. */
+    public static final int ROW_PITCH = HEIGHT + 2;
     private static final String K = "screen.guardvillagersgarrison.board.activity.";
     private static final int ICON = 16;
     private static final int GAP = 4;
+    /** Space left of the amount so it never touches a scroll arrow. */
+    private static final int GUTTER = 4;
     /** Game ticks in a minute and in a day; the age is in game time. */
     static final long MINUTE = 1200;
     static final long DAY = 24000;
@@ -98,7 +102,7 @@ public class ActivityRow extends AbstractWidget {
         var text = font.width(label) <= room ? label.getVisualOrderText() : ComponentRenderUtils.clipText(label, font, room);
         graphics.text(font, text, tx, getY() + 1, Theme.TEXT, false);
         graphics.text(font, ageText(), tx, getY() + 11, Theme.MUTED, false);
-        graphics.text(font, amountText, getX() + getWidth() - font.width(amountText), getY() + 11, amountColour, false);
+        graphics.text(font, amountText, getX() + getWidth() - GUTTER - font.width(amountText), getY() + 11, amountColour, false);
     }
 
     @Override

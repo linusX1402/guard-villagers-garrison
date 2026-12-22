@@ -16,7 +16,8 @@ import net.minecraft.network.chat.Component;
  */
 final class BoardStandingPage {
     private static final String K = BoardContext.K;
-    private static final int LINE_GAP = 3;
+    private static final int LINE_GAP = 2;
+    private static final int COLUMN_GAP = 6;
 
     private BoardStandingPage() {}
 
@@ -30,11 +31,23 @@ final class BoardStandingPage {
         Component reputation = reputationLabel(r);
         host.add(new ProgressBar(host.font(), cx, y, cw, 11, fraction(r), reputation, reputation));
         y += 15;
-        y = ladder(host, cx, y, cw, r);
-        y = Ui.text(host, cx, y + 2, cw, next(r));
-        y = confirm(c, cx, y + 2, cw, r);
-        y = BoardActivity.build(c, cx, y + 4, cw, Limits.ACTIVITY_LOG, false);
-        y = Ui.text(host, cx, y + 2, cw, Component.translatable(K + "ladder.how"), Theme.MUTED);
+        if (cw >= BoardHomePage.TWO_COLUMNS_FROM) {
+            // Ladder and confirm on the left, the activity beside them, so it is in view without scrolling.
+            int leftW = cw * 55 / 100;
+            int rightX = cx + leftW + COLUMN_GAP;
+            int ly = ladder(host, cx, y, leftW, r);
+            ly = Ui.text(host, cx, ly + 2, leftW, next(r));
+            ly = confirm(c, cx, ly + 2, leftW, r);
+            int ry = BoardActivity.build(c, rightX, y, cw - leftW - COLUMN_GAP, Limits.ACTIVITY_LOG, false);
+            y = Math.max(ly, ry);
+        } else {
+            y = ladder(host, cx, y, cw, r);
+            y = Ui.text(host, cx, y + 2, cw, next(r));
+            y = confirm(c, cx, y + 2, cw, r);
+            y = BoardActivity.build(c, cx, y + 4, cw, Limits.ACTIVITY_LOG, false);
+        }
+        // The empty activity list already says how to earn reputation; do not repeat it.
+        if (!c.snap().recent().isEmpty()) y = Ui.text(host, cx, y + 2, cw, Component.translatable(K + "ladder.how"), Theme.MUTED);
         Ui.buttons(host, cx, y, cw, List.of(new Ui.Btn(Component.translatable(K + "ladder.guide"), b -> c.open(BoardScreen.Page.HELP))));
     }
 

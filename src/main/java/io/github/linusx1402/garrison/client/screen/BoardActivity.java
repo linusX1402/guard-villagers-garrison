@@ -25,7 +25,7 @@ final class BoardActivity {
         }
         for (LogEntry entry : recent.subList(0, Math.min(max, recent.size()))) {
             host.add(new ActivityRow(host.font(), x, y, w, entry));
-            y += ActivityRow.HEIGHT + 2;
+            y += ActivityRow.ROW_PITCH;
         }
         if (seeAll) {
             y = Ui.buttons(host, x, y + 1, w, List.of(new Ui.Btn(Component.translatable(K + "see_all"), b -> c.open(BoardScreen.Page.STANDING))));

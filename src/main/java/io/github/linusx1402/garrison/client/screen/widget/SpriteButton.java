@@ -95,9 +95,10 @@ public class SpriteButton extends Button.Plain {
             left += ICON + PAD;
         }
         Component label = message;
-        int colour = active || selected ? Theme.TEXT : Theme.MUTED;
+        boolean red = variant == Variant.RED && active;
+        int colour = red ? Theme.TITLE : active || selected ? Theme.TEXT : Theme.MUTED;
         int textW = font.width(label);
         int tx = leftAligned || hasIcon && textW > right - left ? left : left + Math.max(0, (right - left - textW) / 2);
-        graphics.text(font, label.getVisualOrderText(), tx, getY() + (getHeight() - 8) / 2, colour, false);
+        graphics.text(font, label.getVisualOrderText(), tx, getY() + (getHeight() - 8) / 2, colour, red);
     }
 }

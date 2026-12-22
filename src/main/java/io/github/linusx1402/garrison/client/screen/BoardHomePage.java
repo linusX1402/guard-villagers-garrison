@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.client.screen;
 
+import io.github.linusx1402.garrison.client.screen.widget.ActivityRow;
 import io.github.linusx1402.garrison.client.screen.widget.InsetPanel;
 import io.github.linusx1402.garrison.client.screen.widget.MenuCard;
 import io.github.linusx1402.garrison.client.screen.widget.ProgressBar;
@@ -22,6 +23,10 @@ final class BoardHomePage {
     private static final int CARD_GAP = 2;
     private static final int INSET_PAD = 4;
     private static final int HOME_ACTIVITY_ROWS = 3;
+    private static final int TITLE_H = 11;
+    /** Panel content at least this tall has room for the settlement coordinates. */
+    private static final int TALL_PANEL = 200;
+    private static final int SEE_ALL_H = 19;
 
     private BoardHomePage() {}
 
@@ -45,7 +50,10 @@ final class BoardHomePage {
         int y = summary(c, x, top, leftW);
         if (wide) {
             cards(c, x + leftW + GAP, top, w - leftW - GAP);
-            BoardActivity.build(c, x, y + 4, leftW, HOME_ACTIVITY_ROWS, true);
+            int ay = y + 4;
+            // Two rows when the column is short, so "See all" stays in view; three when there is room.
+            int room = c.host().contentBottom() - ay - TITLE_H - SEE_ALL_H;
+            BoardActivity.build(c, x, ay, leftW, Math.max(2, Math.min(HOME_ACTIVITY_ROWS, room / ActivityRow.ROW_PITCH)), true);
         } else {
             y = cards(c, x, y + 4, w);
             BoardActivity.build(c, x, y + 4, w, HOME_ACTIVITY_ROWS, true);
@@ -64,22 +72,24 @@ final class BoardHomePage {
         int y = top + INSET_PAD;
         String kind = c.snap().kind().getSerializedName();
         y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.kind." + kind).withStyle(ChatFormatting.BOLD));
-        y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.where", centre.getX(), centre.getY(), centre.getZ()), Theme.MUTED);
+        // On a short panel the coordinates make way so the activity list and its link stay in view.
+        if (host.contentBottom() - top >= TALL_PANEL) {
+            y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.where", centre.getX(), centre.getY(), centre.getZ()), Theme.MUTED);
+        }
         y += 2;
-        y = Ui.text(host, ix, y, iw, BoardStandingPage.reputationLabel(r), Theme.MUTED);
+        y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.reputation", Ui.whole(r.reputation()), Ui.whole(r.threshold())), Theme.MUTED);
         host.add(new ProgressBar(font, ix, y, iw, 9, BoardStandingPage.fraction(r), null,
                 Component.translatable(K + "reputation", Ui.number(r.reputation()), Ui.number(r.threshold()),
                         Component.translatable(r.reputationMet() ? K + "reached" : K + "not_yet"))));
         y += 13;
-        y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.rank"), Theme.MUTED);
         if (r.commander()) {
-            y = Ui.text(host, ix, y, iw, Component.translatable(K + "rank_commander"), Theme.POSITIVE);
+            y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.rank", Component.translatable(K + "rank_commander").withColor(Theme.POSITIVE)));
             y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.next.commander"));
         } else if (r.mayConfirm()) {
-            y = Ui.text(host, ix, y, iw, Component.translatable(K + "rank_ready"), Theme.POSITIVE);
+            y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.rank", Component.translatable(K + "rank_ready").withColor(Theme.POSITIVE)));
             y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.next.ready"));
         } else {
-            y = Ui.text(host, ix, y, iw, Component.translatable(K + "rank_none"));
+            y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.rank", Component.translatable(K + "rank_none")));
             String missing = !r.reputationMet() && !r.serviceMet() ? "both" : !r.reputationMet() ? "reputation" : "service";
             String more = Ui.whole(Math.ceil(r.threshold() - r.reputation()));
             y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.next." + missing, more));

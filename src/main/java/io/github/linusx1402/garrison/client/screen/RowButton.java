@@ -45,10 +45,17 @@ final class RowButton extends Button.Plain {
         setTooltip(Tooltip.create(all));
     }
 
+    private int textY() {
+        return getY() + (getHeight() - 8) / 2;
+    }
+
     @Override
     protected void extractContents(GuiGraphicsExtractor graphics) {
         graphics.blitSprite(GuiPipeline.TEXTURED, active && isHighlighted() ? Theme.CARD.get(true, true) : Theme.INSET, getX(), getY(), getWidth(), getHeight());
         int left = getX() + 3;
+        boolean single = lines.size() == 1;
+        // A one-line row centres its content; rows with several lines start at the top.
+        int iconY = single ? getY() + (getHeight() - 12) / 2 : getY() + 2;
         if (selected) {
             graphics.outline(getX(), getY(), getWidth(), getHeight(), Theme.SELECTED);
             graphics.outline(getX() + 1, getY() + 1, getWidth() - 2, getHeight() - 2, Theme.SELECTED);
@@ -56,26 +63,26 @@ final class RowButton extends Button.Plain {
         if (item != null) {
             var pose = graphics.pose();
             pose.pushMatrix();
-            pose.translate(left, getY() + 2);
+            pose.translate(left, iconY);
             pose.scale(0.75f, 0.75f);
             graphics.item(item, 0, 0);
             pose.popMatrix();
         } else if (icon != null) {
-            graphics.blitSprite(GuiPipeline.TEXTURED, icon, left, getY() + 2, 12, 12);
+            graphics.blitSprite(GuiPipeline.TEXTURED, icon, left, iconY, 12, 12);
         }
         if (swatchShape != null) {
-            Swatch.draw(graphics, swatchShape, left, getY() + 2, swatchColour);
+            Swatch.draw(graphics, swatchShape, left, single ? getY() + (getHeight() - Swatch.SIZE) / 2 : getY() + 2, swatchColour);
         }
         left += swatchShape != null ? Swatch.SIZE + 4 : 15;
         int full = getX() + getWidth() - 3 - left;
         int firstRoom = full;
         if (badge != null) {
             int bw = font.width(badge);
-            graphics.text(font, badge.getVisualOrderText(), getX() + getWidth() - 3 - bw, getY() + 2, Theme.MUTED, false);
+            graphics.text(font, badge.getVisualOrderText(), getX() + getWidth() - 3 - bw, single ? textY() : getY() + 2, Theme.MUTED, false);
             firstRoom -= bw + 4;
         }
         for (int i = 0; i < lines.size(); i++) {
-            graphics.text(font, Ui.fit(lines.get(i), font, i == 0 ? firstRoom : full), left, getY() + 2 + i * 10, i == 0 && active ? Theme.TEXT : Theme.MUTED, false);
+            graphics.text(font, Ui.fit(lines.get(i), font, i == 0 ? firstRoom : full), left, (single ? textY() : getY() + 2) + i * 10, i == 0 && active ? Theme.TEXT : Theme.MUTED, false);
         }
     }
 }

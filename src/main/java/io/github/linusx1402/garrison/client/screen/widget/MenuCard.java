@@ -21,13 +21,23 @@ public class MenuCard extends Button.Plain {
     private static final int DESC_Y = 12;
     private static final int MAX_DESC_LINES = 2;
     private static final int MIN_H = 28;
+    /** Height of a compact card: icon and label only; the description moves to the tooltip. */
+    public static final int COMPACT_H = 18;
 
     private final Font font;
     private final ItemStack icon;
     private final List<FormattedCharSequence> description;
+    private final boolean compact;
 
     public MenuCard(Font font, int x, int y, int width, ItemStack icon, Component label, Component description, OnPress onPress) {
-        super(x, y, width, heightFor(font, width, description), label, onPress, DEFAULT_NARRATION);
+        this(font, x, y, width, icon, label, description, false, onPress);
+    }
+
+    /** A compact card is one line tall and shows its description as tooltip, for panels too short for the full cards. */
+    public MenuCard(Font font, int x, int y, int width, ItemStack icon, Component label, Component description, boolean compact, OnPress onPress) {
+        super(x, y, width, compact ? COMPACT_H : heightFor(font, width, description), label, onPress, DEFAULT_NARRATION);
+        this.compact = compact;
+        if (compact) setTooltip(net.minecraft.client.gui.components.Tooltip.create(description));
         this.font = font;
         this.icon = icon;
         List<FormattedCharSequence> lines = font.split(description, textWidth(width));
@@ -41,12 +51,17 @@ public class MenuCard extends Button.Plain {
     /** Height of a card of this width for this description. */
     public static int heightFor(Font font, int width, Component description) {
         int lines = Math.min(MAX_DESC_LINES, Math.max(1, font.split(description, textWidth(width)).size()));
-        return Math.max(MIN_H, DESC_Y + lines * 9 + 3);
+        return Math.max(MIN_H, DESC_Y + lines * 9 + 2);
     }
 
     @Override
     protected void extractContents(GuiGraphicsExtractor graphics) {
         graphics.blitSprite(GuiPipeline.TEXTURED, Theme.CARD.get(active, isHighlighted()), getX(), getY(), getWidth(), getHeight());
+        if (compact) {
+            graphics.item(icon, getX() + PAD, getY() + (getHeight() - 16) / 2);
+            graphics.text(font, message.getVisualOrderText(), getX() + PAD + 16 + ICON_GAP, getY() + (getHeight() - 8) / 2, active ? Theme.TEXT : Theme.MUTED, false);
+            return;
+        }
         var pose = graphics.pose();
         pose.pushMatrix();
         pose.translate(getX() + PAD, getY() + (getHeight() - ICON) / 2f);

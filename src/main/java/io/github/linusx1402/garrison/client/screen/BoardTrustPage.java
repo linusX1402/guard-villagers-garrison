@@ -16,8 +16,6 @@ import net.minecraft.network.chat.Component;
 /** The trusted players of the commander. */
 final class BoardTrustPage {
     private static final String K = BoardContext.K;
-    /** Input and list never grow wider than this, so they do not stretch over a big panel. */
-    private static final int MAX_W = 200;
     private static final int TRASH = 14;
 
     private BoardTrustPage() {}
@@ -26,7 +24,7 @@ final class BoardTrustPage {
         Host host = c.host();
         BoardSnapshot s = c.snap();
         int cx = c.x();
-        int cw = Math.min(c.w(), MAX_W);
+        int cw = c.w();
         boolean commander = s.rank().commander();
         int y = Ui.text(host, cx, c.top(), c.w(), Component.translatable(K + "trust_header", s.trusted().size(), NetLimits.TRUSTED_PLAYERS)
                 .withStyle(ChatFormatting.BOLD));
