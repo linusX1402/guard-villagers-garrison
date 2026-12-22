@@ -13,7 +13,7 @@ public final class ModBlocks {
     public static final DeferredBlock<GarrisonBoardBlock> GARRISON_BOARD = BLOCKS.registerBlock(
             "garrison_board",
             GarrisonBoardBlock::new,
-            p -> p.mapColor(MapColor.WOOD).strength(2.5F).sound(BlockSoundSets.WOOD));
+            p -> p.mapColor(MapColor.WOOD).strength(2.5F).sound(BlockSoundSets.WOOD).noOcclusion());
 
     private ModBlocks() {}
 }
