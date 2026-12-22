@@ -299,7 +299,7 @@ public final class UiShotDriver {
         // Help.
         page(mc, "help-top", "help", null, null);
         page(mc, "help-bottom", "help", null, () -> scroll(mc, 200));
-        for (int notches : new int[] {4, 8, 12, 16}) page(mc, "help-scroll" + notches, "help", null, () -> scroll(mc, notches));
+        for (int notches : new int[] {4, 8, 12, 16, 20, 24, 28, 32}) page(mc, "help-scroll" + notches, "help", null, () -> scroll(mc, notches));
     }
 
     /** The end of m2 (guards release confirm, help scroll positions) for a world that already ran m2. */
@@ -316,7 +316,7 @@ public final class UiShotDriver {
         page(mc, "guards-release-confirm", "guards", () -> clickList(mc), () -> clickIfPresent(mc, LANG + "guard.release"), LANG + "guard.page.manage");
         page(mc, "help-top", "help", null, null);
         page(mc, "help-bottom", "help", null, () -> scroll(mc, 200));
-        for (int notches : new int[] {4, 8, 12, 16}) page(mc, "help-scroll" + notches, "help", null, () -> scroll(mc, notches));
+        for (int notches : new int[] {4, 8, 12, 16, 20, 24, 28, 32}) page(mc, "help-scroll" + notches, "help", null, () -> scroll(mc, notches));
     }
 
     private static void standing(Minecraft mc, double reputation, int kills, boolean raid) {
