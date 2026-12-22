@@ -1,14 +1,22 @@
 package io.github.linusx1402.garrison.client.screen;
 
+import io.github.linusx1402.garrison.client.screen.widget.CheckLine;
 import io.github.linusx1402.garrison.client.screen.widget.ProgressBar;
+import io.github.linusx1402.garrison.client.screen.widget.SpriteButton;
 import io.github.linusx1402.garrison.network.BoardAction;
 import io.github.linusx1402.garrison.reputation.RankProgress;
 import java.util.List;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 
-/** Standing and rank: reputation, defence service, the rank and the confirm button. */
+/**
+ * Standing and rank: the reputation bar, the ladder of what the commander rank needs (each step ticked or open),
+ * the next step in one sentence and the confirm button.
+ */
 final class BoardStandingPage {
     private static final String K = BoardContext.K;
+    private static final int TOP_PAD = 4;
+    private static final int LINE_GAP = 3;
 
     private BoardStandingPage() {}
 
@@ -17,24 +25,64 @@ final class BoardStandingPage {
         int cx = c.x();
         int cw = c.w();
         RankProgress r = c.snap().rank();
-        int y = c.top();
-        Component reputation = Component.translatable(K + "reputation", Ui.number(r.reputation()), Ui.number(r.threshold()),
-                Component.translatable(r.reputationMet() ? K + "reached" : K + "not_yet"));
-        y = Ui.text(host, cx, y, cw, reputation);
-        host.add(new ProgressBar(host.font(), cx, y, cw, 10, fraction(r), null, reputation));
-        y += 14;
-        y = Ui.text(host, cx, y, cw, Component.translatable(K + "service",
-                Component.translatable(r.serviceMet() ? K + "reached" : K + "not_yet"), r.kills(), r.requiredKills(),
-                Component.translatable(r.raidWon() ? K + "yes" : K + "no")));
-        Component rank = r.commander() ? Component.translatable(K + "rank_commander")
-                : r.mayConfirm() ? Component.translatable(K + "rank_ready") : Component.translatable(K + "rank_none");
-        y = Ui.text(host, cx, y, cw, Component.translatable(K + "rank", rank));
-        y = Ui.text(host, cx, y, cw, Component.translatable(K + "settlement", Component.translatable(K + "kind." + c.snap().kind().getSerializedName()),
-                c.snap().centre().getX(), c.snap().centre().getY(), c.snap().centre().getZ()));
-        y = Ui.text(host, cx, y + 2, cw, Component.translatable(K + "how"));
-        Component why = r.commander() ? Component.translatable(K + "confirm_done") : Component.translatable(K + "confirm_blocked");
-        Ui.buttons(host, cx, y + 2, cw, List.of(new Ui.Btn(Component.translatable(K + "confirm"), !r.commander() && r.mayConfirm(), why,
-                b -> c.act(new BoardAction.ConfirmRank()))));
+        int y = c.top() + TOP_PAD;
+        y = Ui.text(host, cx, y, cw, Component.translatable(K + "ladder.title").withStyle(ChatFormatting.BOLD));
+        Component reputation = Component.translatable(K + "ladder.reputation", Ui.whole(r.reputation()), Ui.whole(r.threshold()));
+        host.add(new ProgressBar(host.font(), cx, y, cw, 11, fraction(r), reputation, reputation));
+        y += 15;
+        y = ladder(host, cx, y, cw, r);
+        y = Ui.text(host, cx, y + 2, cw, next(r));
+        y = confirm(c, cx, y + 2, cw, r);
+        y = Ui.text(host, cx, y + 2, cw, Component.translatable(K + "ladder.how"), Theme.MUTED);
+        y = Ui.buttons(host, cx, y, cw, List.of(new Ui.Btn(Component.translatable(K + "ladder.guide"), b -> c.open(BoardScreen.Page.HELP))));
+        activity(c, y);
+    }
+
+    /** The four steps. Returns the y below them. */
+    private static int ladder(Host host, int x, int y, int w, RankProgress r) {
+        Component service = r.raidWon() ? Component.translatable(K + "ladder.service.raid")
+                : r.serviceMet() ? Component.translatable(K + "ladder.service.kills", r.kills(), r.requiredKills())
+                : Component.translatable(K + "ladder.service.open", r.kills(), r.requiredKills());
+        y = line(host, x, y, w, r.reputationMet(), Component.translatable(K + "ladder.reputation", Ui.whole(r.reputation()), Ui.whole(r.threshold())));
+        y = line(host, x, y, w, r.serviceMet(), service);
+        y = line(host, x, y, w, r.commander(), Component.translatable(K + "ladder.confirm"));
+        return line(host, x, y, w, r.commander(), Component.translatable(K + "ladder.commander"));
+    }
+
+    private static int line(Host host, int x, int y, int w, boolean met, Component text) {
+        CheckLine line = host.add(new CheckLine(host.font(), x, y, w, met, text));
+        return y + line.getHeight() + LINE_GAP;
+    }
+
+    /** One sentence for the state the player is in. */
+    static Component next(RankProgress r) {
+        if (r.commander()) return Component.translatable(K + "next.commander");
+        if (r.mayConfirm()) return Component.translatable(K + "next.ready");
+        String more = Ui.whole(Math.ceil(r.threshold() - r.reputation()));
+        if (!r.reputationMet() && !r.serviceMet()) return Component.translatable(K + "next.both", more, r.requiredKills());
+        if (!r.reputationMet()) return Component.translatable(K + "next.reputation", more);
+        return Component.translatable(K + "next.service", r.requiredKills());
+    }
+
+    /** What is missing for the rank, as the reason a disabled confirm button gives. */
+    static Component missing(RankProgress r) {
+        String key = !r.reputationMet() && !r.serviceMet() ? "both" : !r.reputationMet() ? "reputation" : "service";
+        return Component.translatable(K + "ladder.missing." + key);
+    }
+
+    private static int confirm(BoardContext c, int x, int y, int w, RankProgress r) {
+        Host host = c.host();
+        if (r.commander()) {
+            return Ui.text(host, x, y, w, Component.translatable(K + "ladder.confirmed"), Theme.POSITIVE);
+        }
+        return Ui.buttons(host, x, y, w, List.of(new Ui.Btn(Component.translatable(K + "confirm"), r.mayConfirm(), missing(r),
+                b -> c.act(new BoardAction.ConfirmRank())).variant(SpriteButton.Variant.GREEN)));
+    }
+
+    /** Hook for the recent-activity list, which goes below the ladder block; {@code y} is the first free row. */
+    @SuppressWarnings("unused")
+    private static int activity(BoardContext c, int y) {
+        return y;
     }
 
     static double fraction(RankProgress r) {
