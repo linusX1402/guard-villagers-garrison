@@ -37,7 +37,9 @@ import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -123,6 +125,7 @@ public final class UiShotDriver {
             if (!step.ready.getAsBoolean()) {
                 if (++stuck > 20 * 120) {
                     LOG.error(P + "TIMEOUT waiting for step '{}'", step.name);
+                    dump(mc);
                     finish(mc);
                 }
                 return;
@@ -134,8 +137,23 @@ public final class UiShotDriver {
             step.run.run();
         } catch (Throwable t) {
             LOG.error(P + "FAILED in step '" + step.name + "'", t);
+            dump(mc);
             finish(mc);
         }
+    }
+
+    /** What the open screen offers, for finding out why a step could not find its widget. */
+    private static void dump(Minecraft mc) {
+        Screen screen = mc.gui.screen();
+        if (screen == null) {
+            LOG.info(P + "dump: no screen open");
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (AbstractWidget w : widgets(screen)) {
+            sb.append('[').append(w.getClass().getSimpleName()).append(w.isVisible() ? "" : " hidden").append(": ").append(w.getMessage().getString()).append("] ");
+        }
+        LOG.info(P + "dump: screen {} widgets {}", screen.getClass().getSimpleName(), sb);
     }
 
     private static void finish(Minecraft mc) {
@@ -154,6 +172,7 @@ public final class UiShotDriver {
             case "m1" -> planM1(mc);
             case "m2" -> planM2(mc);
             case "m2tail" -> planM2Tail(mc);
+            case "m3" -> planM3(mc);
             default -> {
                 LOG.error(P + "unknown scenario set '{}'", set);
                 steps.add(new Step("unknown set", 0, () -> true, () -> {}));
@@ -319,6 +338,189 @@ public final class UiShotDriver {
         for (int notches : new int[] {4, 8, 12, 16, 20, 24, 28, 32}) page(mc, "help-scroll" + notches, "help", null, () -> scroll(mc, notches));
     }
 
+    /** A larger GUI than the two default sizes: 640x360 GUI px. */
+    private static final int[][] WIDE = {{640, 480, 2}, {1280, 720, 3}, {1920, 1080, 3}};
+
+    private static final String GUARD = "guardvillagers:guard";
+
+    /**
+     * M3: recent activity, the guard orders screen (sneak + right-click on a guard) and the reworked guard panel. Needs
+     * a pristine world (pass a new name): the first part runs without the rank and without log entries.
+     *
+     * <p>Log entries come from real gameplay in survival mode: the player attacks entities with
+     * {@code MultiPlayerGameMode.attack}. The only dev hook is the zombie: {@code /summon} marks mobs as unearned (no
+     * reward), so the zombies are created on the integrated server without a spawn reason and then killed by the player.
+     */
+    private static void planM3(Minecraft mc) {
+        add("scene", 0, () -> {
+            command(mc, "setblock " + xyz(board) + " guardvillagersgarrison:garrison_board");
+            command(mc, "kill @e[type=" + GUARD + "]");
+            command(mc, "kill @e[type=minecraft:villager]");
+        });
+        add("wait kill", 20, () -> {});
+        // 1. No entries yet.
+        page(mc, "hub-activity-empty", "home", null, null);
+        page(mc, "standing-activity-empty", "standing", null, null);
+        // 2. Own recruit without the rank: only the simple orders.
+        cmd(mc, "gamemode survival", 10);
+        cmd(mc, "item replace entity @s weapon.mainhand with minecraft:iron_sword", 5);
+        add("summon recruit", 0, () -> command(mc, "summon minecraft:villager ~ ~ ~2 {NoAI:1b,Silent:1b,VillagerData:{profession:\"minecraft:none\",type:\"minecraft:plains\",level:1}}"));
+        add("settle recruit", 20, () -> {});
+        add("recruit", 0, () -> {
+            Entity v = nearest(mc, "minecraft:villager");
+            if (v == null) throw new IllegalStateException("no villager to recruit");
+            mc.player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, v.getEyePosition());
+            LOG.info(P + "interact villager -> {}", mc.gameMode.interact(mc.player, v, new EntityHitResult(v), InteractionHand.MAIN_HAND));
+        });
+        add("settle conversion", 60, () -> LOG.info(P + "guard present: {}", nearest(mc, GUARD) != null));
+        add("recruit fallback", 0, () -> {
+            if (mc.gui.screen() != null) mc.gui.setScreen(null);
+            if (nearest(mc, GUARD) != null) return;
+            LOG.info(P + "conversion did not happen; fallback: guard with the player as commander set on the server");
+            command(mc, "summon guardvillagers:guard ~ ~ ~2 {NoAI:1b}");
+            onServer(mc, server -> server.execute(() -> {}));
+        });
+        add("settle fallback", 30, () -> onServer(mc, server -> {
+            var sp = server.getPlayerList().getPlayer(mc.player.getUUID());
+            for (var g : sp.level().getEntitiesOfClass(tallestegg.guardvillagers.common.entities.Guard.class, sp.getBoundingBox().inflate(8))) {
+                var duty = g.getData(io.github.linusx1402.garrison.registry.ModAttachments.GUARD_DUTY);
+                g.setData(io.github.linusx1402.garrison.registry.ModAttachments.GUARD_DUTY, duty.withCommander(java.util.Optional.of(sp.getUUID())));
+            }
+        }));
+        add("settle commander", 20, () -> {});
+        cmd(mc, "item replace entity @s weapon.mainhand with minecraft:air", 10);
+        orders(mc, "orders-simple-only", null, SIZES);
+        add("remove recruit", 0, () -> command(mc, "kill @e[type=" + GUARD + "]"));
+        add("settle remove", 20, () -> {});
+        // 3. Activity: two kills, a villager killed, a villager hurt three times, a guard killed, a kill.
+        cmd(mc, "difficulty easy", 5);
+        cmd(mc, "time set midnight", 5);
+        cmd(mc, "item replace entity @s weapon.mainhand with minecraft:netherite_sword", 40);
+        for (int i = 0; i < 2; i++) {
+            spawnZombie(mc);
+            hits(mc, "minecraft:zombie", 4);
+        }
+        spawnTarget(mc, "minecraft:villager");
+        hits(mc, "minecraft:villager", 4);
+        cmd(mc, "item replace entity @s weapon.mainhand with minecraft:air", 30);
+        spawnTarget(mc, "minecraft:villager");
+        hits(mc, "minecraft:villager", 3);
+        add("remove villager", 0, () -> command(mc, "kill @e[type=minecraft:villager]"));
+        cmd(mc, "item replace entity @s weapon.mainhand with minecraft:netherite_sword", 40);
+        spawnTarget(mc, GUARD);
+        hits(mc, GUARD, 5);
+        spawnZombie(mc);
+        hits(mc, "minecraft:zombie", 4);
+        cmd(mc, "item replace entity @s weapon.mainhand with minecraft:air", 10);
+        cmd(mc, "gamemode creative", 10);
+        cmd(mc, "difficulty peaceful", 10);
+        cmd(mc, "time set day", 10);
+        add("log done", 20, () -> command(mc, "kill @e[type=minecraft:zombie]"));
+        page(mc, "hub-with-activity", "home", null, null);
+        page(mc, "standing-with-activity", "standing", null, null);
+        page(mc, "standing-with-activity-bottom", "standing", null, () -> scroll(mc, 60));
+        // 4. The rank, territories and guards.
+        add("grant", 0, () -> command(mc, "garrison commander grant @s"));
+        add("settle grant", 20, () -> {});
+        add("create territories", 0, () -> {
+            for (String name : List.of("Northern Watch", "Mill Quarter", "Harbour Gate", "Old Quarry", "East Orchard", "Grain Fields", "Market Square"))
+                ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.CreateTerritory(name)));
+        });
+        add("settle territories", 40, () -> {});
+        add("fill territory", 0, () -> onServer(mc, server -> {
+            GarrisonData data = GarrisonData.get(server);
+            var settlement = data.settlementAt(mc.level.dimension(), board).orElseThrow();
+            for (var t : data.territoriesOf(settlement.id())) {
+                if (!t.name().equals("Northern Watch")) continue;
+                data.putTerritory(t.withAreas(List.of(
+                                new AreaEntry(UUID.randomUUID(), RectArea.of(base.getX() - 8, base.getY() - 2, base.getZ() - 8, base.getX() + 8, base.getY() + 8, base.getZ() + 8))))
+                        .withPosts(List.of(new Post(UUID.randomUUID(), base.offset(0, 0, 6)), new Post(UUID.randomUUID(), base.offset(5, 0, 6))))
+                        .withPatrol(List.of(base.offset(-6, 0, -6), base.offset(6, 0, -6), base.offset(6, 0, 6))));
+            }
+        }));
+        add("settle fill", 20, () -> {});
+        add("summon guards", 0, () -> {
+            for (int i = 0; i < 3; i++) command(mc, "summon guardvillagers:guard ~" + (i - 1) + " ~ ~3 {NoAI:1b}");
+        });
+        add("settle guards", 40, () -> {});
+        page(mc, "board-guards-detail", "guards", () -> clickList(mc), null);
+        page(mc, "board-guards-assign", "guards", () -> clickList(mc), null, LANG + "guard.card.assign");
+        page(mc, "board-guards-assign-bottom", "guards", () -> clickList(mc), () -> scroll(mc, 60), LANG + "guard.card.assign");
+        orders(mc, "orders-main", null, WIDE);
+        orders(mc, "orders-assign", null, WIDE, LANG + "guard.card.assign");
+        orders(mc, "orders-assign-bottom", () -> scroll(mc, 60), SIZES, LANG + "guard.card.assign");
+        orders(mc, "orders-manage-rename", null, SIZES, LANG + "guard.card.rename");
+        orders(mc, "orders-release-confirm", null, SIZES, LANG + "guard.card.release");
+        // 5. Trust with the widest possible name.
+        add("second player", 0, () -> onServer(mc, server -> GarrisonData.get(server).recordName(UUID.nameUUIDFromBytes("uishots-wide".getBytes(StandardCharsets.UTF_8)), "WWWWWWWWWWWWWWWW")));
+        add("trust", 10, () -> ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.AddTrust("WWWWWWWWWWWWWWWW"))));
+        add("settle trust", 20, () -> {});
+        page(mc, "trust-long-name", "trust", null, null);
+    }
+
+    private static Entity nearest(Minecraft mc, String typeId) {
+        Entity best = null;
+        for (Entity e : mc.level.getEntitiesOfClass(Entity.class, mc.player.getBoundingBox().inflate(8), x -> x.isAlive() && x != mc.player
+                && net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(x.getType()).toString().equals(typeId))) {
+            if (best == null || e.distanceToSqr(mc.player) < best.distanceToSqr(mc.player)) best = e;
+        }
+        return best;
+    }
+
+    /** A target two blocks in front of the player (south), without AI so it stays in reach. */
+    private static void spawnTarget(Minecraft mc, String typeId) {
+        add("spawn " + typeId, 0, () -> command(mc, "summon " + typeId + " ~ ~ ~2 {NoAI:1b,Silent:1b}"));
+        add("settle " + typeId, 20, () -> {});
+    }
+
+    /** A zombie that counts as earned: created on the integrated server without a spawn reason (a summon command marks it unearned). */
+    private static void spawnZombie(Minecraft mc) {
+        add("spawn zombie", 0, () -> onServer(mc, server -> {
+            var player = server.getPlayerList().getPlayer(mc.player.getUUID());
+            var level = player.level();
+            var zombie = net.minecraft.world.entity.EntityTypes.ZOMBIE.create(level, net.minecraft.world.entity.EntitySpawnReason.NATURAL);
+            zombie.setPos(player.getX(), player.getY(), player.getZ() + 2);
+            zombie.setNoAi(true);
+            zombie.setPersistenceRequired();
+            level.addFreshEntity(zombie);
+        }));
+        add("settle zombie", 20, () -> {});
+    }
+
+    /** Attacks the nearest entity of the type with the real client call; one swing per 20 ticks, skipped once it is gone. */
+    private static void hits(Minecraft mc, String typeId, int swings) {
+        for (int i = 0; i < swings; i++) {
+            add("hit " + typeId, 20, () -> {
+                Entity e = nearest(mc, typeId);
+                if (e == null) return;
+                mc.player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, e.getEyePosition());
+                mc.gameMode.attack(mc.player, e);
+            });
+        }
+        add("after hits", 20, () -> {});
+    }
+
+    /**
+     * Sneak + right-click on the nearest guard with an empty hand, as a player does: the shift key is held, the
+     * server sees the sneaking input, then {@code MultiPlayerGameMode.interact} opens the orders view. Shoots, closes.
+     */
+    private static void orders(Minecraft mc, String shot, Runnable prep, int[][] sizes, String... tabKeys) {
+        add("sneak", 15, () -> mc.options.keyShift.setDown(true));
+        add("interact guard", 0, () -> {
+            Entity g = nearest(mc, GUARD);
+            if (g == null) throw new IllegalStateException("no guard near the player");
+            mc.player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, g.getEyePosition());
+            LOG.info(P + "interact guard (sneaking {}) -> {}", mc.player.isShiftKeyDown(), mc.gameMode.interact(mc.player, g, new EntityHitResult(g), InteractionHand.MAIN_HAND));
+        });
+        until("orders screen", () -> screenIs(mc, "GuardOrdersScreen"), () -> mc.options.keyShift.setDown(false));
+        for (String tab : tabKeys) {
+            until("widget " + tab, () -> present(mc, tab), () -> {});
+            add("tab " + tab, 10, () -> click(mc, tab));
+        }
+        shoot(mc, shot, prep, 10, sizes);
+        add("close orders", 10, () -> mc.gui.setScreen(null));
+    }
+
     private static void standing(Minecraft mc, double reputation, int kills, boolean raid) {
         add("standing " + reputation + "/" + kills, 20, () -> onServer(mc, server -> {
             UnaryOperator<PlayerStanding> change = s -> s.withReputation(reputation).withDefenceKills(kills).withRaidWon(raid);
@@ -339,9 +541,17 @@ public final class UiShotDriver {
     /** As above; {@code prepWait} ticks pass between {@code prep} and the grab (a tooltip needs 10+). */
     private static void page(Minecraft mc, String shot, String page, Runnable select, Runnable prep, int prepWait, String... tabKeys) {
         openBoard(mc);
-        add("go " + page, 10, () -> click(mc, LANG + "board.menu." + page));
-        if (select != null) add("select in " + shot, 10, select);
-        for (String tab : tabKeys) add("tab " + tab, 10, () -> click(mc, tab));
+        if (!page.equals("home")) add("go " + page, 10, () -> click(mc, LANG + "board.menu." + page));
+        // The snapshot reaches the client a moment after the screen opens; a list or card that is not there yet used to
+        // make the m2 run select nothing and then fail on the next widget (the "stops after guards-orders-scrolled" bug).
+        if (select != null) {
+            until("rows of " + shot, () -> hasRow(mc), () -> {});
+            add("select in " + shot, 10, select);
+        }
+        for (String tab : tabKeys) {
+            until("widget " + tab, () -> present(mc, tab), () -> {});
+            add("tab " + tab, 10, () -> click(mc, tab));
+        }
         shoot(mc, shot, prep, prepWait);
         add("close", 10, () -> mc.gui.setScreen(null));
     }
@@ -422,7 +632,12 @@ public final class UiShotDriver {
     }
 
     private static void shoot(Minecraft mc, String name, Runnable prep, int prepWait) {
-        for (int[] size : SIZES) {
+        shoot(mc, name, prep, prepWait, SIZES);
+    }
+
+    /** As above, for the given sizes ({window width, window height, GUI scale}). */
+    private static void shoot(Minecraft mc, String name, Runnable prep, int prepWait, int[][] sizes) {
+        for (int[] size : sizes) {
             int w = size[0], h = size[1], scale = size[2];
             add("size " + w + "x" + h, 0, () -> mc.getWindow().setWindowed(w, h));
             until("size applied " + w, () -> mc.getWindow().getWidth() == w && mc.getWindow().getHeight() == h, () -> {});
@@ -490,6 +705,18 @@ public final class UiShotDriver {
             }
         }
         LOG.info(P + "page has no list row to select");
+    }
+
+    private static boolean hasRow(Minecraft mc) {
+        Screen screen = mc.gui.screen();
+        if (screen == null) return false;
+        for (AbstractWidget w : widgets(screen)) if (w.getClass().getSimpleName().equals("RowButton") && w.isVisible()) return true;
+        return false;
+    }
+
+    private static boolean present(Minecraft mc, String key) {
+        Screen screen = mc.gui.screen();
+        return screen != null && find(screen, Component.translatable(key).getString()) != null;
     }
 
     private static void press(Screen screen, double x, double y) {
