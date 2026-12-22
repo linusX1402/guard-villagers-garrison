@@ -1,11 +1,15 @@
 package io.github.linusx1402.garrison.client.screen;
 
+import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.network.BoardSnapshot;
 import io.github.linusx1402.garrison.network.GuardEntry;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 /** The loaded guards with their orders. */
 final class BoardGuardsPage {
@@ -18,20 +22,33 @@ final class BoardGuardsPage {
         BoardSnapshot s = c.snap();
         int cx = c.x();
         int listW = c.listW();
-        int y = Ui.text(host, cx, c.top(), listW, Component.translatable(K + "guards_header", s.guards().size()));
-        y = Ui.text(host, cx, y, listW, Component.translatable(K + "guards_note"));
-        List<ScrollList.Row> rows = new ArrayList<>();
-        for (GuardEntry g : s.guards()) {
-            boolean selected = c.selectedGuard != null && c.selectedGuard == g.entityId();
-            rows.add(new ScrollList.Row(GuardPanel.rowLines(g, s.territories()), GuardPanel.rowTooltip(g, s.territories()), Ui.roleIcon(g.role()), selected, () -> {
-                c.selectedGuard = g.entityId();
-                host.rebuildFromTop();
-            }));
+        if (s.guards().isEmpty()) {
+            int y = Ui.text(host, cx, c.top(), c.w(), Component.translatable(K + "guards_header", 0).withStyle(ChatFormatting.BOLD));
+            y = Ui.text(host, cx, y, c.w(), Component.translatable(K + "no_guards"));
+            Ui.text(host, cx, y, c.w(), Component.translatable(K + "no_guards_how"), Theme.MUTED);
+            return;
         }
-        if (rows.isEmpty()) Ui.text(host, cx, y, listW, Component.translatable(K + "no_guards"));
-        else c.screen().list("guards", cx, y, listW, 33, rows);
+        int y = Ui.text(host, cx, c.top(), listW, Component.translatable(K + "guards_header", s.guards().size()).withStyle(ChatFormatting.BOLD));
+        y = Ui.text(host, cx, y, listW, Component.translatable(K + "guards_note"), Theme.MUTED);
+        List<ScrollList.Row> rows = new ArrayList<>();
+        for (int i = 0; i < s.guards().size(); i++) {
+            GuardEntry g = s.guards().get(i);
+            int number = i + 1;
+            boolean selected = c.selectedGuard != null && c.selectedGuard == g.entityId();
+            ItemStack item = g.role() == GuardRole.UNASSIGNED ? new ItemStack(Items.IRON_SWORD) : null;
+            rows.add(new ScrollList.Row(GuardPanel.rowLines(g, s.territories(), number), GuardPanel.rowTooltip(g, s.territories(), number),
+                    Ui.roleIcon(g.role()), item, GuardPanel.rowHealth(g), selected, () -> {
+                        c.selectedGuard = g.entityId();
+                        host.rebuildFromTop();
+                    }));
+        }
+        c.screen().list("guards", cx, y, listW, 33, rows);
         GuardEntry chosen = c.selectedGuard == null ? null : s.guards().stream().filter(g -> g.entityId() == c.selectedGuard).findFirst().orElse(null);
-        if (chosen == null) Ui.text(host, c.detailX(), c.top(), c.detailW(), Component.translatable(K + "pick_guard"));
-        else GuardPanel.build(host, c.detailX(), c.top(), c.detailW(), chosen, s.territories(), Optional.of(c.view.boardPos()), c.guardState);
+        if (chosen == null) {
+            int dy = Ui.text(host, c.detailX(), c.top(), c.detailW(), Component.translatable(K + "pick_guard").withStyle(ChatFormatting.BOLD));
+            Ui.text(host, c.detailX(), dy, c.detailW(), Component.translatable(K + "pick_guard_how"), Theme.MUTED);
+        } else {
+            GuardPanel.build(host, c.detailX(), c.top(), c.detailW(), chosen, s.territories(), Optional.of(c.view.boardPos()), c.guardState);
+        }
     }
 }

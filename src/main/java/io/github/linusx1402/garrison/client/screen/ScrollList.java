@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -12,7 +13,12 @@ import org.jspecify.annotations.Nullable;
  * vanilla. Only the visible rows exist as widgets; the offset lives in the screen's map and survives rebuilds.
  */
 final class ScrollList {
-    record Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, boolean selected, Runnable onSelect) {
+    record Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
+               boolean selected, Runnable onSelect) {
+        Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, boolean selected, Runnable onSelect) {
+            this(lines, tooltip, icon, null, null, selected, onSelect);
+        }
+
         Component narration() {
             Component all = lines.get(0);
             for (int i = 1; i < lines.size(); i++) all = Component.translatable("screen.guardvillagersgarrison.row_narration", all, lines.get(i));

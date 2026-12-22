@@ -15,6 +15,9 @@ import java.util.UUID;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import io.github.linusx1402.garrison.client.screen.widget.MenuCard;
 
 /**
  * The guard details and the actions on one guard, shared by the board's guard tab and the orders screen. The
@@ -72,15 +75,26 @@ final class GuardPanel {
     }
 
     /** The lines of a list row: name, territory, commander. Short, so the fixed words never get cut. */
-    static List<Component> rowLines(GuardEntry guard, List<TerritoryEntry> territories) {
-        return List.of(guardName(guard), territoryName(guard, territories), commanderName(guard));
+    static List<Component> rowLines(GuardEntry guard, List<TerritoryEntry> territories, int number) {
+        return List.of(rowName(guard, number), territoryName(guard, territories), commanderName(guard));
+    }
+
+    /** The name of a row; unnamed guards are numbered so the rows can be told apart. */
+    static Component rowName(GuardEntry guard, int number) {
+        return guard.name().isEmpty() ? Component.translatable(K + "numbered", number) : Component.literal(guard.name());
+    }
+
+    /** Compact health for the right edge of a row, e.g. "18/20". */
+    static Component rowHealth(GuardEntry guard) {
+        return Component.literal(Ui.whole(guard.health()) + "/" + Ui.whole(guard.maxHealth()));
     }
 
     /** The labelled version of a row, for its tooltip. */
-    static List<Component> rowTooltip(GuardEntry guard, List<TerritoryEntry> territories) {
+    static List<Component> rowTooltip(GuardEntry guard, List<TerritoryEntry> territories, int number) {
         Component territory = Component.translatable(K + "territory", territoryName(guard, territories));
         if (guard.away()) territory = Component.translatable(K + "territory_away", territory);
-        return List.of(guardName(guard), territory, Component.translatable(K + "commander", commanderName(guard)));
+        return List.of(rowName(guard, number), Component.translatable(K + "role", Ui.roleName(guard.role())), territory,
+                Component.translatable(K + "commander", commanderName(guard)));
     }
 
     /** @return the y below the panel */
@@ -114,27 +128,23 @@ final class GuardPanel {
     private static int pageButtons(Host host, int x, int y, int w, List<Page> pages, State state) {
         var font = host.font();
         List<Component> labels = pages.stream().map(p -> (Component) Component.translatable(K + "page." + p.name().toLowerCase(Locale.ROOT))).toList();
-        int total = 2 * (pages.size() - 1);
-        for (Component l : labels) total += Ui.widthFor(font, l);
-        boolean oneRow = total <= w;
-        int spare = oneRow ? (w - total) / pages.size() : 0;
-        int bx = x;
+        // A tab strip: equal tabs side by side without gaps; the current one is drawn pressed and underlined.
+        int tabW = w / pages.size();
         for (int i = 0; i < pages.size(); i++) {
             Page p = pages.get(i);
-            int bw = oneRow ? Ui.widthFor(font, labels.get(i)) + spare : w;
+            int bx = x + i * tabW;
+            int bw = i == pages.size() - 1 ? w - i * tabW : tabW;
             if (p == state.page) {
-                host.add(Ui.selected(labels.get(i), bx, y, bw, 14));
+                host.add(Ui.selected(labels.get(i), bx, y, bw, 16));
             } else {
-                host.add(Ui.button(labels.get(i), bx, y, bw, 14, b -> {
+                host.add(Ui.button(labels.get(i), bx, y, bw, 16, b -> {
                     state.page = p;
                     state.confirmRelease = false;
                     host.rebuildFromTop();
                 }));
             }
-            if (oneRow) bx += bw + 2;
-            else y += 16;
         }
-        return oneRow ? y + 17 : y + 2;
+        return y + 20;
     }
 
     private static void act(Host host, GuardEntry guard, Optional<BlockPos> boardPos, GuardAction action) {
@@ -142,12 +152,18 @@ final class GuardPanel {
     }
 
     private static int orders(Host host, int x, int y, int w, GuardEntry guard, Optional<BlockPos> boardPos) {
-        y = Ui.buttons(host, x, y, w, List.of(
-                new Ui.Btn(Component.translatable(K + "follow"), b -> act(host, guard, boardPos, new GuardAction.Follow())),
-                new Ui.Btn(Component.translatable(K + "stop"), b -> act(host, guard, boardPos, new GuardAction.StopFollowing()))));
-        return Ui.buttons(host, x, y, w, List.of(
-                new Ui.Btn(Component.translatable(K + "stay"), b -> act(host, guard, boardPos, new GuardAction.Stay())),
-                new Ui.Btn(Component.translatable(K + "home"), b -> act(host, guard, boardPos, new GuardAction.SetHome()))));
+        y = card(host, x, y, w, new ItemStack(Items.LEAD), "follow", b -> act(host, guard, boardPos, new GuardAction.Follow()));
+        y = card(host, x, y, w, new ItemStack(Items.BARRIER), "stop", b -> act(host, guard, boardPos, new GuardAction.StopFollowing()));
+        y = card(host, x, y, w, new ItemStack(Items.CAMPFIRE), "stay", b -> act(host, guard, boardPos, new GuardAction.Stay()));
+        return card(host, x, y, w, new ItemStack(Items.COMPASS), "home", b -> act(host, guard, boardPos, new GuardAction.SetHome()));
+    }
+
+    /** A command card: icon, label and a description ({@code guard.<key>} and {@code guard.<key>.desc}); the text is on the card, no tooltip. */
+    private static int card(Host host, int x, int y, int w, ItemStack icon, String key, net.minecraft.client.gui.components.Button.OnPress press) {
+        Component desc = Component.translatable(K + key + ".desc");
+        MenuCard card = new MenuCard(host.font(), x, y, w, icon, Component.translatable(K + key), desc, press);
+        host.add(card);
+        return y + card.getHeight() + 3;
     }
 
     private static int assign(Host host, int x, int y, int w, GuardEntry guard, List<TerritoryEntry> territories,

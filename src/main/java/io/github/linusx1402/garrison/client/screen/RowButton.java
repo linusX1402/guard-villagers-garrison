@@ -8,6 +8,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -19,6 +20,8 @@ final class RowButton extends Button.Plain {
     private final Font font;
     private final List<Component> lines;
     private final @Nullable Identifier icon;
+    private final @Nullable ItemStack item;
+    private final @Nullable Component badge;
     private final boolean selected;
 
     RowButton(int x, int y, int width, int height, ScrollList.Row row, Font font, OnPress onPress) {
@@ -26,6 +29,8 @@ final class RowButton extends Button.Plain {
         this.font = font;
         this.lines = row.lines();
         this.icon = row.icon();
+        this.item = row.item();
+        this.badge = row.badge();
         this.selected = row.selected();
         Component all = Component.empty();
         for (int i = 0; i < row.tooltip().size(); i++) {
@@ -43,13 +48,26 @@ final class RowButton extends Button.Plain {
             graphics.outline(getX(), getY(), getWidth(), getHeight(), Theme.SELECTED);
             graphics.outline(getX() + 1, getY() + 1, getWidth() - 2, getHeight() - 2, Theme.SELECTED);
         }
-        if (icon != null) {
-            graphics.blitSprite(GuiPipeline.TEXTURED, icon, left, getY() + 2, 10, 10);
+        if (item != null) {
+            var pose = graphics.pose();
+            pose.pushMatrix();
+            pose.translate(left, getY() + 2);
+            pose.scale(0.75f, 0.75f);
+            graphics.item(item, 0, 0);
+            pose.popMatrix();
+        } else if (icon != null) {
+            graphics.blitSprite(GuiPipeline.TEXTURED, icon, left, getY() + 2, 12, 12);
         }
-        left += 12;
-        int room = getX() + getWidth() - 3 - left;
+        left += 15;
+        int full = getX() + getWidth() - 3 - left;
+        int firstRoom = full;
+        if (badge != null) {
+            int bw = font.width(badge);
+            graphics.text(font, badge.getVisualOrderText(), getX() + getWidth() - 3 - bw, getY() + 2, Theme.MUTED, false);
+            firstRoom -= bw + 4;
+        }
         for (int i = 0; i < lines.size(); i++) {
-            graphics.text(font, Ui.fit(lines.get(i), font, room), left, getY() + 2 + i * 10, i == 0 && active ? Theme.TEXT : Theme.MUTED, false);
+            graphics.text(font, Ui.fit(lines.get(i), font, i == 0 ? firstRoom : full), left, getY() + 2 + i * 10, i == 0 && active ? Theme.TEXT : Theme.MUTED, false);
         }
     }
 }

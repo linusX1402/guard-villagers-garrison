@@ -1,18 +1,24 @@
 package io.github.linusx1402.garrison.client.screen;
 
+import io.github.linusx1402.garrison.client.screen.widget.IconButton;
+import io.github.linusx1402.garrison.client.screen.widget.PlayerRow;
+import io.github.linusx1402.garrison.client.screen.widget.SpriteButton;
 import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.network.BoardAction;
 import io.github.linusx1402.garrison.network.BoardSnapshot;
 import io.github.linusx1402.garrison.network.NetLimits;
 import io.github.linusx1402.garrison.network.TrustEntry;
-import java.util.List;
-import net.minecraft.client.gui.components.Button;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 
 /** The trusted players of the commander. */
 final class BoardTrustPage {
     private static final String K = BoardContext.K;
+    /** Input and list never grow wider than this, so they do not stretch over a big panel. */
+    private static final int MAX_W = 200;
+    private static final int TRASH = 14;
 
     private BoardTrustPage() {}
 
@@ -20,35 +26,42 @@ final class BoardTrustPage {
         Host host = c.host();
         BoardSnapshot s = c.snap();
         int cx = c.x();
-        int cw = c.w();
+        int cw = Math.min(c.w(), MAX_W);
         boolean commander = s.rank().commander();
-        int y = Ui.text(host, cx, c.top(), cw, Component.translatable(K + "trust_header", s.trusted().size(), NetLimits.TRUSTED_PLAYERS));
-        y = Ui.text(host, cx, y, cw, Component.translatable(K + "trust_what"));
-        EditBox box = new EditBox(host.font(), cx, y, cw, Ui.BUTTON_H, Component.translatable(K + "trust_field"));
+        int y = Ui.text(host, cx, c.top(), c.w(), Component.translatable(K + "trust_header", s.trusted().size(), NetLimits.TRUSTED_PLAYERS)
+                .withStyle(ChatFormatting.BOLD));
+        y = Ui.text(host, cx, y, c.w(), Component.translatable(K + "trust_what", NetLimits.TRUSTED_PLAYERS));
+        y += 2;
+        int addW = Math.max(40, host.font().width(Component.translatable(K + "trust_add")) + 14);
+        EditBox box = new EditBox(host.font(), cx, y, cw - addW - 3, Ui.BUTTON_H, Component.translatable(K + "trust_field"));
         box.setMaxLength(Limits.NAME_LENGTH);
         box.setHint(Component.translatable(K + "trust_hint"));
         box.setValue(c.trustName);
         box.setResponder(v -> c.trustName = v);
         box.setEditable(commander);
         host.add(box);
-        y = Ui.buttons(host, cx, y + Ui.ROW_PITCH, cw, List.of(new Ui.Btn(Component.translatable(K + "trust_add"), commander,
-                Component.translatable(K + "need_rank"), b -> {
+        SpriteButton add = new SpriteButton(host.font(), cx + cw - addW, y, addW, Ui.BUTTON_H, Component.translatable(K + "trust_add"),
+                SpriteButton.Variant.GREEN, b -> {
                     c.act(new BoardAction.AddTrust(Limits.clampName(c.trustName)));
                     c.trustName = "";
-                })));
+                });
+        add.active = commander;
+        if (!commander) add.whyNot(Component.translatable(K + "trust_need_rank"));
+        host.add(add);
+        y += Ui.ROW_PITCH + 4;
         if (s.trusted().isEmpty()) {
-            Ui.text(host, cx, y, cw, Component.translatable(K + "trust_none"));
+            y = Ui.text(host, cx, y, c.w(), Component.translatable(K + "trust_none").withStyle(ChatFormatting.BOLD));
+            Ui.text(host, cx, y, c.w(), Component.translatable(commander ? K + "trust_none_how" : K + "trust_none_rank"), Theme.MUTED);
             return;
         }
         for (TrustEntry t : s.trusted()) {
             Component name = t.name().isEmpty() ? Component.translatable(K + "unknown") : Component.literal(t.name());
-            var text = new net.minecraft.client.gui.components.MultiLineTextWidget(cx, y + 3, name, host.font()).setMaxWidth(cw - 18);
-            host.add(text);
-            Button b = Button.builder(Component.literal("x"), x2 -> c.act(new BoardAction.RemoveTrust(t.player()))).bounds(cx + cw - 14, y, 14, 14)
-                    .createNarration(n -> Component.translatable(K + "trust_remove_narration", name)).build();
-            b.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable(K + "trust_remove_narration", name)));
-            host.add(b);
-            y += Math.max(14, text.getHeight() + 3) + 3;
+            host.add(new PlayerRow(host.font(), cx, y, cw, name, TRASH + 6));
+            IconButton trash = new IconButton(IconButton.Kind.TRASH, cx + cw - TRASH - 3, y + (PlayerRow.HEIGHT - TRASH) / 2, TRASH,
+                    Component.translatable(K + "trust_remove", name), b -> c.act(new BoardAction.RemoveTrust(t.player())));
+            trash.setTooltip(Tooltip.create(Component.translatable(K + "trust_remove", name)));
+            host.add(trash);
+            y += PlayerRow.HEIGHT + 2;
         }
     }
 }
