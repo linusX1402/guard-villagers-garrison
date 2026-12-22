@@ -33,6 +33,10 @@ Standing (reputation, rank and the next step), Guards (the list, orders and assi
 Trust (players who may command your guards) and Help. Each page has a back button. The Help page is an in-game guide: how to earn the rank, recruiting and the bell, the baton, guard roles and trust. Place it in a village to manage that village, or anywhere else, such as a castle,
 to found a settlement of its own.
 
+The overview and the Standing page list your recent activity in that settlement: the last 8 events, such as trading, curing, killing hostile mobs, or hurting a villager, each with its reputation change and age. Repeats of the same kind within five minutes of play merge into one entry ("x3"). Only you see your own list, and operator commands do not appear in it.
+
+Sneak + right-click a guard, or pick it on the Guards page, to open its orders as command cards: follow, stay, set home, assign, rename and release. Assign, Rename and Release open their own page with a back arrow. Without the rank you only get the simple cards (follow, stay, set home).
+
 Players you trust may command all your guards and edit all your territories. They need the rank too.
 
 ## Commander's Baton
