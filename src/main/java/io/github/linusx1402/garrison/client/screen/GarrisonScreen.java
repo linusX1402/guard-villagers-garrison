@@ -48,6 +48,11 @@ abstract class GarrisonScreen extends Screen implements Host {
         this.prefH = prefH;
     }
 
+    /** The text of the title bar; a screen with pages overrides it. */
+    protected Component titleText() {
+        return title;
+    }
+
     /** Adds the tabs or whatever sits under the title; returns the y where the content starts. */
     protected abstract int buildHeader();
 
@@ -84,7 +89,7 @@ abstract class GarrisonScreen extends Screen implements Host {
                     Component.translatable("screen.guardvillagersgarrison.back"), b -> onBack()));
             titleX += closeSize + 4;
         }
-        add(new InkText(font, titleX, barY + (Theme.TITLE_BAR_H - 8) / 2 + 1, closeX - 4 - titleX, title, Theme.TITLE).maxLines(1));
+        add(new InkText(font, titleX, barY + (Theme.TITLE_BAR_H - 8) / 2 + 1, closeX - 4 - titleX, titleText(), Theme.TITLE).maxLines(1));
         contentTop = buildHeader();
         int statusRows = Math.max(1, Math.min(STATUS_ROWS, font.split(status, pw - 16).size()));
         statusRowsShown = statusRows;

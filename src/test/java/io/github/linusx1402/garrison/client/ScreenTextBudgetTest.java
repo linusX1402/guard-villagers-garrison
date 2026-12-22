@@ -15,15 +15,19 @@ import org.junit.jupiter.api.Test;
 /**
  * Guards the screens against cut-off text without needing a client: the fixed lang strings are measured with a
  * worst-case glyph width (7 px; the vanilla font advances 6 px at most for ASCII) against the space the layout
- * gives them at the smallest panel (312 px wide: content 288, list column 129, detail column 153).
+ * gives them at the smallest panel (312 px wide: content 284, list column 127, detail column 151, menu card text column 120).
  * Wrapped text may use as many lines as it needs; it only must not contain a word wider than its column.
  * Buttons never wrap, so their labels must fit one detail column. Status lines have three rows of 300 px.
  */
 class ScreenTextBudgetTest {
     private static final int GLYPH = 7;
     private static final int PAD = 12;
-    private static final int DETAIL_COLUMN = 153;
-    private static final int LIST_COLUMN = 129;
+    private static final int DETAIL_COLUMN = 151;
+    private static final int LIST_COLUMN = 127;
+    /** Text column of a menu card in the two-column hub (151 px column minus icon and padding). */
+    private static final int CARD_TEXT_COLUMN = 120;
+    /** A card description wraps to two lines; real glyphs average about 5.5 px, and wrapping wastes a tenth. */
+    private static final int CARD_DESC_MAX_PX = 2 * CARD_TEXT_COLUMN * 9 / 10;
     private static final int STATUS_ROWS_PX = 3 * 300;
     private static final String SCREEN = "screen.guardvillagersgarrison.";
 
@@ -44,7 +48,7 @@ class ScreenTextBudgetTest {
         for (var e : lang().entrySet()) {
             String key = e.getKey();
             boolean button = key.matches(SCREEN + "(guard\\.(follow|stop|stay|home|assign|rename|release|release_confirm|next_territory|next_role|next_post|page\\..*)"
-                    + "|board\\.(confirm|create|rename|baton|baton_active|delete|delete_confirm|trust_add|tab\\..*)|close)");
+                    + "|board\\.(confirm|create|rename|baton|baton_active|delete|delete_confirm|trust_add|menu\\.(standing|guards|territories|trust|help))|close)");
             if (button && width(e.getValue().getAsString()) + PAD > DETAIL_COLUMN) tooWide.add(key + " = " + e.getValue().getAsString());
         }
         assertTrue(tooWide.isEmpty(), "button labels wider than a detail column: " + tooWide);
@@ -103,5 +107,23 @@ class ScreenTextBudgetTest {
             }
         }
         assertTrue(bad.isEmpty(), "baton texts that do not fit wrapped at width 320: " + bad);
+    }
+
+    /** Menu cards: the label is one line in the text column, the description has no too-wide word and fits two lines. */
+    @Test
+    void menuCardsFitTheirTextColumn() throws Exception {
+        List<String> bad = new ArrayList<>();
+        for (var e : lang().entrySet()) {
+            String key = e.getKey();
+            if (!key.matches(SCREEN + "board\\.menu\\.(standing|guards|territories|trust|help)(\\.desc)?")) continue;
+            String text = e.getValue().getAsString();
+            if (key.endsWith(".desc")) {
+                for (String word : text.split("\\s+")) if (width(word) > CARD_TEXT_COLUMN) bad.add(key + ": " + word);
+                if (text.length() * 11 / 2 > CARD_DESC_MAX_PX) bad.add(key + " needs more than two lines");
+            } else if (width(text) > CARD_TEXT_COLUMN) {
+                bad.add(key + " is wider than the card text column");
+            }
+        }
+        assertTrue(bad.isEmpty(), "menu card texts that do not fit: " + bad);
     }
 }
