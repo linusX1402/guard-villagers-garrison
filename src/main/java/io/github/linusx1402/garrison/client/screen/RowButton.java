@@ -12,7 +12,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A list row: optional icon and up to three lines. Lines hold names of unbounded length, so they are cut to the
- * row and the full text is in the tooltip. The selected row carries a ">" marker and an outline.
+ * row and the full text is in the tooltip. Rows sit on the inset sprite (card sprite when hovered); the selected row
+ * has a gold outline.
  */
 final class RowButton extends Button.Plain {
     private final Font font;
@@ -36,12 +37,11 @@ final class RowButton extends Button.Plain {
 
     @Override
     protected void extractContents(GuiGraphicsExtractor graphics) {
-        extractDefaultSprite(graphics);
+        graphics.blitSprite(GuiPipeline.TEXTURED, active && isHighlighted() ? Theme.CARD.get(true, true) : Theme.INSET, getX(), getY(), getWidth(), getHeight());
         int left = getX() + 3;
         if (selected) {
-            graphics.outline(getX(), getY(), getWidth(), getHeight(), 0xFFFFFF55);
-            graphics.text(font, ">", left, getY() + 3, 0xFFFFFF55);
-            left += 7;
+            graphics.outline(getX(), getY(), getWidth(), getHeight(), Theme.SELECTED);
+            graphics.outline(getX() + 1, getY() + 1, getWidth() - 2, getHeight() - 2, Theme.SELECTED);
         }
         if (icon != null) {
             graphics.blitSprite(GuiPipeline.TEXTURED, icon, left, getY() + 2, 10, 10);
@@ -49,7 +49,7 @@ final class RowButton extends Button.Plain {
         left += 12;
         int room = getX() + getWidth() - 3 - left;
         for (int i = 0; i < lines.size(); i++) {
-            graphics.text(font, Ui.fit(lines.get(i), font, room), left, getY() + 2 + i * 10, i == 0 && active ? 0xFFFFFFFF : 0xFFC0C0C0);
+            graphics.text(font, Ui.fit(lines.get(i), font, room), left, getY() + 2 + i * 10, i == 0 && active ? Theme.TEXT : Theme.MUTED, false);
         }
     }
 }

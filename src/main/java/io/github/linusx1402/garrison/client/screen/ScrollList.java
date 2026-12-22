@@ -1,8 +1,8 @@
 package io.github.linusx1402.garrison.client.screen;
 
+import io.github.linusx1402.garrison.client.screen.widget.IconButton;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
@@ -20,7 +20,7 @@ final class ScrollList {
         }
     }
 
-    private static final int ARROW_W = 11;
+    private static final int ARROW_W = 12;
 
     private final String key;
     private final Map<String, Integer> offsets;
@@ -73,13 +73,11 @@ final class ScrollList {
             host.add(new RowButton(x, y + i * rowH, rw, rowH - 1, row, host.font(), b -> row.onSelect().run()));
         }
         if (scrollable) {
-            Button up = Button.builder(Component.literal("^"), b -> scrollBy(-1, host))
-                    .bounds(x + rw + 1, y, ARROW_W - 1, 12)
-                    .createNarration(s -> Component.translatable("screen.guardvillagersgarrison.scroll_up")).build();
+            Component upLabel = Component.translatable("screen.guardvillagersgarrison.scroll_up");
+            Component downLabel = Component.translatable("screen.guardvillagersgarrison.scroll_down");
+            IconButton up = new IconButton(IconButton.Kind.SCROLL_UP, x + rw + 2, y, ARROW_W - 2, upLabel, b -> scrollBy(-1, host));
             up.active = offset > 0;
-            Button down = Button.builder(Component.literal("v"), b -> scrollBy(1, host))
-                    .bounds(x + rw + 1, y + h - 12, ARROW_W - 1, 12)
-                    .createNarration(s -> Component.translatable("screen.guardvillagersgarrison.scroll_down")).build();
+            IconButton down = new IconButton(IconButton.Kind.SCROLL_DOWN, x + rw + 2, y + h - (ARROW_W - 2), ARROW_W - 2, downLabel, b -> scrollBy(1, host));
             down.active = offset + visible() < rows.size();
             host.add(up);
             host.add(down);

@@ -1,16 +1,15 @@
 package io.github.linusx1402.garrison.client.screen;
 
+import io.github.linusx1402.garrison.client.screen.widget.IconButton;
+import io.github.linusx1402.garrison.client.screen.widget.InkText;
 import io.github.linusx1402.garrison.network.ActionResultPayload;
+import net.minecraft.client.gui.GuiPipeline;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.MultiLineTextWidget;
-import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -18,7 +17,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
 /**
- * Shared frame of both screens. The panel grows to the window (up to 340x232) and the content inside scrolls
+ * Shared frame of both screens. The panel (parchment sprite, wooden title bar, hanging banner) grows to the window (up to 340x232) and the content inside scrolls
  * vertically when it is taller than the space it gets, so no text is ever cut: long text wraps and what does not
  * fit scrolls. The status line has room for three lines. Neither screen pauses the game.
  */
@@ -38,8 +37,9 @@ abstract class GarrisonScreen extends Screen implements Host {
     private final List<AbstractWidget> content = new ArrayList<>();
     private boolean collecting;
     private int contentScroll;
-    private MultiLineTextWidget statusWidget;
+    private InkText statusWidget;
     private Component status = Component.empty();
+    private int statusColour = Theme.TEXT;
     private int statusRowsShown = 1;
 
     protected GarrisonScreen(Component title, int prefW, int prefH) {
@@ -50,6 +50,13 @@ abstract class GarrisonScreen extends Screen implements Host {
 
     /** Adds the tabs or whatever sits under the title; returns the y where the content starts. */
     protected abstract int buildHeader();
+
+    /** True when the title bar shows a back arrow (a sub-page); {@link #onBack()} is its action. */
+    protected boolean hasBack() {
+        return false;
+    }
+
+    protected void onBack() {}
 
     protected abstract void buildContent();
 
@@ -64,14 +71,22 @@ abstract class GarrisonScreen extends Screen implements Host {
         ph = Math.min(prefH, height - 8);
         px = (width - pw) / 2;
         py = (height - ph) / 2;
-        cx = px + 6;
-        cw = pw - 12 - STRIP;
-        Component closeLabel = Component.translatable("screen.guardvillagersgarrison.close");
-        int closeW = Ui.widthFor(font, closeLabel);
-        add(new MultiLineTextWidget(cx, py + 6, title, font).setMaxWidth(pw - 12 - closeW - 4));
-        add(Ui.button(closeLabel, px + pw - 6 - closeW, py + 3, closeW, 14, b -> onClose()));
+        cx = px + 8;
+        cw = pw - 16 - STRIP;
+        int closeSize = Theme.CLOSE_SIZE;
+        int barY = py + Theme.TITLE_BAR_Y;
+        int closeX = px + pw - Theme.PANEL_BORDER + 1 - 3 - closeSize;
+        add(new IconButton(IconButton.Kind.CLOSE, closeX, barY + (Theme.TITLE_BAR_H - closeSize) / 2, closeSize,
+                Component.translatable("screen.guardvillagersgarrison.close"), b -> onClose()));
+        int titleX = px + Theme.BANNER_X + Theme.BANNER_W + 4;
+        if (hasBack()) {
+            add(new IconButton(IconButton.Kind.BACK, titleX, barY + (Theme.TITLE_BAR_H - closeSize) / 2, closeSize,
+                    Component.translatable("screen.guardvillagersgarrison.back"), b -> onBack()));
+            titleX += closeSize + 4;
+        }
+        add(new InkText(font, titleX, barY + (Theme.TITLE_BAR_H - 8) / 2 + 1, closeX - 4 - titleX, title, Theme.TITLE).maxLines(1));
         contentTop = buildHeader();
-        int statusRows = Math.max(1, Math.min(STATUS_ROWS, font.split(status, pw - 12).size()));
+        int statusRows = Math.max(1, Math.min(STATUS_ROWS, font.split(status, pw - 16).size()));
         statusRowsShown = statusRows;
         int statusH = statusRows * 9 + 2;
         int statusY = py + ph - statusH - 4;
@@ -80,7 +95,7 @@ abstract class GarrisonScreen extends Screen implements Host {
         buildContent();
         collecting = false;
         applyScroll();
-        statusWidget = add(new MultiLineTextWidget(cx, statusY, status, font).setMaxWidth(pw - 12).setMaxRows(STATUS_ROWS));
+        statusWidget = add(new InkText(font, cx, statusY, pw - 16, status, statusColour).maxLines(STATUS_ROWS));
     }
 
     private void applyScroll() {
@@ -93,14 +108,13 @@ abstract class GarrisonScreen extends Screen implements Host {
             w.setVisible(w.getY() >= contentTop && w.getBottom() <= contentBottom);
         }
         if (max > 0) {
-            int sx = px + pw - 6 - (STRIP - 1);
-            Button up = Button.builder(Component.literal("^"), b -> scrollContent(-SCROLL_STEP))
-                    .bounds(sx, contentTop, STRIP - 1, 12)
-                    .createNarration(s -> Component.translatable("screen.guardvillagersgarrison.scroll_up")).build();
+            int size = STRIP - 2;
+            int sx = px + pw - 8 - size;
+            IconButton up = new IconButton(IconButton.Kind.SCROLL_UP, sx, contentTop, size,
+                    Component.translatable("screen.guardvillagersgarrison.scroll_up"), b -> scrollContent(-SCROLL_STEP));
             up.active = contentScroll > 0;
-            Button down = Button.builder(Component.literal("v"), b -> scrollContent(SCROLL_STEP))
-                    .bounds(sx, contentBottom - 12, STRIP - 1, 12)
-                    .createNarration(s -> Component.translatable("screen.guardvillagersgarrison.scroll_down")).build();
+            IconButton down = new IconButton(IconButton.Kind.SCROLL_DOWN, sx, contentBottom - size, size,
+                    Component.translatable("screen.guardvillagersgarrison.scroll_down"), b -> scrollContent(SCROLL_STEP));
             down.active = contentScroll < max;
             add(up);
             add(down);
@@ -115,9 +129,10 @@ abstract class GarrisonScreen extends Screen implements Host {
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics) {
         super.extractBackground(graphics);
-        graphics.fill(px - 1, py - 1, px + pw + 1, py + ph + 1, 0xFF000000);
-        graphics.fill(px, py, px + pw, py + ph, 0xFF8B8B8B);
-        graphics.fill(px + 1, py + 1, px + pw - 1, py + ph - 1, 0xF0202020);
+        graphics.blitSprite(GuiPipeline.TEXTURED, Theme.PANEL, px, py, pw, ph);
+        graphics.blitSprite(GuiPipeline.TEXTURED, Theme.TITLE_BAR, px + Theme.PANEL_BORDER - 1, py + Theme.TITLE_BAR_Y,
+                pw - 2 * (Theme.PANEL_BORDER - 1), Theme.TITLE_BAR_H);
+        graphics.blitSprite(GuiPipeline.TEXTURED, Theme.BANNER, px + Theme.BANNER_X, py + Theme.BANNER_Y, Theme.BANNER_W, Theme.BANNER_H);
     }
 
     @Override
@@ -141,10 +156,15 @@ abstract class GarrisonScreen extends Screen implements Host {
         Component message = result.message();
         status = result.success()
                 ? Component.translatable("screen.guardvillagersgarrison.status.ok", message.getString().isEmpty() ? Component.translatable("screen.guardvillagersgarrison.status.done") : message)
-                : Component.translatable("screen.guardvillagersgarrison.status.refused", message).withStyle(ChatFormatting.RED);
-        int rows = Math.max(1, Math.min(STATUS_ROWS, font.split(status, pw - 12).size()));
-        if (rows != statusRowsShown) rebuild();
-        else if (statusWidget != null) statusWidget.setMessage(status);
+                : Component.translatable("screen.guardvillagersgarrison.status.refused", message);
+        statusColour = result.success() ? Theme.TEXT : Theme.NEGATIVE;
+        int rows = Math.max(1, Math.min(STATUS_ROWS, font.split(status, pw - 16).size()));
+        if (rows != statusRowsShown) {
+            rebuild();
+        } else if (statusWidget != null) {
+            statusWidget.setMessage(status);
+            statusWidget.colour(statusColour);
+        }
     }
 
     @Override

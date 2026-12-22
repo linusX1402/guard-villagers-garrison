@@ -102,9 +102,9 @@ public final class BoardScreen extends GarrisonScreen {
             Component label = Component.translatable(K + "tab." + t.name().toLowerCase(Locale.ROOT));
             int w = Ui.widthFor(font, label);
             if (t == tab) {
-                add(Ui.selected(label, x, py + 20, w, 16));
+                add(Ui.selected(label, x, py + Theme.BELOW_TITLE, w, 16));
             } else {
-                add(Ui.button(label, x, py + 20, w, 16, b -> {
+                add(Ui.button(label, x, py + Theme.BELOW_TITLE, w, 16, b -> {
                     tab = t;
                     confirmDelete = false;
                     rebuildFromTop();
@@ -112,7 +112,7 @@ public final class BoardScreen extends GarrisonScreen {
             }
             x += w + 2;
         }
-        return py + 40;
+        return py + Theme.BELOW_TITLE + 20;
     }
 
     @Override

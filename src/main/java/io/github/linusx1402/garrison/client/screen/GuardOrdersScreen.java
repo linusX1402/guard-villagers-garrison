@@ -37,7 +37,7 @@ public final class GuardOrdersScreen extends GarrisonScreen {
 
     @Override
     protected int buildHeader() {
-        return py + 22;
+        return py + Theme.BELOW_TITLE;
     }
 
     @Override
