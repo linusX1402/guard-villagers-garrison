@@ -552,7 +552,7 @@ public final class UiShotDriver {
         mapPage(mc, "territories-map-clipped", "East Fields", null, 10, MAP_SIZES);
         // Tooltips on the 640x360 GUI: a post, a patrol point, an area, another territory's area.
         mapPage(mc, "territories-map-tip-post", "Northern Watch", () -> hoverMap(mc, centre.getX() - 18, centre.getZ() - 12), 30, new int[][] {{1280, 720, 2}});
-        mapPage(mc, "territories-map-tip-patrol", "Northern Watch", () -> hoverMap(mc, centre.getX() - 6, centre.getZ() - 12), 30, new int[][] {{1280, 720, 2}});
+        mapPage(mc, "territories-map-tip-patrol", "Northern Watch", () -> hoverMap(mc, centre.getX() - 6, centre.getZ() - 22), 30, new int[][] {{1280, 720, 2}});
         mapPage(mc, "territories-map-tip-area", "Northern Watch", () -> hoverMap(mc, centre.getX() + 18, centre.getZ() + 20), 30, new int[][] {{1280, 720, 2}});
         mapPage(mc, "territories-map-tip-other", "Northern Watch", () -> hoverMap(mc, centre.getX() + 40, centre.getZ() - 30), 30, new int[][] {{1280, 720, 2}});
         // The red confirm.
@@ -571,13 +571,13 @@ public final class UiShotDriver {
         add("settle back", 60, () -> {});
     }
 
-    /** Opens the board, goes to Territories, selects the territory by name, shoots at the sizes, closes. */
+    /** Opens the board, goes to Territories, selects the territory by name, scrolls the details down to the map, shoots at the sizes, closes. */
     private static void mapPage(Minecraft mc, String shot, String territory, Runnable prep, int prepWait, int[][] sizes) {
         openBoard(mc);
         add("go territories", 10, () -> click(mc, LANG + "board.menu.territories"));
         until("rows of " + shot, () -> hasRow(mc), () -> {});
         add("select " + territory, 10, () -> clickRow(mc, territory));
-        shoot(mc, shot, prep, prepWait, sizes);
+        shoot(mc, shot, () -> scroll(mc, 3), prepWait, sizes, prep);
         add("close", 10, () -> mc.gui.setScreen(null));
     }
 
@@ -595,17 +595,17 @@ public final class UiShotDriver {
         throw new IllegalStateException("no row '" + name + "'");
     }
 
-    /** Moves the mouse onto a world column of the map (same mapping as the widget: paper inset, 192 blocks across the inner square). */
+    /** Moves the mouse onto a world column of the map (the widget reports where it drew it, whatever the zoom). */
     private static void hoverMap(Minecraft mc, int worldX, int worldZ) {
         Screen screen = mc.gui.screen();
         AbstractWidget map = null;
         for (AbstractWidget w : widgets(screen)) if (w.getClass().getSimpleName().equals("TerritoryMapWidget")) map = w;
         if (map == null) throw new IllegalStateException("no map widget on the page");
         int size = map.getWidth();
-        int inset = Math.max(3, size / 16);
-        double scale = (size - 2 * inset) / 192.0;
-        double gx = map.getX() + inset + (worldX + 0.5 - (centre.getX() - 96)) * scale;
-        double gz = map.getY() + inset + (worldZ + 0.5 - (centre.getZ() - 96)) * scale;
+        int[] at = ((io.github.linusx1402.garrison.client.screen.map.TerritoryMapWidget) map).screenOf(worldX + 0.5, worldZ + 0.5);
+        if (at == null) throw new IllegalStateException("the map has not been drawn yet");
+        double gx = at[0];
+        double gz = at[1];
         double guiScale = mc.getWindow().getGuiScale();
         try {
             for (String name : new String[] {"xpos", "ypos"}) {
@@ -799,6 +799,11 @@ public final class UiShotDriver {
 
     /** As above, for the given sizes ({window width, window height, GUI scale}). */
     private static void shoot(Minecraft mc, String name, Runnable prep, int prepWait, int[][] sizes) {
+        shoot(mc, name, prep, prepWait, sizes, null);
+    }
+
+    /** As above; {@code after} runs one frame-wait after {@code prep} (for what needs the layout that prep caused to be drawn). */
+    private static void shoot(Minecraft mc, String name, Runnable prep, int prepWait, int[][] sizes, Runnable after) {
         for (int[] size : sizes) {
             int w = size[0], h = size[1], scale = size[2];
             add("size " + w + "x" + h, 0, () -> mc.getWindow().setWindowed(w, h));
@@ -812,6 +817,7 @@ public final class UiShotDriver {
             });
             add("layout " + name, 20, () -> mc.resizeGui());
             if (prep != null) add("prep " + name, prepWait, prep);
+            if (after != null) add("after " + name, prepWait, after);
             add("grab " + name, 10, () -> {
                 String file = name + "-" + mc.getWindow().getWidth() + "x" + mc.getWindow().getHeight() + "-s" + mc.getWindow().getGuiScale() + ".png";
                 LOG.info(P + "grab {} (gui {}x{}) screen={}", file, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight(),
