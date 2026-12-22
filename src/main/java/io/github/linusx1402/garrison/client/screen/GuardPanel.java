@@ -18,6 +18,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import io.github.linusx1402.garrison.client.screen.widget.MenuCard;
+import io.github.linusx1402.garrison.client.screen.widget.SpriteButton;
 
 /**
  * The guard details and the actions on one guard, shared by the board's guard tab and the orders screen. The
@@ -222,7 +223,7 @@ final class GuardPanel {
         box.setResponder(v -> state.name = v);
         host.add(box);
         y += Ui.ROW_PITCH;
-        return Ui.buttons(host, x, y, w, List.of(
+        y = Ui.buttons(host, x, y, w, List.of(
                 new Ui.Btn(Component.translatable(K + "rename"), b -> act(host, guard, boardPos, new GuardAction.Rename(Limits.clampName(state.name)))),
                 new Ui.Btn(Component.translatable(state.confirmRelease ? K + "release_confirm" : K + "release"), b -> {
                     if (state.confirmRelease) {
@@ -232,6 +233,10 @@ final class GuardPanel {
                         state.confirmRelease = true;
                         host.rebuild();
                     }
-                })));
+                }).variant(state.confirmRelease ? SpriteButton.Variant.RED : SpriteButton.Variant.NORMAL)));
+        if (state.confirmRelease) {
+            y = Ui.text(host, x, y, w, Component.translatable(K + "release_desc"), Theme.NEGATIVE);
+        }
+        return y;
     }
 }

@@ -12,6 +12,8 @@ import org.jspecify.annotations.Nullable;
 
 /** A non-interactive bar filled to a fraction, with an optional centred label. The narration says what it shows. */
 public class ProgressBar extends AbstractWidget {
+    private static final int INK = 0xFFFFFFFF;
+    private static final int OUTLINE = 0xFF2B1E12;
     private final Font font;
     private final double fraction;
     private final @Nullable Component label;
@@ -35,7 +37,15 @@ public class ProgressBar extends AbstractWidget {
             graphics.disableScissor();
         }
         if (label != null) {
-            graphics.text(font, label.getVisualOrderText(), getX() + (width - font.width(label)) / 2, getY() + (height - 8) / 2 + 1, Theme.TEXT, false);
+            // Light ink with a dark outline stays readable over the empty and the filled part alike.
+            int tx = getX() + (width - font.width(label)) / 2;
+            int ty = getY() + (height - 8) / 2 + 1;
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    if (dx != 0 || dy != 0) graphics.text(font, label.getVisualOrderText(), tx + dx, ty + dy, OUTLINE, false);
+                }
+            }
+            graphics.text(font, label.getVisualOrderText(), tx, ty, INK, false);
         }
     }
 

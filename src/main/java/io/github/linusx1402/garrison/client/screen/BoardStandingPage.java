@@ -26,7 +26,7 @@ final class BoardStandingPage {
         RankProgress r = c.snap().rank();
         int y = c.top();
         y = Ui.text(host, cx, y, cw, Component.translatable(K + "ladder.title").withStyle(ChatFormatting.BOLD));
-        Component reputation = Component.translatable(K + "ladder.reputation", Ui.whole(r.reputation()), Ui.whole(r.threshold()));
+        Component reputation = reputationLabel(r);
         host.add(new ProgressBar(host.font(), cx, y, cw, 11, fraction(r), reputation, reputation));
         y += 15;
         y = ladder(host, cx, y, cw, r);
@@ -82,6 +82,12 @@ final class BoardStandingPage {
     @SuppressWarnings("unused")
     private static int activity(BoardContext c, int y) {
         return y;
+    }
+
+    /** "Reputation 60 / 100", or past the threshold "Reputation 120 (100 needed)"; the bar itself is clamped. */
+    static Component reputationLabel(RankProgress r) {
+        String key = r.reputation() > r.threshold() ? K + "ladder.reputation_over" : K + "ladder.reputation";
+        return Component.translatable(key, Ui.whole(r.reputation()), Ui.whole(r.threshold()));
     }
 
     static double fraction(RankProgress r) {
