@@ -1,6 +1,7 @@
 package io.github.linusx1402.garrison.client.screen;
 
 import io.github.linusx1402.garrison.client.screen.widget.IconButton;
+import io.github.linusx1402.garrison.client.screen.widget.Swatch;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.network.chat.Component;
@@ -14,7 +15,17 @@ import org.jspecify.annotations.Nullable;
  */
 final class ScrollList {
     record Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
-               boolean selected, Runnable onSelect) {
+               boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape) {
+        Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
+            boolean selected, Runnable onSelect) {
+            this(lines, tooltip, icon, item, badge, selected, onSelect, 0, null);
+        }
+
+        /** A row with a coloured shape swatch in place of an icon. */
+        Row(List<Component> lines, List<Component> tooltip, Swatch.Shape shape, int colour, boolean selected, Runnable onSelect) {
+            this(lines, tooltip, null, null, null, selected, onSelect, colour, shape);
+        }
+
         Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, boolean selected, Runnable onSelect) {
             this(lines, tooltip, icon, null, null, selected, onSelect);
         }

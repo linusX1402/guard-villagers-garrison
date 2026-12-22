@@ -48,7 +48,7 @@ class ScreenTextBudgetTest {
         for (var e : lang().entrySet()) {
             String key = e.getKey();
             boolean button = key.matches(SCREEN + "(guard\\.(follow|stop|stay|home|assign|rename|release|release_confirm|next_territory|next_role|next_post|page\\..*)"
-                    + "|board\\.(confirm|create|rename|baton|baton_active|delete|delete_confirm|trust_add|menu\\.(standing|guards|territories|trust|help))|close)");
+                    + "|board\\.(confirm|create|rename|cancel|baton|baton_active|delete|delete_confirm|trust_add|menu\\.(standing|guards|territories|trust|help))|close)");
             if (button && width(e.getValue().getAsString()) + PAD > DETAIL_COLUMN) tooWide.add(key + " = " + e.getValue().getAsString());
         }
         assertTrue(tooWide.isEmpty(), "button labels wider than a detail column: " + tooWide);

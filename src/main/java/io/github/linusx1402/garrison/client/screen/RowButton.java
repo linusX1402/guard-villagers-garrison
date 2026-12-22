@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.client.screen;
 
+import io.github.linusx1402.garrison.client.screen.widget.Swatch;
 import java.util.List;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -23,6 +24,8 @@ final class RowButton extends Button.Plain {
     private final @Nullable ItemStack item;
     private final @Nullable Component badge;
     private final boolean selected;
+    private final Swatch.@Nullable Shape swatchShape;
+    private final int swatchColour;
 
     RowButton(int x, int y, int width, int height, ScrollList.Row row, Font font, OnPress onPress) {
         super(x, y, width, height, row.narration(), onPress, DEFAULT_NARRATION);
@@ -32,6 +35,8 @@ final class RowButton extends Button.Plain {
         this.item = row.item();
         this.badge = row.badge();
         this.selected = row.selected();
+        this.swatchShape = row.swatchShape();
+        this.swatchColour = row.swatch();
         Component all = Component.empty();
         for (int i = 0; i < row.tooltip().size(); i++) {
             if (i > 0) all = all.copy().append("\n");
@@ -58,7 +63,10 @@ final class RowButton extends Button.Plain {
         } else if (icon != null) {
             graphics.blitSprite(GuiPipeline.TEXTURED, icon, left, getY() + 2, 12, 12);
         }
-        left += 15;
+        if (swatchShape != null) {
+            Swatch.draw(graphics, swatchShape, left, getY() + 2, swatchColour);
+        }
+        left += swatchShape != null ? Swatch.SIZE + 4 : 15;
         int full = getX() + getWidth() - 3 - left;
         int firstRoom = full;
         if (badge != null) {
