@@ -50,10 +50,12 @@ final class BoardHelpPage {
             host.add(line);
             y += line.getHeight() + 3;
         }
-        y = Ui.text(host, x, y + 2, w, Component.translatable(K + "orders.open"));
+        y = Ui.text(host, x, y + 2, w, Component.translatable(K + "orders.recruit"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.open"));
         y = Ui.text(host, x, y, w, Component.translatable(K + "orders.simple"));
         y = Ui.text(host, x, y, w, Component.translatable(K + "orders.full"));
         y = Ui.text(host, x, y, w, Component.translatable(K + "orders.far"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.bell"));
 
         y = header(c, y + SECTION_GAP, Items.EMERALD, "trust");
         y = Ui.text(host, x, y, w, Component.translatable(K + "trust.what"));
