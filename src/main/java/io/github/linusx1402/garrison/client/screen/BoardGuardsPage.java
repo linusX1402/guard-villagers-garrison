@@ -25,7 +25,8 @@ final class BoardGuardsPage {
         if (s.guards().isEmpty()) {
             int y = Ui.text(host, cx, c.top(), c.w(), Component.translatable(K + "guards_header", 0).withStyle(ChatFormatting.BOLD));
             y = Ui.text(host, cx, y, c.w(), Component.translatable(K + "no_guards"));
-            Ui.text(host, cx, y, c.w(), Component.translatable(K + "no_guards_how"), Theme.MUTED);
+            y = Ui.text(host, cx, y, c.w(), Component.translatable(K + "no_guards_how"), Theme.MUTED);
+            Ui.text(host, cx, y, c.w(), Component.translatable(K + "no_guards_loaded"), Theme.MUTED);
             return;
         }
         int y = Ui.text(host, cx, c.top(), listW, Component.translatable(K + "guards_header", s.guards().size()).withStyle(ChatFormatting.BOLD));

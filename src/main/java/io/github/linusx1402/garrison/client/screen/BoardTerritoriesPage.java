@@ -62,8 +62,9 @@ final class BoardTerritoriesPage {
             var territory = t.territory();
             boolean selected = territory.id().equals(c.selectedTerritory);
             Component name = Component.literal(territory.name());
-            Component counts = counts(territory.areas().size(), territory.posts().size(), territory.patrol().size());
-            rows.add(new ScrollList.Row(List.of(name, counts), List.of(name, counts), Swatch.Shape.SQUARE, TerritoryColours.of(territory.id()), selected, () -> {
+            Component counts = counts(territory.areas().size(), territory.posts().size());
+            Component full = counts(territory.areas().size(), territory.posts().size(), territory.patrol().size());
+            rows.add(new ScrollList.Row(List.of(name, counts), List.of(name, full), Swatch.Shape.SQUARE, TerritoryColours.of(territory.id()), selected, () -> {
                 c.selectedTerritory = territory.id();
                 c.confirmDelete = false;
                 c.renameName = territory.name();
@@ -87,6 +88,12 @@ final class BoardTerritoriesPage {
             int dy = Ui.text(host, dx, c.top(), c.detailW(), Component.translatable(K + "territory_header").withStyle(ChatFormatting.BOLD));
             Ui.text(host, dx, dy, c.detailW(), Component.translatable(K + "territory_steps"), Theme.MUTED);
         }
+    }
+
+    /** "2 areas · 1 post": short enough for a list row; the patrol count is in the detail and the tooltip. */
+    private static Component counts(int areas, int posts) {
+        return Component.translatable(areas == 1 ? K + "count.area" : K + "count.areas", areas)
+                .append(" · ").append(Component.translatable(posts == 1 ? K + "count.post" : K + "count.posts", posts));
     }
 
     /** "2 areas · 1 post · patrol 4". */
@@ -157,7 +164,7 @@ final class BoardTerritoriesPage {
             del.add(new Ui.Btn(Component.translatable(K + "cancel"), b -> {
                 c.confirmDelete = false;
                 host.rebuild();
-            }));
+            }).variant(SpriteButton.Variant.GREY));
         }
         y = Ui.buttons(host, x, y, w, del);
 
@@ -185,12 +192,13 @@ final class BoardTerritoriesPage {
         int textX = x + Swatch.SIZE + 4;
         InkText text = new InkText(host.font(), textX, y + 3, w - (textX - x) - TRASH - 4, label);
         host.add(text);
-        host.add(new Swatch(shape, x, y + 3, colour, label));
+        Swatch swatch = host.add(new Swatch(shape, x, y + 3, colour, label));
         Component narration = Component.translatable(K + "remove_narration", label);
         IconButton trash = new IconButton(IconButton.Kind.TRASH, x + w - TRASH, y, TRASH, narration, b -> remove.run());
         trash.active = enabled;
         trash.setTooltip(Tooltip.create(enabled ? narration : why));
         host.add(trash);
+        host.keepTogether(text, swatch, trash);
         return y + Math.max(TRASH, text.getHeight() + 3) + 3;
     }
 

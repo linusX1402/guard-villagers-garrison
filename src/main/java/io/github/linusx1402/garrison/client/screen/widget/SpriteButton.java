@@ -20,7 +20,8 @@ public class SpriteButton extends Button.Plain {
     public enum Variant {
         NORMAL(Theme.BUTTON),
         GREEN(Theme.BUTTON_GREEN),
-        RED(Theme.BUTTON_RED);
+        RED(Theme.BUTTON_RED),
+        GREY(Theme.BUTTON_GREY);
 
         final WidgetSprites sprites;
 

@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.client.screen;
 
 import io.github.linusx1402.garrison.client.screen.widget.IconButton;
 import io.github.linusx1402.garrison.client.screen.widget.InkText;
+import io.github.linusx1402.garrison.client.screen.widget.LineClipped;
 import io.github.linusx1402.garrison.network.ActionResultPayload;
 import net.minecraft.client.gui.GuiPipeline;
 import java.util.ArrayList;
@@ -35,6 +36,7 @@ abstract class GarrisonScreen extends Screen implements Host {
     protected final Map<String, Integer> scroll = new HashMap<>();
     private final List<ScrollList> lists = new ArrayList<>();
     private final List<AbstractWidget> content = new ArrayList<>();
+    private final List<List<AbstractWidget>> groups = new ArrayList<>();
     private boolean collecting;
     private int contentScroll;
     private InkText statusWidget;
@@ -72,6 +74,7 @@ abstract class GarrisonScreen extends Screen implements Host {
     protected final void init() {
         lists.clear();
         content.clear();
+        groups.clear();
         pw = Math.min(prefW, width - 8);
         ph = Math.min(prefH, height - 8);
         px = (width - pw) / 2;
@@ -110,7 +113,17 @@ abstract class GarrisonScreen extends Screen implements Host {
         contentScroll = Math.max(0, Math.min(max, contentScroll));
         for (AbstractWidget w : content) {
             w.setY(w.getY() - contentScroll);
-            w.setVisible(w.getY() >= contentTop && w.getBottom() <= contentBottom);
+            if (w instanceof LineClipped text) {
+                // Text may straddle an edge: it stays and draws the lines that fit.
+                text.clipTo(contentTop, contentBottom);
+                w.setVisible(w.getBottom() > contentTop && w.getY() < contentBottom);
+            } else {
+                w.setVisible(w.getY() >= contentTop && w.getBottom() <= contentBottom);
+            }
+        }
+        for (List<AbstractWidget> group : groups) {
+            boolean whole = group.stream().allMatch(w -> w.getY() >= contentTop && w.getBottom() <= contentBottom);
+            for (AbstractWidget w : group) w.setVisible(whole);
         }
         if (max > 0) {
             int size = STRIP - 2;
@@ -200,6 +213,11 @@ abstract class GarrisonScreen extends Screen implements Host {
     public <T extends AbstractWidget> T add(T widget) {
         if (collecting) content.add(widget);
         return addRenderableWidget(widget);
+    }
+
+    @Override
+    public void keepTogether(AbstractWidget... widgets) {
+        if (collecting) groups.add(List.of(widgets));
     }
 
     @Override

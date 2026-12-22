@@ -76,7 +76,9 @@ final class GuardPanel {
 
     /** The lines of a list row: name, territory, commander. Short, so the fixed words never get cut. */
     static List<Component> rowLines(GuardEntry guard, List<TerritoryEntry> territories, int number) {
-        return List.of(rowName(guard, number), territoryName(guard, territories), commanderName(guard));
+        Component commander = guard.commanderName().isEmpty() && guard.relation() == GuardEntry.Relation.UNCLAIMED
+                ? Component.translatable(K + "no_commander") : commanderName(guard);
+        return List.of(rowName(guard, number), territoryName(guard, territories), commander);
     }
 
     /** The name of a row; unnamed guards are numbered so the rows can be told apart. */

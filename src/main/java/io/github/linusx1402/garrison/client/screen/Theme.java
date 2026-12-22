@@ -25,6 +25,7 @@ public final class Theme {
     public static final WidgetSprites BUTTON = pair("widget/button", "widget/button_disabled", "widget/button_highlighted");
     public static final WidgetSprites BUTTON_GREEN = pair("widget/button_green", "widget/button_disabled", "widget/button_green_highlighted");
     public static final WidgetSprites BUTTON_RED = pair("widget/button_red", "widget/button_disabled", "widget/button_red_highlighted");
+    public static final WidgetSprites BUTTON_GREY = pair("widget/button_grey", "widget/button_disabled", "widget/button_grey_highlighted");
     public static final WidgetSprites CARD = pair("widget/card", "widget/card", "widget/card_highlighted");
 
     // Icon buttons

@@ -8,6 +8,9 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 interface Host {
     <T extends AbstractWidget> T add(T widget);
 
+    /** The widgets form one row: when the content scrolls, they show together or not at all. */
+    void keepTogether(AbstractWidget... widgets);
+
     /** Rebuilds every widget from the screen's state; keeps scroll positions and selections held in that state. */
     void rebuild();
 

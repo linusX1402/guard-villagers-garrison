@@ -15,7 +15,6 @@ import net.minecraft.network.chat.Component;
  */
 final class BoardStandingPage {
     private static final String K = BoardContext.K;
-    private static final int TOP_PAD = 4;
     private static final int LINE_GAP = 3;
 
     private BoardStandingPage() {}
@@ -25,7 +24,7 @@ final class BoardStandingPage {
         int cx = c.x();
         int cw = c.w();
         RankProgress r = c.snap().rank();
-        int y = c.top() + TOP_PAD;
+        int y = c.top();
         y = Ui.text(host, cx, y, cw, Component.translatable(K + "ladder.title").withStyle(ChatFormatting.BOLD));
         Component reputation = Component.translatable(K + "ladder.reputation", Ui.whole(r.reputation()), Ui.whole(r.threshold()));
         host.add(new ProgressBar(host.font(), cx, y, cw, 11, fraction(r), reputation, reputation));
@@ -43,7 +42,7 @@ final class BoardStandingPage {
         Component service = r.raidWon() ? Component.translatable(K + "ladder.service.raid")
                 : r.serviceMet() ? Component.translatable(K + "ladder.service.kills", r.kills(), r.requiredKills())
                 : Component.translatable(K + "ladder.service.open", r.kills(), r.requiredKills());
-        y = line(host, x, y, w, r.reputationMet(), Component.translatable(K + "ladder.reputation", Ui.whole(r.reputation()), Ui.whole(r.threshold())));
+        y = line(host, x, y, w, r.reputationMet(), Component.translatable(K + "ladder.reputation_step", Ui.whole(r.reputation()), Ui.whole(r.threshold())));
         y = line(host, x, y, w, r.serviceMet(), service);
         y = line(host, x, y, w, r.commander(), Component.translatable(K + "ladder.confirm"));
         return line(host, x, y, w, r.commander(), Component.translatable(K + "ladder.commander"));
