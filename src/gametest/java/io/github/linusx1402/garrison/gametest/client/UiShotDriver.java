@@ -153,6 +153,7 @@ public final class UiShotDriver {
         switch (set) {
             case "m1" -> planM1(mc);
             case "m2" -> planM2(mc);
+            case "m2tail" -> planM2Tail(mc);
             default -> {
                 LOG.error(P + "unknown scenario set '{}'", set);
                 steps.add(new Step("unknown set", 0, () -> true, () -> {}));
@@ -233,12 +234,17 @@ public final class UiShotDriver {
         page(mc, "trust-empty-norank", "trust", null, null);
         standing(mc, 0, 0, false);
         page(mc, "standing-nothing", "standing", null, null);
+        page(mc, "standing-tip-both", "standing", null, () -> hover(mc, LANG + "board.confirm"), 30);
         standing(mc, 120, 0, false);
         page(mc, "standing-reputation-only", "standing", null, null);
         standing(mc, 60, 3, false);
         page(mc, "standing-not-ready", "standing", null, null);
         standing(mc, 60, 25, false);
         page(mc, "standing-service-only", "standing", null, null);
+        standing(mc, 120, 0, false);
+        page(mc, "standing-tip-service", "standing", null, () -> hover(mc, LANG + "board.confirm"), 30);
+        standing(mc, 60, 25, false);
+        page(mc, "standing-tip-reputation", "standing", null, () -> hover(mc, LANG + "board.confirm"), 30);
         standing(mc, 120, 25, false);
         page(mc, "standing-ready", "standing", null, null);
         // Confirm for real, then the commander state.
@@ -289,9 +295,26 @@ public final class UiShotDriver {
         page(mc, "guards-orders-scrolled", "guards", () -> clickList(mc), () -> scroll(mc, 40));
         page(mc, "guards-assign", "guards", () -> clickList(mc), null, LANG + "guard.page.assign");
         page(mc, "guards-manage", "guards", () -> clickList(mc), null, LANG + "guard.page.manage");
+        page(mc, "guards-release-confirm", "guards", () -> clickList(mc), () -> clickIfPresent(mc, LANG + "guard.release"), LANG + "guard.page.manage");
         // Help.
         page(mc, "help-top", "help", null, null);
         page(mc, "help-bottom", "help", null, () -> scroll(mc, 200));
+        for (int notches : new int[] {4, 8, 12, 16}) page(mc, "help-scroll" + notches, "help", null, () -> scroll(mc, notches));
+    }
+
+    /** The end of m2 (guards release confirm, help scroll positions) for a world that already ran m2. */
+    private static void planM2Tail(Minecraft mc) {
+        add("scene", 0, () -> {
+            command(mc, "setblock " + xyz(board) + " guardvillagersgarrison:garrison_board");
+            command(mc, "kill @e[type=guardvillagers:guard]");
+        });
+        add("wait kill", 20, () -> {});
+        add("summon", 0, () -> {
+            for (int i = 0; i < 3; i++) command(mc, "summon guardvillagers:guard " + (board.getX() + 1 + i) + " " + base.getY() + " " + (base.getZ() + 3));
+        });
+        add("settle guards", 40, () -> {});
+        page(mc, "guards-release-confirm", "guards", () -> clickList(mc), () -> clickIfPresent(mc, LANG + "guard.release"), LANG + "guard.page.manage");
+        for (int notches : new int[] {4, 8, 12, 16}) page(mc, "help-scroll" + notches, "help", null, () -> scroll(mc, notches));
     }
 
     private static void standing(Minecraft mc, double reputation, int kills, boolean raid) {
@@ -308,12 +331,44 @@ public final class UiShotDriver {
 
     /** Opens the board, goes to a page, optionally selects/clicks tabs, shoots, closes. */
     private static void page(Minecraft mc, String shot, String page, Runnable select, Runnable prep, String... tabKeys) {
+        page(mc, shot, page, select, prep, 10, tabKeys);
+    }
+
+    /** As above; {@code prepWait} ticks pass between {@code prep} and the grab (a tooltip needs 10+). */
+    private static void page(Minecraft mc, String shot, String page, Runnable select, Runnable prep, int prepWait, String... tabKeys) {
         openBoard(mc);
         add("go " + page, 10, () -> click(mc, LANG + "board.menu." + page));
         if (select != null) add("select in " + shot, 10, select);
         for (String tab : tabKeys) add("tab " + tab, 10, () -> click(mc, tab));
-        shoot(mc, shot, prep);
+        shoot(mc, shot, prep, prepWait);
         add("close", 10, () -> mc.gui.setScreen(null));
+    }
+
+    /** Moves the game's idea of the mouse onto the widget (scrolling it into view first), so its tooltip shows. */
+    private static void hover(Minecraft mc, String key) {
+        Screen screen = mc.gui.screen();
+        String wanted = Component.translatable(key).getString();
+        AbstractWidget target = find(screen, wanted);
+        if (target == null) throw new IllegalStateException("no widget '" + wanted + "' on " + screen.getClass().getSimpleName());
+        for (int i = 0; i < 12 && !target.isVisible(); i++) {
+            screen.mouseScrolled(screen.width / 2.0, screen.height / 2.0, 0, -1);
+            screen = mc.gui.screen();
+            target = find(screen, wanted);
+        }
+        double scale = mc.getWindow().getGuiScale();
+        double x = (target.getX() + target.getWidth() / 2.0) * scale;
+        double y = (target.getY() + target.getHeight() / 2.0) * scale;
+        try {
+            for (String name : new String[] {"xpos", "ypos"}) {
+                var f = mc.mouseHandler.getClass().getDeclaredField(name);
+                f.setAccessible(true);
+                f.setDouble(mc.mouseHandler, name.equals("xpos") ? x : y);
+            }
+            screen.mouseMoved(x / scale, y / scale);
+            LOG.info(P + "hover '{}' at {},{}", wanted, x, y);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("cannot move the mouse", e);
+        }
     }
 
     private static void scroll(Minecraft mc, int notches) {
@@ -361,6 +416,10 @@ public final class UiShotDriver {
 
     /** As {@link #shoot(Minecraft, String)}; {@code prep} runs after the layout of each size, before the grab. */
     private static void shoot(Minecraft mc, String name, Runnable prep) {
+        shoot(mc, name, prep, 10);
+    }
+
+    private static void shoot(Minecraft mc, String name, Runnable prep, int prepWait) {
         for (int[] size : SIZES) {
             int w = size[0], h = size[1], scale = size[2];
             add("size " + w + "x" + h, 0, () -> mc.getWindow().setWindowed(w, h));
@@ -373,7 +432,7 @@ public final class UiShotDriver {
                         mc.getWindow().getWidth(), mc.getWindow().getHeight(), mc.gameRenderer.mainRenderTarget().width, mc.gameRenderer.mainRenderTarget().height);
             });
             add("layout " + name, 20, () -> mc.resizeGui());
-            if (prep != null) add("prep " + name, 10, prep);
+            if (prep != null) add("prep " + name, prepWait, prep);
             add("grab " + name, 10, () -> {
                 String file = name + "-" + mc.getWindow().getWidth() + "x" + mc.getWindow().getHeight() + "-s" + mc.getWindow().getGuiScale() + ".png";
                 LOG.info(P + "grab {} (gui {}x{}) screen={}", file, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight(),
@@ -411,6 +470,11 @@ public final class UiShotDriver {
         if (!target.isVisible()) throw new IllegalStateException("widget '" + wanted + "' stays hidden");
         press(screen, target.getX() + target.getWidth() / 2.0, target.getY() + target.getHeight() / 2.0);
         LOG.info(P + "clicked '{}'", wanted);
+    }
+
+    /** As {@link #click}, but does nothing when the widget is absent (a state that survives the next size). */
+    private static void clickIfPresent(Minecraft mc, String key) {
+        if (find(mc.gui.screen(), Component.translatable(key).getString()) != null) click(mc, key);
     }
 
     /** Clicks the first row button of the page's list, if the page has one. */
