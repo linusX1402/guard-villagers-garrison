@@ -2,7 +2,7 @@
   "required": true,
   "package": "io.github.linusx1402.garrison.mixin.worldgen",
   "compatibilityLevel": "JAVA_25",
-  "mixins": ["StructureTemplatePoolAccessor"],
+  "mixins": ["StructureTemplatePoolAccessor", "SinglePoolElementMixin"],
   "injectors": {
     "defaultRequire": 1
   },

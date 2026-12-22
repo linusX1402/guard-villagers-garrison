@@ -49,6 +49,9 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue WEIGHT_GUARD_TOWER;
     public static final ModConfigSpec.IntValue WEIGHT_ARMOURY;
 
+    // Guards placed by world generation
+    public static final ModConfigSpec.IntValue VILLAGE_GUARDS;
+
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
 
@@ -116,6 +119,13 @@ public final class GarrisonConfig {
         WEIGHT_BARRACKS = weight(b, "barracks", 2);
         WEIGHT_GUARD_TOWER = weight(b, "guardTower", 1);
         WEIGHT_ARMOURY = weight(b, "armoury", 1);
+        b.pop();
+
+        b.comment("Guards placed by world generation (only newly generated villages are affected).").push("worldgenGuards");
+        VILLAGE_GUARDS = b.comment("Guards that spawn around the town centre of every plains, desert, savanna, taiga and snowy village",
+                        "(not zombie villages). Replaces the base mod's own village guards, which it only placed in the first",
+                        "village of each server run. 0 turns village guards off. Garrison buildings always add 2 guards each.")
+                .defineInRange("villageGuards", 6, 0, 32);
         b.pop();
 
         SPEC = b.build();

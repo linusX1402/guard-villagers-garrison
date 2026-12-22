@@ -1,0 +1,85 @@
+{
+  "pools": [
+    {
+      "entries": [
+        {
+          "type": "minecraft:loot_table",
+          "value": "guardvillagers:entities/armor_sets/armor"
+        }
+      ],
+      "rolls": 1
+    },
+    {
+      "entries": [
+        {
+          "name": "minecraft:iron_sword",
+          "type": "minecraft:item",
+          "weight": 25
+        },
+        {
+          "name": "minecraft:crossbow",
+          "type": "minecraft:item",
+          "weight": 25
+        },
+        {
+          "name": "minecraft:bow",
+          "type": "minecraft:item",
+          "weight": 25
+        },
+        {
+          "name": "minecraft:iron_axe",
+          "type": "minecraft:item",
+          "weight": 25
+        },
+        {
+          "name": "minecraft:iron_spear",
+          "type": "minecraft:item",
+          "weight": 10
+        }
+      ],
+      "modifier": {
+        "slot": "mainhand",
+        "type": "guardvillagers:slot"
+      },
+      "rolls": 1
+    },
+    {
+      "entries": [
+        {
+          "condition":
+            {
+              "chance": 0.1,
+              "type": "minecraft:random_chance"
+            },
+          "modifier": [
+            {
+              "count": {
+                "type": "minecraft:uniform",
+                "max": 8,
+                "min": 1
+              },
+              "type": "minecraft:set_count"
+            }
+          ],
+          "name": "minecraft:bread",
+          "type": "minecraft:item"
+        },
+        {
+          "condition":
+            {
+              "chance": 0.5,
+              "type": "minecraft:random_chance"
+            },
+          "name": "minecraft:shield",
+          "type": "minecraft:item"
+        }
+      ],
+      "modifier": {
+        "slot": "offhand",
+        "type": "guardvillagers:slot"
+      },
+      "rolls": 1
+    }
+  ],
+  "type": "guardvillagers:slot"
+}

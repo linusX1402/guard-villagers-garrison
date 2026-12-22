@@ -26,8 +26,11 @@
  *   pool minecraft:empty, joint aligned, final_state minecraft:structure_void (fields copied from vanilla houses).
  *   Village streets attach to it.
  * - The scribe's desk (guardvillagersgarrison:garrison_board) in the barracks.
- * - Guard spawn markers: data structure blocks with metadata "guardvillagersgarrison:guard_spawn" at walking level.
- *   Vanilla never places structure blocks from templates; they are only reported to handleDataMarker.
+ * - Guard spawn markers: data structure blocks with metadata "guardvillagersgarrison:guard_spawn" at walking level,
+ *   exactly 2 per building (checked when writing). Vanilla never places structure blocks from templates; the mod's
+ *   GuardSpawns turns each marker into one guard with better gear and clears the spot.
+ * - Chest loot: every chest without own items or loot table gets the LootTable tag of its building type (CHEST_LOOT,
+ *   tables in src/main/resources/data/guardvillagersgarrison/loot_table/chests/village/). See docs/loot-tables.md.
  * Cleanup of hand builds: the structure block used to save them and the ground under them (dirt, grass, smooth stone)
  * are dropped; cells left out are structure void, so the village terrain stays.
  *
@@ -139,7 +142,8 @@ public class GenStructures {
         if (!g.has("minecraft:jigsaw")) g.jigsaw(0, 1, 5, "west_up");
         // the scribe's desk against the north wall of the front room, facing into the room
         if (!g.has(BOARD)) g.set(5, 1, 3, BOARD + "[facing=south]");
-        if (!g.hasMarkers()) for (int[] p : new int[][]{{4, 1, 5}, {6, 1, 4}, {6, 1, 5}, {5, 1, 8}, {5, 1, 9}, {5, 1, 10}}) g.marker(p[0], p[1], p[2]);
+        // one guard in the front room, one in the dormitory
+        if (!g.hasMarkers()) for (int[] p : new int[][]{{4, 1, 5}, {5, 1, 9}}) g.marker(p[0], p[1], p[2]);
         return g;
     }
 
@@ -225,6 +229,7 @@ public class GenStructures {
         for (int[] p : new int[][]{{4, d0}, {4, d1}, {d0, 4}, {d1, 4}}) g.set(p[0], beam - 1, p[1], "lantern[hanging=true]");
         g.set(x0 + 1, 3, 3, "wall_torch[facing=east]");
         g.set(x1 - 1, 7, 3, "wall_torch[facing=west]");
+        g.set(x1 - 1, 1, 3, "chest[facing=west]"); // supplies, filled by the guard_tower loot table
         if (s.name().equals("snowy")) snowOnRoof(g);
 
         for (int z = 0; z < z0; z++) g.set(doorX, 0, z, "dirt_path");
@@ -290,6 +295,7 @@ public class GenStructures {
         for (int z = 0; z < z0; z++) for (int x = doorX - 1; x <= doorX + 1; x++) g.set(x, 0, z, "dirt_path");
         g.jigsaw(doorX, 1, 0, "north_up");
         g.marker(5, 1, 4);
+        g.marker(6, 1, 5);
         return g;
     }
 
@@ -582,8 +588,38 @@ public class GenStructures {
         return g;
     }
 
+    /** Loot table per building type for its chests (src/main/resources/data/guardvillagersgarrison/loot_table/...). */
+    static final Map<String, String> CHEST_LOOT = Map.of(
+            "barracks", "guardvillagersgarrison:chests/village/barracks",
+            "guard_tower", "guardvillagersgarrison:chests/village/guard_tower",
+            "armoury", "guardvillagersgarrison:chests/village/armoury");
+
+    /** Guards per building: one per marker. GuardSpawns turns each marker into one guard. */
+    static final int MARKERS_PER_BUILDING = 2;
+
+    /**
+     * Every chest of the building gets the type's loot table (block entity tag LootTable), unless it already has a loot
+     * table or items of its own (set in a hand build). Barrels stay empty decoration.
+     */
+    static void assignLoot(Grid g, String type) {
+        String table = CHEST_LOOT.get(type);
+        if (table == null) return;
+        for (int x = 0; x < g.sx; x++) for (int y = 0; y < g.sy; y++) for (int z = 0; z < g.sz; z++) {
+            String b = g.blocks[x][y][z];
+            if (b == null || !idOf(b).equals("minecraft:chest")) continue;
+            String key = x + "," + y + "," + z;
+            Map<String, Object> old = g.nbt.get(key);
+            if (old != null && (old.containsKey("LootTable") || (old.get("Items") instanceof List<?> items && !items.isEmpty()))) continue;
+            Map<String, Object> t = new LinkedHashMap<>();
+            t.put("id", "minecraft:chest");
+            t.put("LootTable", table);
+            g.nbt.put(key, t);
+        }
+    }
+
     static void write(Style s, String type, Grid g, Set<String> used) throws IOException {
         g.finish();
+        assignLoot(g, type);
         List<String> palette = new ArrayList<>();
         Map<String, Integer> index = new HashMap<>();
         List<Map<String, Object>> solid = new ArrayList<>(), rest = new ArrayList<>();
@@ -604,6 +640,8 @@ public class GenStructures {
             // like vanilla: full blocks first, then blocks that hang on others
             (isFullBlock(idOf(state)) ? solid : rest).add(b);
         }
+        if (markers != MARKERS_PER_BUILDING)
+            throw new IllegalStateException(s.name() + " " + type + " has " + markers + " guard spawn markers, needs " + MARKERS_PER_BUILDING);
         List<Object> blocks = new ArrayList<>(solid);
         blocks.addAll(rest);
         List<Object> pal = new ArrayList<>();
