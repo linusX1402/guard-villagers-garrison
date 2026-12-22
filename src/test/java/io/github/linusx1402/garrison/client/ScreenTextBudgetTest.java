@@ -146,6 +146,17 @@ class ScreenTextBudgetTest {
         }
         assertTrue(bad.isEmpty(), "guard card texts that do not fit: " + bad);
     }
+    /** Activity labels are cut to one line in the narrowest list (about 97 px in the hub's left column): keep them short. */
+    @Test
+    void activityLabelsAreShort() throws Exception {
+        List<String> bad = new ArrayList<>();
+        for (var e : lang().entrySet()) {
+            if (!e.getKey().matches(SCREEN + "board\\.activity\\.(trade|cure|hostile_kill|raid|hurt_villager|kill_villager|kill_guard)")) continue;
+            if (e.getValue().getAsString().length() > 24) bad.add(e.getKey());
+        }
+        assertTrue(bad.isEmpty(), "activity labels too long: " + bad);
+    }
+
     /** Guide headings are one line next to a 16 px icon; the narrowest content column is 284 px. */
     @Test
     void helpHeadingsFitOneLineAndParagraphsHaveNoWideWord() throws Exception {

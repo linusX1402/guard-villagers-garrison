@@ -304,5 +304,22 @@
   "message.guardvillagersgarrison.baton.status.remove_none": "aim at an area, post or patrol point",
   "message.guardvillagersgarrison.baton.status.remove_post": "click to remove this post",
   "message.guardvillagersgarrison.baton.status.remove_patrol": "click to remove patrol point %1$s",
-  "message.guardvillagersgarrison.baton.status.remove_area": "click to remove this area"
+  "message.guardvillagersgarrison.baton.status.remove_area": "click to remove this area",
+  "screen.guardvillagersgarrison.board.activity.title": "Recent activity",
+  "screen.guardvillagersgarrison.board.activity.empty": "Nothing yet. Trade with villagers or defend the village to earn reputation.",
+  "screen.guardvillagersgarrison.board.activity.see_all": "See all",
+  "screen.guardvillagersgarrison.board.activity.trade": "Traded with a villager",
+  "screen.guardvillagersgarrison.board.activity.cure": "Cured a villager",
+  "screen.guardvillagersgarrison.board.activity.hostile_kill": "Hostile mob slain",
+  "screen.guardvillagersgarrison.board.activity.raid": "Raid defended",
+  "screen.guardvillagersgarrison.board.activity.hurt_villager": "Hurt a villager",
+  "screen.guardvillagersgarrison.board.activity.kill_villager": "Killed a villager",
+  "screen.guardvillagersgarrison.board.activity.kill_guard": "Killed a guard",
+  "screen.guardvillagersgarrison.board.activity.times": "%1$s x%2$s",
+  "screen.guardvillagersgarrison.board.activity.age.now": "just now",
+  "screen.guardvillagersgarrison.board.activity.age.minutes": "%1$s min ago",
+  "screen.guardvillagersgarrison.board.activity.age.day": "1 day ago",
+  "screen.guardvillagersgarrison.board.activity.age.days": "%1$s days ago",
+  "screen.guardvillagersgarrison.board.activity.age_hint": "Ages use game time: a day is 20 minutes, and time stands still while the world is closed.",
+  "screen.guardvillagersgarrison.board.activity.narration": "%1$s, %2$s reputation, %3$s"
 }

@@ -21,6 +21,7 @@ final class BoardHomePage {
     private static final int GAP = 6;
     private static final int CARD_GAP = 2;
     private static final int INSET_PAD = 4;
+    private static final int HOME_ACTIVITY_ROWS = 3;
 
     private BoardHomePage() {}
 
@@ -44,8 +45,10 @@ final class BoardHomePage {
         int y = summary(c, x, top, leftW);
         if (wide) {
             cards(c, x + leftW + GAP, top, w - leftW - GAP);
+            BoardActivity.build(c, x, y + 4, leftW, HOME_ACTIVITY_ROWS, true);
         } else {
-            cards(c, x, y + 4, w);
+            y = cards(c, x, y + 4, w);
+            BoardActivity.build(c, x, y + 4, w, HOME_ACTIVITY_ROWS, true);
         }
     }
 
@@ -86,7 +89,7 @@ final class BoardHomePage {
         return y;
     }
 
-    private static void cards(BoardContext c, int x, int y, int w) {
+    private static int cards(BoardContext c, int x, int y, int w) {
         Host host = c.host();
         Font font = host.font();
         for (BoardScreen.Page page : BoardScreen.Page.values()) {
@@ -96,5 +99,6 @@ final class BoardHomePage {
             host.add(card);
             y += card.getHeight() + CARD_GAP;
         }
+        return y;
     }
 }

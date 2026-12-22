@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.client.screen;
 import io.github.linusx1402.garrison.client.screen.widget.CheckLine;
 import io.github.linusx1402.garrison.client.screen.widget.ProgressBar;
 import io.github.linusx1402.garrison.client.screen.widget.SpriteButton;
+import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.network.BoardAction;
 import io.github.linusx1402.garrison.reputation.RankProgress;
 import java.util.List;
@@ -32,9 +33,9 @@ final class BoardStandingPage {
         y = ladder(host, cx, y, cw, r);
         y = Ui.text(host, cx, y + 2, cw, next(r));
         y = confirm(c, cx, y + 2, cw, r);
+        y = BoardActivity.build(c, cx, y + 4, cw, Limits.ACTIVITY_LOG, false);
         y = Ui.text(host, cx, y + 2, cw, Component.translatable(K + "ladder.how"), Theme.MUTED);
-        y = Ui.buttons(host, cx, y, cw, List.of(new Ui.Btn(Component.translatable(K + "ladder.guide"), b -> c.open(BoardScreen.Page.HELP))));
-        activity(c, y);
+        Ui.buttons(host, cx, y, cw, List.of(new Ui.Btn(Component.translatable(K + "ladder.guide"), b -> c.open(BoardScreen.Page.HELP))));
     }
 
     /** The four steps. Returns the y below them. */
@@ -76,12 +77,6 @@ final class BoardStandingPage {
         }
         return Ui.buttons(host, x, y, w, List.of(new Ui.Btn(Component.translatable(K + "confirm"), r.mayConfirm(), missing(r),
                 b -> c.act(new BoardAction.ConfirmRank())).variant(SpriteButton.Variant.GREEN)));
-    }
-
-    /** Hook for the recent-activity list, which goes below the ladder block; {@code y} is the first free row. */
-    @SuppressWarnings("unused")
-    private static int activity(BoardContext c, int y) {
-        return y;
     }
 
     /** "Reputation 60 / 100", or past the threshold "Reputation 120 (100 needed)"; the bar itself is clamped. */
