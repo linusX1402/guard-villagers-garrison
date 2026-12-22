@@ -2,6 +2,11 @@ package io.github.linusx1402.garrison.gametest.client;
 
 import com.mojang.logging.LogUtils;
 import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.data.GarrisonData;
+import io.github.linusx1402.garrison.model.AreaEntry;
+import io.github.linusx1402.garrison.model.PlayerStanding;
+import io.github.linusx1402.garrison.model.Post;
+import io.github.linusx1402.garrison.model.RectArea;
 import io.github.linusx1402.garrison.network.BoardAction;
 import io.github.linusx1402.garrison.network.BoardActionPayload;
 import java.io.File;
@@ -12,6 +17,8 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.UUID;
+import java.util.function.UnaryOperator;
 import java.util.function.BooleanSupplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -145,6 +152,7 @@ public final class UiShotDriver {
         enterWorld(mc);
         switch (set) {
             case "m1" -> planM1(mc);
+            case "m2" -> planM2(mc);
             default -> {
                 LOG.error(P + "unknown scenario set '{}'", set);
                 steps.add(new Step("unknown set", 0, () -> true, () -> {}));
@@ -208,6 +216,114 @@ public final class UiShotDriver {
         }
     }
 
+    /**
+     * M2 pages. Needs a world where the commander rank was never granted (the rank is permanent): pass a new world
+     * name. Reputation, kills and a second known player are set on the integrated server from here (dev only), as there
+     * is no command for kills and creative players earn nothing; everything the screens do goes through real payloads.
+     */
+    private static void planM2(Minecraft mc) {
+        add("scene", 0, () -> {
+            command(mc, "setblock " + xyz(board) + " guardvillagersgarrison:garrison_board");
+            command(mc, "kill @e[type=guardvillagers:guard]");
+        });
+        add("wait kill", 20, () -> {});
+        // Without the rank.
+        page(mc, "guards-empty", "guards", null, null);
+        page(mc, "territories-empty-norank", "territories", null, null);
+        page(mc, "trust-empty-norank", "trust", null, null);
+        standing(mc, 0, 0, false);
+        page(mc, "standing-nothing", "standing", null, null);
+        standing(mc, 120, 0, false);
+        page(mc, "standing-reputation-only", "standing", null, null);
+        standing(mc, 60, 3, false);
+        page(mc, "standing-not-ready", "standing", null, null);
+        standing(mc, 60, 25, false);
+        page(mc, "standing-service-only", "standing", null, null);
+        standing(mc, 120, 25, false);
+        page(mc, "standing-ready", "standing", null, null);
+        // Confirm for real, then the commander state.
+        openBoard(mc);
+        add("go standing", 10, () -> click(mc, LANG + "board.menu.standing"));
+        add("confirm rank", 20, () -> click(mc, LANG + "board.confirm"));
+        add("close", 10, () -> mc.gui.setScreen(null));
+        page(mc, "standing-commander", "standing", null, null);
+        page(mc, "territories-empty", "territories", null, null);
+        page(mc, "trust-empty", "trust", null, null);
+        // Territories.
+        add("create territories", 0, () -> {
+            ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.CreateTerritory("Northern Watch")));
+            ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.CreateTerritory("Mill Quarter")));
+        });
+        add("settle territories", 30, () -> {});
+        add("fill territory", 0, () -> onServer(mc, server -> {
+            GarrisonData data = GarrisonData.get(server);
+            var settlement = data.settlementAt(mc.level.dimension(), board).orElseThrow();
+            for (var t : data.territoriesOf(settlement.id())) {
+                if (!t.name().equals("Northern Watch")) continue;
+                data.putTerritory(t.withAreas(List.of(
+                                new AreaEntry(UUID.randomUUID(), RectArea.of(base.getX() - 8, base.getY() - 2, base.getZ() - 8, base.getX() + 8, base.getY() + 8, base.getZ() + 8)),
+                                new AreaEntry(UUID.randomUUID(), RectArea.of(base.getX() + 12, base.getY() - 2, base.getZ() + 4, base.getX() + 20, base.getY() + 8, base.getZ() + 14))))
+                        .withPosts(List.of(new Post(UUID.randomUUID(), base.offset(0, 0, 6))))
+                        .withPatrol(List.of(base.offset(-6, 0, -6), base.offset(6, 0, -6), base.offset(6, 0, 6))));
+            }
+        }));
+        add("settle fill", 20, () -> {});
+        page(mc, "territories-filled", "territories", () -> clickList(mc), null);
+        openBoard(mc);
+        add("go territories", 10, () -> click(mc, LANG + "board.menu.territories"));
+        add("select", 10, () -> clickList(mc));
+        add("delete", 10, () -> click(mc, LANG + "board.delete"));
+        shoot(mc, "territories-delete-confirm");
+        add("close", 10, () -> mc.gui.setScreen(null));
+        // Trust: a second known player, trusted through the real payload.
+        add("second player", 0, () -> onServer(mc, server -> GarrisonData.get(server).recordName(UUID.nameUUIDFromBytes("uishots-alexandra".getBytes(StandardCharsets.UTF_8)), "Alexandra")));
+        add("trust", 10, () -> ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.AddTrust("Alexandra"))));
+        add("settle trust", 20, () -> {});
+        page(mc, "trust-filled", "trust", null, null);
+        // Guards.
+        add("summon", 0, () -> {
+            for (int i = 0; i < 3; i++) command(mc, "summon guardvillagers:guard " + (board.getX() + 1 + i) + " " + base.getY() + " " + (base.getZ() + 3));
+        });
+        add("settle guards", 40, () -> {});
+        page(mc, "guards-list", "guards", () -> clickList(mc), null);
+        page(mc, "guards-orders-scrolled", "guards", () -> clickList(mc), () -> scroll(mc, 40));
+        page(mc, "guards-assign", "guards", () -> clickList(mc), null, LANG + "guard.page.assign");
+        page(mc, "guards-manage", "guards", () -> clickList(mc), null, LANG + "guard.page.manage");
+        // Help.
+        page(mc, "help-top", "help", null, null);
+        page(mc, "help-bottom", "help", null, () -> scroll(mc, 200));
+    }
+
+    private static void standing(Minecraft mc, double reputation, int kills, boolean raid) {
+        add("standing " + reputation + "/" + kills, 20, () -> onServer(mc, server -> {
+            UnaryOperator<PlayerStanding> change = s -> s.withReputation(reputation).withDefenceKills(kills).withRaidWon(raid);
+            GarrisonData.get(server).updateStanding(mc.player.getUUID(), change);
+        }));
+    }
+
+    private static void onServer(Minecraft mc, java.util.function.Consumer<net.minecraft.server.MinecraftServer> work) {
+        var server = mc.getSingleplayerServer();
+        server.execute(() -> work.accept(server));
+    }
+
+    /** Opens the board, goes to a page, optionally selects/clicks tabs, shoots, closes. */
+    private static void page(Minecraft mc, String shot, String page, Runnable select, Runnable prep, String... tabKeys) {
+        openBoard(mc);
+        add("go " + page, 10, () -> click(mc, LANG + "board.menu." + page));
+        if (select != null) add("select in " + shot, 10, select);
+        for (String tab : tabKeys) add("tab " + tab, 10, () -> click(mc, tab));
+        shoot(mc, shot, prep);
+        add("close", 10, () -> mc.gui.setScreen(null));
+    }
+
+    private static void scroll(Minecraft mc, int notches) {
+        Screen screen = mc.gui.screen();
+        for (int i = 0; i < notches; i++) {
+            screen.mouseScrolled(screen.width / 2.0, screen.height / 2.0, 0, -1);
+            screen = mc.gui.screen();
+        }
+    }
+
     // ---- building blocks -------------------------------------------------------------------------------------
 
     private static void cmd(Minecraft mc, String command, int delay) {
@@ -240,6 +356,11 @@ public final class UiShotDriver {
 
     /** Sets each size, waits for the layout, grabs {@code <name>-<w>x<h>-s<scale>.png}. */
     private static void shoot(Minecraft mc, String name) {
+        shoot(mc, name, null);
+    }
+
+    /** As {@link #shoot(Minecraft, String)}; {@code prep} runs after the layout of each size, before the grab. */
+    private static void shoot(Minecraft mc, String name, Runnable prep) {
         for (int[] size : SIZES) {
             int w = size[0], h = size[1], scale = size[2];
             add("size " + w + "x" + h, 0, () -> mc.getWindow().setWindowed(w, h));
@@ -252,6 +373,7 @@ public final class UiShotDriver {
                         mc.getWindow().getWidth(), mc.getWindow().getHeight(), mc.gameRenderer.mainRenderTarget().width, mc.gameRenderer.mainRenderTarget().height);
             });
             add("layout " + name, 20, () -> mc.resizeGui());
+            if (prep != null) add("prep " + name, 10, prep);
             add("grab " + name, 10, () -> {
                 String file = name + "-" + mc.getWindow().getWidth() + "x" + mc.getWindow().getHeight() + "-s" + mc.getWindow().getGuiScale() + ".png";
                 LOG.info(P + "grab {} (gui {}x{}) screen={}", file, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight(),
