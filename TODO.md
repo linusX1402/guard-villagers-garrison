@@ -12,4 +12,34 @@ All art is a placeholder. Replace a file by overwriting it with the same name an
 | `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/role/area.png` | Area guard role icon | 16x16 | Transparent. Guard list and orders screen |
 | `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/role/post.png` | Post guard role icon | 16x16 | Transparent. Guard list and orders screen |
 | `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/role/patrol.png` | Patrol role icon | 16x16 | Transparent. Guard list and orders screen |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/frame/panel.png` | Main screen panel | 64x64 | Parchment, 2 px wood border. Nine-slice, border 6 (.mcmeta must be kept) |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/frame/inset.png` | Inset well for lists and cards | 32x32 | Darker parchment. Nine-slice, border 3 |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/frame/title_bar.png` | Dark wooden title bar | 64x18 | Nine-slice, border left 4, top 3, right 4, bottom 3 |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/frame/banner.png` | Heraldic banner over the title bar corner | 18x30 | Transparent outside the cloth. Stretch, no .mcmeta |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/widget/button.png` | Button, normal | 32x16 | Nine-slice, border 3 |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/widget/button_highlighted.png` | Button, hovered or focused | 32x16 | Nine-slice, border 3 |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/widget/button_disabled.png` | Button, disabled | 32x16 | Nine-slice, border 3 |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/widget/button_green.png` | Confirm / apply button | 32x16 | Nine-slice, border 3 |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/widget/button_green_highlighted.png` | Confirm / apply button, hovered | 32x16 | Nine-slice, border 3 |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/widget/button_red.png` | Remove / release button | 32x16 | Nine-slice, border 3 |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/widget/button_red_highlighted.png` | Remove / release button, hovered | 32x16 | Nine-slice, border 3 |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/widget/card.png` | Menu / command card | 48x24 | Parchment with wood edge. Nine-slice, border 4 |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/widget/card_highlighted.png` | Menu / command card, hovered | 48x24 | Gold rim. Nine-slice, border 4 |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/widget/close.png` | Close X in the title bar | 12x12 | Stretch, no .mcmeta |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/widget/close_highlighted.png` | Close X, hovered | 12x12 | Stretch |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/widget/back.png` | Back arrow in the title bar | 12x12 | Stretch |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/widget/back_highlighted.png` | Back arrow, hovered | 12x12 | Stretch |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/widget/scroll_up.png` | Scroll up chevron | 10x10 | Stretch |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/widget/scroll_up_highlighted.png` | Scroll up chevron, hovered | 10x10 | Stretch |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/widget/scroll_down.png` | Scroll down chevron | 10x10 | Stretch |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/widget/scroll_down_highlighted.png` | Scroll down chevron, hovered | 10x10 | Stretch |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/widget/trash.png` | Delete icon button | 10x10 | Transparent. Stretch |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/widget/trash_highlighted.png` | Delete icon button, hovered | 10x10 | Transparent. Stretch |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/bar/background.png` | Progress bar track | 32x8 | Dark inset. Nine-slice, border 2 |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/bar/fill.png` | Progress bar fill | 32x8 | Green. Nine-slice, border 2 |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/icon/check.png` | Requirement met | 9x9 | Green tick in a circle. Transparent corners. Stretch |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/icon/empty.png` | Requirement not met | 9x9 | Hollow circle. Transparent. Stretch |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/map/post.png` | Map marker: guard post | 5x5 | Red and white flag dot. Stretch |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/map/patrol.png` | Map marker: patrol waypoint | 3x3 | Small dark dot. Stretch |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/map/centre.png` | Map marker: settlement centre | 7x7 | Blue banner pin. Transparent. Stretch |
 | `src/main/resources/icon.png` | Mod icon | 128x128 | Shown in the mod list; set by `iconFile` in `neoforge.mods.toml` |
