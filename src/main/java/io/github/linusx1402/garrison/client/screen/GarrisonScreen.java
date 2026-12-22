@@ -41,6 +41,11 @@ abstract class GarrisonScreen extends Screen implements Host {
     private final List<AbstractWidget> content = new ArrayList<>();
     private final List<List<AbstractWidget>> groups = new ArrayList<>();
     private boolean collecting;
+    private boolean fixedMode;
+    private boolean footerCollecting;
+    private final List<AbstractWidget> footerPending = new ArrayList<>();
+    private final List<AbstractWidget> fixedWidgets = new ArrayList<>();
+    private final List<ScrollList> fixedLists = new ArrayList<>();
     private int contentScroll;
     private InkText statusWidget;
     private Component status = Component.empty();
@@ -90,6 +95,9 @@ abstract class GarrisonScreen extends Screen implements Host {
 
     private void layout(int panelH) {
         lists.clear();
+        fixedLists.clear();
+        footerPending.clear();
+        fixedWidgets.clear();
         content.clear();
         groups.clear();
         ph = panelH;
@@ -118,8 +126,10 @@ abstract class GarrisonScreen extends Screen implements Host {
         collecting = true;
         buildContent();
         collecting = false;
+        for (AbstractWidget w : footerPending) addRenderableWidget(w);
         measuredBottom = contentTop;
         for (AbstractWidget w : content) measuredBottom = Math.max(measuredBottom, w.getBottom());
+        for (AbstractWidget w : fixedWidgets) measuredBottom = Math.max(measuredBottom, w.getBottom());
         applyScroll();
         statusWidget = add(new InkText(font, cx, statusY, pw - 16, status, statusColour).maxLines(STATUS_ROWS));
     }
@@ -206,6 +216,12 @@ abstract class GarrisonScreen extends Screen implements Host {
     @Override
     public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
         if (scrollY == 0) return super.mouseScrolled(x, y, scrollX, scrollY);
+        for (ScrollList list : fixedLists) {
+            if (list.contains(x, y, 0)) {
+                list.scrollBy(scrollY > 0 ? -1 : 1, this);
+                return true;
+            }
+        }
         for (ScrollList list : lists) {
             if (list.contains(x, y, contentScroll)) {
                 list.scrollBy(scrollY > 0 ? -1 : 1, this);
@@ -222,20 +238,48 @@ abstract class GarrisonScreen extends Screen implements Host {
     protected ScrollList list(String key, int x, int y, int w, int rowH, List<ScrollList.Row> rows) {
         int h = Math.max(rowH, Math.min(rows.size() * rowH, contentBottom - y));
         ScrollList list = new ScrollList(key, scroll, x, y, w, h, rowH, rows);
-        lists.add(list);
+        (fixedMode ? fixedLists : lists).add(list);
         list.build(this);
         return list;
     }
 
     @Override
     public <T extends AbstractWidget> T add(T widget) {
-        if (collecting) content.add(widget);
+        if (footerCollecting) {
+            footerPending.add(widget);
+            return widget;
+        }
+        if (collecting && !fixedMode) content.add(widget);
+        if (collecting && fixedMode) fixedWidgets.add(widget);
         return addRenderableWidget(widget);
     }
 
     @Override
     public void keepTogether(AbstractWidget... widgets) {
-        if (collecting) groups.add(List.of(widgets));
+        if (collecting && !fixedMode && !footerCollecting) groups.add(List.of(widgets));
+    }
+
+    @Override
+    public void footer(java.util.function.IntUnaryOperator build) {
+        footerCollecting = true;
+        int end;
+        try {
+            end = build.applyAsInt(0);
+        } finally {
+            footerCollecting = false;
+        }
+        contentBottom -= end + 2;
+        for (AbstractWidget w : footerPending) w.setY(w.getY() + contentBottom + 2);
+    }
+
+    @Override
+    public void fixed(Runnable build) {
+        fixedMode = true;
+        try {
+            build.run();
+        } finally {
+            fixedMode = false;
+        }
     }
 
     @Override

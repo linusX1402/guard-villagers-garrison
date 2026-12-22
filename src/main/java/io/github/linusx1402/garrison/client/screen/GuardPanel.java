@@ -99,6 +99,15 @@ final class GuardPanel {
         return List.of(rowName(guard, number), territoryName(guard, territories), commander);
     }
 
+    /** Home and no role are not duties; the screens say "No duty" for both and show no role icon. */
+    static boolean noDuty(GuardEntry guard) {
+        return guard.role() == GuardRole.UNASSIGNED || guard.role() == GuardRole.HOME;
+    }
+
+    static Component roleText(GuardEntry guard) {
+        return noDuty(guard) ? Component.translatable(K + "no_duty") : Ui.roleName(guard.role());
+    }
+
     /** The name of a row; unnamed guards are numbered so the rows can be told apart. */
     static Component rowName(GuardEntry guard, int number) {
         return guard.name().isEmpty() ? Component.translatable(K + "numbered", number) : Component.literal(guard.name());
@@ -113,7 +122,7 @@ final class GuardPanel {
     static List<Component> rowTooltip(GuardEntry guard, List<TerritoryEntry> territories, int number) {
         Component territory = Component.translatable(K + "territory", territoryName(guard, territories));
         if (guard.away()) territory = Component.translatable(K + "territory_away", territory);
-        return List.of(rowName(guard, number), Component.translatable(K + "role", Ui.roleName(guard.role())), territory,
+        return List.of(rowName(guard, number), Component.translatable(K + "role", roleText(guard)), territory,
                 Component.translatable(K + "commander", commanderName(guard)));
     }
 
@@ -148,8 +157,8 @@ final class GuardPanel {
         y += name.getHeight() + 2;
 
         // A guard without territory has "home" or no role at all; neither is a duty, so say so instead of "Home".
-        boolean noDuty = guard.role() == GuardRole.UNASSIGNED || guard.role() == GuardRole.HOME;
-        Component roleText = noDuty ? Component.translatable(K + "no_duty") : Ui.roleName(guard.role());
+        boolean noDuty = noDuty(guard);
+        Component roleText = roleText(guard);
         Identifier icon = noDuty ? null : Ui.roleIcon(guard.role());
         int tx = x;
         if (icon != null) {
@@ -294,6 +303,43 @@ final class GuardPanel {
         if (state.role == GuardRole.POST && posts.isEmpty() || state.role == GuardRole.PATROL && !hasPatrol) state.role = GuardRole.AREA;
         if (state.role == GuardRole.POST && posts.stream().noneMatch(p -> p.id().equals(state.post))) state.post = posts.get(0).id();
 
+        boolean post = state.role == GuardRole.POST;
+        UUID territory = current.territory().id();
+        GuardRole role = state.role;
+        Optional<UUID> postId = post ? Optional.ofNullable(state.post) : Optional.empty();
+
+        // Duty and Apply/Cancel stay pinned at the bottom; only the territories (and posts) scroll.
+        host.footer(fy -> {
+            fy = Ui.text(host, x, fy + 2, w, Component.translatable(K + "step.duty").withStyle(ChatFormatting.BOLD));
+            GuardRole[] roles = {GuardRole.AREA, GuardRole.POST, GuardRole.PATROL};
+            boolean oneRow = (w - 4) / 3 >= Ui.widthFor(font, Component.translatable(K + "duty.patrol"));
+            int bw = oneRow ? (w - 4) / 3 : w;
+            for (int i = 0; i < roles.length; i++) {
+                GuardRole r = roles[i];
+                boolean ok = r == GuardRole.AREA || r == GuardRole.POST && !posts.isEmpty() || r == GuardRole.PATROL && hasPatrol;
+                int bx = oneRow ? x + i * (bw + 2) : x;
+                int width = oneRow && i == 2 ? w - 2 * (bw + 2) : bw;
+                SpriteButton b = new SpriteButton(font, bx, fy, width, Ui.BUTTON_H, Component.translatable(K + "duty." + key(r)), button -> {
+                    state.role = r;
+                    host.rebuild();
+                });
+                if (r == state.role) {
+                    b.selected();
+                } else if (!ok) {
+                    b.active = false;
+                    b.whyNot(Component.translatable(K + (r == GuardRole.POST ? "no_posts" : "no_patrol")));
+                }
+                host.add(b);
+                if (!oneRow) fy += Ui.ROW_PITCH;
+            }
+            if (oneRow) fy += Ui.ROW_PITCH;
+            fy = Ui.text(host, x, fy, w, Component.translatable(K + "duty." + key(state.role) + ".desc"), Theme.MUTED);
+            return withCancel(host, x, fy + 2, w, state, new Ui.Btn(Component.translatable(K + "apply"), b -> {
+                state.page = Page.MAIN;
+                act(host, guard, boardPos, new GuardAction.Assign(territory, role, postId));
+            }).variant(SpriteButton.Variant.GREEN));
+        });
+
         y = Ui.text(host, x, y + 2, w, Component.translatable(K + "step.territory").withStyle(ChatFormatting.BOLD));
         for (int index = 0; index < territories.size(); index++) {
             TerritoryEntry t = territories.get(index);
@@ -308,33 +354,6 @@ final class GuardPanel {
             host.add(new RowButton(x, y, w, 16, row, font, b -> row.onSelect().run()));
             y += 18;
         }
-
-        y = Ui.text(host, x, y + 2, w, Component.translatable(K + "step.duty").withStyle(ChatFormatting.BOLD));
-        GuardRole[] roles = {GuardRole.AREA, GuardRole.POST, GuardRole.PATROL};
-        boolean oneRow = (w - 4) / 3 >= Ui.widthFor(font, Component.translatable(K + "duty.patrol"));
-        int bw = oneRow ? (w - 4) / 3 : w;
-        for (int i = 0; i < roles.length; i++) {
-            GuardRole r = roles[i];
-            boolean ok = r == GuardRole.AREA || r == GuardRole.POST && !posts.isEmpty() || r == GuardRole.PATROL && hasPatrol;
-            int bx = oneRow ? x + i * (bw + 2) : x;
-            int width = oneRow && i == 2 ? w - 2 * (bw + 2) : bw;
-            SpriteButton b = new SpriteButton(font, bx, y, width, Ui.BUTTON_H, Component.translatable(K + "duty." + key(r)), button -> {
-                state.role = r;
-                host.rebuild();
-            });
-            if (r == state.role) {
-                b.selected();
-            } else if (!ok) {
-                b.active = false;
-                b.whyNot(Component.translatable(K + (r == GuardRole.POST ? "no_posts" : "no_patrol")));
-            }
-            host.add(b);
-            if (!oneRow) y += Ui.ROW_PITCH;
-        }
-        if (oneRow) y += Ui.ROW_PITCH;
-        y = Ui.text(host, x, y, w, Component.translatable(K + "duty." + key(state.role) + ".desc"), Theme.MUTED);
-
-        boolean post = state.role == GuardRole.POST;
         if (post) {
             y = Ui.text(host, x, y + 2, w, Component.translatable(K + "step.post").withStyle(ChatFormatting.BOLD));
             int colour = TerritoryColours.of(territories.indexOf(current));
@@ -348,13 +367,7 @@ final class GuardPanel {
                 y += 18;
             }
         }
-        UUID territory = current.territory().id();
-        GuardRole role = state.role;
-        Optional<UUID> postId = post ? Optional.ofNullable(state.post) : Optional.empty();
-        return withCancel(host, x, y + 2, w, state, new Ui.Btn(Component.translatable(K + "apply"), b -> {
-            state.page = Page.MAIN;
-            act(host, guard, boardPos, new GuardAction.Assign(territory, role, postId));
-        }).variant(SpriteButton.Variant.GREEN));
+        return y;
     }
 
     private static String key(GuardRole role) {

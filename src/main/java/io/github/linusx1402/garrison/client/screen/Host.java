@@ -21,6 +21,15 @@ interface Host {
 
     void send(CustomPacketPayload payload);
 
+    /**
+     * Pins a block to the bottom of the content area: it does not scroll and the content gets the room above it.
+     * Call it before building the scrolling content. {@code build} gets 0 as start y and returns its end y.
+     */
+    void footer(java.util.function.IntUnaryOperator build);
+
+    /** Everything added by {@code build} stays where it is when the content scrolls (a column that must stay in view). */
+    void fixed(Runnable build);
+
     /** Lowest y (screen pixels, before content scrolling) that content may use. */
     int contentBottom();
 }

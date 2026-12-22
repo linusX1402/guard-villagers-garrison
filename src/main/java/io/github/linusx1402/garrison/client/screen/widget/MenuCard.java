@@ -51,7 +51,7 @@ public class MenuCard extends Button.Plain {
     /** Height of a card of this width for this description. */
     public static int heightFor(Font font, int width, Component description) {
         int lines = Math.min(MAX_DESC_LINES, Math.max(1, font.split(description, textWidth(width)).size()));
-        return Math.max(MIN_H, DESC_Y + lines * 9 + 2);
+        return Math.max(MIN_H, DESC_Y + lines * 9 + 5);
     }
 
     @Override

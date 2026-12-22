@@ -29,6 +29,8 @@ final class BoardGuardsPage {
             Ui.text(host, cx, y, c.w(), Component.translatable(K + "no_guards_loaded"), Theme.MUTED);
             return;
         }
+        // The list column stays put while the detail column scrolls.
+        host.fixed(() -> {
         int y = Ui.text(host, cx, c.top(), listW, Component.translatable(K + "guards_header", s.guards().size()).withStyle(ChatFormatting.BOLD));
         y = Ui.text(host, cx, y, listW, Component.translatable(K + "guards_note"), Theme.MUTED);
         List<ScrollList.Row> rows = new ArrayList<>();
@@ -36,14 +38,15 @@ final class BoardGuardsPage {
             GuardEntry g = s.guards().get(i);
             int number = i + 1;
             boolean selected = c.selectedGuard != null && c.selectedGuard == g.entityId();
-            ItemStack item = g.role() == GuardRole.UNASSIGNED ? new ItemStack(Items.IRON_SWORD) : null;
+            ItemStack item = GuardPanel.noDuty(g) ? new ItemStack(Items.IRON_SWORD) : null;
             rows.add(new ScrollList.Row(GuardPanel.rowLines(g, s.territories(), number), GuardPanel.rowTooltip(g, s.territories(), number),
-                    Ui.roleIcon(g.role()), item, GuardPanel.rowHealth(g), selected, () -> {
+                    GuardPanel.noDuty(g) ? null : Ui.roleIcon(g.role()), item, GuardPanel.rowHealth(g), selected, () -> {
                         c.selectedGuard = g.entityId();
                         host.rebuildFromTop();
                     }));
         }
         c.screen().list("guards", cx, y, listW, 33, rows);
+        });
         GuardEntry chosen = c.selectedGuard == null ? null : s.guards().stream().filter(g -> g.entityId() == c.selectedGuard).findFirst().orElse(null);
         if (chosen == null) {
             int dy = Ui.text(host, c.detailX(), c.top(), c.detailW(), Component.translatable(K + "pick_guard").withStyle(ChatFormatting.BOLD));

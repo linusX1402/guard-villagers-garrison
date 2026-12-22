@@ -77,7 +77,7 @@ final class BoardHomePage {
             y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.where", centre.getX(), centre.getY(), centre.getZ()), Theme.MUTED);
         }
         y += 2;
-        y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.reputation", Ui.whole(r.reputation()), Ui.whole(r.threshold())), Theme.MUTED);
+        y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.reputation", Ui.whole(r.reputation()), Ui.whole(r.threshold())));
         host.add(new ProgressBar(font, ix, y, iw, 9, BoardStandingPage.fraction(r), null,
                 Component.translatable(K + "reputation", Ui.number(r.reputation()), Ui.number(r.threshold()),
                         Component.translatable(r.reputationMet() ? K + "reached" : K + "not_yet"))));
