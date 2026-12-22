@@ -18,14 +18,19 @@ this add-on. We wait for a fix there. Guard Villagers and this add-on must be in
 2. Complete one defence service: win a raid, or kill 25 hostile mobs inside settlements.
 3. Confirm the rank at a Garrison Board. It is permanent and counts everywhere.
 
+The board's Standing page shows this as a ladder with a check for each step (reputation, defence service, commander) and says what to do next.
+Once everything is checked, a Confirm rank button appears there.
+
+To recruit a guard, right-click it while holding a sword. A guard converted this way is yours, and you can open its inventory right away.
 Without the rank you can still tell guards you recruited yourself to follow, stay or make a place their home.
+Ringing a village bell makes your nearby guards follow you; ringing it again sends them back to their duty. Guards of another commander ignore your bell.
 Guards without orders stay around their village.
 
 ## Garrison Board
 
 Craft it from 6 planks, 2 paper and an iron sword (sword in the middle, paper beside it). Right-click it to open an overview with five cards:
 Standing (reputation, rank and the next step), Guards (the list, orders and assignments), Territories (areas, posts and patrol points),
-Trust (players who may command your guards) and Help. Each page has a back button. Place it in a village to manage that village, or anywhere else, such as a castle,
+Trust (players who may command your guards) and Help. Each page has a back button. The Help page is an in-game guide: how to earn the rank, recruiting and the bell, the baton, guard roles and trust. Place it in a village to manage that village, or anywhere else, such as a castle,
 to found a settlement of its own.
 
 Players you trust may command all your guards and edit all your territories. They need the rank too.
