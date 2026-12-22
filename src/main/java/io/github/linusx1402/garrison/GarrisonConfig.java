@@ -44,6 +44,11 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue SETTLEMENT_RADIUS;
     public static final ModConfigSpec.IntValue MAX_RETURN_DISTANCE;
 
+    // Village buildings (weights in the vanilla village house pools, read when a server starts)
+    public static final ModConfigSpec.IntValue WEIGHT_BARRACKS;
+    public static final ModConfigSpec.IntValue WEIGHT_GUARD_TOWER;
+    public static final ModConfigSpec.IntValue WEIGHT_ARMOURY;
+
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
 
@@ -105,6 +110,14 @@ public final class GarrisonConfig {
                 .defineInRange("maxReturnDistance", 160, 16, 1024);
         b.pop();
 
+        b.comment("Weights of the garrison buildings in the house pools of new villages (plains, desert, savanna, taiga, snowy).",
+                "A vanilla house pool weighs 68 to 87 in total and most vanilla houses weigh 2. 0 turns a building off.",
+                "Read when a world or server starts; only newly generated villages are affected.").push("villageBuildings");
+        WEIGHT_BARRACKS = weight(b, "barracks", 2);
+        WEIGHT_GUARD_TOWER = weight(b, "guardTower", 1);
+        WEIGHT_ARMOURY = weight(b, "armoury", 1);
+        b.pop();
+
         SPEC = b.build();
     }
 
@@ -118,6 +131,10 @@ public final class GarrisonConfig {
 
     private static ModConfigSpec.IntValue chase(ModConfigSpec.Builder b, String name, int def) {
         return b.defineInRange(name, def, 0, 128);
+    }
+
+    private static ModConfigSpec.IntValue weight(ModConfigSpec.Builder b, String name, int def) {
+        return b.defineInRange(name, def, 0, 50);
     }
 
     private GarrisonConfig() {}

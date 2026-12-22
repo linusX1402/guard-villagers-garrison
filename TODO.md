@@ -13,3 +13,13 @@ All art is a placeholder. Replace a file by overwriting it with the same name an
 | `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/role/post.png` | Post guard role icon | 16x16 | Transparent. Guard list and orders screen |
 | `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/role/patrol.png` | Patrol role icon | 16x16 | Transparent. Guard list and orders screen |
 | `src/main/resources/icon.png` | Mod icon | 128x128 | Shown in the mod list; set by `iconFile` in `neoforge.mods.toml` |
+
+## Village buildings (first cut)
+
+The 15 village buildings are a first cut: `src/main/resources/data/guardvillagersgarrison/structure/village/<biome>/<type>.nbt` with biome `plains`, `desert`, `savanna`, `taiga`, `snowy` and type `barracks`, `guard_tower`, `armoury`. Screenshots are in `docs/screenshots/structures/` (README there says how to retake them).
+
+- Never edit the files in `src/main/resources` directly; they are generated. Run `java tools/structures/GenStructures.java` in the repository root (JDK 25, no build needed). The script header explains where each piece comes from and has a `--dump` mode for checking a file.
+- The plains barracks is a hand build (`tools/structures/hand_built/plains_barracks.nbt`); the other four barracks are derived from it by swapping blocks per style. Towers and armouries are built in code in the same style.
+- To rework a piece by hand: in a creative world load it with a structure block (Load mode, name e.g. `guardvillagersgarrison:village/plains/guard_tower`), rebuild it, save it with a structure block and copy the file from the world's `generated/<namespace>/structure/` folder to `tools/structures/hand_built/<biome>_<type>.nbt`. The script then uses it as the base of that piece. A hand build of a tower or armoury must contain its own jigsaw and guard spawn markers; for a barracks the script adds them (check the coordinates in `barracks()`).
+- Keep when editing: the jigsaw (`minecraft:building_entrance`, pool `minecraft:empty`) on the doorstep at walking level pointing out of the building, the floor layer at y=0, and the guard spawn markers as data structure blocks with metadata `guardvillagersgarrison:guard_spawn`.
+- Still open: nothing reads the guard spawn markers yet; a barracks cannot be limited to one per village; savanna and taiga barracks are plain block swaps without an own touch; the barracks beds can be claimed by villagers.
