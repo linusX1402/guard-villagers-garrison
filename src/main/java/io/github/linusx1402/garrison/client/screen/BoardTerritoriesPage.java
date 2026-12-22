@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.client.screen;
 
+import io.github.linusx1402.garrison.client.screen.map.TerritoryMapWidget;
 import io.github.linusx1402.garrison.client.screen.widget.IconButton;
 import io.github.linusx1402.garrison.client.screen.widget.InkText;
 import io.github.linusx1402.garrison.client.screen.widget.SpriteButton;
@@ -81,15 +82,35 @@ final class BoardTerritoriesPage {
         }
         TerritoryEntry chosen = s.territories().stream().filter(t -> t.territory().id().equals(c.selectedTerritory)).findFirst().orElse(null);
         int dx = c.detailX();
+        int dy0 = rows.isEmpty() ? c.top() : map(c, s, chosen, dx, c.top(), c.detailW());
         if (chosen != null) {
-            detail(c, chosen, s, dx, c.detailW());
+            detail(c, chosen, s, dx, dy0, c.detailW());
         } else if (!rows.isEmpty()) {
-            int dy = Ui.text(host, dx, c.top(), c.detailW(), Component.translatable(K + "pick_territory").withStyle(ChatFormatting.BOLD));
+            int dy = Ui.text(host, dx, dy0, c.detailW(), Component.translatable(K + "pick_territory").withStyle(ChatFormatting.BOLD));
             Ui.text(host, dx, dy, c.detailW(), Component.translatable(K + "pick_territory_how"), Theme.MUTED);
         } else {
             int dy = Ui.text(host, dx, c.top(), c.detailW(), Component.translatable(K + "territory_header").withStyle(ChatFormatting.BOLD));
             Ui.text(host, dx, dy, c.detailW(), Component.translatable(K + "territory_steps"), Theme.MUTED);
         }
+    }
+
+    private static final int MAP_MAX = 110;
+    private static final int MAP_MIN = 64;
+
+    /**
+     * The read-only map above the details: a square of at most {@link #MAP_MAX} px (less when the column or the room
+     * is smaller), or a muted note when fewer than {@link #MAP_MIN} px fit. Returns the y below it.
+     */
+    private static int map(BoardContext c, BoardSnapshot s, TerritoryEntry chosen, int x, int top, int w) {
+        Host host = c.host();
+        int room = host.contentBottom() - top - TerritoryMapWidget.LEGEND_H - 2;
+        int size = Math.min(Math.min(w, MAP_MAX), room);
+        if (size < MAP_MIN) {
+            return Ui.text(host, x, top, w, Component.translatable(K + "map.too_small"), Theme.MUTED) + 2;
+        }
+        int mapX = x + (w - size) / 2;
+        host.add(new TerritoryMapWidget(host.font(), mapX, top, size, c.terrain, s.territories(), chosen == null ? -1 : s.territories().indexOf(chosen), s.centre()));
+        return top + size + TerritoryMapWidget.LEGEND_H + 4;
     }
 
     /** "2 areas · 1 post": short enough for a list row; the patrol count is in the detail and the tooltip. */
@@ -105,11 +126,7 @@ final class BoardTerritoriesPage {
                 .append(" · ").append(Component.translatable(K + "count.patrol", patrol));
     }
 
-    /** The details of one territory. Self-contained: M4 puts the map above it by passing a lower {@code top}. */
-    private static void detail(BoardContext c, TerritoryEntry entry, BoardSnapshot s, int x, int w) {
-        detail(c, entry, s, x, c.top(), w);
-    }
-
+    /** The details of one territory, starting at {@code top} (below the map). Returns the y below them. */
     static int detail(BoardContext c, TerritoryEntry entry, BoardSnapshot s, int x, int top, int w) {
         Host host = c.host();
         var t = entry.territory();

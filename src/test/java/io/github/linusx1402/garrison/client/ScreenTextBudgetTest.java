@@ -171,4 +171,19 @@ class ScreenTextBudgetTest {
         }
         assertTrue(bad.isEmpty(), "help texts that do not fit: " + bad);
     }
+
+    /** The map legend is one line under a map as narrow as 110 px: its three words and the tooltips stay short. */
+    @Test
+    void mapTextsAreShort() throws Exception {
+        final int legendPx = 110 - (8 + 3) * 2 - 13 - 2 * 7;
+        List<String> bad = new ArrayList<>();
+        int legend = 0;
+        for (var e : lang().entrySet()) {
+            String key = e.getKey();
+            if (key.startsWith(SCREEN + "board.map.legend.")) legend += width(e.getValue().getAsString());
+            if (key.startsWith(SCREEN + "board.map.tip.") && e.getValue().getAsString().length() > 40) bad.add(key + " is too long for a tooltip line");
+        }
+        if (legend > 3 * legendPx) bad.add("legend labels need " + legend + " px, the line has " + 3 * legendPx);
+        assertTrue(bad.isEmpty(), "map texts that do not fit: " + bad);
+    }
 }

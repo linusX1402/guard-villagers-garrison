@@ -23,6 +23,8 @@ final class BoardContext {
     String renameName = "";
     String trustName = "";
     boolean confirmDelete;
+    /** The territory map's terrain image: lives with the screen, closed in {@code removed()}. */
+    final io.github.linusx1402.garrison.client.screen.map.MapTerrain terrain = new io.github.linusx1402.garrison.client.screen.map.MapTerrain();
 
     BoardContext(BoardScreen screen, BoardViewPayload view) {
         this.screen = screen;

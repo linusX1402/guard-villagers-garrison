@@ -53,6 +53,12 @@ public final class BoardScreen extends GarrisonScreen {
         rebuild();
     }
 
+    @Override
+    public void removed() {
+        ctx.terrain.close();
+        super.removed();
+    }
+
     void open(Page next) {
         page = next;
         ctx.confirmDelete = false;
