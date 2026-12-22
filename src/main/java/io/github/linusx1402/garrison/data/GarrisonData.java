@@ -4,6 +4,8 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.model.LogEntry;
+import io.github.linusx1402.garrison.model.LogKind;
 import io.github.linusx1402.garrison.model.PlayerStanding;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.SettlementKind;
@@ -33,12 +35,26 @@ public final class GarrisonData extends SavedData {
                 PlayerStanding.CODEC.fieldOf("standing").forGetter(StandingEntry::standing)).apply(i, StandingEntry::new));
     }
 
+    private record LogKey(UUID player, UUID settlement) {}
+
+    private record ActivityEntry(UUID player, UUID settlement, List<LogEntry> entries) {
+        static final Codec<ActivityEntry> CODEC = RecordCodecBuilder.create(i -> i.group(
+                UUIDUtil.CODEC.fieldOf("player").forGetter(ActivityEntry::player),
+                UUIDUtil.CODEC.fieldOf("settlement").forGetter(ActivityEntry::settlement),
+                LogEntry.CODEC.listOf().fieldOf("entries").forGetter(ActivityEntry::entries)).apply(i, ActivityEntry::new));
+    }
+
     public static final Codec<GarrisonData> CODEC = RecordCodecBuilder.create(i -> i.group(
             Settlement.CODEC.listOf().optionalFieldOf("settlements", List.of()).forGetter(d -> List.copyOf(d.settlements.values())),
             Territory.CODEC.listOf().optionalFieldOf("territories", List.of()).forGetter(d -> List.copyOf(d.territories.values())),
             StandingEntry.CODEC.listOf().optionalFieldOf("standings", List.of()).forGetter(d -> {
                 List<StandingEntry> out = new ArrayList<>();
                 d.standings.forEach((id, s) -> out.add(new StandingEntry(id, s)));
+                return out;
+            }),
+            ActivityEntry.CODEC.listOf().optionalFieldOf("activity_log", List.of()).forGetter(d -> {
+                List<ActivityEntry> out = new ArrayList<>();
+                d.activity.forEach((k, v) -> out.add(new ActivityEntry(k.player(), k.settlement(), v)));
                 return out;
             })).apply(i, GarrisonData::new));
 
@@ -48,13 +64,18 @@ public final class GarrisonData extends SavedData {
     private final Map<UUID, Settlement> settlements = new LinkedHashMap<>();
     private final Map<UUID, Territory> territories = new LinkedHashMap<>();
     private final Map<UUID, PlayerStanding> standings = new LinkedHashMap<>();
+    private final Map<LogKey, List<LogEntry>> activity = new LinkedHashMap<>();
 
     public GarrisonData() {}
 
-    private GarrisonData(List<Settlement> settlements, List<Territory> territories, List<StandingEntry> standings) {
+    private GarrisonData(List<Settlement> settlements, List<Territory> territories, List<StandingEntry> standings,
+                         List<ActivityEntry> activityLog) {
         settlements.forEach(s -> this.settlements.put(s.id(), s));
         territories.forEach(t -> this.territories.put(t.id(), t));
         standings.forEach(e -> this.standings.put(e.player(), e.standing()));
+        activityLog.forEach(e -> {
+            if (!e.entries().isEmpty()) this.activity.put(new LogKey(e.player(), e.settlement()), List.copyOf(e.entries()));
+        });
     }
 
     public static GarrisonData get(MinecraftServer server) {
@@ -149,5 +170,17 @@ public final class GarrisonData extends SavedData {
         if (before.commander() && !after.commander()) after = after.withCommander(true);
         standings.put(player, after);
         setDirty();
+    }
+
+    /** Adds one event to the player's recent activity in the settlement; same-kind events close in time merge. */
+    public void recordActivity(UUID player, UUID settlement, LogKind kind, double amount, long gameTime) {
+        activity.compute(new LogKey(player, settlement),
+                (k, log) -> List.copyOf(LogEntry.record(log == null ? List.of() : log, kind, amount, gameTime)));
+        setDirty();
+    }
+
+    /** The player's own recent activity in the settlement, newest first. */
+    public List<LogEntry> recentActivity(UUID player, UUID settlement) {
+        return activity.getOrDefault(new LogKey(player, settlement), List.of());
     }
 }

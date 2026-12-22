@@ -5,6 +5,7 @@ import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Activity;
+import io.github.linusx1402.garrison.model.LogKind;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.settlement.SettlementDetector;
@@ -70,10 +71,10 @@ public final class ReputationEvents {
                 // Paid in onConversion, which knows the real source; the cure event fires first.
                 if (target instanceof Entity villager) PENDING_CURES.put(villager, player);
             } else if (type == ReputationEventType.VILLAGER_HURT) {
-                crime(player, type.toString(), GarrisonConfig.PENALTY_HURT.get());
+                crime(player, type.toString(), GarrisonConfig.PENALTY_HURT.get(), LogKind.HURT_VILLAGER, target);
             } else if (type == ReputationEventType.VILLAGER_KILLED) {
                 // Reported once per witness; the dedupe turns that into one penalty.
-                crime(player, type.toString(), GarrisonConfig.PENALTY_KILL.get());
+                crime(player, type.toString(), GarrisonConfig.PENALTY_KILL.get(), LogKind.KILL_VILLAGER, target);
             }
         } catch (RuntimeException e) {
             LOGGER.error("Garrison could not process reputation event {}", type, e);
@@ -86,9 +87,13 @@ public final class ReputationEvents {
         ReputationService.reward(player, activity, settlementAt(level, at));
     }
 
-    private static void crime(ServerPlayer player, String kind, double penalty) {
+    private static void crime(ServerPlayer player, String kind, double penalty, LogKind logKind, Object victim) {
         if (!firstThisTick(player, kind)) return;
-        ReputationService.penalize(player, penalty);
+        Optional<UUID> settlement = Optional.empty();
+        if (logKind != null && victim instanceof Entity e && e.level() instanceof ServerLevel level && ReputationService.isEligible(player)) {
+            settlement = settlementAt(level, e.blockPosition());
+        }
+        ReputationService.penalize(player, penalty, settlement, logKind);
     }
 
     private static boolean firstThisTick(ServerPlayer player, String kind) {
@@ -110,7 +115,7 @@ public final class ReputationEvents {
         LivingEntity dead = event.getEntity();
         try {
             if (dead instanceof Guard) {
-                crime(player, "guard_killed", GarrisonConfig.PENALTY_KILL.get());
+                crime(player, "guard_killed", GarrisonConfig.PENALTY_KILL.get(), LogKind.KILL_GUARD, dead);
             } else if (isEarnedHostileKill(level, dead)) {
                 Optional<UUID> settlement = settlementAt(level, dead.blockPosition());
                 if (settlement.isPresent()) ReputationService.reward(player, Activity.HOSTILE_KILL, settlement);
@@ -170,7 +175,7 @@ public final class ReputationEvents {
     static void onGuardHurt(LivingDamageEvent.Post event) {
         if (!(event.getEntity() instanceof Guard)) return;
         if (!(event.getSource().getEntity() instanceof ServerPlayer player)) return;
-        crime(player, "guard_hurt", GarrisonConfig.PENALTY_HURT.get());
+        crime(player, "guard_hurt", GarrisonConfig.PENALTY_HURT.get(), null, null);
     }
 
     /** The stat event carries the new total and fires for every write, so only a real increase counts. */

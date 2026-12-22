@@ -3,6 +3,8 @@ package io.github.linusx1402.garrison.model;
 /** Size limits from the plan, applied to every network list and string. */
 public final class Limits {
     public static final int NAME_LENGTH = 32;
+    /** Recent-activity lines kept per player and settlement. */
+    public static final int ACTIVITY_LOG = 8;
 
     /** Trims and cuts a typed name to the maximum, so a programmatic EditBox.setValue can never send too much. */
     public static String clampName(String name) {

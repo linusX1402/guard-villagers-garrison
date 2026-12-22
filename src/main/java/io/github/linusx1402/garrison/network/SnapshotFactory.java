@@ -43,7 +43,8 @@ public final class SnapshotFactory {
                 : Optional.ofNullable(baton.get(ModDataComponents.ACTIVE_TERRITORY.get()));
         return new BoardSnapshot(ReputationService.progress(player), settlement.id(), settlement.kind(), settlement.center(),
                 territories(player, data, data.territoriesOf(settlement.id())), !baton.isEmpty(), active,
-                guards(player, level, data, settlement), trusted(server, data, player.getUUID()));
+                guards(player, level, data, settlement), trusted(server, data, player.getUUID()),
+                data.recentActivity(player.getUUID(), settlement.id()));
     }
 
     public static GuardOrdersSnapshot orders(ServerPlayer player, Guard guard) {

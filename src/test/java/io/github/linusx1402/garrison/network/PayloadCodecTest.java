@@ -6,6 +6,8 @@ import io.github.linusx1402.garrison.model.AreaEntry;
 import io.github.linusx1402.garrison.model.CircleArea;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Limits;
+import io.github.linusx1402.garrison.model.LogEntry;
+import io.github.linusx1402.garrison.model.LogKind;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.RectArea;
 import io.github.linusx1402.garrison.model.SettlementKind;
@@ -98,7 +100,8 @@ class PayloadCodecTest {
                 GuardEntry.Relation.OTHER, true, false, true);
         BoardSnapshot snapshot = new BoardSnapshot(new RankProgress(120.5, 100, 7, 25, false, false, true), A,
                 SettlementKind.BOARD, new BlockPos(9, 64, -9), List.of(new TerritoryEntry(territory(1), "Alex", true)),
-                true, Optional.of(B), List.of(guard), List.of(new TrustEntry(B, "Steve")));
+                true, Optional.of(B), List.of(guard), List.of(new TrustEntry(B, "Steve")),
+                List.of(new LogEntry(LogKind.TRADE, 3, 6.5, 123456L), new LogEntry(LogKind.KILL_GUARD, 1, -20, 99L)));
         assertEquals(snapshot, roundTrip(BoardSnapshot.STREAM_CODEC, snapshot));
         BoardViewPayload view = new BoardViewPayload(new BlockPos(1, 2, 3), snapshot, true);
         assertEquals(view, roundTrip(BoardViewPayload.STREAM_CODEC, view));

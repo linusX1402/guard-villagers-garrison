@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.network;
 
+import io.github.linusx1402.garrison.model.LogEntry;
 import io.github.linusx1402.garrison.model.SettlementKind;
 import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.reputation.RankProgress;
@@ -17,11 +18,12 @@ import net.minecraft.network.codec.StreamCodec;
  * reputation or trust list is ever included.
  *
  * @param activeTerritory the territory stored on a baton in the viewer's inventory, if any
+ * @param recent the viewer's own recent activity in this settlement, newest first, at most {@link Limits#ACTIVITY_LOG}
  * @param guards loaded guards of the settlement plus the viewer's own nearby guards, at most {@link NetLimits#LISTED_GUARDS}
  */
 public record BoardSnapshot(RankProgress rank, UUID settlementId, SettlementKind kind, BlockPos centre,
                             List<TerritoryEntry> territories, boolean hasBaton, Optional<UUID> activeTerritory,
-                            List<GuardEntry> guards, List<TrustEntry> trusted) {
+                            List<GuardEntry> guards, List<TrustEntry> trusted, List<LogEntry> recent) {
     static final StreamCodec<ByteBuf, RankProgress> RANK_CODEC = StreamCodec.composite(
             ByteBufCodecs.DOUBLE, RankProgress::reputation,
             ByteBufCodecs.DOUBLE, RankProgress::threshold,
@@ -42,5 +44,6 @@ public record BoardSnapshot(RankProgress rank, UUID settlementId, SettlementKind
             ActionCodecs.OPTIONAL_UUID, BoardSnapshot::activeTerritory,
             GuardEntry.STREAM_CODEC.apply(ByteBufCodecs.list(NetLimits.LISTED_GUARDS)), BoardSnapshot::guards,
             TrustEntry.STREAM_CODEC.apply(ByteBufCodecs.list(NetLimits.TRUSTED_PLAYERS)), BoardSnapshot::trusted,
+            LogEntry.STREAM_CODEC.apply(ByteBufCodecs.list(Limits.ACTIVITY_LOG)), BoardSnapshot::recent,
             BoardSnapshot::new);
 }
