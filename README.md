@@ -23,8 +23,9 @@ Guards without orders stay around their village.
 
 ## Garrison Board
 
-Craft it from 6 planks, 2 paper and an iron sword (sword in the middle, paper beside it). Right-click it to see your standing, the guards,
-the territories and your trust list. Place it in a village to manage that village, or anywhere else, such as a castle,
+Craft it from 6 planks, 2 paper and an iron sword (sword in the middle, paper beside it). Right-click it to open an overview with five cards:
+Standing (reputation, rank and the next step), Guards (the list, orders and assignments), Territories (areas, posts and patrol points),
+Trust (players who may command your guards) and Help. Each page has a back button. Place it in a village to manage that village, or anywhere else, such as a castle,
 to found a settlement of its own.
 
 Players you trust may command all your guards and edit all your territories. They need the rank too.
@@ -79,6 +80,8 @@ Needs JDK 25.
 ```
 
 `runClientBackground` is for automated checks while you work. It has its own worlds and options in `runs/clientBackground`.
+
+To screenshot the UI at two window sizes, put a line such as `m1 myworld` into `runs/clientBackground/uishots.txt` and start `runClientBackground`. The driver (`UiShotDriver`) runs once, writes the pictures and quits.
 
 Guard Villagers is fetched from Modrinth Maven and is never bundled. Design decisions are in `DECISIONS.md`,
 placeholder textures in `TODO.md`.

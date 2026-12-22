@@ -1,6 +1,6 @@
 # TODO
 
-All art is a placeholder. Replace a file by overwriting it with the same name and size, then reload resources in game with F3+T (the mod icon needs a rebuild).
+All art is a placeholder. Replace a file by overwriting it with the same name and size, then reload resources in game with F3+T (the mod icon needs a rebuild). Nine-slice sprites keep their `.png.mcmeta`, which holds the border sizes. Keep the border from the Notes column if you change a size.
 
 | File | Purpose | Size | Notes |
 |---|---|---|---|

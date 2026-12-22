@@ -62,7 +62,8 @@ Later: dormant follower recovery, mounted guards, barracks structure, patrol pai
 - Areas: rectangle from two corners, or circle from center and scrolled radius. Sneak-scroll switches mode. Height is adjustable.
 
 - All UI text must be fully readable at GUI scales 2, 3, 4 and auto and at the 320x240 minimum: it wraps or scrolls. Only guard, player and territory names may be shortened, with the full name in a tooltip.
-- The screens draw their own panel instead of a fixed background texture, so they fit small windows.
+- The screens use GUI sprites in the vanilla GUI atlas with nine-slice scaling (parchment panel, wooden title bar, banner), so the panel still adapts to the window. Icons are vanilla item stacks.
+- The board opens on an overview hub with cards for Standing, Guards, Territories, Trust and Help. Each sub-page has a back button.
 - The action-bar messages of this mod are drawn by an own HUD layer that wraps. Messages from vanilla and other mods are left alone; the newest message wins.
 
 ## Guard behaviour
