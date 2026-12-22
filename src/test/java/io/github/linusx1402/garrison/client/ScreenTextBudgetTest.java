@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 /**
  * Guards the screens against cut-off text without needing a client: the fixed lang strings are measured with a
  * worst-case glyph width (7 px; the vanilla font advances 6 px at most for ASCII) against the space the layout
- * gives them at the smallest panel (312 px wide: content 284, list column 127, detail column 151, menu card text column 120).
+ * gives them at the smallest panel (312 px wide: content 284, list column 127, detail column 151, menu card text column 123).
  * Wrapped text may use as many lines as it needs; it only must not contain a word wider than its column.
  * Buttons never wrap, so their labels must fit one detail column. Status lines have three rows of 300 px.
  */
@@ -24,8 +24,8 @@ class ScreenTextBudgetTest {
     private static final int PAD = 12;
     private static final int DETAIL_COLUMN = 151;
     private static final int LIST_COLUMN = 127;
-    /** Text column of a menu card in the two-column hub (151 px column minus icon and padding). */
-    private static final int CARD_TEXT_COLUMN = 120;
+    /** Text column of a menu card in the two-column hub (160 px right column of the hub minus icon and padding). */
+    private static final int CARD_TEXT_COLUMN = 123;
     /** A card description wraps to two lines; real glyphs average about 5.5 px, and wrapping wastes a tenth. */
     private static final int CARD_DESC_MAX_PX = 2 * CARD_TEXT_COLUMN * 9 / 10;
     private static final int STATUS_ROWS_PX = 3 * 300;

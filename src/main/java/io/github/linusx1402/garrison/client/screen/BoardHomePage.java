@@ -1,8 +1,10 @@
 package io.github.linusx1402.garrison.client.screen;
 
+import io.github.linusx1402.garrison.client.screen.widget.InsetPanel;
 import io.github.linusx1402.garrison.client.screen.widget.MenuCard;
 import io.github.linusx1402.garrison.client.screen.widget.ProgressBar;
 import io.github.linusx1402.garrison.reputation.RankProgress;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -17,13 +19,14 @@ final class BoardHomePage {
     /** Content narrower than this stacks the columns. */
     static final int TWO_COLUMNS_FROM = 280;
     private static final int GAP = 6;
-    private static final int CARD_GAP = 3;
+    private static final int CARD_GAP = 2;
+    private static final int INSET_PAD = 4;
 
     private BoardHomePage() {}
 
     static ItemStack icon(BoardScreen.Page page) {
         return new ItemStack(switch (page) {
-            case STANDING -> Items.GOLDEN_HELMET;
+            case STANDING -> Items.SHIELD;
             case GUARDS -> Items.IRON_HELMET;
             case TERRITORIES -> Items.FILLED_MAP;
             case TRUST -> Items.EMERALD;
@@ -33,12 +36,11 @@ final class BoardHomePage {
     }
 
     static void build(BoardContext c) {
-        Host host = c.host();
         int x = c.x();
         int w = c.w();
         int top = c.top();
         boolean wide = w >= TWO_COLUMNS_FROM;
-        int leftW = wide ? c.listW() : w;
+        int leftW = wide ? w * 2 / 5 : w;
         int y = summary(c, x, top, leftW);
         if (wide) {
             cards(c, x + leftW + GAP, top, w - leftW - GAP);
@@ -47,33 +49,40 @@ final class BoardHomePage {
         }
     }
 
-    private static int summary(BoardContext c, int x, int y, int w) {
+    /** The settlement and your standing, in an inset block. Returns the y below it. */
+    private static int summary(BoardContext c, int x, int top, int w) {
         Host host = c.host();
         Font font = host.font();
         RankProgress r = c.snap().rank();
         var centre = c.snap().centre();
-        y = Ui.text(host, x, y, w, Component.translatable(K + "home.settlement"), Theme.MUTED);
-        y = Ui.text(host, x, y, w, Component.translatable(K + "home.where", Component.translatable(K + "kind." + c.snap().kind().getSerializedName()),
-                centre.getX(), centre.getY(), centre.getZ()));
-        y += 3;
-        y = Ui.text(host, x, y, w, Component.translatable(K + "home.reputation"), Theme.MUTED);
-        Component numbers = Component.translatable(K + "home.numbers", Ui.number(r.reputation()), Ui.number(r.threshold()));
-        host.add(new ProgressBar(font, x, y, w, 12, BoardStandingPage.fraction(r), numbers,
+        InsetPanel panel = host.add(new InsetPanel(x, top, w, 20));
+        int ix = x + INSET_PAD;
+        int iw = w - 2 * INSET_PAD;
+        int y = top + INSET_PAD;
+        String kind = c.snap().kind().getSerializedName();
+        y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.kind." + kind).withStyle(ChatFormatting.BOLD));
+        y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.where", centre.getX(), centre.getY(), centre.getZ()), Theme.MUTED);
+        y += 2;
+        y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.reputation", Ui.whole(r.reputation()), Ui.whole(r.threshold())), Theme.MUTED);
+        host.add(new ProgressBar(font, ix, y, iw, 9, BoardStandingPage.fraction(r), null,
                 Component.translatable(K + "reputation", Ui.number(r.reputation()), Ui.number(r.threshold()),
                         Component.translatable(r.reputationMet() ? K + "reached" : K + "not_yet"))));
-        y += 16;
-        y = Ui.text(host, x, y, w, Component.translatable(K + "home.rank"), Theme.MUTED);
+        y += 13;
+        y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.rank"), Theme.MUTED);
         if (r.commander()) {
-            y = Ui.text(host, x, y, w, Component.translatable(K + "rank_commander"), Theme.POSITIVE);
-            y = Ui.text(host, x, y, w, Component.translatable(K + "home.commander_note"));
+            y = Ui.text(host, ix, y, iw, Component.translatable(K + "rank_commander"), Theme.POSITIVE);
+            y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.next.commander"));
         } else if (r.mayConfirm()) {
-            y = Ui.text(host, x, y, w, Component.translatable(K + "rank_ready"), Theme.POSITIVE);
-            y = Ui.text(host, x, y, w, Component.translatable(K + "home.ready_note"));
+            y = Ui.text(host, ix, y, iw, Component.translatable(K + "rank_ready"), Theme.POSITIVE);
+            y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.next.ready"));
         } else {
-            y = Ui.text(host, x, y, w, Component.translatable(K + "rank_none"));
+            y = Ui.text(host, ix, y, iw, Component.translatable(K + "rank_none"));
             String missing = !r.reputationMet() && !r.serviceMet() ? "both" : !r.reputationMet() ? "reputation" : "service";
-            y = Ui.text(host, x, y, w, Component.translatable(K + "home.missing." + missing));
+            String more = Ui.whole(Math.ceil(r.threshold() - r.reputation()));
+            y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.next." + missing, more));
         }
+        y += INSET_PAD - 2;
+        panel.fitHeight(y - top);
         return y;
     }
 

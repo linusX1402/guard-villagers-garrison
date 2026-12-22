@@ -74,6 +74,16 @@ public final class BoardScreen extends GarrisonScreen {
         open(Page.HOME);
     }
 
+    /** Escape on a sub-page goes back to the hub; on the hub it closes. */
+    @Override
+    public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        if (event.isEscape() && page != Page.HOME) {
+            open(Page.HOME);
+            return true;
+        }
+        return super.keyPressed(event);
+    }
+
     @Override
     protected boolean isGone() {
         var mc = minecraft;

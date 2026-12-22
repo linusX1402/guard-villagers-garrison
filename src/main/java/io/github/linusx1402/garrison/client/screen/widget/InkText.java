@@ -17,6 +17,7 @@ public class InkText extends AbstractWidget {
     private final Font font;
     private int colour;
     private int maxLines = Integer.MAX_VALUE;
+    private boolean shadow;
     private List<FormattedCharSequence> lines;
 
     public InkText(Font font, int x, int y, int width, Component text) {
@@ -42,6 +43,12 @@ public class InkText extends AbstractWidget {
         return this;
     }
 
+    /** Draws the text with a drop shadow (light ink on the dark title bar). */
+    public InkText shadow(boolean shadow) {
+        this.shadow = shadow;
+        return this;
+    }
+
     /** Shows at most this many lines (the rest is cut). */
     public InkText maxLines(int maxLines) {
         this.maxLines = maxLines;
@@ -58,7 +65,7 @@ public class InkText extends AbstractWidget {
     @Override
     protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
         for (int i = 0; i < lines.size(); i++) {
-            graphics.text(font, lines.get(i), getX(), getY() + i * LINE, colour, false);
+            graphics.text(font, lines.get(i), getX(), getY() + i * LINE, colour, shadow);
         }
     }
 

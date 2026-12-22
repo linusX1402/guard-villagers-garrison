@@ -89,7 +89,7 @@ abstract class GarrisonScreen extends Screen implements Host {
                     Component.translatable("screen.guardvillagersgarrison.back"), b -> onBack()));
             titleX += closeSize + 4;
         }
-        add(new InkText(font, titleX, barY + (Theme.TITLE_BAR_H - 8) / 2 + 1, closeX - 4 - titleX, titleText(), Theme.TITLE).maxLines(1));
+        add(new InkText(font, titleX, barY + (Theme.TITLE_BAR_H - 8) / 2 + 1, closeX - 4 - titleX, titleText(), Theme.TITLE).shadow(true).maxLines(1));
         contentTop = buildHeader();
         int statusRows = Math.max(1, Math.min(STATUS_ROWS, font.split(status, pw - 16).size()));
         statusRowsShown = statusRows;

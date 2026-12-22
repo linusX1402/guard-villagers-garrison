@@ -124,6 +124,11 @@ final class Ui {
         return Component.translatable("screen.guardvillagersgarrison.role." + role.name().toLowerCase(Locale.ROOT));
     }
 
+    /** A reputation value as a whole number (rounded down), for captions and hints. */
+    static String whole(double value) {
+        return String.format(Locale.ROOT, "%d", (long) Math.floor(value));
+    }
+
     static String number(double value) {
         return String.format(Locale.ROOT, "%.1f", value);
     }
