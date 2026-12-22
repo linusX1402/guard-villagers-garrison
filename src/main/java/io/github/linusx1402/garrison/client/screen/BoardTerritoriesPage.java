@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.function.IntUnaryOperator;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
@@ -82,9 +83,10 @@ final class BoardTerritoriesPage {
         }
         TerritoryEntry chosen = s.territories().stream().filter(t -> t.territory().id().equals(c.selectedTerritory)).findFirst().orElse(null);
         int dx = c.detailX();
-        int dy0 = rows.isEmpty() ? c.top() : map(c, s, chosen, dx, c.top(), c.detailW());
+        int dy0 = c.top();
+        if (chosen == null && !rows.isEmpty()) dy0 = map(c, s, null, dx, dy0, c.detailW());
         if (chosen != null) {
-            detail(c, chosen, s, dx, dy0, c.detailW());
+            detail(c, chosen, s, dx, dy0, c.detailW(), below -> map(c, s, chosen, dx, below, c.detailW()));
         } else if (!rows.isEmpty()) {
             int dy = Ui.text(host, dx, dy0, c.detailW(), Component.translatable(K + "pick_territory").withStyle(ChatFormatting.BOLD));
             Ui.text(host, dx, dy, c.detailW(), Component.translatable(K + "pick_territory_how"), Theme.MUTED);
@@ -98,19 +100,20 @@ final class BoardTerritoriesPage {
     private static final int MAP_MIN = 64;
 
     /**
-     * The read-only map above the details: a square of at most {@link #MAP_MAX} px (less when the column or the room
-     * is smaller), or a muted note when fewer than {@link #MAP_MIN} px fit. Returns the y below it.
+     * The read-only map: a square of at most {@link #MAP_MAX} px (less when the column is narrower), or a muted note
+     * when the column is narrower than {@link #MAP_MIN} px. It may reach below the visible area; the column scrolls.
+     * Returns the y below it.
      */
     private static int map(BoardContext c, BoardSnapshot s, TerritoryEntry chosen, int x, int top, int w) {
         Host host = c.host();
-        int room = host.contentBottom() - top - TerritoryMapWidget.LEGEND_H - 2;
-        int size = Math.min(Math.min(w, MAP_MAX), room);
+        int size = Math.min(w, MAP_MAX);
         if (size < MAP_MIN) {
             return Ui.text(host, x, top, w, Component.translatable(K + "map.too_small"), Theme.MUTED) + 2;
         }
         int mapX = x + (w - size) / 2;
-        host.add(new TerritoryMapWidget(host.font(), mapX, top, size, c.terrain, s.territories(), chosen == null ? -1 : s.territories().indexOf(chosen), s.centre()));
-        return top + size + TerritoryMapWidget.LEGEND_H + 4;
+        var widget = new TerritoryMapWidget(host.font(), mapX, top, size, c.terrain, s.territories(), chosen == null ? -1 : s.territories().indexOf(chosen), s.centre());
+        host.add(widget);
+        return top + widget.getHeight() + 4;
     }
 
     /** "2 areas · 1 post": short enough for a list row; the patrol count is in the detail and the tooltip. */
@@ -126,8 +129,8 @@ final class BoardTerritoriesPage {
                 .append(" · ").append(Component.translatable(K + "count.patrol", patrol));
     }
 
-    /** The details of one territory, starting at {@code top} (below the map). Returns the y below them. */
-    static int detail(BoardContext c, TerritoryEntry entry, BoardSnapshot s, int x, int top, int w) {
+    /** The details of one territory, starting at {@code top}; {@code belowActions} places the map under the buttons. Returns the y below them. */
+    static int detail(BoardContext c, TerritoryEntry entry, BoardSnapshot s, int x, int top, int w, IntUnaryOperator belowActions) {
         Host host = c.host();
         var t = entry.territory();
         int colour = TerritoryColours.of(s.territories().indexOf(entry));
@@ -186,6 +189,9 @@ final class BoardTerritoriesPage {
             }).variant(SpriteButton.Variant.GREY));
         }
         y = Ui.buttons(host, x, y, w, del);
+
+        // The map sits below the actions, so Rename / Edit with baton / Delete are in view without scrolling.
+        y = belowActions.applyAsInt(y);
 
         // Marked places.
         y = Ui.text(host, x, y + 2, w, Component.translatable(K + "marked_header").withStyle(ChatFormatting.BOLD));

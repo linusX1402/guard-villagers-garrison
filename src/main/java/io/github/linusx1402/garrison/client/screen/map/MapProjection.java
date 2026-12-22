@@ -48,4 +48,53 @@ public record MapProjection(int centreX, int centreZ, int halfSize, int blocksPe
     public int worldZ(int pz) {
         return minZ() + pz * blocksPerPixel;
     }
+
+    /**
+     * The square part of the image that is shown: {@code span} blocks across from block ({@code minX}, {@code minZ}).
+     * The widget draws the matching region of the texture over its whole inner square.
+     */
+    public record View(int minX, int minZ, int span) {
+        /** Fraction 0..1 across the view of a world x (fractional blocks allowed). */
+        public double fractionX(double worldX) {
+            return (worldX - minX) / span;
+        }
+
+        public double fractionZ(double worldZ) {
+            return (worldZ - minZ) / span;
+        }
+
+        /** The world block under a fraction across the view. */
+        public int blockX(double fraction) {
+            return (int) Math.floor(minX + fraction * span);
+        }
+
+        public int blockZ(double fraction) {
+            return (int) Math.floor(minZ + fraction * span);
+        }
+    }
+
+    /** The whole image as the view. */
+    public View fullView() {
+        return new View(minX(), minZ(), 2 * halfSize);
+    }
+
+    /**
+     * The view for a box of blocks ({@code boxMaxX}/{@code boxMaxZ} exclusive): the box grown by {@code margin} on
+     * every side, made square and at least {@code minSpan} wide, centred on the box and moved back inside the image
+     * when it sticks out. Never wider than the image. The span is a multiple of {@code blocksPerPixel}.
+     */
+    public View view(int boxMinX, int boxMinZ, int boxMaxX, int boxMaxZ, int margin, int minSpan) {
+        int full = 2 * halfSize;
+        int x0 = boxMinX - margin;
+        int x1 = boxMaxX + margin;
+        int z0 = boxMinZ - margin;
+        int z1 = boxMaxZ + margin;
+        int span = Math.max(Math.max(x1 - x0, z1 - z0), minSpan);
+        span = Math.min(full, ((span + blocksPerPixel - 1) / blocksPerPixel) * blocksPerPixel);
+        int vx = Math.floorDiv(x0 + x1 - span, 2);
+        int vz = Math.floorDiv(z0 + z1 - span, 2);
+        vx = Math.max(minX(), Math.min(vx, minX() + full - span));
+        vz = Math.max(minZ(), Math.min(vz, minZ() + full - span));
+        return new View(vx, vz, span);
+    }
 }

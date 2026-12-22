@@ -45,6 +45,51 @@ class MapMathTest {
     }
 
     @Test
+    void viewIsTheBoxWithMarginCentredAndSquare() {
+        MapProjection p = new MapProjection(1000, 1000, 96, 1);
+        // box 60 wide, 20 high around x 990..1050, z 1000..1020; margin 8 -> 76 wide, centred on the box
+        MapProjection.View v = p.view(990, 1000, 1050, 1020, 8, 48);
+        assertEquals(76, v.span());
+        assertEquals(982, v.minX());
+        assertEquals(1010 - 38, v.minZ());
+        assertEquals(0.5, v.fractionX(1020), 1e-9);
+        assertEquals(0.0, v.fractionX(982), 1e-9);
+        assertEquals(1020, v.blockX(0.5));
+        assertEquals(982, v.blockX(0.0));
+    }
+
+    @Test
+    void viewHasAMinimumSpan() {
+        MapProjection p = new MapProjection(0, 0, 96, 1);
+        MapProjection.View v = p.view(0, 0, 1, 1, 8, 48);
+        assertEquals(48, v.span());
+        assertEquals(-24, v.minX());
+        assertEquals(24.5 / 48, v.fractionX(0.5), 1e-9);
+    }
+
+    @Test
+    void viewIsClampedToTheImage() {
+        MapProjection p = new MapProjection(0, 0, 96, 1);
+        // box far in the north-west corner: the view moves back inside
+        MapProjection.View corner = p.view(-96, -96, -90, -90, 8, 48);
+        assertEquals(-96, corner.minX());
+        assertEquals(-96, corner.minZ());
+        MapProjection.View east = p.view(90, 0, 96, 6, 8, 48);
+        assertEquals(96 - 48, east.minX());
+        // a box wider than the image shows the whole image
+        MapProjection.View all = p.view(-500, -10, 500, 10, 8, 48);
+        assertEquals(192, all.span());
+        assertEquals(-96, all.minX());
+        assertEquals(p.fullView(), all);
+    }
+
+    @Test
+    void viewSpanIsAMultipleOfBlocksPerPixel() {
+        MapProjection p = new MapProjection(0, 0, 96, 4);
+        assertEquals(0, p.view(0, 0, 3, 3, 8, 50).span() % 4);
+    }
+
+    @Test
     void landBrightnessFollowsTheNorthNeighbour() {
         // (px + pz) even: dither -0.2, odd: +0.2
         assertEquals(Shade.NORMAL, MapShading.land(64, 64, 0, 0));
