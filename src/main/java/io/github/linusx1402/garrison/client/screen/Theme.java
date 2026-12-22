@@ -48,6 +48,8 @@ public final class Theme {
     // Ink (text on parchment is drawn without shadow)
     public static final int TEXT = 0xFF3B2A1A;
     public static final int MUTED = 0xFF6B5B45;
+    /** Guide headings: a deep amber-brown that stands out from body ink. */
+    public static final int HEADING = 0xFF8A4B14;
     public static final int TITLE = 0xFFF2E6C8;
     public static final int POSITIVE = 0xFF2E7D32;
     public static final int NEGATIVE = 0xFFB5413A;
