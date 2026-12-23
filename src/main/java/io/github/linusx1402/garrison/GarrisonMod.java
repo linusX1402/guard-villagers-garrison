@@ -5,6 +5,7 @@ import io.github.linusx1402.garrison.registry.ModBlocks;
 import io.github.linusx1402.garrison.registry.ModCreativeTabs;
 import io.github.linusx1402.garrison.registry.ModDataComponents;
 import io.github.linusx1402.garrison.registry.ModItems;
+import io.github.linusx1402.garrison.worldgen.BaseGuardSpawns;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -21,5 +22,6 @@ public class GarrisonMod {
         ModDataComponents.DATA_COMPONENTS.register(modBus);
         ModCreativeTabs.CREATIVE_TABS.register(modBus);
         container.registerConfig(ModConfig.Type.LOCAL, GarrisonConfig.SPEC);
+        BaseGuardSpawns.listenToBaseConfig();
     }
 }

@@ -4,6 +4,8 @@ import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.ai.DutyGoal;
 import io.github.linusx1402.garrison.ai.DutyState;
 import io.github.linusx1402.garrison.ai.DutyZone;
+import io.github.linusx1402.garrison.ai.GuardNavigation;
+import io.github.linusx1402.garrison.ai.GuardSpearGoal;
 import io.github.linusx1402.garrison.ai.LeashGoal;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.*;
@@ -15,6 +17,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestData;
@@ -23,18 +26,29 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.PoiTypeTags;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.LadderBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -64,6 +78,14 @@ public final class DutyGameTests {
         register(event, "duty_out_of_reach_not_targeted", 400, DutyGameTests::outOfReachNotTargeted);
         register(event, "duty_base_patrol_suspends", 300, DutyGameTests::basePatrolSuspends);
         register(event, "duty_goals_added_once", 40, DutyGameTests::goalsAddedOnce);
+        register(event, "duty_ladder_up", 1200, DutyGameTests::ladderUp);
+        register(event, "duty_ladder_down", 1200, DutyGameTests::ladderDown);
+        register(event, "duty_door_swap", 1500, DutyGameTests::doorSwap);
+        register(event, "duty_stuck_patrol_moves_on", 1000, DutyGameTests::stuckPatrolMovesOn);
+        register(event, "duty_spear_charges_repeatedly", 800, DutyGameTests::spearChargesRepeatedly);
+        register(event, "duty_spear_aims_level", 200, DutyGameTests::spearAimsLevel);
+        register(event, "duty_unstuck_hop_around_wall", 600, DutyGameTests::unstuckAroundWall);
+        register(event, "duty_unstuck_detour_resumes", 800, DutyGameTests::unstuckDetourResumes);
         register(event, "duty_dangling_ids_repaired", 100, DutyGameTests::danglingIdsRepaired);
         register(event, "duty_offline_leader_holds", 600, DutyGameTests::offlineLeaderHolds);
         register(event, "duty_present_leader_suspends", 300, DutyGameTests::presentLeaderSuspends);
@@ -314,7 +336,206 @@ public final class DutyGameTests {
         List<Goal> goals = guard.goalSelector.getAvailableGoals().stream().map(WrappedGoal::getGoal).toList();
         a.check(goals.stream().filter(DutyGoal.class::isInstance).count() == 1, "one duty goal");
         a.check(goals.stream().filter(LeashGoal.class::isInstance).count() == 1, "one leash goal");
+        a.check(goals.stream().filter(Guard.GuardMeleeGoal.class::isInstance).count() == 1, "one melee goal, the slower chase");
+        a.check(goals.stream().filter(GuardSpearGoal.class::isInstance).count() == 1, "one spear goal of the aiming class");
+        a.check(goals.stream().filter(Guard.PassiveMobSpearUseGoal.class::isInstance).count() == 1, "no spear goal of the base class besides it");
+        a.check(guard.getNavigation() instanceof GuardNavigation, "ladder navigation: " + guard.getNavigation().getClass());
         a.succeed();
+    }
+
+    /** A solid 3x3 tower with a ladder on its west face; the top is reachable only by the ladder. Returns the top centre. */
+    private static BlockPos ladderTower(Arena a, int x, int height) {
+        BlockPos base = a.at(x, 0);
+        for (BlockPos pos : BlockPos.betweenClosed(base.offset(-12, -1, -4), base.offset(4, height + 3, 4))) {
+            a.level.setBlockAndUpdate(pos, pos.getY() < base.getY() ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState());
+        }
+        for (BlockPos pos : BlockPos.betweenClosed(base.offset(0, 0, -1), base.offset(2, height - 1, 1))) {
+            a.level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        }
+        for (int y = 0; y < height; y++) {
+            a.level.setBlockAndUpdate(base.offset(-1, y, 0), Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.WEST));
+        }
+        return base.offset(1, height, 0);
+    }
+
+    private static void ladderUp(Arena a) {
+        BlockPos top = ladderTower(a, 4, 5);
+        Guard guard = a.guard(a.at(-6, 0), assigned(GuardRole.POST, a.territory(List.of(), List.of(top), List.of())));
+        a.helper.startSequence()
+                .thenWaitUntil(() -> a.check(guard.blockPosition().equals(top), "guard climbs to its post, at " + guard.blockPosition()))
+                .thenExecute(a::succeed);
+    }
+
+    /** Vanilla spear users charge, back off and charge again; the old ranking left guards jabbing after one charge. */
+    private static void spearChargesRepeatedly(Arena a) {
+        Guard guard = a.guard(a.centre, a.home(a.centre));
+        guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SPEAR));
+        guard.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        Zombie zombie = a.spawn(EntityTypes.ZOMBIE, a.at(6, 0), z -> {
+            z.setNoAi(true);
+            // Lives through the whole test, so the guard keeps its target.
+            z.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+            z.setHealth(1000);
+        });
+        int[] charges = {0};
+        boolean[] using = {false};
+        a.helper.startSequence().thenExecuteFor(800, () -> {
+            if (guard.getTarget() != zombie) guard.setTarget(zombie);
+            boolean now = guard.isUsingItem() && guard.getUseItem().is(Items.IRON_SPEAR);
+            if (now && !using[0]) charges[0]++;
+            using[0] = now;
+        }).thenExecute(() -> {
+            a.check(charges[0] >= 3, "guard charges again and again, charged " + charges[0] + " times");
+            a.succeed();
+        });
+    }
+
+    /** The base goal looked at the enemy's eyes, tilting the guard up at anything taller than itself. */
+    private static void spearAimsLevel(Arena a) {
+        Guard guard = a.guard(a.centre, a.home(a.centre));
+        guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SPEAR));
+        guard.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        // On a block the zombie's eyes sit a metre above the guard's; its body still spans the guard's eye height.
+        a.level.setBlockAndUpdate(a.at(6, 0), Blocks.STONE.defaultBlockState());
+        Mob zombie = a.spawn(EntityTypes.ZOMBIE, a.at(6, 0).above(), g -> {
+            g.setNoAi(true);
+            g.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+            g.setHealth(1000);
+        });
+        int[] tilted = {0};
+        int[] samples = {0};
+        a.helper.startSequence().thenExecuteFor(150, () -> {
+            if (guard.getTarget() != zombie) guard.setTarget(zombie);
+            if (running(guard, Guard.PassiveMobSpearUseGoal.class) && guard.distanceTo(zombie) > 2.5) {
+                if (Math.abs(guard.getXRot()) > 2) tilted[0]++;
+                samples[0]++;
+            }
+        }).thenExecute(() -> {
+            a.check(samples[0] > 10, "the spear goal ran, samples " + samples[0]);
+            // The tick the goal hands over to melee, which looks at the eyes, may tilt once; the base goal tilted throughout.
+            a.check(tilted[0] <= samples[0] / 10, "guard looks straight at the zombie's body, tilted in " + tilted[0] + " of " + samples[0] + " ticks");
+            a.succeed();
+        });
+    }
+
+    /** A guard without goals of its own, so nothing but the test steers the navigation. */
+    private static Guard walker(Arena a, BlockPos pos) {
+        return a.spawn(GuardEntityType.GUARD.get(), pos, g -> {
+            g.goalSelector.removeAllGoals(goal -> true);
+            g.targetSelector.removeAllGoals(goal -> true);
+        });
+    }
+
+    /** A wall that goes up after the path was planned: the guard stops at it, hops, re-plans and walks around. */
+    private static void unstuckAroundWall(Arena a) {
+        BlockPos start = a.at(0, 0);
+        BlockPos goal = a.at(12, 0);
+        Guard guard = walker(a, start);
+        GuardNavigation navigation = (GuardNavigation) guard.getNavigation();
+        a.helper.startSequence()
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    a.check(navigation.moveTo(navigation.createPath(goal, 0), 1.0), "the straight path exists");
+                    // Without client updates the world does not tell the navigation, as with a guard shoved against an obstacle.
+                    for (BlockPos pos : BlockPos.betweenClosed(a.at(6, -2), a.at(6, 2))) {
+                        for (int y = 0; y < 3; y++) {
+                            a.level.setBlock(pos.above(y), Blocks.STONE.defaultBlockState(), Block.UPDATE_NONE);
+                            // The same skipped update would leave the level's path type cache calling the wall open, so every new path went through it.
+                            a.level.getPathTypeCache().invalidate(pos.above(y));
+                        }
+                    }
+                })
+                .thenWaitUntil(() -> a.check(flatDistance(guard, goal) <= 2, "guard gets around the wall, at " + guard.blockPosition().subtract(a.centre)
+                        + ", hops " + navigation.hops()))
+                .thenExecute(() -> {
+                    a.check(navigation.hops() >= 1, "the hop freed it, hops " + navigation.hops());
+                    a.succeed();
+                });
+    }
+
+    /** Held in place for 90 ticks, the guard hops, then detours; released, it resumes its original destination. */
+    private static void unstuckDetourResumes(Arena a) {
+        BlockPos goal = a.at(14, 0);
+        Guard guard = walker(a, a.centre);
+        GuardNavigation navigation = (GuardNavigation) guard.getNavigation();
+        Vec3 held = guard.position();
+        boolean[] frozen = {false};
+        a.helper.onEachTick(() -> {
+            if (!frozen[0]) return;
+            guard.setPos(held);
+            guard.setDeltaMovement(Vec3.ZERO);
+            guard.setOnGround(true);
+        });
+        a.helper.startSequence()
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    a.check(navigation.moveTo(navigation.createPath(goal, 0), 1.0), "path to the goal");
+                    frozen[0] = true;
+                })
+                .thenWaitUntil(() -> a.check(navigation.detours() >= 1, "stuck twice leads to a detour, hops " + navigation.hops() + " ground " + guard.onGround() + " done " + navigation.isDone() + " at " + guard.blockPosition().subtract(a.centre)))
+                .thenExecute(() -> {
+                    a.check(navigation.hops() == 1, "the hop came first, hops " + navigation.hops());
+                    frozen[0] = false;
+                })
+                .thenWaitUntil(() -> a.check(flatDistance(guard, goal) <= 2, "guard resumes to its destination, at " + guard.blockPosition()))
+                .thenExecute(() -> {
+                    a.check(navigation.detours() == 1, "one detour was enough, detours " + navigation.detours());
+                    a.succeed();
+                });
+    }
+
+    /** Two guards swap sides through one door; the base goal shut the door on the second guard again and again. */
+    private static void doorSwap(Arena a) {
+        BlockPos door = a.at(0, 0);
+        for (BlockPos pos : BlockPos.betweenClosed(door.offset(-8, -1, -6), door.offset(8, 4, 6))) {
+            a.level.setBlockAndUpdate(pos, pos.getY() < door.getY() ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState());
+        }
+        for (BlockPos pos : BlockPos.betweenClosed(door.offset(0, 0, -6), door.offset(0, 2, 6))) {
+            a.level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        }
+        BlockState lower = Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST);
+        a.level.setBlock(door, lower.setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER), 3);
+        a.level.setBlock(door.above(), lower.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER), 3);
+        BlockPos west = a.at(-5, 0);
+        BlockPos east = a.at(5, 0);
+        Guard toEast = a.guard(west, assigned(GuardRole.POST, a.territory(List.of(), List.of(east), List.of())));
+        Guard toWest = a.guard(east, assigned(GuardRole.POST, a.territory(List.of(), List.of(west), List.of())));
+        a.helper.startSequence()
+                .thenWaitUntil(() -> a.check(toEast.blockPosition().equals(east) && toWest.blockPosition().equals(west),
+                        "both guards pass the door, at " + toEast.blockPosition().subtract(a.centre) + " and " + toWest.blockPosition().subtract(a.centre)))
+                .thenExecute(a::succeed);
+    }
+
+    /** A trip that keeps a path but gets nowhere is given up: the patrol moves on to its next point. */
+    private static void stuckPatrolMovesOn(Arena a) {
+        BlockPos first = a.at(20, 0);
+        BlockPos second = a.at(-20, 0);
+        Guard guard = a.guard(a.centre, assigned(GuardRole.PATROL, a.territory(List.of(), List.of(), List.of(first, second))));
+        // Cannot move, yet its path never fails: vanilla's stuck check scales with speed and never fires at 0.
+        guard.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+        a.helper.startSequence()
+                .thenWaitUntil(() -> {
+                    BlockPos target = guard.getNavigation().getTargetPos();
+                    a.check(target != null && target.closerThan(second, 3), "patrol gives up on the first point, heading for " + target);
+                })
+                .thenExecute(a::succeed);
+    }
+
+    private static void ladderDown(Arena a) {
+        BlockPos top = ladderTower(a, 4, 5);
+        BlockPos post = a.at(-6, 0);
+        Guard guard = a.guard(top, assigned(GuardRole.POST, a.territory(List.of(), List.of(post), List.of())));
+        StringBuilder trace = new StringBuilder();
+        a.helper.onEachTick(() -> {
+            if (a.level.getGameTime() % 4 == 0) trace.append(' ').append(guard.blockPosition().subtract(a.centre).toShortString().replace(" ", ""));
+        });
+        a.helper.startSequence()
+                .thenWaitUntil(() -> a.check(guard.blockPosition().equals(post), "guard climbs down to its post, at " + guard.blockPosition()))
+                .thenExecute(() -> {
+                    a.check(guard.getHealth() >= guard.getMaxHealth(), "guard took the ladder, not a fall: health " + guard.getHealth()
+                            + " from " + guard.getLastDamageSource() + ", path" + trace);
+                    a.succeed();
+                });
     }
 
     private static void danglingIdsRepaired(Arena a) {

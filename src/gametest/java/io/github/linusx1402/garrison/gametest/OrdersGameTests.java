@@ -36,6 +36,8 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BellBlockEntity;
 import net.minecraft.world.phys.BlockHitResult;
@@ -47,6 +49,7 @@ import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import tallestegg.guardvillagers.GuardEntityType;
+import tallestegg.guardvillagers.GuardVillagerTags;
 import tallestegg.guardvillagers.HandlerEvents;
 import tallestegg.guardvillagers.common.entities.Guard;
 import tallestegg.guardvillagers.common.entities.GuardContainer;
@@ -70,6 +73,7 @@ public final class OrdersGameTests {
         register(event, "operators_have_no_bypass", OrdersGameTests::operatorNoBypass);
         register(event, "mixin_get_owner_follows_leader", OrdersGameTests::getOwnerMixin);
         register(event, "mixin_convert_records_recruiter", OrdersGameTests::convertMixin);
+        register(event, "convert_with_spear", OrdersGameTests::convertWithSpear);
         register(event, "mixin_follow_packet", OrdersGameTests::followPacket);
         register(event, "mixin_follow_packet_forged", OrdersGameTests::followPacketForged);
         register(event, "mixin_patrol_packet", OrdersGameTests::patrolPacket);
@@ -355,6 +359,26 @@ public final class OrdersGameTests {
         var guards = helper.getLevel().getEntitiesOfClass(Guard.class, helper.getBounds().inflate(8));
         boolean found = guards.stream().anyMatch(g -> duty(g).commander().equals(Optional.of(recruiter.getUUID())));
         expect(helper, found, "converted guard has the converting player as commander");
+        helper.succeed();
+    }
+
+    /** The base mod's convert tag lists the weapons that turn a villager into a guard; ours adds the spears. */
+    private static void convertWithSpear(GameTestHelper helper) {
+        ItemStack spear = new ItemStack(Items.IRON_SPEAR);
+        expect(helper, spear.is(GuardVillagerTags.GUARD_CONVERT), "a spear is a convert item");
+        ServerPlayer recruiter = player(helper, false);
+        recruiter.setItemInHand(InteractionHand.MAIN_HAND, spear);
+        Villager villager = helper.spawn(EntityTypes.VILLAGER, new BlockPos(2, 1, 2));
+        try {
+            Method convert = HandlerEvents.class.getDeclaredMethod("convertVillager", LivingEntity.class, Player.class);
+            convert.setAccessible(true);
+            convert.invoke(null, villager, recruiter);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("could not call convertVillager", e);
+        }
+        var guards = helper.getLevel().getEntitiesOfClass(Guard.class, helper.getBounds().inflate(8));
+        boolean armed = guards.stream().anyMatch(g -> g.getMainHandItem().is(Items.IRON_SPEAR));
+        expect(helper, armed, "the converted guard holds the spear");
         helper.succeed();
     }
 

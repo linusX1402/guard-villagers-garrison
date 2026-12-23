@@ -44,6 +44,12 @@ public final class DutyGoal extends Goal {
     private static final double POINT_REACH = 1.5;
     private static final int CHANGE_AREA_CHANCE = 6;
     private static final int UNREACHABLE_AREA_TICKS = 6000;
+    /** A trip that gets no block closer for this long is given up, even while the guard keeps moving. */
+    private static final int GIVE_UP_TICKS = 300;
+    /** An area given up on is skipped this long: a jam clears sooner than a missing way. */
+    private static final int JAMMED_AREA_TICKS = 1200;
+    /** Pause after giving up, so the guard does not turn on the spot. */
+    private static final int GIVE_UP_PAUSE = 40;
 
     private enum Kind { STROLL, RETURN, SPOT, AREA, PATROL }
 
@@ -61,6 +67,9 @@ public final class DutyGoal extends Goal {
     private long pauseUntil;
     private long backoffUntil;
     private long nextPathAt;
+    /** Closest the guard has come to the current trip's goal, and when. */
+    private double bestLeft;
+    private long bestAt;
 
     public DutyGoal(Guard guard) {
         this.guard = guard;
@@ -95,6 +104,8 @@ public final class DutyGoal extends Goal {
             if (now < backoffUntil || now < pauseUntil && zone.contains(here)) return;
             trip = nextTrip(zone, here, now);
             legStart = -1;
+            bestLeft = Double.MAX_VALUE;
+            bestAt = now;
             if (trip == null) return;
         }
         travel(trip, zone, here, now);
@@ -169,6 +180,14 @@ public final class DutyGoal extends Goal {
             pauseUntil = now + pauseAfter(current.kind());
             return;
         }
+        double distance = Math.sqrt(current.goal().distSqr(here));
+        if (distance < bestLeft - 1) {
+            bestLeft = distance;
+            bestAt = now;
+        } else if (now - bestAt > GIVE_UP_TICKS) {
+            giveUp(current, zone, now);
+            return;
+        }
         // Ground navigation refuses to plan in mid-air; that is not a failed path.
         boolean canPath = guard.onGround() || guard.isInLiquid() || guard.isPassenger();
         if (!guard.getNavigation().isDone() || now < nextPathAt || !canPath) return;
@@ -217,6 +236,29 @@ public final class DutyGoal extends Goal {
         } else if (failed.area() != null && failures >= AREA_ATTEMPTS) {
             unreachableAreas.put(failed.area().id(), now + UNREACHABLE_AREA_TICKS);
             failures = 0;
+        }
+    }
+
+    /**
+     * Why: a path can stay alive without leading anywhere, for example two guards meeting in a doorway or a guard
+     * wedged in a crowd. The navigation only frees a guard that stands still; this changes the destination instead.
+     * Posts and homes have only one destination, so those guards wait and try again.
+     */
+    private void giveUp(Trip stuck, DutyZone zone, long now) {
+        guard.getNavigation().stop();
+        trip = null;
+        detour = false;
+        failures = 0;
+        pauseUntil = now + GIVE_UP_PAUSE;
+        switch (stuck.kind()) {
+            case PATROL -> nextPatrolPoint(zone);
+            case AREA -> {
+                if (stuck.area() != null) unreachableAreas.put(stuck.area().id(), now + JAMMED_AREA_TICKS);
+            }
+            case STROLL -> {
+                // The next trip picks another spot.
+            }
+            case RETURN, SPOT -> backoffUntil = now + BACKOFF;
         }
     }
 

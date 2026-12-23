@@ -53,6 +53,11 @@ public final class VillagePieces {
 
     private VillagePieces() {}
 
+    /** Processor list the vanilla houses of a village style use, e.g. {@code minecraft:mossify_10_percent} for plains. */
+    public static String processorsFor(String style) {
+        return STYLES.stream().filter(s -> s.name().equals(style)).map(Style::processors).findFirst().orElse("minecraft:empty");
+    }
+
     @SubscribeEvent
     static void onServerAboutToStart(ServerAboutToStartEvent event) {
         RegistryAccess access = event.getServer().registryAccess();

@@ -12,6 +12,15 @@ import tallestegg.guardvillagers.common.entities.Guard;
 
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID)
 public final class DutyEvents {
+    /**
+     * Speed modifier of the melee chase. The base mod runs at 1.0 on top of a base speed of 0.5, twice a villager's,
+     * so guards raced at enemies faster than anything they chase. 0.75 still outruns zombies and raiders.
+     */
+    public static final double MELEE_CHASE_SPEED = 0.75;
+    /** The base mod's spear speeds, kept: a charge's damage grows with its speed, and the charge stays below the melee chase. */
+    static final double SPEAR_CHARGE_SPEED = 0.7;
+    static final double SPEAR_REPOSITION_SPEED = 0.8;
+
     private DutyEvents() {}
 
     /** The chunk may still be loading here, so everything that reads the world waits for the first tick. */
@@ -21,6 +30,17 @@ public final class DutyEvents {
         if (guard.goalSelector.getAvailableGoals().stream().anyMatch(g -> g.getGoal() instanceof DutyGoal)) return;
         guard.goalSelector.addGoal(0, new LeashGoal(guard));
         guard.goalSelector.addGoal(3, new DutyGoal(guard));
+        guard.goalSelector.removeAllGoals(g -> g instanceof Guard.GuardMeleeGoal || g instanceof Guard.PassiveMobSpearUseGoal);
+        // As vanilla zombies do: the spear charge ranks above melee, so after each charge and retreat the guard charges
+        // again. At equal rank the melee goal took over after the first charge and the guard only jabbed.
+        guard.goalSelector.addGoal(2, new GuardSpearGoal(guard, SPEAR_CHARGE_SPEED, SPEAR_REPOSITION_SPEED, 10.0F, 2.0F));
+        guard.goalSelector.addGoal(3, new Guard.GuardMeleeGoal(guard, MELEE_CHASE_SPEED, true));
+        // Only where the base config lets guards use doors at all.
+        boolean doors = guard.goalSelector.getAvailableGoals().stream().anyMatch(g -> g.getGoal() instanceof Guard.GuardInteractDoorGoal);
+        if (doors) {
+            guard.goalSelector.removeAllGoals(g -> g instanceof Guard.GuardInteractDoorGoal);
+            guard.goalSelector.addGoal(4, new GuardDoorGoal(guard));
+        }
     }
 
     @SubscribeEvent
