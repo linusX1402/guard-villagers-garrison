@@ -40,7 +40,10 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.LadderBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.level.storage.TagValueInput;
@@ -77,6 +80,8 @@ public final class DutyGameTests {
         register(event, "duty_goals_added_once", 40, DutyGameTests::goalsAddedOnce);
         register(event, "duty_ladder_up", 1200, DutyGameTests::ladderUp);
         register(event, "duty_ladder_down", 1200, DutyGameTests::ladderDown);
+        register(event, "duty_door_swap", 1500, DutyGameTests::doorSwap);
+        register(event, "duty_stuck_patrol_moves_on", 1000, DutyGameTests::stuckPatrolMovesOn);
         register(event, "duty_spear_charges_repeatedly", 800, DutyGameTests::spearChargesRepeatedly);
         register(event, "duty_spear_aims_level", 200, DutyGameTests::spearAimsLevel);
         register(event, "duty_unstuck_hop_around_wall", 600, DutyGameTests::unstuckAroundWall);
@@ -427,17 +432,17 @@ public final class DutyGameTests {
         BlockPos goal = a.at(12, 0);
         Guard guard = walker(a, start);
         GuardNavigation navigation = (GuardNavigation) guard.getNavigation();
-        a.helper.onEachTick(() -> {
-        });
         a.helper.startSequence()
                 .thenIdle(5)
                 .thenExecute(() -> {
                     a.check(navigation.moveTo(navigation.createPath(goal, 0), 1.0), "the straight path exists");
                     // Without client updates the world does not tell the navigation, as with a guard shoved against an obstacle.
                     for (BlockPos pos : BlockPos.betweenClosed(a.at(6, -2), a.at(6, 2))) {
-                        a.level.setBlock(pos, Blocks.STONE.defaultBlockState(), Block.UPDATE_NONE);
-                        a.level.setBlock(pos.above(), Blocks.STONE.defaultBlockState(), Block.UPDATE_NONE);
-                        a.level.setBlock(pos.above(2), Blocks.STONE.defaultBlockState(), Block.UPDATE_NONE);
+                        for (int y = 0; y < 3; y++) {
+                            a.level.setBlock(pos.above(y), Blocks.STONE.defaultBlockState(), Block.UPDATE_NONE);
+                            // The same skipped update would leave the level's path type cache calling the wall open, so every new path went through it.
+                            a.level.getPathTypeCache().invalidate(pos.above(y));
+                        }
                     }
                 })
                 .thenWaitUntil(() -> a.check(flatDistance(guard, goal) <= 2, "guard gets around the wall, at " + guard.blockPosition().subtract(a.centre)
@@ -477,6 +482,43 @@ public final class DutyGameTests {
                     a.check(navigation.detours() == 1, "one detour was enough, detours " + navigation.detours());
                     a.succeed();
                 });
+    }
+
+    /** Two guards swap sides through one door; the base goal shut the door on the second guard again and again. */
+    private static void doorSwap(Arena a) {
+        BlockPos door = a.at(0, 0);
+        for (BlockPos pos : BlockPos.betweenClosed(door.offset(-8, -1, -6), door.offset(8, 4, 6))) {
+            a.level.setBlockAndUpdate(pos, pos.getY() < door.getY() ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState());
+        }
+        for (BlockPos pos : BlockPos.betweenClosed(door.offset(0, 0, -6), door.offset(0, 2, 6))) {
+            a.level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        }
+        BlockState lower = Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST);
+        a.level.setBlock(door, lower.setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER), 3);
+        a.level.setBlock(door.above(), lower.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER), 3);
+        BlockPos west = a.at(-5, 0);
+        BlockPos east = a.at(5, 0);
+        Guard toEast = a.guard(west, assigned(GuardRole.POST, a.territory(List.of(), List.of(east), List.of())));
+        Guard toWest = a.guard(east, assigned(GuardRole.POST, a.territory(List.of(), List.of(west), List.of())));
+        a.helper.startSequence()
+                .thenWaitUntil(() -> a.check(toEast.blockPosition().equals(east) && toWest.blockPosition().equals(west),
+                        "both guards pass the door, at " + toEast.blockPosition().subtract(a.centre) + " and " + toWest.blockPosition().subtract(a.centre)))
+                .thenExecute(a::succeed);
+    }
+
+    /** A trip that keeps a path but gets nowhere is given up: the patrol moves on to its next point. */
+    private static void stuckPatrolMovesOn(Arena a) {
+        BlockPos first = a.at(20, 0);
+        BlockPos second = a.at(-20, 0);
+        Guard guard = a.guard(a.centre, assigned(GuardRole.PATROL, a.territory(List.of(), List.of(), List.of(first, second))));
+        // Cannot move, yet its path never fails: vanilla's stuck check scales with speed and never fires at 0.
+        guard.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+        a.helper.startSequence()
+                .thenWaitUntil(() -> {
+                    BlockPos target = guard.getNavigation().getTargetPos();
+                    a.check(target != null && target.closerThan(second, 3), "patrol gives up on the first point, heading for " + target);
+                })
+                .thenExecute(a::succeed);
     }
 
     private static void ladderDown(Arena a) {

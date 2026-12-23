@@ -1,7 +1,10 @@
 package io.github.linusx1402.garrison.ai;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.tags.BlockTags;
@@ -118,16 +121,45 @@ public class GuardNavigation extends Guard.GuardGroundPathNavigation {
         holdLadderNode(before);
         if (path == null || isDone() || !mob.onClimbable()) return;
         Vec3i next = path.getNextNodePos();
-        if (next.getY() > mob.getY()) mob.getJumpControl().jump();
+        if (next.getY() <= mob.getY()) return;
+        mob.getJumpControl().jump();
+        if (next.getX() == mob.getBlockX() && next.getZ() == mob.getBlockZ()) leanOnWall(next);
+    }
+
+    /**
+     * Why: with the next node straight above, the move control still walks forward at full speed, in whatever
+     * direction the few centimetres to the column centre point. The guard wandered off the side of the ladder and
+     * fell. Aimed into the wall behind the ladder instead, it stays in the column and climbs against the wall.
+     */
+    private void leanOnWall(Vec3i next) {
+        BlockPos column = mob.blockPosition();
+        BlockState climbable = mob.level().getBlockState(column);
+        Direction wall = null;
+        if (climbable.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
+            wall = climbable.getValue(BlockStateProperties.HORIZONTAL_FACING).getOpposite();
+        } else {
+            for (Direction side : Direction.Plane.HORIZONTAL) {
+                BlockPos beside = column.relative(side);
+                if (!mob.level().getBlockState(beside).getCollisionShape(mob.level(), beside).isEmpty()) {
+                    wall = side;
+                    break;
+                }
+            }
+        }
+        if (wall == null) return;
+        mob.getMoveControl().setWantedPosition(next.getX() + 0.5 + wall.getStepX(), next.getY(),
+                next.getZ() + 0.5 + wall.getStepZ(), speedModifier);
     }
 
     /**
      * Vanilla passes a node once the guard is within a block of it in height. On the way down that is a block too
-     * early: the guard would head for the next node, usually beside the ladder, and let go high above it.
+     * early: the guard would head for the next node, usually beside the ladder, and let go high above it. Only on the
+     * way down: at the top of a ladder the guard rises past the last ladder node and must head on for the tower.
      */
     private void holdLadderNode(int index) {
         if (path == null || path.getNextNodeIndex() <= index || index >= path.getNodeCount()) return;
         Node passed = path.getNode(index);
+        if (!path.isDone() && path.getNextNodePos().getY() >= passed.y) return;
         boolean ladder = mob.level().getBlockState(new BlockPos(passed.x, passed.y, passed.z)).is(BlockTags.CLIMBABLE)
                 || mob.level().getBlockState(new BlockPos(passed.x, passed.y - 1, passed.z)).is(BlockTags.CLIMBABLE);
         if (ladder && mob.getY() > passed.y + 0.05 && mob.getBlockX() == passed.x && mob.getBlockZ() == passed.z) {
