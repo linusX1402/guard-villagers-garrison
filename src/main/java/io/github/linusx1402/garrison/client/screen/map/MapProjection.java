@@ -98,6 +98,34 @@ public record MapProjection(int centreX, int centreZ, int halfSize, int blocksPe
         return new View(vx, vz, span);
     }
 
+    /**
+     * The view scaled by {@code factor} (below 1 zooms in) around the world point ({@code anchorX}, {@code anchorZ}),
+     * which stays at the same place on the map. The span is kept between {@code minSpan} and the whole image, is a
+     * multiple of {@code blocksPerPixel}, and the view is moved back inside the image.
+     */
+    public View zoom(View v, double factor, double anchorX, double anchorZ, int minSpan) {
+        int full = 2 * halfSize;
+        int span = (int) Math.round(v.span() * factor);
+        span = Math.max(Math.min(minSpan, full), Math.min(full, span));
+        span = Math.max(blocksPerPixel, (span / blocksPerPixel) * blocksPerPixel);
+        double fx = v.fractionX(anchorX);
+        double fz = v.fractionZ(anchorZ);
+        return clamp((int) Math.round(anchorX - fx * span), (int) Math.round(anchorZ - fz * span), span);
+    }
+
+    /** The view moved by whole blocks, kept inside the image. */
+    public View pan(View v, int dx, int dz) {
+        return clamp(v.minX() + dx, v.minZ() + dz, v.span());
+    }
+
+    private View clamp(int vx, int vz, int span) {
+        int full = 2 * halfSize;
+        span = Math.min(full, span);
+        vx = Math.max(minX(), Math.min(vx, minX() + full - span));
+        vz = Math.max(minZ(), Math.min(vz, minZ() + full - span));
+        return new View(vx, vz, span);
+    }
+
     /** The view for a {@link Box} of blocks (both corners inclusive). */
     public View view(Box box, int margin, int minSpan) {
         return view(box.minX, box.minZ, box.maxX + 1, box.maxZ + 1, margin, minSpan);

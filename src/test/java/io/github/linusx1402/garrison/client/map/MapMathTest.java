@@ -127,4 +127,39 @@ class MapMathTest {
         other.include(1000, 1060);
         assertEquals(77, p.view(other, 8, 48).span());
     }
+
+    @Test
+    void zoomKeepsTheAnchorInPlace() {
+        MapProjection p = new MapProjection(0, 0, 96, 1);
+        MapProjection.View v = new MapProjection.View(-40, -40, 80);
+        // anchor at a quarter across: stays at a quarter across after zooming in
+        MapProjection.View in = p.zoom(v, 0.5, -20, -20, 16);
+        assertEquals(40, in.span());
+        assertEquals(0.25, in.fractionX(-20), 1e-9);
+        assertEquals(0.25, in.fractionZ(-20), 1e-9);
+    }
+
+    @Test
+    void zoomIsClampedToTheMinimumAndTheImage() {
+        MapProjection p = new MapProjection(0, 0, 96, 1);
+        MapProjection.View v = new MapProjection.View(-10, -10, 20);
+        assertEquals(16, p.zoom(v, 0.1, 0, 0, 16).span());
+        // zooming far out shows the whole image, never more, and stays inside it
+        MapProjection.View out = p.zoom(v, 100, 0, 0, 16);
+        assertEquals(192, out.span());
+        assertEquals(-96, out.minX());
+        assertEquals(-96, out.minZ());
+        // near an edge, the zoomed-out view is pushed back inside
+        MapProjection.View edge = p.zoom(new MapProjection.View(56, 56, 40), 2, 90, 90, 16);
+        assertEquals(80, edge.span());
+        assertEquals(96 - 80, edge.minX());
+    }
+
+    @Test
+    void panStopsAtTheImageEdge() {
+        MapProjection p = new MapProjection(0, 0, 96, 1);
+        MapProjection.View v = new MapProjection.View(-20, -20, 40);
+        assertEquals(new MapProjection.View(-15, -25, 40), p.pan(v, 5, -5));
+        assertEquals(new MapProjection.View(56, -96, 40), p.pan(v, 500, -500));
+    }
 }

@@ -11,8 +11,13 @@ import io.github.linusx1402.garrison.network.TerritoryEntry;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.ComponentPath;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.navigation.FocusNavigationEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -25,9 +30,10 @@ import net.minecraft.resources.Identifier;
 /**
  * A read-only cartography-table preview of the settlement: vanilla map paper, the sampled terrain and the
  * territories on top (areas as translucent fills with an outline, posts, the patrol route, the settlement centre and
- * the player). The selected territory is drawn last and fully opaque, the others dimmer. Not interactive except for
- * a tooltip under the mouse; editing stays with the baton. The view is zoomed to the territories (plus the centre);
- * a legend sits below the map and wraps inside its width.
+ * the player). The selected territory is drawn last and fully opaque, the others dimmer. The view starts fitted to
+ * the territories (plus the centre); the mouse wheel zooms around the cursor, dragging pans and a double-click goes
+ * back to the fit, all inside the sampled square (kept in a {@link MapZoom} that outlives the widget). Nothing on the
+ * map can be edited here; that stays with the baton. A legend sits below the map and wraps inside its width.
  */
 public final class TerritoryMapWidget extends AbstractWidget {
     private static final String K = "screen.guardvillagersgarrison.board.map.";
@@ -46,6 +52,9 @@ public final class TerritoryMapWidget extends AbstractWidget {
     private static final int DARK_DIM = 0xB0;
     /** About 45 % opacity for the patrol routes and dots of the territories that are not selected. */
     private static final int DIM_ALPHA = 0x73;
+    /** The closest zoom, in blocks across, and the span factor of one wheel notch. */
+    private static final int ZOOM_MIN_SPAN = 16;
+    private static final double ZOOM_STEP = 0.8;
 
     private final Font font;
     private final MapTerrain terrain;
@@ -54,12 +63,17 @@ public final class TerritoryMapWidget extends AbstractWidget {
     private final BlockPos centre;
     private final int size;
     private final List<Legend> legend;
+    private final MapZoom zoom;
 
     private MapProjection projection;
     private MapProjection.View view;
     private int ix;
     private int iy;
     private int in;
+    /** Drag distance in blocks not yet applied (the view moves in whole blocks). */
+    private double panX;
+    private double panZ;
+    private boolean dragging;
 
     private enum Mark { AREAS, POST, PATROL }
 
@@ -69,17 +83,17 @@ public final class TerritoryMapWidget extends AbstractWidget {
      * @param size the side of the square map in screen pixels; the widget is {@link #heightFor} high
      * @param selected index of the selected territory in {@code territories}, or -1
      */
-    public TerritoryMapWidget(Font font, int x, int y, int size, MapTerrain terrain, List<TerritoryEntry> territories, int selected, BlockPos centre) {
+    public TerritoryMapWidget(Font font, int x, int y, int size, MapTerrain terrain, MapZoom zoom, List<TerritoryEntry> territories, int selected, BlockPos centre) {
         super(x, y, size, size + legendHeight(font, size), Component.translatable(K + "title"));
         this.font = font;
         this.terrain = terrain;
+        this.zoom = zoom;
         this.territories = territories;
         this.selected = selected;
         this.centre = centre;
         this.size = size;
         this.legend = legendItems(font);
-        // Not clickable and not focusable; the tooltip does its own hit test and does not need isMouseOver.
-        this.active = false;
+        // Active for the wheel and dragging; kept out of keyboard focus (nextFocusPath) and silent (playDownSound).
     }
 
     /** Height of a map of this side with its legend (the legend wraps inside the map's width). */
@@ -108,7 +122,7 @@ public final class TerritoryMapWidget extends AbstractWidget {
         var level = Minecraft.getInstance().level;
         if (level != null) {
             projection = terrain.update(level, centre);
-            view = fit();
+            view = zoom.resolve(zoomKey(), fit());
             int region = view.span() / projection.blocksPerPixel();
             g.blit(GuiPipeline.TEXTURED, MapTexture.ID, ix, iy, (float) projection.pixelX(view.minX()), (float) projection.pixelZ(view.minZ()),
                     in, in, region, region, projection.size(), projection.size());
@@ -133,6 +147,65 @@ public final class TerritoryMapWidget extends AbstractWidget {
             for (TerritoryEntry entry : territories) include(box, entry);
         }
         return projection.view(box, MARGIN, MIN_SPAN);
+    }
+
+    /** What a zoom belongs to: the selection and the sampled square. */
+    private Object zoomKey() {
+        Object sel = selected >= 0 && selected < territories.size() ? territories.get(selected).territory().id() : "all";
+        return List.of(sel, projection);
+    }
+
+    // ---- zoom and pan
+
+    /** Only the inner map takes the mouse, not its paper border or the legend. */
+    @Override
+    public boolean isMouseOver(double mx, double my) {
+        return super.isMouseOver(mx, my) && in > 0 && mx >= ix && my >= iy && mx < ix + in && my < iy + in;
+    }
+
+    @Override
+    public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
+        if (scrollY == 0 || view == null || projection == null || !isMouseOver(mx, my)) return false;
+        double ax = view.minX() + (mx - ix) / in * view.span();
+        double az = view.minZ() + (my - iy) / in * view.span();
+        view = projection.zoom(view, scrollY > 0 ? ZOOM_STEP : 1 / ZOOM_STEP, ax, az, ZOOM_MIN_SPAN);
+        zoom.set(zoomKey(), view);
+        return true;
+    }
+
+    @Override
+    public void onClick(MouseButtonEvent event, boolean doubleClick) {
+        panX = 0;
+        panZ = 0;
+        dragging = !doubleClick;
+        if (doubleClick) zoom.reset();
+    }
+
+    @Override
+    protected void onDrag(MouseButtonEvent event, double dx, double dy) {
+        if (view == null || projection == null || in <= 0) return;
+        panX -= dx * view.span() / in;
+        panZ -= dy * view.span() / in;
+        int bx = (int) panX;
+        int bz = (int) panZ;
+        if (bx == 0 && bz == 0) return;
+        panX -= bx;
+        panZ -= bz;
+        view = projection.pan(view, bx, bz);
+        zoom.set(zoomKey(), view);
+    }
+
+    @Override
+    public void onRelease(MouseButtonEvent event) {
+        dragging = false;
+    }
+
+    @Override
+    public void playDownSound(SoundManager soundManager) {}
+
+    @Override
+    public ComponentPath nextFocusPath(FocusNavigationEvent navigationEvent) {
+        return null;
     }
 
     private static void include(MapProjection.Box box, TerritoryEntry entry) {
@@ -327,8 +400,13 @@ public final class TerritoryMapWidget extends AbstractWidget {
         int mx = g.mouseX();
         int my = g.mouseY();
         if (mx < ix || my < iy || mx >= ix + in || my >= iy + in) return;
+        if (dragging) return;
         List<Component> lines = hit(mx, my);
-        if (lines != null) g.setTooltipForNextFrame(font, lines, Optional.empty(), mx, my);
+        if (lines == null) {
+            Component hint = Component.translatable(K + "tip.zoom").withStyle(ChatFormatting.GRAY);
+            lines = zoom.zoomed() ? List.of(hint, Component.translatable(K + "tip.reset").withStyle(ChatFormatting.GRAY)) : List.of(hint);
+        }
+        g.setTooltipForNextFrame(font, lines, Optional.empty(), mx, my);
     }
 
     /** What is under the mouse: centre, post, patrol point, area (the selected territory first), else nothing. */

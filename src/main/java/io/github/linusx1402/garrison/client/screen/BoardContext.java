@@ -25,6 +25,8 @@ final class BoardContext {
     boolean confirmDelete;
     /** The territory map's terrain image: lives with the screen, closed in {@code removed()}. */
     final io.github.linusx1402.garrison.client.screen.map.MapTerrain terrain = new io.github.linusx1402.garrison.client.screen.map.MapTerrain();
+    /** The territory map's zoom and pan: survives rebuilds, falls back to the fit when the selection changes. */
+    final io.github.linusx1402.garrison.client.screen.map.MapZoom mapZoom = new io.github.linusx1402.garrison.client.screen.map.MapZoom();
 
     BoardContext(BoardScreen screen, BoardViewPayload view) {
         this.screen = screen;

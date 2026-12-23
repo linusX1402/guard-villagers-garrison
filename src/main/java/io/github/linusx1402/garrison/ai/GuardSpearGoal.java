@@ -20,10 +20,14 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
 
     @Override
     public void tick() {
+        // The selector re-checks canContinueToUse only every other tick, so the target can be gone (dead, cleared)
+        // while the goal still runs; the base tick dereferences it without a check.
+        LivingEntity target = guard.getTarget();
+        if (target == null) return;
         // The base tick also turns the head at once, toward the eyes; undo that tilt, the look control aims it now.
         float pitch = guard.getXRot();
         super.tick();
-        LivingEntity target = guard.getTarget();
+        target = guard.getTarget();
         if (target == null) return;
         guard.setXRot(pitch);
         double y = Math.clamp(guard.getEyeY(), target.getY(), target.getY() + target.getBbHeight());
