@@ -75,6 +75,17 @@ public final class GuardOrders {
 
     public static Result assign(ServerPlayer player, Guard guard, UUID territoryId, GuardRole role,
                                 Optional<UUID> postId) {
+        return assign(player, guard, territoryId, role, postId, Optional.empty());
+    }
+
+    /** Puts a guard on the route of a territory; the same checks as {@link #assign}, role PATROL. */
+    public static Result assignRoute(ServerPlayer player, Guard guard, UUID territoryId, UUID routeId) {
+        return assign(player, guard, territoryId, GuardRole.PATROL, Optional.empty(), Optional.of(routeId));
+    }
+
+    /** {@code routeId} is only allowed with PATROL and must be a route of the territory; any other role clears it. */
+    public static Result assign(ServerPlayer player, Guard guard, UUID territoryId, GuardRole role,
+                                Optional<UUID> postId, Optional<UUID> routeId) {
         Result check = check(player, guard, CommandKind.FULL);
         if (!check.success()) return check;
         if (role != GuardRole.AREA && role != GuardRole.POST && role != GuardRole.PATROL) {
@@ -96,11 +107,14 @@ public final class GuardOrders {
         } else if (postId.isPresent()) {
             return Result.refuse("bad_post");
         }
+        if (routeId.isPresent() && (role != GuardRole.PATROL || territory.route(routeId.get()).isEmpty())) {
+            return Result.refuse("bad_route");
+        }
         Optional<UUID> claimant = claimant(player, guard);
         endFollowing(guard);
         update(guard, d -> {
             GuardDuty next = d.withRole(role).withTerritoryId(Optional.of(territoryId)).withPostId(postId)
-                    .withLeader(Optional.empty());
+                    .withRouteId(routeId).withLeader(Optional.empty());
             return claimant.isPresent() ? next.withCommander(claimant) : next;
         });
         return Result.OK;
@@ -167,7 +181,7 @@ public final class GuardOrders {
         endFollowing(guard);
         update(guard, d -> {
             GuardDuty next = d.withRole(role).withHome(Optional.of(home)).withLeader(Optional.empty())
-                    .withTerritoryId(Optional.empty()).withPostId(Optional.empty());
+                    .withTerritoryId(Optional.empty()).withPostId(Optional.empty()).withRouteId(Optional.empty());
             return claimant.isPresent() ? next.withCommander(claimant) : next;
         });
         return Result.OK;

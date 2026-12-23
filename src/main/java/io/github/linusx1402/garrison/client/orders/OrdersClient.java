@@ -289,21 +289,21 @@ public final class OrdersClient implements ClientListener {
                 if (eval.spot() == null) flash(Component.translatable("message.guardvillagersgarrison.orders.aim"));
                 else {
                     sent(false);
-                    ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.AddPost(eval.spot())));
+                    ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.AddPost(eval.spot(), "")));
                 }
             }
             case PATROL -> {
                 if (eval.spot() == null) flash(Component.translatable("message.guardvillagersgarrison.orders.aim"));
                 else {
                     sent(false);
-                    ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.AddPatrolPoint(eval.spot())));
+                    ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.StartRoute("", eval.spot())));
                 }
             }
             case REMOVE -> {
                 OrdersAction action = switch (eval.removal()) {
                     case null -> null;
                     case Removal.OfPost p -> new OrdersAction.RemovePost(p.post().id());
-                    case Removal.OfPatrolPoint p -> new OrdersAction.RemovePatrolPoint(p.index());
+                    case Removal.OfPatrolPoint p -> new OrdersAction.RemoveRoutePoint(p.route(), p.index(), p.pos());
                     case Removal.OfArea a -> new OrdersAction.RemoveArea(a.entry().id());
                 };
                 if (action == null) flash(Component.translatable("message.guardvillagersgarrison.orders.nothing_there"));

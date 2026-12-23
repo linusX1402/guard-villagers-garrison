@@ -309,11 +309,16 @@ public final class ReleaseGameTests {
             int y = centre.getY();
             check(orders(hero, new OrdersAction.AddArea(RectArea.of(at(10, 0).getX(), y, at(0, 10).getZ(), at(18, 0).getX(), y + 4, at(0, 18).getZ()))), "first area");
             check(orders(hero, new OrdersAction.AddArea(CircleArea.of(at(-30, 0).getX(), at(0, -20).getZ(), 5, y, y + 4))), "second, separate area");
-            check(orders(hero, new OrdersAction.AddPost(at(-20, 10))), "a post");
-            for (BlockPos p : patrol()) check(orders(hero, new OrdersAction.AddPatrolPoint(p)), "a patrol point");
-            check(!orders(hero, new OrdersAction.AddPost(at(REMOTE, 4))), "a post out of reach is refused");
+            check(orders(hero, new OrdersAction.AddPost(at(-20, 10), "")), "a post");
+            List<BlockPos> route = patrol();
+            check(orders(hero, new OrdersAction.StartRoute("", route.getFirst())), "start the patrol route");
+            for (int i = 1; i < route.size(); i++) {
+                var r = data().territory(territory).orElseThrow().routes().getFirst();
+                check(orders(hero, new OrdersAction.InsertRoutePoint(r.id(), i - 1, route.get(i - 1), route.get(i))), "a patrol point");
+            }
+            check(!orders(hero, new OrdersAction.AddPost(at(REMOTE, 4), "")), "a post out of reach is refused");
             hero.setPos(at(REMOTE - 10, 0).getX(), y, at(REMOTE - 10, 0).getZ());
-            check(orders(hero, new OrdersAction.AddPost(at(REMOTE, 4))), "a post at the far end, standing near it");
+            check(orders(hero, new OrdersAction.AddPost(at(REMOTE, 4), "")), "a post at the far end, standing near it");
             hero.setPos(at(2, 0).getX() + 0.5, y, at(2, 0).getZ() + 0.5);
             Territory t = data().territory(territory).orElseThrow();
             check(t.areas().size() == 2 && t.posts().size() == 2 && t.patrol().equals(patrol()), "everything is stored: " + t);

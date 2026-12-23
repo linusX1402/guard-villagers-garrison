@@ -631,26 +631,81 @@ public final class NetworkGameTests {
         accepted(a, box, "circle area", () -> orders(owner, id, new OrdersAction.AddArea(CircleArea.of(cx + 20, cz, 10, cy, cy + 5))));
         Territory current = a.data().territory(id).orElseThrow();
         a.check(current.areas().size() == 2, "two areas");
-        accepted(a, box, "post", () -> orders(owner, id, new OrdersAction.AddPost(spot)));
+        accepted(a, box, "post", () -> orders(owner, id, new OrdersAction.AddPost(spot, "")));
         // Near-full floors take posts too (Footing).
         a.level.setBlock(a.at(-6, 6).below(), Blocks.SOUL_SAND.defaultBlockState(), 3);
         a.level.setBlock(a.at(-7, 6).below(), Blocks.DIRT_PATH.defaultBlockState(), 3);
-        accepted(a, box, "post on soul sand", () -> orders(owner, id, new OrdersAction.AddPost(a.at(-6, 6))));
-        accepted(a, box, "post on a dirt path", () -> orders(owner, id, new OrdersAction.AddPost(a.at(-7, 6))));
-        accepted(a, box, "patrol 1", () -> orders(owner, id, new OrdersAction.AddPatrolPoint(spot)));
-        accepted(a, box, "patrol 2", () -> orders(owner, id, new OrdersAction.AddPatrolPoint(a.at(-4, 4))));
+        accepted(a, box, "post on soul sand", () -> orders(owner, id, new OrdersAction.AddPost(a.at(-6, 6), "")));
+        accepted(a, box, "post on a dirt path", () -> orders(owner, id, new OrdersAction.AddPost(a.at(-7, 6), "")));
         current = a.data().territory(id).orElseThrow();
-        a.check(current.posts().size() == 3 && current.patrol().size() == 2, "posts and patrol points stored");
+        a.check(current.posts().size() == 3, "three posts stored");
+        a.check(current.posts().get(0).name().equals("Post 1") && current.posts().get(1).name().equals("Post 2")
+                && current.posts().get(2).name().equals("Post 3"), "blank post names get 'Post n': " + current.posts());
         UUID areaId = current.areas().get(0).id();
         UUID postId = current.posts().get(0).id();
         UUID soulPost = current.posts().get(1).id();
         UUID pathPost = current.posts().get(2).id();
+        accepted(a, box, "rename post", () -> orders(owner, id, new OrdersAction.RenamePost(postId, "  North gate ")));
+        a.check(a.data().territory(id).orElseThrow().posts().get(0).name().equals("North gate"), "post renamed and trimmed");
+        accepted(a, box, "named post", () -> orders(owner, id, new OrdersAction.AddPost(a.at(5, -5), "Tower")));
+        UUID towerPost = a.data().territory(id).orElseThrow().posts().get(3).id();
+        a.check(a.data().territory(id).orElseThrow().posts().get(3).name().equals("Tower"), "named post stored");
+        accepted(a, box, "remove tower post", () -> orders(owner, id, new OrdersAction.RemovePost(towerPost)));
         accepted(a, box, "remove soul sand post", () -> orders(owner, id, new OrdersAction.RemovePost(soulPost)));
         accepted(a, box, "remove path post", () -> orders(owner, id, new OrdersAction.RemovePost(pathPost)));
-        accepted(a, box, "remove patrol point", () -> orders(owner, id, new OrdersAction.RemovePatrolPoint(0)));
-        a.check(a.data().territory(id).orElseThrow().patrol().equals(List.of(a.at(-4, 4))), "first point removed");
-        accepted(a, box, "clear patrol", () -> orders(owner, id, new OrdersAction.ClearPatrol()));
-        a.check(a.data().territory(id).orElseThrow().patrol().isEmpty(), "patrol cleared");
+
+        // Routes: default names, insert, finish, remove point, rename, assign, remove route.
+        accepted(a, box, "start route 1", () -> orders(owner, id, new OrdersAction.StartRoute("", spot)));
+        accepted(a, box, "start route 2", () -> orders(owner, id, new OrdersAction.StartRoute("   ", a.at(-4, 4))));
+        current = a.data().territory(id).orElseThrow();
+        a.check(current.routes().size() == 2 && current.routes().get(0).name().equals("Route 1")
+                && current.routes().get(1).name().equals("Route 2"), "default route names: " + current.routes());
+        UUID r1 = current.routes().get(0).id();
+        UUID r2 = current.routes().get(1).id();
+        BlockPos p1 = a.at(-2, -4);
+        BlockPos p2 = a.at(2, -4);
+        accepted(a, box, "insert after the first point", () -> orders(owner, id, new OrdersAction.InsertRoutePoint(r1, 0, spot, p2)));
+        accepted(a, box, "insert between two points", () -> orders(owner, id, new OrdersAction.InsertRoutePoint(r1, 0, spot, p1)));
+        a.check(a.data().territory(id).orElseThrow().route(r1).orElseThrow().points().equals(List.of(spot, p1, p2)), "inserted in order");
+        accepted(a, box, "finish at the middle point", () -> orders(owner, id, new OrdersAction.FinishRoute(r1, 1, p1)));
+        a.check(a.data().territory(id).orElseThrow().route(r1).orElseThrow().join().equals(Optional.of(1)), "join stored");
+        accepted(a, box, "remove the join point", () -> orders(owner, id, new OrdersAction.RemoveRoutePoint(r1, 1, p1)));
+        PatrolRoute moved = a.data().territory(id).orElseThrow().route(r1).orElseThrow();
+        a.check(moved.points().equals(List.of(spot, p2, p1)) && moved.join().equals(Optional.of(2)), "join point re-appended: " + moved);
+        accepted(a, box, "rename route", () -> orders(owner, id, new OrdersAction.RenameRoute(r1, "Wall walk")));
+        a.check(a.data().territory(id).orElseThrow().route(r1).orElseThrow().name().equals("Wall walk"), "route renamed");
+
+        // Assigning guards to routes: by scroll click and by the guard order.
+        Guard walker = a.guard(a.at(1, 1), commandedBy(owner));
+        accepted(a, box, "assign route by scroll", () -> orders(owner, id, new OrdersAction.AssignRoute(walker.getUUID(), r2)));
+        GuardDuty walking = duty(walker);
+        a.check(walking.role() == GuardRole.PATROL && walking.routeId().equals(Optional.of(r2))
+                && walking.territoryId().equals(Optional.of(id)), "guard walks route 2: " + walking);
+        Guard other = a.guard(a.at(2, 1), commandedBy(owner));
+        accepted(a, box, "assign route by guard action", () -> guardAction(owner, other, Optional.empty(),
+                new GuardAction.Assign(id, GuardRole.PATROL, Optional.empty(), Optional.of(r1))));
+        a.check(duty(other).role() == GuardRole.PATROL && duty(other).routeId().equals(Optional.of(r1)), "guard walks route 1");
+        accepted(a, box, "assign patrol without a route", () -> guardAction(owner, other, Optional.empty(),
+                new GuardAction.Assign(id, GuardRole.PATROL, Optional.empty())));
+        a.check(duty(other).routeId().isEmpty(), "no route chosen: the first one");
+        accepted(a, box, "assign the route again", () -> guardAction(owner, other, Optional.empty(),
+                new GuardAction.Assign(id, GuardRole.PATROL, Optional.empty(), Optional.of(r1))));
+        accepted(a, box, "an area order clears the route", () -> guardAction(owner, walker, Optional.empty(),
+                new GuardAction.Assign(id, GuardRole.AREA, Optional.empty())));
+        a.check(duty(walker).routeId().isEmpty(), "area guard has no route");
+        accepted(a, box, "assign route 2 again", () -> orders(owner, id, new OrdersAction.AssignRoute(walker.getUUID(), r2)));
+
+        accepted(a, box, "remove route 2", () -> orders(owner, id, new OrdersAction.RemoveRoute(r2)));
+        a.check(a.data().territory(id).orElseThrow().routes().size() == 1, "route removed");
+        a.check(duty(walker).routeId().isEmpty() && duty(walker).role() == GuardRole.PATROL, "guard on the removed route loses it");
+        a.check(duty(other).routeId().equals(Optional.of(r1)), "guard on another route keeps it");
+
+        // The last point of a route takes the route with it.
+        accepted(a, box, "start a one point route", () -> orders(owner, id, new OrdersAction.StartRoute("Solo", a.at(6, -6))));
+        PatrolRoute solo = a.data().territory(id).orElseThrow().routes().get(1);
+        a.check(solo.name().equals("Solo"), "named route");
+        accepted(a, box, "remove the only point", () -> orders(owner, id, new OrdersAction.RemoveRoutePoint(solo.id(), 0, a.at(6, -6))));
+        a.check(a.data().territory(id).orElseThrow().routes().size() == 1, "empty route dropped");
         accepted(a, box, "remove area", () -> orders(owner, id, new OrdersAction.RemoveArea(areaId)));
         a.check(a.data().territory(id).orElseThrow().areas().size() == 1, "area removed");
         // Removing the post sends its post guards back to the area.
@@ -664,7 +719,7 @@ public final class NetworkGameTests {
         Inbox helperBox = listen(helper2);
         hold(helper2);
         a.data().updateStanding(owner.getUUID(), s -> s.withTrusted(helper2.getUUID(), true));
-        accepted(a, helperBox, "trusted editor", () -> orders(helper2, id, new OrdersAction.AddPost(spot)));
+        accepted(a, helperBox, "trusted editor", () -> orders(helper2, id, new OrdersAction.AddPost(spot, "")));
         a.succeed();
     }
 
@@ -687,10 +742,10 @@ public final class NetworkGameTests {
         int cz = a.centre.getZ();
         BlockPos spot = a.at(4, 4);
 
-        refused(a, emptyBox, NET + "no_orders", "no orders scroll in hand", () -> orders(empty, id, new OrdersAction.AddPost(spot)));
-        refused(a, ranklessBox, TERRITORY + "denied", "no rank", () -> orders(rankless, id, new OrdersAction.AddPost(spot)));
-        refused(a, rivalBox, TERRITORY + "denied", "wrong owner", () -> orders(rival, id, new OrdersAction.AddPost(spot)));
-        refused(a, box, TERRITORY + "unknown_territory", "unknown territory", () -> orders(owner, UUID.randomUUID(), new OrdersAction.AddPost(spot)));
+        refused(a, emptyBox, NET + "no_orders", "no orders scroll in hand", () -> orders(empty, id, new OrdersAction.AddPost(spot, "")));
+        refused(a, ranklessBox, TERRITORY + "denied", "no rank", () -> orders(rankless, id, new OrdersAction.AddPost(spot, "")));
+        refused(a, rivalBox, TERRITORY + "denied", "wrong owner", () -> orders(rival, id, new OrdersAction.AddPost(spot, "")));
+        refused(a, box, TERRITORY + "unknown_territory", "unknown territory", () -> orders(owner, UUID.randomUUID(), new OrdersAction.AddPost(spot, "")));
         refused(a, box, TERRITORY + "shape_size", "rectangle 129 wide", () -> orders(owner, id, new OrdersAction.AddArea(RectArea.of(cx, cy, cz, cx + 128, cy + 2, cz + 5))));
         refused(a, box, TERRITORY + "shape_size", "rectangle 65 high", () -> orders(owner, id, new OrdersAction.AddArea(RectArea.of(cx, cy, cz, cx + 5, cy + 64, cz + 5))));
         refused(a, box, TERRITORY + "shape_size", "circle radius 65", () -> orders(owner, id, new OrdersAction.AddArea(CircleArea.of(cx, cz, 65, cy, cy + 3))));
@@ -703,15 +758,55 @@ public final class NetworkGameTests {
                 new OrdersAction.AddArea(RectArea.of(cx + 150, cy, cz, cx + 193, cy + 3, cz + 3))));
         refused(a, box, TERRITORY + "shape_far_player", "shape more than 64 blocks from the player", () -> orders(owner, id,
                 new OrdersAction.AddArea(RectArea.of(cx + 100, cy, cz, cx + 120, cy + 3, cz + 3))));
-        refused(a, box, TERRITORY + "shape_far_centre", "post 193 blocks from the centre", () -> orders(owner, id, new OrdersAction.AddPost(a.at(193, 0))));
-        refused(a, box, TERRITORY + "shape_far_player", "post 70 blocks from the player", () -> orders(owner, id, new OrdersAction.AddPost(a.at(70, 0))));
-        refused(a, box, TERRITORY + "shape_bounds", "post above the world", () -> orders(owner, id, new OrdersAction.AddPost(new BlockPos(cx, a.level.getMaxY() + 1, cz))));
-        refused(a, box, TERRITORY + "no_floor", "post in mid-air", () -> orders(owner, id, new OrdersAction.AddPost(a.centre.above(8))));
+        refused(a, box, TERRITORY + "shape_far_centre", "post 193 blocks from the centre", () -> orders(owner, id, new OrdersAction.AddPost(a.at(193, 0), "")));
+        refused(a, box, TERRITORY + "shape_far_player", "post 70 blocks from the player", () -> orders(owner, id, new OrdersAction.AddPost(a.at(70, 0), "")));
+        refused(a, box, TERRITORY + "shape_bounds", "post above the world", () -> orders(owner, id, new OrdersAction.AddPost(new BlockPos(cx, a.level.getMaxY() + 1, cz), "")));
+        refused(a, box, TERRITORY + "no_floor", "post in mid-air", () -> orders(owner, id, new OrdersAction.AddPost(a.centre.above(8), "")));
         a.level.setBlock(a.at(6, 6), Blocks.STONE.defaultBlockState(), 3);
-        refused(a, box, TERRITORY + "no_headroom", "post inside a block", () -> orders(owner, id, new OrdersAction.AddPatrolPoint(a.at(6, 6))));
+        refused(a, box, TERRITORY + "no_headroom", "post inside a block", () -> orders(owner, id, new OrdersAction.StartRoute("", a.at(6, 6))));
         a.level.setBlock(a.at(7, 7).above(), Blocks.STONE.defaultBlockState(), 3);
-        refused(a, box, TERRITORY + "no_headroom", "post under a low ceiling", () -> orders(owner, id, new OrdersAction.AddPatrolPoint(a.at(7, 7))));
-        refused(a, box, TERRITORY + "bad_index", "patrol index out of range", () -> orders(owner, id, new OrdersAction.RemovePatrolPoint(0)));
+        refused(a, box, TERRITORY + "no_headroom", "post under a low ceiling", () -> orders(owner, id, new OrdersAction.StartRoute("", a.at(7, 7))));
+        ServerPlayer owner2 = a.player(true);
+        Inbox box2 = listen(owner2);
+        hold(owner2);
+        UUID id2 = a.territory(a.settlement, owner2, "Routes").id();
+        refused(a, box2, TERRITORY + "unknown_route", "unknown route", () -> orders(owner2, id2, new OrdersAction.RemoveRoutePoint(UUID.randomUUID(), 0, spot)));
+        refused(a, box2, TERRITORY + "unknown_route", "remove an unknown route", () -> orders(owner2, id2, new OrdersAction.RemoveRoute(UUID.randomUUID())));
+        refused(a, box2, TERRITORY + "unknown_route", "rename an unknown route", () -> orders(owner2, id2, new OrdersAction.RenameRoute(UUID.randomUUID(), "x")));
+        refused(a, box2, TERRITORY + "unknown_post", "rename an unknown post", () -> orders(owner2, id2, new OrdersAction.RenamePost(UUID.randomUUID(), "x")));
+        refused(a, box2, TERRITORY + "bad_name", "overlong post name", () -> orders(owner2, id2, new OrdersAction.AddPost(spot, "p".repeat(40))));
+        refused(a, box2, TERRITORY + "bad_name", "route name with a control character", () -> orders(owner2, id2, new OrdersAction.StartRoute("a\u0001b", spot)));
+        accepted(a, box2, "start a route", () -> orders(owner2, id2, new OrdersAction.StartRoute("Loop", spot)));
+        UUID route = a.data().territory(id2).orElseThrow().routes().getFirst().id();
+        refused(a, box2, TERRITORY + "bad_name", "overlong rename", () -> orders(owner2, id2, new OrdersAction.RenameRoute(route, "r".repeat(40))));
+        refused(a, box2, TERRITORY + "bad_name", "blank rename", () -> orders(owner2, id2, new OrdersAction.RenameRoute(route, "  ")));
+        refused(a, box2, TERRITORY + "patrol_too_short", "finish a one point route", () -> orders(owner2, id2, new OrdersAction.FinishRoute(route, 0, spot)));
+        refused(a, box2, TERRITORY + "bad_index", "insert after a missing index", () -> orders(owner2, id2, new OrdersAction.InsertRoutePoint(route, 3, spot, a.at(-3, 3))));
+        refused(a, box2, TERRITORY + "bad_index", "remove a missing index", () -> orders(owner2, id2, new OrdersAction.RemoveRoutePoint(route, -1, spot)));
+        refused(a, box2, TERRITORY + "stale_patrol", "insert with an outdated point", () -> orders(owner2, id2, new OrdersAction.InsertRoutePoint(route, 0, a.at(-1, -1), a.at(-3, 3))));
+        refused(a, box2, TERRITORY + "stale_patrol", "remove with an outdated point", () -> orders(owner2, id2, new OrdersAction.RemoveRoutePoint(route, 0, a.at(-1, -1))));
+        refused(a, box2, TERRITORY + "duplicate_spot", "the same block twice in a route", () -> orders(owner2, id2, new OrdersAction.InsertRoutePoint(route, 0, spot, spot)));
+        accepted(a, box2, "second point", () -> orders(owner2, id2, new OrdersAction.InsertRoutePoint(route, 0, spot, a.at(-3, 3))));
+        refused(a, box2, TERRITORY + "bad_index", "finish at a missing index", () -> orders(owner2, id2, new OrdersAction.FinishRoute(route, 2, spot)));
+        refused(a, box2, TERRITORY + "stale_patrol", "finish with an outdated point", () -> orders(owner2, id2, new OrdersAction.FinishRoute(route, 1, spot)));
+        refused(a, box2, TERRITORY + "shape_far_player", "route point 70 blocks away", () -> orders(owner2, id2, new OrdersAction.InsertRoutePoint(route, 1, a.at(-3, 3), a.at(70, 0))));
+
+        // Route assignment: wrong owner2, far guard, foreign route, wrong role.
+        Guard mine = a.guard(a.at(1, 1), commandedBy(owner2));
+        refused(a, rivalBox, ORDER + "denied", "assign someone else's guard to a route", () -> orders(rival, id2, new OrdersAction.AssignRoute(mine.getUUID(), route)));
+        refused(a, box2, ORDER + "bad_route", "assign to a route of no territory", () -> orders(owner2, id2, new OrdersAction.AssignRoute(mine.getUUID(), UUID.randomUUID())));
+        refused(a, box2, NET + "unknown_guard", "assign an unknown guard", () -> orders(owner2, id2, new OrdersAction.AssignRoute(UUID.randomUUID(), route)));
+        refused(a, box2, ORDER + "bad_route", "route with the area role", () -> guardAction(owner2, mine, Optional.empty(),
+                new GuardAction.Assign(id2, GuardRole.AREA, Optional.empty(), Optional.of(route))));
+        refused(a, box2, ORDER + "bad_route", "unknown route in a guard order", () -> guardAction(owner2, mine, Optional.empty(),
+                new GuardAction.Assign(id2, GuardRole.PATROL, Optional.empty(), Optional.of(UUID.randomUUID()))));
+        var ownerPos = owner2.position();
+        refused(a, box2, NET + "too_far", "assign a guard more than 64 blocks away", () -> {
+            owner2.setPos(a.at(0, 66).getX() + 0.5, ownerPos.y, a.at(0, 66).getZ() + 0.5);
+            orders(owner2, id2, new OrdersAction.AssignRoute(mine.getUUID(), route));
+        });
+        owner2.setPos(ownerPos.x, ownerPos.y, ownerPos.z);
+        a.check(duty(mine).routeId().isEmpty(), "refused assignments changed nothing");
         refused(a, box, TERRITORY + "unknown_area", "unknown area", () -> orders(owner, id, new OrdersAction.RemoveArea(UUID.randomUUID())));
         refused(a, box, TERRITORY + "unknown_post", "unknown post", () -> orders(owner, id, new OrdersAction.RemovePost(UUID.randomUUID())));
 
@@ -722,12 +817,12 @@ public final class NetworkGameTests {
         UUID edgeTerritory = a.territory(a.settlement, edge, "Edge").id();
         BlockPos beyond = a.at(0, 100);
         a.check(!a.level.isLoaded(beyond), "the test spot lies in an unloaded chunk");
-        refused(a, edgeBox, TERRITORY + "unloaded", "post in an unloaded chunk", () -> orders(edge, edgeTerritory, new OrdersAction.AddPost(beyond)));
+        refused(a, edgeBox, TERRITORY + "unloaded", "post in an unloaded chunk", () -> orders(edge, edgeTerritory, new OrdersAction.AddPost(beyond, "")));
 
         // Another dimension's territory, even for its owner.
         Settlement netherSettlement = a.data().registerSettlement(SettlementKind.BOARD, Level.NETHER, a.centre);
         UUID netherTerritory = a.territory(netherSettlement, owner, "N").id();
-        refused(a, box, TERRITORY + "wrong_dimension", "territory in another dimension", () -> orders(owner, netherTerritory, new OrdersAction.AddPost(spot)));
+        refused(a, box, TERRITORY + "wrong_dimension", "territory in another dimension", () -> orders(owner, netherTerritory, new OrdersAction.AddPost(spot, "")));
 
         // Full lists.
         Territory full = a.territory(a.settlement, owner, "Full");
@@ -739,10 +834,16 @@ public final class NetworkGameTests {
             posts.add(new Post(UUID.randomUUID(), a.at(-10, i % 8)));
             patrol.add(a.at(-9, i % 8));
         }
-        a.data().putTerritory(full.withAreas(areas).withPosts(posts).withRoutes(TestRoutes.of(patrol)));
+        Territory fullStored = full.withAreas(areas).withPosts(posts).withRoutes(TestRoutes.of(patrol));
+        a.data().putTerritory(fullStored);
         refused(a, box, TERRITORY + "limit_areas", "33rd area", () -> orders(owner, full.id(), new OrdersAction.AddArea(RectArea.of(cx, cy, cz, cx + 2, cy + 2, cz + 2))));
-        refused(a, box, TERRITORY + "limit_posts", "33rd post", () -> orders(owner, full.id(), new OrdersAction.AddPost(spot)));
-        refused(a, box, TERRITORY + "limit_patrol", "33rd patrol point", () -> orders(owner, full.id(), new OrdersAction.AddPatrolPoint(spot)));
+        refused(a, box, TERRITORY + "limit_posts", "33rd post", () -> orders(owner, full.id(), new OrdersAction.AddPost(spot, "")));
+        refused(a, box, TERRITORY + "limit_patrol", "33rd patrol point", () -> orders(owner, full.id(),
+                new OrdersAction.InsertRoutePoint(fullStored.routes().getFirst().id(), 0, patrol.getFirst(), spot)));
+        List<PatrolRoute> eight = new ArrayList<>();
+        for (int i = 0; i < Limits.ROUTES_PER_TERRITORY; i++) eight.add(new PatrolRoute(UUID.randomUUID(), "r" + i, List.of(a.at(-5, i))));
+        a.data().putTerritory(fullStored.withRoutes(eight));
+        refused(a, box, TERRITORY + "limit_routes", "9th route", () -> orders(owner, full.id(), new OrdersAction.StartRoute("", spot)));
         a.succeed();
     }
 

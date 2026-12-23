@@ -3,9 +3,11 @@ package io.github.linusx1402.garrison.client.orders;
 import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.model.AreaEntry;
 import io.github.linusx1402.garrison.model.CircleArea;
+import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.RectArea;
 import io.github.linusx1402.garrison.model.Territory;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import org.jetbrains.annotations.Nullable;
 
@@ -13,7 +15,7 @@ import org.jetbrains.annotations.Nullable;
 public sealed interface Removal {
     record OfPost(Post post) implements Removal {}
 
-    record OfPatrolPoint(int index, BlockPos pos) implements Removal {}
+    record OfPatrolPoint(UUID route, int index, BlockPos pos) implements Removal {}
 
     record OfArea(AreaEntry entry) implements Removal {}
 
@@ -22,8 +24,10 @@ public sealed interface Removal {
         for (Post post : territory.posts()) {
             if (aims(post.pos(), x, y, z)) return new OfPost(post);
         }
-        for (int i = 0; i < territory.patrol().size(); i++) {
-            if (aims(territory.patrol().get(i), x, y, z)) return new OfPatrolPoint(i, territory.patrol().get(i));
+        for (PatrolRoute route : territory.routes()) {
+            for (int i = 0; i < route.points().size(); i++) {
+                if (aims(route.points().get(i), x, y, z)) return new OfPatrolPoint(route.id(), i, route.points().get(i));
+            }
         }
         AreaEntry best = null;
         double bestVolume = Double.POSITIVE_INFINITY;

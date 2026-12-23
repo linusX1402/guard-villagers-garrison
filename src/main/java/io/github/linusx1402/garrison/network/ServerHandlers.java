@@ -128,7 +128,7 @@ public final class ServerHandlers {
             case GuardAction.Stay a -> GuardOrders.stay(player, guard);
             case GuardAction.SetHome a -> GuardOrders.setHome(player, guard);
             case GuardAction.Assign a -> inSettlement(player, settlement, a.territory())
-                    .orElseGet(() -> GuardOrders.assign(player, guard, a.territory(), a.role(), a.post()));
+                    .orElseGet(() -> GuardOrders.assign(player, guard, a.territory(), a.role(), a.post(), a.route()));
             case GuardAction.Rename a -> GuardOrders.rename(player, guard, a.name());
             case GuardAction.Release a -> GuardOrders.release(player, guard);
         };
@@ -164,14 +164,38 @@ public final class ServerHandlers {
         GuardOrders.Result result = switch (payload.action()) {
             case OrdersAction.AddArea a -> TerritoryService.addArea(player, id, a.area());
             case OrdersAction.RemoveArea a -> TerritoryService.removeArea(player, id, a.area());
-            case OrdersAction.AddPost a -> TerritoryService.addPost(player, id, a.pos());
+            case OrdersAction.AddPost a -> TerritoryService.addPost(player, id, a.pos(), a.name());
             case OrdersAction.RemovePost a -> TerritoryService.removePost(player, id, a.post());
-            case OrdersAction.AddPatrolPoint a -> TerritoryService.addPatrolPoint(player, id, a.pos());
-            case OrdersAction.RemovePatrolPoint a -> TerritoryService.removePatrolPoint(player, id, a.index());
-            case OrdersAction.ClearPatrol a -> TerritoryService.clearPatrol(player, id);
+            case OrdersAction.StartRoute a -> TerritoryService.startRoute(player, id, a.name(), a.pos());
+            case OrdersAction.InsertRoutePoint a -> TerritoryService.insertRoutePoint(player, id, a.route(), a.after(), a.at(), a.pos());
+            case OrdersAction.RemoveRoutePoint a -> TerritoryService.removeRoutePoint(player, id, a.route(), a.index(), a.at());
+            case OrdersAction.FinishRoute a -> TerritoryService.finishRoute(player, id, a.route(), a.index(), a.at());
+            case OrdersAction.RemoveRoute a -> TerritoryService.removeRoute(player, id, a.route());
+            case OrdersAction.RenamePost a -> TerritoryService.renamePost(player, id, a.post(), a.name());
+            case OrdersAction.RenameRoute a -> TerritoryService.renameRoute(player, id, a.route(), a.name());
+            case OrdersAction.AssignRoute a -> assignRoute(player, id, a.guard(), a.route());
         };
         send(player, result);
         if (result.success()) OrdersSync.refreshAll(player.level().getServer());
+    }
+
+    /** Scroll click on a route point with a guard selected: the guard must be near the player and in the territory's settlement. */
+    private static GuardOrders.Result assignRoute(ServerPlayer player, UUID territoryId, UUID guardId, UUID routeId) {
+        if (!(player.level().getEntity(guardId) instanceof Guard guard) || !guard.isAlive() || guard.isRemoved()) {
+            return new GuardOrders.Result(reason("unknown_guard"));
+        }
+        if (player.distanceToSqr(guard) > NetLimits.ORDERS_REACH * NetLimits.ORDERS_REACH) {
+            return new GuardOrders.Result(reason("too_far"));
+        }
+        GarrisonData data = GarrisonData.get(player.level().getServer());
+        Optional<Settlement> settlement = data.settlementAt(guard.level().dimension(), guard.blockPosition());
+        GuardOrders.Result result = inSettlement(player, settlement, territoryId)
+                .orElseGet(() -> GuardOrders.assignRoute(player, guard, territoryId, routeId));
+        if (result.success()) {
+            String name = data.territory(territoryId).flatMap(t -> t.route(routeId)).map(r -> r.name()).orElse("");
+            player.sendSystemMessage(Component.translatable("message.guardvillagersgarrison.net.route_assigned", name), true);
+        }
+        return result;
     }
 
     // ---- guard gestures ---------------------------------------------------------------------------------------

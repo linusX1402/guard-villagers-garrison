@@ -95,7 +95,7 @@ public final class PreviewBuilder {
             BlockPos p = post.pos();
             if (near(p.getX() + 0.5, p.getY(), p.getZ() + 0.5, px, py, pz)) post(scene, p, line, fill);
         }
-        patrol(scene, territory.patrol(), line, fill, px, py, pz);
+        for (var route : territory.routes()) patrol(scene, route.points(), line, fill, px, py, pz);
     }
 
     private static boolean near(double x, double y, double z, double px, double py, double pz) {
