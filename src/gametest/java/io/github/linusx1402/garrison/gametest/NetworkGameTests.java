@@ -505,7 +505,7 @@ public final class NetworkGameTests {
         ServerPlayer noOrders = a.player(true);
         Inbox noOrdersBox = listen(noOrders);
         UUID ownTerritory = a.territory(a.settlement, noOrders, "NoOrders").id();
-        refused(a, noOrdersBox, TERRITORY + "no_orders", "select without an orders scroll", () -> board(noOrders, board, new BoardAction.SelectTerritory(ownTerritory)));
+        refused(a, noOrdersBox, TERRITORY + "no_scroll", "select without an orders scroll", () -> board(noOrders, board, new BoardAction.SelectTerritory(ownTerritory)));
 
         // Full list: the 33rd territory is refused.
         ServerPlayer filler = a.player(true);
@@ -742,7 +742,7 @@ public final class NetworkGameTests {
         int cz = a.centre.getZ();
         BlockPos spot = a.at(4, 4);
 
-        refused(a, emptyBox, NET + "no_orders", "no orders scroll in hand", () -> orders(empty, id, new OrdersAction.AddPost(spot, "")));
+        refused(a, emptyBox, NET + "no_scroll", "no orders scroll in hand", () -> orders(empty, id, new OrdersAction.AddPost(spot, "")));
         refused(a, ranklessBox, TERRITORY + "denied", "no rank", () -> orders(rankless, id, new OrdersAction.AddPost(spot, "")));
         refused(a, rivalBox, TERRITORY + "denied", "wrong owner", () -> orders(rival, id, new OrdersAction.AddPost(spot, "")));
         refused(a, box, TERRITORY + "unknown_territory", "unknown territory", () -> orders(owner, UUID.randomUUID(), new OrdersAction.AddPost(spot, "")));

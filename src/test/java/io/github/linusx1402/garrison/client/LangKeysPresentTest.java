@@ -124,6 +124,21 @@ class LangKeysPresentTest {
     }
 
     @Test
+    void enUsHasNoDuplicateKeys() throws Exception {
+        // Gson keeps the last of two equal keys without complaint, so the raw text is scanned instead.
+        String text;
+        try (InputStream in = LangKeysPresentTest.class.getResourceAsStream("/assets/guardvillagersgarrison/lang/en_us.json")) {
+            text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        Matcher m = Pattern.compile("^\\s*\"((?:[^\"\\\\]|\\\\.)*)\"\\s*:", Pattern.MULTILINE).matcher(text);
+        Set<String> seen = new java.util.HashSet<>();
+        TreeSet<String> duplicates = new TreeSet<>();
+        while (m.find()) if (!seen.add(m.group(1))) duplicates.add(m.group(1));
+        assertTrue(seen.size() > 100, "the scan found only " + seen.size() + " keys");
+        assertTrue(duplicates.isEmpty(), "duplicate keys in en_us.json: " + duplicates);
+    }
+
+    @Test
     void unusedKeysAreOnlyCounted() throws Exception {
         // Informational: unused keys never fail the build (some are used through runtime-built names).
         assertFalse(langKeys().isEmpty());

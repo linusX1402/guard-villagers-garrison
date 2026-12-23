@@ -291,7 +291,7 @@ public final class TerritoryService {
     public static GuardOrders.Result select(ServerPlayer player, UUID territoryId) {
         return edit(player, territoryId, (level, settlement, territory) -> {
             ItemStack orders = findOrders(player);
-            if (orders.isEmpty()) return refuse("no_orders");
+            if (orders.isEmpty()) return refuse("no_scroll");
             orders.set(ModDataComponents.ACTIVE_TERRITORY.get(), territoryId);
             return GuardOrders.Result.OK;
         });

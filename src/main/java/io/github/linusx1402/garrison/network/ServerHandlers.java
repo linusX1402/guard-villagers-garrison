@@ -157,7 +157,7 @@ public final class ServerHandlers {
     public static void onOrdersAction(Player sender, OrdersActionPayload payload) {
         if (!(sender instanceof ServerPlayer player) || !admit(player)) return;
         if (!TerritoryService.holdsOrders(player)) {
-            send(player, false, reason("no_orders"));
+            send(player, false, reason("no_scroll"));
             return;
         }
         UUID id = payload.territoryId();
