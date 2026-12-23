@@ -89,3 +89,28 @@ The world was made by `TestWorldDriver` (gametest source set) in the background 
    game. Results are in `runs/clientBackground/logs/latest.log` (`[testworld]`, `[garrisondev]`).
 3. Copy `runs/clientBackground/saves/Garrison Test Flat` to `run/saves/` (with the dev client closed or at least not
    in that world).
+
+## Village distribution check
+
+How many garrison buildings villages get in a normal world, and whether the rules hold (`StreetCheckDriver` and
+`StreetDevCommands`, gametest source set, dev only):
+
+1. Create `runs/clientBackground/streetcheck.txt`. Empty runs everything; lines in it change the run: `quick` skips
+   the full generation and the screenshots, `perStyle N` changes the sample (default 40), and each
+   `regen c0 c1 c2 c3` line rebuilds the same village starts with other count weights (tuning without a restart).
+2. `./gradlew runClientBackground`. The driver deletes and recreates the normal world `garrison streetcheck` (seed
+   20261223) and runs:
+   - `/garrisondev streets 40 startsOnly`: walks the village placement grid outwards from 0,0 and reads every village
+     start (structure starts only, no terrain is built) until each style has 40 villages, about 400 villages in a
+     minute. One `[streets] village` line per village, then the distribution of 0/1/2/3 buildings per style and
+     overall, villages with a type twice, garrison streets without exactly one building, buildings outside a garrison
+     street, zombie villages with garrison pieces (all must be 0) and the average pieces with and without garrison;
+   - `/garrisondev streets 6`: generates 6 villages per style from that sample (mostly ones with a garrison) and every
+     zombie village found, and checks that every garrison building has 2 guards and every armoury 1 to 3 villagers
+     tagged `guardvillagersgarrison.armoury_villager`;
+   - a screenshot from above of the first garrison building per style (`screenshots/street_<style>.png`, GUI hidden).
+
+   Then it deletes the flag file and stops the game. Results: `[streets]` lines in
+   `runs/clientBackground/logs/latest.log`.
+3. The config of the background client is `runs/clientBackground/config/guardvillagersgarrison-local.toml`. A config
+   written by an older version keeps its old count weights; check `villageBuildings` before comparing numbers.

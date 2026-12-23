@@ -76,8 +76,8 @@ public final class StreetGameTests {
                 helper.assertTrue(buildings.contains(GarrisonMod.MOD_ID + ":village/" + style + "/" + type),
                         style + " garrison pool should hold the " + type + ", has " + buildings);
             }
-            helper.assertTrue(garrison.getFallback().is(Identifier.withDefaultNamespace("village/" + style + "/houses")),
-                    style + " garrison pool should fall back to the vanilla houses");
+            helper.assertTrue(garrison.getFallback().is(Identifier.withDefaultNamespace("empty")),
+                    style + " garrison pool should fall back to nothing (a house must not take the lot of a garrison building)");
 
             List<String> streets = ids(pools, Identifier.withDefaultNamespace("village/" + style + "/streets"));
             for (String street : VillagePieces.STREETS) {

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.SplittableRandom;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
@@ -80,6 +81,34 @@ public final class GarrisonQuota {
      */
     public static boolean roomForStreet(int sourceDepth, int maxDepth) {
         return sourceDepth + 1 < maxDepth;
+    }
+
+    /**
+     * How far the ground under a garrison street may lie below the bottom of the street's box, and how far above it.
+     * The street's box starts one block below the ground at the street's start; its building stands on the ground at
+     * its entrance, which on a slope can be lower or higher. Below that range (a cliff, a ravine) the street is refused.
+     */
+    public static final int STREET_ROOM_DOWN = 16, STREET_ROOM_UP = 12;
+
+    private static final AtomicInteger streetsRefused = new AtomicInteger();
+
+    /**
+     * Whether the ground under a garrison street (lowest and highest first free height over its box) leaves its
+     * building room: at most {@link #STREET_ROOM_DOWN} minus 2 below the box (the building's floor sits one below the
+     * ground at its door, and one more for the space reserved under it) and at most {@link #STREET_ROOM_UP} above.
+     */
+    public static boolean streetLotFits(int boxMinY, int lowestGround, int highestGround) {
+        return lowestGround >= boxMinY - STREET_ROOM_DOWN + 2 && highestGround <= boxMinY + STREET_ROOM_UP;
+    }
+
+    /** Counts a garrison street refused for its terrain or for lack of room (for the dev check). */
+    public static void streetRefused() {
+        streetsRefused.incrementAndGet();
+    }
+
+    /** Garrison streets refused since the game started (for the dev check). */
+    public static int streetsRefused() {
+        return streetsRefused.get();
     }
 
     public static int[] countWeights() {

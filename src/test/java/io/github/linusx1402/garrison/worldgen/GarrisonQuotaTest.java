@@ -205,4 +205,13 @@ class GarrisonQuotaTest {
             assertEquals(new GarrisonQuota.Village(seed, weights).quota(), new GarrisonQuota.Village(seed, weights).quota());
         assertTrue(new GarrisonQuota.Village(9, weights).quota() <= 3);
     }
+
+    @Test
+    void streetLotNeedsGroundWithinTheRoomBelowAndAbove() {
+        // box starts at 63: ground from 49 (16 - 2 below) to 75 (12 above) is fine
+        assertTrue(GarrisonQuota.streetLotFits(63, 63, 64));
+        assertTrue(GarrisonQuota.streetLotFits(63, 63 - GarrisonQuota.STREET_ROOM_DOWN + 2, 63 + GarrisonQuota.STREET_ROOM_UP));
+        assertFalse(GarrisonQuota.streetLotFits(63, 63 - GarrisonQuota.STREET_ROOM_DOWN + 1, 64));
+        assertFalse(GarrisonQuota.streetLotFits(63, 63, 63 + GarrisonQuota.STREET_ROOM_UP + 1));
+    }
 }

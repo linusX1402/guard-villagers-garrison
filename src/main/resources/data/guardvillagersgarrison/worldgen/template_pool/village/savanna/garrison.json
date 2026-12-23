@@ -1,5 +1,5 @@
 {
-  "fallback": "minecraft:village/savanna/houses",
+  "fallback": "minecraft:empty",
   "elements": [
     {
       "element": {

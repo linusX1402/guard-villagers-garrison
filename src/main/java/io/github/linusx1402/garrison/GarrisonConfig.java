@@ -138,7 +138,7 @@ public final class GarrisonConfig {
                         "that the rolled number of buildings is reached.")
                 .defineInRange("garrisonStreetPromote", 0.3, 0.0, 1.0);
         WEIGHT_BARRACKS = weight(b, "barracks", "Weight of the barracks in the garrison pool, the buildings a garrison street offers.",
-                "0 removes it. When a type is used up or the village's count is full, a normal house takes its place.", 2);
+                "0 removes it. A garrison street is only added while its village still has a type and a count slot free.", 2);
         WEIGHT_GUARD_TOWER = weight(b, "guardTower", "Weight of the guard tower in the garrison pool. 0 removes it.", null, 1);
         WEIGHT_ARMOURY = weight(b, "armoury", "Weight of the armoury in the garrison pool. 0 removes it.", null, 1);
         b.pop();

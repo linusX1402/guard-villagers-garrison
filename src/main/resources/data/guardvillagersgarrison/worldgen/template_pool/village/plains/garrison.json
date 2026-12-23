@@ -1,5 +1,5 @@
 {
-  "fallback": "minecraft:village/plains/houses",
+  "fallback": "minecraft:empty",
   "elements": [
     {
       "element": {
