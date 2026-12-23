@@ -104,7 +104,7 @@ public final class TerritoryCommand {
         Settlement settlement = settlement(source, near);
         GarrisonData data = GarrisonData.get(source.getServer());
         Collection<Territory> territories = data.territoriesOf(settlement.id());
-        Component centre = centre(settlement);
+        Component centre = centre(source.getServer(), settlement);
         int count = territories.size();
         source.sendSuccess(() -> Component.translatable(KEY + (count == 0 ? "list.empty" : "list.header"), centre, count), false);
         for (Territory t : territories) {
@@ -131,7 +131,7 @@ public final class TerritoryCommand {
         if (!TerritoryService.adminDelete(source.getServer(), territory.id())) throw GONE.create();
         OrdersSync.pushViews(source.getServer(), settlement.id(), -1, null);
         OrdersSync.refreshAll(source.getServer());
-        source.sendSuccess(() -> Component.translatable(KEY + "deleted", shown(territory.name()), owner, centre(settlement)), true);
+        source.sendSuccess(() -> Component.translatable(KEY + "deleted", shown(territory.name()), owner, centre(source.getServer(), settlement)), true);
         return 1;
     }
 
@@ -237,8 +237,8 @@ public final class TerritoryCommand {
         return pos.getX() + " " + pos.getY() + " " + pos.getZ();
     }
 
-    private static MutableComponent centre(Settlement settlement) {
-        return Component.translatable(KEY + "centre", settlement.center().getX(), settlement.center().getY(), settlement.center().getZ(),
+    private static MutableComponent centre(MinecraftServer server, Settlement settlement) {
+        return Component.translatable(KEY + "centre", GarrisonData.get(server).name(settlement.id()), settlement.center().getX(), settlement.center().getY(), settlement.center().getZ(),
                 settlement.dimension().identifier().toString());
     }
 

@@ -9,7 +9,7 @@ import io.github.linusx1402.garrison.network.BoardSnapshot;
 import io.github.linusx1402.garrison.network.NetLimits;
 import io.github.linusx1402.garrison.network.TrustEntry;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.components.EditBox;
+import io.github.linusx1402.garrison.client.screen.widget.FocusEditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 
@@ -31,7 +31,7 @@ final class BoardTrustPage {
         y = Ui.text(host, cx, y, c.w(), Component.translatable(K + "trust_what", NetLimits.TRUSTED_PLAYERS));
         y += 2;
         int addW = Math.max(40, host.font().width(Component.translatable(K + "trust_add")) + 14);
-        EditBox box = new EditBox(host.font(), cx, y, cw - addW - 3, Ui.BUTTON_H, Component.translatable(K + "trust_field"));
+        FocusEditBox box = new FocusEditBox(host.font(), cx, y, cw - addW - 3, Ui.BUTTON_H, Component.translatable(K + "trust_field"));
         box.setMaxLength(Limits.NAME_LENGTH);
         box.setHint(Component.translatable(K + "trust_hint"));
         box.setValue(c.trustName);

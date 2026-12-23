@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.serialization.JsonOps;
 import io.github.linusx1402.garrison.model.*;
+import io.github.linusx1402.garrison.settlement.SettlementNaming;
+import io.github.linusx1402.garrison.settlement.WaystoneLookup;
+import io.github.linusx1402.garrison.settlement.WaystonesCompat;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -160,5 +163,216 @@ class GarrisonDataTest {
         var old = json.getAsJsonObject();
         old.remove("tombstones");
         assertTrue(GarrisonData.CODEC.parse(JsonOps.INSTANCE, old).getOrThrow().tombstones().isEmpty());
+    }
+
+    @Test
+    void settlementNamesRoundTrip() {
+        GarrisonData data = new GarrisonData();
+        Settlement a = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(500, 64, 0), RADIUS);
+        assertFalse(data.name(a.id()).isEmpty());
+        assertEquals(NameSource.GENERATED, data.names(a.id()).source());
+        assertNotEquals(Names.key(data.name(a.id())), Names.key(data.name(b.id())));
+        data.setCustomName(b.id(), "Burg Eisenwacht");
+        data.setWaystoneName(a.id(), "Rastplatz");
+
+        var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow();
+        GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(data.names(a.id()), back.names(a.id()));
+        assertEquals(data.names(b.id()), back.names(b.id()));
+        assertEquals("Burg Eisenwacht", back.name(b.id()));
+        assertEquals(NameSource.CUSTOM, back.names(b.id()).source());
+        assertEquals("Rastplatz", back.name(a.id()));
+        assertEquals(NameSource.WAYSTONE, back.names(a.id()).source());
+    }
+
+    @Test
+    void dataWithoutNamesLoadsAndGetsStableNames() {
+        GarrisonData data = new GarrisonData();
+        Settlement a = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.NETHER, BlockPos.ZERO, RADIUS);
+        var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow().getAsJsonObject();
+        json.remove("settlement_names");
+        GarrisonData old = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertTrue(old.isDirty(), "names were added, so the data is saved again");
+        assertEquals(2, old.settlements().size());
+        String nameA = old.name(a.id());
+        String nameB = old.name(b.id());
+        assertFalse(nameA.isEmpty());
+        assertNotEquals(Names.key(nameA), Names.key(nameB));
+        assertEquals(NameSource.GENERATED, old.names(a.id()).source());
+
+        var again = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, old).getOrThrow();
+        GarrisonData twice = GarrisonData.CODEC.parse(JsonOps.INSTANCE, again).getOrThrow();
+        assertEquals(nameA, twice.name(a.id()));
+        assertEquals(nameB, twice.name(b.id()));
+        assertFalse(twice.isDirty(), "nothing new to save");
+
+        // A broken entry is skipped leniently and the settlement is named again.
+        var broken = again.getAsJsonObject();
+        broken.add("settlement_names", new com.google.gson.JsonPrimitive("junk"));
+        assertFalse(GarrisonData.CODEC.parse(JsonOps.INSTANCE, broken).getOrThrow().name(a.id()).isEmpty());
+    }
+
+    @Test
+    void waystoneRefreshKeepsCustomAndFallsBackToGenerated() {
+        GarrisonData data = new GarrisonData();
+        Settlement s = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        String generated = data.name(s.id());
+        java.util.List<WaystoneLookup.Waystone> stones = new java.util.ArrayList<>();
+        WaystonesCompat compat = new WaystonesCompat(server -> stones);
+
+        stones.add(new WaystoneLookup.Waystone(Level.OVERWORLD, new BlockPos(10, 70, 10), "Mühlenrast"));
+        SettlementNaming.refresh(data, compat, null, s, RADIUS);
+        assertEquals("Mühlenrast", data.name(s.id()));
+        assertEquals(NameSource.WAYSTONE, data.names(s.id()).source());
+
+        data.setCustomName(s.id(), "Mein Dorf");
+        SettlementNaming.refresh(data, compat, null, s, RADIUS);
+        assertEquals("Mein Dorf", data.name(s.id()), "a custom name always wins");
+
+        stones.clear();
+        SettlementNaming.refresh(data, compat, null, s, RADIUS);
+        assertEquals("Mein Dorf", data.name(s.id()));
+        data.setCustomName(s.id(), "");
+        assertEquals(generated, data.name(s.id()), "the waystone is gone: back to the stored generated name");
+        assertEquals(NameSource.GENERATED, data.names(s.id()).source());
+
+        // A lookup that fails keeps what is stored.
+        data.setWaystoneName(s.id(), "Alt");
+        SettlementNaming.refresh(data, new WaystonesCompat(server -> { throw new IllegalStateException(); }), null, s, RADIUS);
+        assertEquals("Alt", data.name(s.id()));
+    }
+
+    // ---- board bindings (M2-S3) -----------------------------------------------------------------------------
+
+    @Test
+    void boardBindingsRoundTrip() {
+        GarrisonData data = new GarrisonData();
+        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        Settlement b = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, new BlockPos(1000, 64, 0), RADIUS);
+        BlockPos boardA = new BlockPos(150, 64, 0);
+        BlockPos boardB = new BlockPos(1150, 64, 0);
+        data.bind(Level.OVERWORLD, boardA, a.id());
+        data.bind(Level.OVERWORLD, boardB, b.id());
+        data.bind(Level.NETHER, boardA, b.id());
+        var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow();
+        GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(a.id(), back.binding(Level.OVERWORLD, boardA).orElseThrow());
+        assertEquals(b.id(), back.binding(Level.OVERWORLD, boardB).orElseThrow());
+        assertEquals(b.id(), back.binding(Level.NETHER, boardA).orElseThrow(), "the dimension is part of the key");
+        assertTrue(back.binding(Level.OVERWORLD, boardA.east()).isEmpty());
+        back.unbind(Level.OVERWORLD, boardA);
+        assertTrue(back.binding(Level.OVERWORLD, boardA).isEmpty());
+        assertTrue(back.settlement(a.id()).isPresent(), "unbinding keeps the settlement");
+    }
+
+    @Test
+    void dataWithoutBindingsLoads() {
+        GarrisonData data = new GarrisonData();
+        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        data.bind(Level.OVERWORLD, new BlockPos(150, 64, 0), a.id());
+        var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow().getAsJsonObject();
+        assertTrue(json.has("board_bindings"));
+        json.remove("board_bindings");
+        GarrisonData old = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertTrue(old.binding(Level.OVERWORLD, new BlockPos(150, 64, 0)).isEmpty());
+        assertEquals(1, old.settlements().size());
+        json.add("board_bindings", new com.google.gson.JsonPrimitive("junk"));
+        assertEquals(1, GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow().settlements().size(), "junk is skipped leniently");
+    }
+
+    @Test
+    void bindingsToMissingSettlementsAreDroppedOnLoad() {
+        GarrisonData data = new GarrisonData();
+        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        data.bind(Level.OVERWORLD, new BlockPos(150, 64, 0), a.id());
+        data.bind(Level.OVERWORLD, new BlockPos(160, 64, 0), UUID.randomUUID());
+        var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow();
+        GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertTrue(back.binding(Level.OVERWORLD, new BlockPos(150, 64, 0)).isPresent());
+        assertTrue(back.binding(Level.OVERWORLD, new BlockPos(160, 64, 0)).isEmpty());
+    }
+
+    @Test
+    void unbindAllDropsOnlyThatSettlement() {
+        GarrisonData data = new GarrisonData();
+        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(1000, 64, 0), RADIUS);
+        data.bind(Level.OVERWORLD, new BlockPos(150, 64, 0), a.id());
+        data.bind(Level.OVERWORLD, new BlockPos(-150, 64, 0), a.id());
+        data.bind(Level.OVERWORLD, new BlockPos(1150, 64, 0), b.id());
+        assertEquals(2, data.unbindAll(a.id()));
+        assertTrue(data.binding(Level.OVERWORLD, new BlockPos(150, 64, 0)).isEmpty());
+        assertTrue(data.binding(Level.OVERWORLD, new BlockPos(-150, 64, 0)).isEmpty());
+        assertEquals(b.id(), data.binding(Level.OVERWORLD, new BlockPos(1150, 64, 0)).orElseThrow());
+        assertEquals(0, data.unbindAll(a.id()));
+    }
+
+    @Test
+    void removeSettlementDropsItsDataAndKeepsTheRest() {
+        GarrisonData data = new GarrisonData();
+        Settlement a = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(1000, 64, 0), RADIUS);
+        UUID player = UUID.randomUUID();
+        data.setCustomName(a.id(), "Hohenbrück");
+        data.bind(Level.OVERWORLD, new BlockPos(150, 64, 0), a.id());
+        data.bind(Level.OVERWORLD, new BlockPos(1150, 64, 0), b.id());
+        data.recordActivity(player, a.id(), LogKind.TRADE, 1, 10);
+        data.recordActivity(player, b.id(), LogKind.TRADE, 1, 10);
+        data.updateStanding(player, s -> s.withCommander(true));
+        UUID gone = UUID.randomUUID();
+        data.addTombstone(gone, a.id(), GlobalPos.of(Level.OVERWORLD, BlockPos.ZERO), 5);
+        Territory left = Territory.create(UUID.randomUUID(), "Gate", a.id(), player);
+        data.putTerritory(left);
+
+        assertTrue(data.removeSettlement(a.id()));
+        assertFalse(data.removeSettlement(a.id()), "a second removal finds nothing");
+        assertTrue(data.settlement(a.id()).isEmpty());
+        assertTrue(data.settlementAt(Level.OVERWORLD, new BlockPos(5, 64, 5), RADIUS).isEmpty(), "the index forgot it");
+        assertTrue(data.territory(left.id()).isEmpty(), "a territory left over goes with it");
+        assertTrue(data.names(a.id()).custom().isEmpty(), "its custom name is gone");
+        assertTrue(data.binding(Level.OVERWORLD, new BlockPos(150, 64, 0)).isEmpty());
+        assertTrue(data.recentActivity(player, a.id()).isEmpty());
+        // Everything of the other settlement, and the per-player and per-territory records, stay.
+        assertTrue(data.settlement(b.id()).isPresent());
+        assertTrue(data.binding(Level.OVERWORLD, new BlockPos(1150, 64, 0)).isPresent());
+        assertFalse(data.recentActivity(player, b.id()).isEmpty());
+        assertTrue(data.standing(player).commander());
+        assertEquals(BlockPos.ZERO, data.tombstone(gone).orElseThrow().centre().pos());
+    }
+
+    @Test
+    void dissolvedVillageMarksRoundTripAndOldDataLoads() {
+        GarrisonData data = new GarrisonData();
+        data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        BlockPos bell = new BlockPos(500, 64, 500);
+        assertFalse(data.isDissolved(Level.OVERWORLD, bell, RADIUS));
+        data.markDissolved(Level.OVERWORLD, bell);
+        assertTrue(data.isDissolved(Level.OVERWORLD, bell.offset(50, 0, 0), RADIUS));
+        assertFalse(data.isDissolved(Level.OVERWORLD, bell.offset(200, 0, 0), RADIUS), "beyond the radius");
+        assertFalse(data.isDissolved(Level.NETHER, bell, RADIUS), "other dimension");
+
+        var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow().getAsJsonObject();
+        assertTrue(json.has("dissolved_villages"));
+        GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertTrue(back.isDissolved(Level.OVERWORLD, bell, RADIUS));
+        back.clearDissolved(Level.OVERWORLD, bell.offset(10, 0, 0), RADIUS);
+        assertFalse(back.isDissolved(Level.OVERWORLD, bell, RADIUS), "a board used there clears it");
+
+        json.remove("dissolved_villages");
+        GarrisonData old = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertFalse(old.isDissolved(Level.OVERWORLD, bell, RADIUS));
+        assertEquals(1, old.settlements().size());
+        json.add("dissolved_villages", new com.google.gson.JsonPrimitive("junk"));
+        assertEquals(1, GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow().settlements().size(), "junk is skipped leniently");
+    }
+
+    @Test
+    void dissolvedVillageMarksAreCapped() {
+        GarrisonData data = new GarrisonData();
+        for (int i = 0; i < GarrisonData.MAX_DISSOLVED + 5; i++) data.markDissolved(Level.OVERWORLD, new BlockPos(i * 1000, 64, 0));
+        assertFalse(data.isDissolved(Level.OVERWORLD, BlockPos.ZERO, 10), "the oldest went");
+        assertTrue(data.isDissolved(Level.OVERWORLD, new BlockPos((GarrisonData.MAX_DISSOLVED + 4) * 1000, 64, 0), 10));
     }
 }

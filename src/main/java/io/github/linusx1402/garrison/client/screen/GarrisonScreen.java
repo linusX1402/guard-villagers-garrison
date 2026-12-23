@@ -124,7 +124,16 @@ abstract class GarrisonScreen extends Screen implements Host {
         } else {
             titleX += 4; // air between the banner and a title with no arrow
         }
-        add(new InkText(font, titleX, barY + (Theme.TITLE_BAR_H - 8) / 2 + 1, closeX - 4 - titleX, titleText(), Theme.TITLE).shadow(true).maxLines(1));
+        int titleW = closeX - 4 - titleX;
+        Component titleFull = titleText();
+        Component titleShown = titleFull;
+        // A long settlement name is cut with an ellipsis; the full title is the tooltip.
+        if (font.width(titleFull) > titleW) {
+            titleShown = Component.literal(font.plainSubstrByWidth(titleFull.getString(), titleW - font.width("\u2026")) + "\u2026");
+        }
+        InkText titleInk = new InkText(font, titleX, barY + (Theme.TITLE_BAR_H - 8) / 2 + 1, titleW, titleShown, Theme.TITLE).shadow(true).maxLines(1);
+        if (titleShown != titleFull) titleInk.setTooltip(net.minecraft.client.gui.components.Tooltip.create(titleFull));
+        add(titleInk);
         contentTop = buildHeader();
         int statusRows = Math.max(1, Math.min(STATUS_ROWS, font.split(status, pw - 16).size()));
         statusRowsShown = statusRows;

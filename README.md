@@ -18,7 +18,8 @@ this add-on. We wait for a fix there. Guard Villagers and this add-on must be in
 
 - Guards get a home, a post, a patrol or a territory.
 - Earn reputation in villages, then the rank of commander.
-- Garrison Board block: standing, guards, territories, trust and an in-game guide.
+- Garrison Board block: standing, guards, territories, trust, the settlement and an in-game guide.
+- Every settlement has a name: the name of a Waystones waystone in it (when that mod is installed), else a generated medieval name; commanders can rename it.
 - Commander's Baton to draw areas, posts and patrol routes.
 - Map of each territory and a 3D guard preview in the guard screens.
 
@@ -52,10 +53,12 @@ Guards without orders stay around their village.
 
 ## Garrison Board
 
-Craft it from 6 planks, 2 paper and an iron sword (sword in the middle, paper beside it). Right-click it to open an overview with five cards:
+Craft it from 6 planks, 2 paper and an iron sword (sword in the middle, paper beside it). Right-click it to open an overview with six cards:
 Standing (reputation, rank and the next step), Guards (the list, orders and assignments), Territories (areas, named posts and routes),
-Trust (players who may command your guards) and Help. Each page has a back button. The Help page is an in-game guide: how to earn the rank, recruiting and the bell, the Garrison Orders scroll, guard roles and trust. Place it in a village to manage that village, or anywhere else, such as a castle,
-to found a settlement of its own.
+Trust (players who may command your guards), Settlement (its name, centre and shape reach) and Help. The overview's title is the settlement's name. Each page has a back button. The Help page is an in-game guide: how to earn the rank, settlements and boards, the Garrison Orders scroll, guard roles and orders, what stuck or blocked guards mean, and trust. Place it in a village to manage that village, or anywhere else, such as a castle,
+to found a settlement of its own. A board placed outside every settlement but within twice the settlement radius (192 blocks by default, see `settlementRadius`) of one asks first: join that settlement (the board works as its board, the settlement does not grow) or found a new one here. Closing the question decides nothing; the board asks again the next time it is used. Breaking a board never deletes its settlement, territories or name, and a board placed again inside the settlement reconnects to it.
+
+Every settlement gets a name when it is registered, such as "Hohenbrück" or "Ober-Lindenau", made from original medieval word parts and never used twice in a world. With the [Waystones](https://www.curseforge.com/minecraft/mc-mods/waystones) mod installed, the name of the waystone nearest to the centre (within the settlement radius) is used instead; it is read again when a board of the settlement opens. Commanders can rename the settlement on the Settlement page; such a name always wins over a waystone, and an empty name goes back to the automatic one. Two settlements cannot have the same name. The Settlement page also has a Dissolve button (commanders only, with a confirmation): the settlement and its territories are deleted, their guards go home to the old centre, and the boards stay but no longer belong to anything; the next use of such a board asks again or founds a new settlement.
 
 The overview and the Standing page list your recent activity in that settlement: the last 8 events, such as trading, curing, killing hostile mobs, or hurting a villager, each with its reputation change and age. Repeats of the same kind within five minutes of play merge into one entry ("x3"). Only you see your own list, and operator commands do not appear in it.
 
@@ -71,9 +74,19 @@ The Territories page also shows a map of the selected territory (all territories
 
 Players you trust may command all your guards and edit all your territories. They need the rank too.
 
+## Settlements
+
+A settlement is a village or a place founded with a Garrison Board. It has a name (see Garrison Board), territories and guards. The numbers below are the defaults; the in-game help shows the values of the current world.
+
+- **Shape reach:** areas, posts and patrol points must lie within 128 blocks of a village centre (`settlementRadius` 96 plus `villageShapeMargin` 32) or 192 blocks of the centre of a board settlement (`boardShapeReach`). Shapes that are already beyond the reach, from an older version or a changed config, keep working and are marked on the board, but a route with such a point cannot be extended.
+- **Placing a board:** inside a settlement (within `settlementRadius`, 96) it joins that settlement. In a village that is not registered yet it registers the village at its bell. Between 96 and 192 blocks (twice `settlementRadius`) from a settlement centre it asks whether to join that settlement or found a new one; farther away it founds a new one. A closed question founds nothing.
+- **Breaking and placing again:** breaking a board keeps the settlement, its territories and names. A board placed again within 96 blocks of the centre reconnects.
+- **Dissolving:** commanders can dissolve a settlement on its Settlement page; operators use `/garrison settlement list` and `dissolve`. Territories are deleted and their guards go home to the old centre.
+- **Automatic detection:** `autoDetectVillages` (default on) registers villages when a guard or your reputation first meets them. When off, only known settlements count, but a board used in a village still registers it.
+
 ## Garrison Orders
 
-Craft the scroll shapeless from 2 paper, 1 string and 1 ink sac. Choose a territory on the board first. While you hold the scroll, the territory's areas, posts and routes are drawn in the world, with the name of each post and route above it.
+Craft the scroll shapeless from 2 paper, 1 string and 1 ink sac. Choose a territory on the board first. Areas, posts and patrol points must lie within 128 blocks of a village centre (192 for a settlement founded with a board; see `villageShapeMargin` and `boardShapeReach`). Shapes already beyond that keep working but a route with such a point cannot be extended; the board marks them in amber. While you hold the scroll, the territory's areas, posts and routes are drawn in the world, with the name of each post and route above it.
 
 | Input | Effect |
 |---|---|
@@ -109,16 +122,18 @@ These numbers are the defaults (`stuckAfterFailures`, `stuckRetryTicks`, `follow
 
 All need operator permission (cheats in singleplayer).
 
-- `/garrison territory list [<position>]`: territories of the nearest settlement. Click a command in the list to put it in the chat box.
+- `/garrison territory list [<position>]`: territories of the nearest settlement, shown with its name and centre. Click a command in the list to put it in the chat box.
 - `/garrison territory delete <territory> [<position>]`: delete any territory, whoever owns it. This cannot be undone.
   You, or the position, must be inside the settlement. When names look alike, use the ID shown in the list.
   Behind `/execute in <dimension> run`, names are not suggested, because the game only tells us where you stand.
+- `/garrison settlement list`: every settlement with name, kind, dimension, centre and number of territories. Click a command in the list to put it in the chat box.
+- `/garrison settlement dissolve [<position>]`: shows what dissolving that settlement does and a command ending in `confirm`; only that command dissolves it (territories deleted, their guards go home to the old centre, names and board bindings gone, standings and trust kept). This cannot be undone.
 - `/garrison reputation get|set|add <player> ...`, `/garrison commander grant <player>`
 - `/garrison release <guards>`: free guards from their commander
 
 ## Configuration
 
-`config/guardvillagersgarrison-synced.toml`: reputation, rewards and how fast they shrink, service, chase distances, settlement size, guard duty timings and the village buildings. The server sends these values to every player who joins, and the help shows them. A copy in `<world>/syncedconfig/` overrides the file for that world only.
+`config/guardvillagersgarrison-synced.toml`: reputation, rewards and how fast they shrink, service, chase distances, settlement size and shape reach, whether villages are detected automatically (`autoDetectVillages`), guard duty timings and the village buildings. The server sends these values to every player who joins, and the help shows them. A copy in `<world>/syncedconfig/` overrides the file for that world only.
 
 In singleplayer you can also change them in game: Mods, Guard Villagers: Garrison, Config. On a dedicated server, edit the file.
 
@@ -128,9 +143,10 @@ Values from the old `config/guardvillagersgarrison-local.toml` are moved over on
 
 - Only loaded guards are listed.
 - A village without a bell can be noticed up to 5 minutes late, because the search is cached (`noVillageCacheTicks`).
-- The territory map only shows terrain from chunks your client has loaded, within 192 blocks of the settlement centre. Unloaded parts stay blank paper.
+- The territory map only shows terrain from chunks your client has loaded, within 96 blocks of the settlement centre in each direction (the map is 192 blocks wide). Shapes farther out, up to the shape reach of 128 or 192 blocks, are not on the map. Unloaded parts stay blank paper.
 - Guards never teleport home. One led away or dismounted more than 160 blocks from its assignment waits there until you fetch it or give it new orders.
 - Trust covers all your guards and territories; it cannot be limited to some.
+- Waystones names are read through reflection and were not tested against a real Waystones jar; if the mod's API differs, the generated name stays.
 - When a territory is deleted, its loaded guards go to the centre of the settlement. Unloaded ones go there too when they load: the deletion is remembered for 30 days (`tombstoneDays`); after that they fall back to the settlement found at their position.
 
 ## Building

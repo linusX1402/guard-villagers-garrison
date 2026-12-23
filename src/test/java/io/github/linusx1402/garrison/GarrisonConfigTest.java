@@ -38,6 +38,15 @@ class GarrisonConfigTest {
     }
 
     @Test
+    void phaseTwoSettlementDefaultsMatchSpec() {
+        assertEquals(32, GarrisonConfig.VILLAGE_SHAPE_MARGIN.getDefault());
+        assertEquals(192, GarrisonConfig.BOARD_SHAPE_REACH.getDefault());
+        assertEquals(true, GarrisonConfig.AUTO_DETECT_VILLAGES.getDefault());
+        // 96 + 32 = the 128 blocks the spec asks for
+        assertEquals(128, GarrisonConfig.SETTLEMENT_RADIUS.getDefault() + GarrisonConfig.VILLAGE_SHAPE_MARGIN.getDefault());
+    }
+
+    @Test
     void villageBuildingDefaultsMatchDesign() {
         // 30 / 55 / 13 / 2 percent of villages get 0 / 1 / 2 / 3 garrison buildings
         assertEquals(30, GarrisonConfig.COUNT_0.getDefault());
@@ -89,7 +98,8 @@ class GarrisonConfigTest {
                 if (key == null) bad.add(name + ": no translation key");
                 else if (!lang.contains(key)) bad.add(name + ": " + key + " missing in en_us.json");
                 if (vs.getComment() == null || vs.getComment().isBlank()) bad.add(name + ": no comment");
-                if (vs.getRange() == null) bad.add(name + ": no range");
+                // Booleans have no range; every number does.
+                if (vs.getRange() == null && !(vs.getDefault() instanceof Boolean)) bad.add(name + ": no range");
             }
         }
     }

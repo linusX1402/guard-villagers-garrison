@@ -19,7 +19,7 @@ import net.neoforged.fml.ModList;
 
 /**
  * The in-game guide, built once for every screen that shows it (Garrison Board, later Personal Guards, {@code HelpScreen}):
- * rank, orders, guard roles, trust, and what this mod is. Each section folds under its heading (all folded at first);
+ * rank, settlements and boards, orders, guard roles, trust, and what this mod is. Each section folds under its heading (all folded at first);
  * which are open lives in a {@link HelpState}. New sections are added to {@link #SECTIONS} (and {@link HelpKeys#ORDER}) only.
  */
 public final class HelpBook {
@@ -31,6 +31,7 @@ public final class HelpBook {
     /** All sections in display order; same keys, same order as {@link HelpKeys#ORDER}. */
     static final List<HelpSection> SECTIONS = List.of(
             new HelpSection(HelpKeys.RANK, () -> new ItemStack(Items.BANNER.blue()), HelpBook::rank),
+            new HelpSection(HelpKeys.SETTLEMENTS, () -> new ItemStack(Items.BELL), HelpBook::settlements),
             new HelpSection(HelpKeys.ORDERS, () -> new ItemStack(ModItems.ORDERS_SCROLL.get()), HelpBook::orders),
             new HelpSection(HelpKeys.ROLES, () -> new ItemStack(Items.IRON_HELMET), HelpBook::roles),
             new HelpSection(HelpKeys.STATES, () -> new ItemStack(Items.COMPASS), HelpBook::states),
@@ -65,6 +66,16 @@ public final class HelpBook {
         y = Ui.text(host, x, y, w, Component.translatable(K + "rank.penalty"));
         y = Ui.text(host, x, y, w, Component.translatable(K + "rank.service", c.threshold(), c.requiredKills()));
         return Ui.text(host, x, y, w, Component.translatable(K + "rank.confirm"));
+    }
+
+    private static int settlements(Host host, HelpContext c, int x, int y, int w) {
+        y = Ui.text(host, x, y, w, Component.translatable(K + "settlements.names"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "settlements.rename"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "settlements.reach", c.villageReach(), c.boardReach()));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "settlements.place", c.promptNear(), c.promptFar()));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "settlements.break", c.promptNear()));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "settlements.dissolve"));
+        return Ui.text(host, x, y, w, Component.translatable(K + (c.autoDetectVillages() ? "settlements.detect_on" : "settlements.detect_off")));
     }
 
     private static int orders(Host host, HelpContext c, int x, int y, int w) {

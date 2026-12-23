@@ -14,6 +14,7 @@ import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.network.ActionResultPayload;
 import io.github.linusx1402.garrison.network.OrdersAction;
 import io.github.linusx1402.garrison.network.OrdersActionPayload;
+import io.github.linusx1402.garrison.network.OrdersFrame;
 import io.github.linusx1402.garrison.network.OrdersTerritoryPayload;
 import io.github.linusx1402.garrison.network.ClientCache;
 import io.github.linusx1402.garrison.network.ClientListener;
@@ -155,6 +156,7 @@ public final class OrdersClient implements ClientListener {
         BlockPos at = mc.player.blockPosition();
         Territory territory = held.active();
         Removal.OfPatrolPoint point = block == null ? null : Removal.findPoint(territory, block.getX(), block.getY(), block.getZ());
+        Optional<OrdersFrame> frame = ClientCache.orders().frame();
         switch (state.mode()) {
             case RECTANGLE, CIRCLE -> {
                 Area area = null;
@@ -165,6 +167,9 @@ public final class OrdersClient implements ClientListener {
                 }
                 Optional<String> invalid = area == null ? Optional.empty()
                         : ClientChecks.checkArea(area, territory.areas().size(), at.getX(), at.getY(), at.getZ(), level.getMinY(), level.getMaxY());
+                if (invalid.isEmpty() && area != null && frame.isPresent()) {
+                    invalid = ClientChecks.checkReach(area, frame.get().centre(), frame.get().shapeReach());
+                }
                 return new Eval(held, hit, area, null, null, invalid, point);
             }
             case POST, PATROL -> {
@@ -177,6 +182,9 @@ public final class OrdersClient implements ClientListener {
                 Optional<String> invalid = ClientChecks.checkSpot(spot.getX(), spot.getY(), spot.getZ(), count, limit,
                         Math.sqrt(mc.player.distanceToSqr(spot.getX() + 0.5, spot.getY() + 0.5, spot.getZ() + 0.5)),
                         level.getMinY(), level.getMaxY());
+                if (invalid.isEmpty() && frame.isPresent()) {
+                    invalid = ClientChecks.checkReach(spot, selected == null ? null : selected.route(), frame.get().centre(), frame.get().shapeReach());
+                }
                 if (invalid.isEmpty()) invalid = standingRoom(level, spot);
                 if (invalid.isEmpty() && post && territory.posts().stream().anyMatch(p -> p.pos().equals(spot))) {
                     invalid = Optional.of("duplicate_spot");
@@ -203,6 +211,14 @@ public final class OrdersClient implements ClientListener {
             }
         }
         return null;
+    }
+
+    /** The number a refusal text names: the shape reach for the two reach refusals, else the patrol spacing (others ignore it). */
+    private static int argument(String key) {
+        if (key.equals("shape_far_centre") || key.equals("route_beyond_reach")) {
+            return ClientCache.orders().frame().map(OrdersFrame::shapeReach).orElse(0);
+        }
+        return spacing();
     }
 
     /** The patrol spacing limit as the refusal text's argument (other refusals ignore it). */
@@ -296,7 +312,7 @@ public final class OrdersClient implements ClientListener {
         }
         if (eval != null && eval.invalid().isPresent()) {
             return Component.translatable("message.guardvillagersgarrison.orders.invalid", mode,
-                    Component.translatable("message.guardvillagersgarrison.territory." + eval.invalid().get(), spacing())).withStyle(ChatFormatting.RED);
+                    Component.translatable("message.guardvillagersgarrison.territory." + eval.invalid().get(), argument(eval.invalid().get()))).withStyle(ChatFormatting.RED);
         }
         String base = "message.guardvillagersgarrison.orders.status.";
         Component instruction = switch (state.mode()) {
@@ -456,7 +472,7 @@ public final class OrdersClient implements ClientListener {
             case OTHER, START_ROUTE, INSERT -> {}
         }
         if (eval.invalid().isPresent()) {
-            flash(Component.translatable(lang + "territory." + eval.invalid().get(), spacing()).withStyle(ChatFormatting.RED));
+            flash(Component.translatable(lang + "territory." + eval.invalid().get(), argument(eval.invalid().get())).withStyle(ChatFormatting.RED));
             return true;
         }
         switch (state.mode()) {

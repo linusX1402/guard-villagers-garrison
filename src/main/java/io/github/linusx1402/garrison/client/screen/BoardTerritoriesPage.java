@@ -24,7 +24,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.components.EditBox;
+import io.github.linusx1402.garrison.client.screen.widget.FocusEditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 
@@ -46,7 +46,7 @@ final class BoardTerritoriesPage {
         // Create row: name field and a green button side by side.
         Component createLabel = Component.translatable(K + "create");
         int createW = Ui.widthFor(host.font(), createLabel);
-        EditBox create = new EditBox(host.font(), cx, y, listW - createW - 3, Ui.BUTTON_H, Component.translatable(K + "create_field"));
+        FocusEditBox create = new FocusEditBox(host.font(), cx, y, listW - createW - 3, Ui.BUTTON_H, Component.translatable(K + "create_field"));
         create.setMaxLength(Limits.NAME_LENGTH);
         create.setHint(Component.translatable(K + "create_hint"));
         create.setValue(c.createName);
@@ -74,6 +74,11 @@ final class BoardTerritoriesPage {
             if (t.status().nothingToGuard()) {
                 counts = Component.translatable(K + "nothing_to_guard").withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC);
                 full = full.copy().append("\n").append(Component.translatable(K + "nothing_to_guard.tip"));
+            }
+            int beyond = t.status().beyondReach().size();
+            if (beyond > 0) {
+                counts = counts.copy().append(Component.literal(" !").withColor(Theme.WARNING));
+                full = full.copy().append("\n").append(Component.translatable(K + "beyond.tip", s.settlement().shapeReach()).withColor(Theme.WARNING));
             }
             rows.add(new ScrollList.Row(List.of(name, counts), List.of(name, full), Swatch.Shape.SQUARE, TerritoryColours.of(colourIndex), selected, () -> {
                 c.selectedTerritory = territory.id();
@@ -120,7 +125,8 @@ final class BoardTerritoriesPage {
             return Ui.text(host, x, top, w, Component.translatable(K + "map.too_small"), Theme.MUTED) + 2;
         }
         int mapX = x + (w - size) / 2;
-        var widget = new TerritoryMapWidget(host.font(), mapX, top, size, c.terrain, c.mapZoom, s.territories(), chosen == null ? -1 : s.territories().indexOf(chosen), s.centre());
+        var widget = new TerritoryMapWidget(host.font(), mapX, top, size, c.terrain, c.mapZoom, s.territories(), chosen == null ? -1 : s.territories().indexOf(chosen), s.centre())
+                .reach(s.settlement().shapeReach()).named(s.settlement().name());
         host.add(widget);
         return top + widget.getHeight() + 4;
     }
@@ -153,6 +159,10 @@ final class BoardTerritoriesPage {
         if (entry.status().nothingToGuard()) {
             y = Ui.text(host, x, y, w, Component.translatable(K + "nothing_to_guard").append(". ").append(Component.translatable(K + "nothing_to_guard.tip")), Theme.MUTED);
         }
+        int beyond = entry.status().beyondReach().size();
+        if (beyond > 0) {
+            y = Ui.text(host, x, y, w, Component.translatable(beyond == 1 ? K + "beyond.one" : K + "beyond.many", beyond, s.settlement().shapeReach()), Theme.WARNING);
+        }
         y += 2;
 
         // Rename: labelled field and button on one row.
@@ -160,7 +170,7 @@ final class BoardTerritoriesPage {
         y = Ui.text(host, x, y, w, Component.translatable(K + "rename_label"));
         Component renameLabel = Component.translatable(K + "rename");
         int renameW = Ui.widthFor(host.font(), renameLabel);
-        EditBox rename = new EditBox(host.font(), x, y, w - renameW - 3, Ui.BUTTON_H, Component.translatable(K + "rename_field"));
+        FocusEditBox rename = new FocusEditBox(host.font(), x, y, w - renameW - 3, Ui.BUTTON_H, Component.translatable(K + "rename_field"));
         rename.setMaxLength(Limits.NAME_LENGTH);
         rename.setValue(c.renameName);
         rename.setResponder(v -> c.renameName = v);
@@ -179,7 +189,7 @@ final class BoardTerritoriesPage {
         y = Ui.buttons(host, x, y, w, List.of(new Ui.Btn(Component.translatable(active ? K + "orders_active" : K + "orders"), mayOrders,
                 Component.translatable(s.hasOrders() ? K + "may_not_edit" : K + "need_orders"), b -> c.act(new BoardAction.SelectTerritory(t.id())))
                 .variant(active ? SpriteButton.Variant.GREEN : SpriteButton.Variant.NORMAL)));
-        y = Ui.text(host, x, y - 2, w, Component.translatable(K + "orders_desc"), Theme.MUTED);
+        y = Ui.text(host, x, y + 1, w, Component.translatable(K + "orders_desc"), Theme.MUTED);
         y += 2;
 
         // Delete needs a second click; Cancel backs out.
@@ -277,7 +287,7 @@ final class BoardTerritoriesPage {
         Component renameLabel = Component.translatable(K + "rename");
         int renameW = Ui.widthFor(host.font(), renameLabel);
         if (e.id().equals(c.renaming)) {
-            EditBox field = new EditBox(host.font(), textX, y, w - (textX - x) - renameW - 3, Ui.BUTTON_H, Component.translatable(K + "rename_entry_field"));
+            FocusEditBox field = new FocusEditBox(host.font(), textX, y, w - (textX - x) - renameW - 3, Ui.BUTTON_H, Component.translatable(K + "rename_entry_field"));
             field.setMaxLength(Limits.NAME_LENGTH);
             field.setValue(c.renameEntry);
             field.setResponder(v -> c.renameEntry = v);

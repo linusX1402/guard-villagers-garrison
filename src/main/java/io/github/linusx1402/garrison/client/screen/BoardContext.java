@@ -22,7 +22,11 @@ final class BoardContext {
     String createName = "";
     String renameName = "";
     String trustName = "";
+    /** The Settlement page's rename field; null until the page first shows the current name. */
+    String settlementName;
     boolean confirmDelete;
+    /** The Settlement page's dissolve confirmation is showing. */
+    boolean confirmDissolve;
     /** The post or route whose name is being edited in the Territories list, its text, and the route waiting for a delete confirmation. */
     UUID renaming;
     String renameEntry = "";

@@ -56,6 +56,8 @@ public final class Theme {
     public static final int NEGATIVE = 0xFFB5413A;
     /** Warnings such as a stuck guard: amber ink, darker than the selection gold so it reads on parchment. */
     public static final int WARNING = 0xFFB0620A;
+    /** A shape beyond the settlement's reach: a bright amber frame on the map (and its legend sample) that stands out from the territory colours. */
+    public static final int BEYOND_REACH = 0xFFFF9A1F;
     /** Outline of the selected row. */
     public static final int SELECTED = 0xFFD9A441;
     /** Dim of the world behind the panel. */
@@ -72,7 +74,7 @@ public final class Theme {
     /** The banner hangs this far above the panel's top edge. */
     public static final int BANNER_Y = -3;
     /** First y (relative to the panel top) below the title bar and the banner tail where content may start. */
-    public static final int BELOW_TITLE = 28;
+    public static final int BELOW_TITLE = 31;
     public static final int CLOSE_SIZE = 12;
 
     private static WidgetSprites pair(String enabled, String disabled, String highlighted) {

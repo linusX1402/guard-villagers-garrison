@@ -20,11 +20,13 @@ import net.minecraft.network.codec.StreamCodec;
  *
  * @param activeTerritory the territory stored on an orders scroll in the viewer's inventory, if any
  * @param recent the viewer's own recent activity in this settlement, newest first, at most {@link Limits#ACTIVITY_LOG}
+ * @param settlement facts about the settlement itself (shape reach)
  * @param guards loaded guards of the settlement plus the viewer's own nearby guards, at most {@link NetLimits#LISTED_GUARDS}
  */
 public record BoardSnapshot(RankProgress rank, UUID settlementId, SettlementKind kind, BlockPos centre,
                             List<TerritoryEntry> territories, boolean hasOrders, Optional<UUID> activeTerritory,
-                            List<GuardEntry> guards, List<TrustEntry> trusted, List<LogEntry> recent) {
+                            List<GuardEntry> guards, List<TrustEntry> trusted, List<LogEntry> recent,
+                            SettlementInfo settlement) {
     static final StreamCodec<ByteBuf, RankProgress> RANK_CODEC = StreamCodec.composite(
             ByteBufCodecs.DOUBLE, RankProgress::reputation,
             ByteBufCodecs.DOUBLE, RankProgress::threshold,
@@ -46,5 +48,6 @@ public record BoardSnapshot(RankProgress rank, UUID settlementId, SettlementKind
             GuardEntry.STREAM_CODEC.apply(ByteBufCodecs.list(NetLimits.LISTED_GUARDS)), BoardSnapshot::guards,
             TrustEntry.STREAM_CODEC.apply(ByteBufCodecs.list(NetLimits.TRUSTED_PLAYERS)), BoardSnapshot::trusted,
             LogEntry.STREAM_CODEC.apply(ByteBufCodecs.list(Limits.ACTIVITY_LOG)), BoardSnapshot::recent,
+            SettlementInfo.STREAM_CODEC, BoardSnapshot::settlement,
             BoardSnapshot::new);
 }

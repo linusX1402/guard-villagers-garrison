@@ -51,6 +51,9 @@ public final class GarrisonConfig {
     // Distances
     public static final ModConfigSpec.IntValue HOME_RADIUS;
     public static final ModConfigSpec.IntValue SETTLEMENT_RADIUS;
+    public static final ModConfigSpec.IntValue VILLAGE_SHAPE_MARGIN;
+    public static final ModConfigSpec.IntValue BOARD_SHAPE_REACH;
+    public static final ModConfigSpec.BooleanValue AUTO_DETECT_VILLAGES;
     public static final ModConfigSpec.IntValue MAX_RETURN_DISTANCE;
 
     // Duty: stuck guards, followers without a leader, patrol spacing
@@ -140,6 +143,17 @@ public final class GarrisonConfig {
                 .defineInRange("settlementRadius", 96, 16, 512);
         MAX_RETURN_DISTANCE = key(b, "maxReturnDistance").comment("A dismissed guard farther than this from its home takes the spot as its new home (home guards) or waits there (assigned guards).")
                 .defineInRange("maxReturnDistance", 160, 16, 1024);
+        b.pop();
+
+        enter(b, "settlements", "How far territory shapes may reach from a settlement centre, and how villages are found");
+        VILLAGE_SHAPE_MARGIN = key(b, "villageShapeMargin").comment("Added to settlementRadius for the shape reach of naturally generated villages.",
+                        "Areas, posts and patrol points must lie within that many blocks of the village centre.")
+                .defineInRange("villageShapeMargin", 32, 0, 256);
+        BOARD_SHAPE_REACH = key(b, "boardShapeReach").comment("Shape reach in blocks of settlements founded with a Garrison Board.")
+                .defineInRange("boardShapeReach", 192, 32, 512);
+        AUTO_DETECT_VILLAGES = key(b, "autoDetectVillages").comment("Whether villages are registered automatically when guards or reputation first meet them.",
+                        "When false only already known settlements are used; a village is then only registered when a player uses a Garrison Board in it.")
+                .define("autoDetectVillages", true);
         b.pop();
 
         enter(b, "duty", "Guards on duty: stuck guards, followers whose leader is gone, patrol routes, path searches");

@@ -3,13 +3,15 @@ package io.github.linusx1402.garrison.client.orders;
 import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.model.CircleArea;
 import io.github.linusx1402.garrison.model.Limits;
+import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.RectArea;
+import io.github.linusx1402.garrison.model.ShapeReach;
 import io.github.linusx1402.garrison.network.NetLimits;
 import java.util.Optional;
 
 /**
  * Mirrors the cheap parts of the server's shape checks so the preview can turn red with a reason. Feedback only:
- * the server decides. Not mirrored because the client does not know them: distance from the settlement centre,
+ * the server decides. Not mirrored because the client does not know them:
  * loaded chunks, and who may edit the territory. Results are keys under {@code message.guardvillagersgarrison.territory.}.
  */
 public final class ClientChecks {
@@ -53,6 +55,22 @@ public final class ClientChecks {
         return Optional.empty();
     }
 
+
+    /** Areas: the farthest point must lie within {@code reach} horizontal blocks of the settlement centre. */
+    public static Optional<String> checkReach(Area area, net.minecraft.core.BlockPos centre, int reach) {
+        return ShapeReach.farthest(area, centre.getX(), centre.getZ()) > reach ? Optional.of("shape_far_centre") : Optional.empty();
+    }
+
+    /**
+     * Posts and patrol points. {@code route} is the route a point is added to (null for a post or a new route): a route
+     * that already has a point beyond the reach cannot be extended, whatever the new point's distance.
+     */
+    public static Optional<String> checkReach(net.minecraft.core.BlockPos spot, @org.jetbrains.annotations.Nullable PatrolRoute route,
+                                              net.minecraft.core.BlockPos centre, int reach) {
+        if (ShapeReach.distance(spot, centre) > reach) return Optional.of("shape_far_centre");
+        if (route != null && ShapeReach.routeBeyond(route, centre, reach)) return Optional.of("route_beyond_reach");
+        return Optional.empty();
+    }
 
     /** Patrol spacing for a point inserted between {@code previous} and {@code next} (either may be null). */
     public static Optional<String> checkSpacing(net.minecraft.core.BlockPos point, net.minecraft.core.BlockPos previous,

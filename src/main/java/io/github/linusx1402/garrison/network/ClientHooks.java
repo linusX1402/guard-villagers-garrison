@@ -23,6 +23,14 @@ public final class ClientHooks {
         LISTENERS.forEach(l -> l.onBoardView(view, view.open()));
     }
 
+    static void boardClosed(BoardClosedPayload closed) {
+        LISTENERS.forEach(l -> l.onBoardClosed(closed));
+    }
+
+    static void boardPrompt(BoardPromptPayload prompt) {
+        LISTENERS.forEach(l -> l.onBoardPrompt(prompt));
+    }
+
     static void guardOrdersView(GuardOrdersViewPayload view) {
         ClientCache.set(view);
         LISTENERS.forEach(l -> l.onGuardOrdersView(view, view.open()));

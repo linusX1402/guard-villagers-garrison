@@ -8,8 +8,11 @@ import io.github.linusx1402.garrison.model.BlockedSpot;
 import io.github.linusx1402.garrison.model.LogEntry;
 import io.github.linusx1402.garrison.model.LogKind;
 import io.github.linusx1402.garrison.model.PlayerStanding;
+import io.github.linusx1402.garrison.model.Names;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.SettlementKind;
+import io.github.linusx1402.garrison.model.SettlementName;
+import io.github.linusx1402.garrison.settlement.SettlementNames;
 import io.github.linusx1402.garrison.model.Tombstone;
 import io.github.linusx1402.garrison.model.Territory;
 import java.util.ArrayList;
@@ -47,6 +50,28 @@ public final class GarrisonData extends SavedData {
                 LogEntry.CODEC.listOf().fieldOf("entries").forGetter(ActivityEntry::entries)).apply(i, ActivityEntry::new));
     }
 
+    private record NameEntry(UUID settlement, SettlementName name) {
+        static final Codec<NameEntry> CODEC = RecordCodecBuilder.create(i -> i.group(
+                UUIDUtil.CODEC.fieldOf("settlement").forGetter(NameEntry::settlement),
+                SettlementName.CODEC.fieldOf("name").forGetter(NameEntry::name)).apply(i, NameEntry::new));
+    }
+
+    /** A board that joined a settlement it stands outside of (spec Phase 2.3). */
+    private record BindingEntry(GlobalPos board, UUID settlement) {
+        static final Codec<BindingEntry> CODEC = RecordCodecBuilder.create(i -> i.group(
+                GlobalPos.CODEC.fieldOf("board").forGetter(BindingEntry::board),
+                UUIDUtil.CODEC.fieldOf("settlement").forGetter(BindingEntry::settlement)).apply(i, BindingEntry::new));
+    }
+
+    /** A village that was dissolved: automatic detection does not register it again (spec Phase 2.6). */
+    private record DissolvedEntry(GlobalPos centre) {
+        static final Codec<DissolvedEntry> CODEC = RecordCodecBuilder.create(i -> i.group(
+                GlobalPos.CODEC.fieldOf("centre").forGetter(DissolvedEntry::centre)).apply(i, DissolvedEntry::new));
+    }
+
+    /** Dissolved-village marks kept; the oldest go first. */
+    public static final int MAX_DISSOLVED = 256;
+
     public static final Codec<GarrisonData> CODEC = RecordCodecBuilder.create(i -> i.group(
             Settlement.CODEC.listOf().optionalFieldOf("settlements", List.of()).forGetter(d -> List.copyOf(d.settlements.values())),
             Territory.CODEC.listOf().optionalFieldOf("territories", List.of()).forGetter(d -> List.copyOf(d.territories.values())),
@@ -60,7 +85,18 @@ public final class GarrisonData extends SavedData {
                 d.activity.forEach((k, v) -> out.add(new ActivityEntry(k.player(), k.settlement(), v)));
                 return out;
             }),
-            Tombstone.CODEC.listOf().lenientOptionalFieldOf("tombstones", List.of()).forGetter(d -> List.copyOf(d.tombstones.values())))
+            Tombstone.CODEC.listOf().lenientOptionalFieldOf("tombstones", List.of()).forGetter(d -> List.copyOf(d.tombstones.values())),
+            NameEntry.CODEC.listOf().lenientOptionalFieldOf("settlement_names", List.of()).forGetter(d -> {
+                List<NameEntry> out = new ArrayList<>();
+                d.names.forEach((id, n) -> out.add(new NameEntry(id, n)));
+                return out;
+            }),
+            BindingEntry.CODEC.listOf().lenientOptionalFieldOf("board_bindings", List.of()).forGetter(d -> {
+                List<BindingEntry> out = new ArrayList<>();
+                d.bindings.forEach((pos, id) -> out.add(new BindingEntry(pos, id)));
+                return out;
+            }),
+            DissolvedEntry.CODEC.listOf().lenientOptionalFieldOf("dissolved_villages", List.of()).forGetter(d -> List.copyOf(d.dissolved)))
             .apply(i, GarrisonData::new));
 
     public static final SavedDataType<GarrisonData> TYPE = new SavedDataType<>(
@@ -74,6 +110,12 @@ public final class GarrisonData extends SavedData {
     private final Map<LogKey, List<LogEntry>> activity = new LinkedHashMap<>();
     /** Deleted territories by id, pruned after {@code tombstoneDays}. */
     private final Map<UUID, Tombstone> tombstones = new LinkedHashMap<>();
+    /** Names per settlement id; every registered settlement has one (DECISIONS.md, Settlements). */
+    private final Map<UUID, SettlementName> names = new LinkedHashMap<>();
+    /** Boards that joined a settlement from outside its radius, by board position (DECISIONS.md, Settlements). */
+    private final Map<GlobalPos, UUID> bindings = new LinkedHashMap<>();
+    /** Centres of dissolved villages, oldest first (DECISIONS.md, Settlements). */
+    private final List<DissolvedEntry> dissolved = new ArrayList<>();
     /**
      * Blocked posts and patrol points per territory. Runtime only, not saved: a guard that fails again marks the spot
      * again, and a restart is a fresh check (DECISIONS.md, Guard behaviour).
@@ -83,7 +125,9 @@ public final class GarrisonData extends SavedData {
     public GarrisonData() {}
 
     private GarrisonData(List<Settlement> settlements, List<Territory> territories, List<StandingEntry> standings,
-                         List<ActivityEntry> activityLog, List<Tombstone> tombstones) {
+                         List<ActivityEntry> activityLog, List<Tombstone> tombstones, List<NameEntry> names,
+                         List<BindingEntry> bindings, List<DissolvedEntry> dissolved) {
+        dissolved.stream().limit(MAX_DISSOLVED).forEach(this.dissolved::add);
         settlements.forEach(s -> {
             this.settlements.put(s.id(), s);
             this.index.add(s);
@@ -94,6 +138,21 @@ public final class GarrisonData extends SavedData {
         activityLog.forEach(e -> {
             if (!e.entries().isEmpty()) this.activity.put(new LogKey(e.player(), e.settlement()), List.copyOf(e.entries()));
         });
+        names.forEach(e -> {
+            if (this.settlements.containsKey(e.settlement()) && !e.name().generated().isEmpty()) this.names.put(e.settlement(), e.name());
+        });
+        bindings.forEach(e -> {
+            if (this.settlements.containsKey(e.settlement())) this.bindings.put(e.board(), e.settlement());
+        });
+        // Older saves have no names: name them now, in saved order, and save so each name stays the same from now on.
+        boolean named = false;
+        for (Settlement s : this.settlements.values()) {
+            if (!this.names.containsKey(s.id())) {
+                assignGeneratedName(s.id());
+                named = true;
+            }
+        }
+        if (named) setDirty();
     }
 
     public static GarrisonData get(MinecraftServer server) {
@@ -120,8 +179,118 @@ public final class GarrisonData extends SavedData {
         Settlement created = new Settlement(UUID.randomUUID(), kind, dimension, center.immutable());
         settlements.put(created.id(), created);
         index.add(created);
+        assignGeneratedName(created.id());
         setDirty();
         return created;
+    }
+
+    // ---- settlement names -----------------------------------------------------------------------------------
+
+    private void assignGeneratedName(UUID id) {
+        names.put(id, SettlementName.generated(SettlementNames.unique(id, key -> nameTaken(key, id))));
+    }
+
+    /** True when a settlement other than {@code except} shows a name with this {@link Names#key}. */
+    public boolean nameTaken(String key, @org.jetbrains.annotations.Nullable UUID except) {
+        for (Map.Entry<UUID, SettlementName> e : names.entrySet()) {
+            if (!e.getKey().equals(except) && Names.key(e.getValue().name()).equals(key)) return true;
+        }
+        return false;
+    }
+
+    /** The shown name of the settlement; never empty (an id without a record gets a stable generated name). */
+    public String name(UUID settlement) {
+        return names(settlement).name();
+    }
+
+    /** All names of the settlement (generated, waystone, custom). */
+    public SettlementName names(UUID settlement) {
+        SettlementName n = names.get(settlement);
+        return n != null ? n : SettlementName.generated(SettlementNames.generate(settlement, 0));
+    }
+
+    /** Sets or clears ({@code ""}) the waystone name. A custom name still wins over it. */
+    public void setWaystoneName(UUID settlement, String name) {
+        SettlementName n = names.get(settlement);
+        if (n == null || n.waystone().equals(name)) return;
+        names.put(settlement, n.withWaystone(name));
+        setDirty();
+    }
+
+    /** Sets or clears ({@code ""}) the name a player gave. */
+    public void setCustomName(UUID settlement, String name) {
+        SettlementName n = names.get(settlement);
+        if (n == null || n.custom().equals(name)) return;
+        names.put(settlement, n.withCustom(name));
+        setDirty();
+    }
+
+    // ---- board bindings ---------------------------------------------------------------------------------------
+
+    /** The board at this position works as {@code settlement}'s board although it stands outside its radius. */
+    public void bind(ResourceKey<Level> dimension, BlockPos board, UUID settlement) {
+        UUID before = bindings.put(GlobalPos.of(dimension, board.immutable()), settlement);
+        if (!settlement.equals(before)) setDirty();
+    }
+
+    /** The settlement the board at this position joined, if it joined one. */
+    public Optional<UUID> binding(ResourceKey<Level> dimension, BlockPos board) {
+        return Optional.ofNullable(bindings.get(GlobalPos.of(dimension, board)));
+    }
+
+    public void unbind(ResourceKey<Level> dimension, BlockPos board) {
+        if (bindings.remove(GlobalPos.of(dimension, board)) != null) setDirty();
+    }
+
+    /** Drops every binding to {@code settlement}; returns how many went. */
+    public int unbindAll(UUID settlement) {
+        int before = bindings.size();
+        if (bindings.values().removeIf(settlement::equals)) setDirty();
+        return before - bindings.size();
+    }
+
+    // ---- dissolving ------------------------------------------------------------------------------------------
+
+    /**
+     * Removes the settlement: record, index entry, name, board bindings, activity entries and any territory still
+     * left (the caller deletes territories through {@code TerritoryService} first so guards go home and tombstones
+     * exist). Standings, trust and tombstones stay. Returns false when there was no such settlement.
+     */
+    public boolean removeSettlement(UUID id) {
+        if (settlements.remove(id) == null) return false;
+        index.remove(id);
+        names.remove(id);
+        bindings.values().removeIf(id::equals);
+        activity.keySet().removeIf(k -> k.settlement().equals(id));
+        for (Territory t : territoriesOf(id)) removeTerritory(t.id());
+        setDirty();
+        return true;
+    }
+
+    /** Remembers that the village centred here was dissolved, so detection does not register it at once again. */
+    public void markDissolved(ResourceKey<Level> dimension, BlockPos centre) {
+        GlobalPos pos = GlobalPos.of(dimension, centre.immutable());
+        dissolved.removeIf(e -> e.centre().equals(pos));
+        dissolved.add(new DissolvedEntry(pos));
+        while (dissolved.size() > MAX_DISSOLVED) dissolved.removeFirst();
+        setDirty();
+    }
+
+    /** True when a dissolved village's centre lies within {@code radius} horizontal blocks of {@code centre}. */
+    public boolean isDissolved(ResourceKey<Level> dimension, BlockPos centre, int radius) {
+        return dissolved.stream().anyMatch(e -> near(e, dimension, centre, radius));
+    }
+
+    /** Drops the marks within {@code radius} of {@code centre}: a player used a board there. */
+    public void clearDissolved(ResourceKey<Level> dimension, BlockPos centre, int radius) {
+        if (dissolved.removeIf(e -> near(e, dimension, centre, radius))) setDirty();
+    }
+
+    private static boolean near(DissolvedEntry e, ResourceKey<Level> dimension, BlockPos centre, int radius) {
+        if (!e.centre().dimension().equals(dimension)) return false;
+        double dx = e.centre().pos().getX() - centre.getX();
+        double dz = e.centre().pos().getZ() - centre.getZ();
+        return Math.sqrt(dx * dx + dz * dz) <= radius;
     }
 
     public Optional<Settlement> settlement(UUID id) {

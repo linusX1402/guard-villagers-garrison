@@ -116,6 +116,7 @@ public final class DutyGameTests {
         register(event, "duty_crowd_reaches_posts", 800, DutyGameTests::crowdReachesPosts);
         register(event, "duty_path_search_cost", 40, DutyGameTests::pathSearchCost);
         register(event, "settlement_bell", 200, DutyGameTests::bellSettlement);
+        register(event, "settlement_dissolved_village_stays_gone", 200, DutyGameTests::dissolvedVillageStaysGone);
         register(event, "settlement_board_ignores_no_village_cache", 200, DutyGameTests::boardIgnoresNoVillageCache);
         register(event, "settlement_without_bell", 200, DutyGameTests::settlementWithoutBell);
     }
@@ -1213,6 +1214,28 @@ public final class DutyGameTests {
             a.level.removeBlock(bell, false);
             a.succeed();
         });
+    }
+
+    /** M2-S4: a dissolved bell village is not registered again by guards or reputation, only by a board used there. */
+    private static void dissolvedVillageStaysGone(Arena a) {
+        BlockPos bell = a.at(30, 0);
+        a.level.setBlockAndUpdate(bell, Blocks.BELL.defaultBlockState());
+        occupyPoi(a, bell);
+        Settlement village = SettlementDetector.findOrRegister(a.level, a.centre).orElseThrow();
+        a.check(village.kind() == SettlementKind.VILLAGE && village.center().equals(bell), "registered at the bell");
+        io.github.linusx1402.garrison.command.SettlementService.dissolve(a.level.getServer(), village);
+        a.check(a.data().settlement(village.id()).isEmpty(), "dissolved");
+        a.check(SettlementDetector.findOrRegister(a.level, a.centre).isEmpty(), "the guard path does not register it again");
+        a.check(SettlementDetector.findOrRegister(a.level, a.at(-10, 0)).isEmpty(), "nor from another spot");
+        a.check(a.data().settlements().stream().noneMatch(s -> s.center().equals(bell)), "nothing registered at the bell");
+
+        Settlement back = io.github.linusx1402.garrison.block.GarrisonBoardBlock.resolveSettlement(a.level, a.at(5, 0));
+        a.check(back.kind() == SettlementKind.VILLAGE && back.center().equals(bell) && !back.id().equals(village.id()),
+                "a board used there registers it again: " + back);
+        a.check(!a.data().isDissolved(a.level.dimension(), bell, 10), "the mark is cleared");
+        a.check(SettlementDetector.findOrRegister(a.level, a.centre).orElseThrow().id().equals(back.id()), "found by the guard path again");
+        a.level.removeBlock(bell, false);
+        a.succeed();
     }
 
     /** M1-fix1: a "no village here" answer must not turn a board placed in the village into a BOARD settlement. */

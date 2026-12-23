@@ -66,6 +66,13 @@ public final class Ui {
         return text(host, x, y, w, text, Theme.TEXT);
     }
 
+    /** Like {@link #text} but at most {@code maxLines} lines; cut text ends in an ellipsis, the whole text is the tooltip. */
+    public static int text(Host host, int x, int y, int w, Component text, int colour, int maxLines) {
+        InkText widget = new InkText(host.font(), x, y, w, text, colour).maxLines(maxLines);
+        host.add(widget);
+        return y + widget.getHeight() + 2;
+    }
+
     public static int text(Host host, int x, int y, int w, Component text, int colour) {
         InkText widget = new InkText(host.font(), x, y, w, text, colour);
         host.add(widget);

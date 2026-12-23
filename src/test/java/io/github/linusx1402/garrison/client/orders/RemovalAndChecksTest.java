@@ -116,4 +116,21 @@ class RemovalAndChecksTest {
         assertNull(Removal.find(t, 2, 63, 2));
         assertNull(Removal.find(t, 2, 66, 2));
     }
+
+    @Test
+    void reachChecksAreExactAndBlockExtendingFarRoutes() {
+        BlockPos centre = new BlockPos(1000, 64, -500);
+        assertEquals(Optional.empty(), ClientChecks.checkReach(centre.offset(128, 3, 0), null, centre, 128));
+        assertEquals(Optional.of("shape_far_centre"), ClientChecks.checkReach(centre.offset(129, 0, 0), null, centre, 128));
+        io.github.linusx1402.garrison.model.PatrolRoute far = new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "r",
+                List.of(centre.offset(100, 0, 0), centre.offset(150, 0, 0)));
+        assertEquals(Optional.of("route_beyond_reach"), ClientChecks.checkReach(centre.offset(110, 0, 0), far, centre, 128));
+        assertEquals(Optional.of("shape_far_centre"), ClientChecks.checkReach(centre.offset(200, 0, 0), far, centre, 128));
+        io.github.linusx1402.garrison.model.PatrolRoute near = far.removePoint(1);
+        assertEquals(Optional.empty(), ClientChecks.checkReach(centre.offset(110, 0, 0), near, centre, 128));
+        assertEquals(Optional.empty(), ClientChecks.checkReach(RectArea.of(1100, 60, -500, 1127, 70, -485), centre, 128));
+        assertEquals(Optional.of("shape_far_centre"), ClientChecks.checkReach(RectArea.of(1100, 60, -500, 1128, 70, -484), centre, 128));
+        assertEquals(Optional.empty(), ClientChecks.checkReach(CircleArea.of(1100, -500, 28, 60, 70), centre, 128));
+        assertEquals(Optional.of("shape_far_centre"), ClientChecks.checkReach(CircleArea.of(1100, -500, 29, 60, 70), centre, 128));
+    }
 }

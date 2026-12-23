@@ -33,6 +33,12 @@ public final class GarrisonNetwork {
                 (payload, ctx) -> ServerHandlers.onGuardAction(ctx.player(), payload));
         registrar.playToServer(OrdersActionPayload.TYPE, OrdersActionPayload.STREAM_CODEC,
                 (payload, ctx) -> ServerHandlers.onOrdersAction(ctx.player(), payload));
+        registrar.playToServer(BoardPromptAnswerPayload.TYPE, BoardPromptAnswerPayload.STREAM_CODEC,
+                (payload, ctx) -> ServerHandlers.onPromptAnswer(ctx.player(), payload));
+        registrar.playToClient(BoardPromptPayload.TYPE, BoardPromptPayload.STREAM_CODEC,
+                (payload, ctx) -> ClientHooks.boardPrompt(payload));
+        registrar.playToClient(BoardClosedPayload.TYPE, BoardClosedPayload.STREAM_CODEC,
+                (payload, ctx) -> ClientHooks.boardClosed(payload));
         registrar.playToClient(BoardViewPayload.TYPE, BoardViewPayload.STREAM_CODEC,
                 (payload, ctx) -> ClientHooks.boardView(payload));
         registrar.playToClient(GuardOrdersViewPayload.TYPE, GuardOrdersViewPayload.STREAM_CODEC,

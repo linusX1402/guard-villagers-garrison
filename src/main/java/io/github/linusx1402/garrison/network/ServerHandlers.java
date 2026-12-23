@@ -1,5 +1,7 @@
 package io.github.linusx1402.garrison.network;
 
+import io.github.linusx1402.garrison.block.BoardResolution;
+import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
 import io.github.linusx1402.garrison.command.Authority;
 import io.github.linusx1402.garrison.command.GuardOrders;
 import io.github.linusx1402.garrison.command.TerritoryService;
@@ -43,21 +45,78 @@ public final class ServerHandlers {
 
     // ---- board ----------------------------------------------------------------------------------------------
 
-    /** Called by the board block: the snapshot goes out, and the client opens its screen. */
+    /** Called by the board block: the snapshot goes out, and the client opens its screen. An unanswered board asks first. */
     public static void openBoard(ServerPlayer player, BlockPos pos) {
         if (!admit(player)) return;
-        BoardAccess access = BoardAccess.resolve(player, pos);
+        BoardAccess access = BoardAccess.resolve(player, pos, true);
+        if (access.prompt() != null) {
+            sendPrompt(player, pos, access.prompt());
+            return;
+        }
         if (access.refusal() != null) {
             send(player, false, access.refusal());
             return;
         }
-        GarrisonNetwork.send(player, new BoardViewPayload(pos, SnapshotFactory.board(player, access.level(), access.settlement()), true));
-        OrdersSync.trackBoard(player, pos, access.settlement().id());
+        showBoard(player, access.level(), pos, access.settlement());
+    }
+
+    private static void showBoard(ServerPlayer player, ServerLevel level, BlockPos pos, Settlement settlement) {
+        io.github.linusx1402.garrison.settlement.SettlementNaming.refresh(level.getServer(), settlement);
+        GarrisonNetwork.send(player, new BoardViewPayload(pos, SnapshotFactory.board(player, level, settlement), true));
+        OrdersSync.trackBoard(player, pos, settlement.id());
+    }
+
+    /** The join-or-found question for the board at {@code pos}. Nothing is saved: the question is derived. */
+    public static void sendPrompt(ServerPlayer player, BlockPos pos, BoardResolution.Prompt prompt) {
+        String name = GarrisonData.get(player.level().getServer()).name(prompt.candidate().id());
+        GarrisonNetwork.send(player, new BoardPromptPayload(pos.immutable(), prompt.candidate().id(), name, prompt.distance()));
+    }
+
+    /**
+     * The answer to the board prompt. Anyone who may use the board answers (no rank, as founding with a board needs
+     * none). The question must still stand with the same candidate; a board answered meanwhile just opens.
+     */
+    public static void onPromptAnswer(Player sender, BoardPromptAnswerPayload payload) {
+        if (!(sender instanceof ServerPlayer player) || !admit(player)) return;
+        BlockPos pos = payload.board();
+        String problem = BoardAccess.problem(player, pos);
+        if (problem != null) {
+            send(player, false, reason(problem));
+            return;
+        }
+        ServerLevel level = (ServerLevel) player.level();
+        Settlement settlement;
+        switch (GarrisonBoardBlock.resolve(level, pos, true)) {
+            case BoardResolution.Bound b -> settlement = b.settlement();
+            case BoardResolution.Prompt p when !p.candidate().id().equals(payload.candidate()) -> {
+                send(player, false, reason("prompt_stale"));
+                sendPrompt(player, pos, p);
+                return;
+            }
+            case BoardResolution.Prompt p -> {
+                if (payload.join()) {
+                    GarrisonData.get(level.getServer()).bind(level.dimension(), pos, p.candidate().id());
+                    settlement = p.candidate();
+                } else {
+                    // May overlap the candidate's radius; settlementAt gives each position to the nearest centre.
+                    settlement = GarrisonBoardBlock.found(level, pos);
+                }
+            }
+            case BoardResolution.Unbound u -> {
+                // Cannot happen with mayFound; refuse rather than guess.
+                send(player, false, reason("board_unbound"));
+                return;
+            }
+        }
+        showBoard(player, level, pos, settlement);
     }
 
     public static void onBoardAction(Player sender, BoardActionPayload payload) {
         if (!(sender instanceof ServerPlayer player) || !admit(player)) return;
-        BoardAccess access = BoardAccess.resolve(player, payload.boardPos());
+        // Refresh only reads; every other board action is player-driven and may found (DECISIONS.md, Settlements).
+        // A stale dissolve must never found a new settlement on an unbound board, so it reads only.
+        boolean mayFound = !(payload.action() instanceof BoardAction.Refresh || payload.action() instanceof BoardAction.DissolveSettlement);
+        BoardAccess access = BoardAccess.resolve(player, payload.boardPos(), mayFound);
         if (access.refusal() != null) {
             send(player, false, access.refusal());
             return;
@@ -65,6 +124,8 @@ public final class ServerHandlers {
         ServerLevel level = access.level();
         Settlement settlement = access.settlement();
         boolean refresh = payload.action() instanceof BoardAction.Refresh;
+        // The sender has this board open by definition: make sure a dissolve closes their screen too.
+        if (payload.action() instanceof BoardAction.DissolveSettlement) OrdersSync.trackBoard(player, payload.boardPos(), settlement.id());
         GuardOrders.Result result = switch (payload.action()) {
             case BoardAction.ConfirmRank x -> ReputationService.confirmRank(player)
                     ? GuardOrders.Result.OK : new GuardOrders.Result(reason("rank_not_ready"));
@@ -77,9 +138,12 @@ public final class ServerHandlers {
                     .orElseGet(() -> TerritoryService.select(player, a.territory()));
             case BoardAction.AddTrust a -> TrustService.add(player, a.name());
             case BoardAction.RemoveTrust a -> TrustService.remove(player, a.player());
+            case BoardAction.RenameSettlement a -> io.github.linusx1402.garrison.command.SettlementService.rename(player, settlement, a.name());
+            case BoardAction.DissolveSettlement a -> io.github.linusx1402.garrison.command.SettlementService.dissolve(player, settlement, a.settlement());
             case BoardAction.Refresh a -> GuardOrders.Result.OK;
         };
         if (!refresh) send(player, result);
+        if (result.success() && payload.action() instanceof BoardAction.DissolveSettlement) return; // the settlement is gone: its views were closed
         if (result.success() && !refresh) OrdersSync.refreshAll(level.getServer());
         GarrisonNetwork.send(player, new BoardViewPayload(payload.boardPos(), SnapshotFactory.board(player, level, settlement), false));
         OrdersSync.trackBoard(player, payload.boardPos(), settlement.id());
@@ -107,7 +171,7 @@ public final class ServerHandlers {
         Optional<Settlement> settlement;
         BoardAccess board = null;
         if (payload.boardPos().isPresent()) {
-            board = BoardAccess.resolve(player, payload.boardPos().get());
+            board = BoardAccess.resolve(player, payload.boardPos().get(), false);
             if (board.refusal() != null) {
                 send(player, false, board.refusal());
                 return;

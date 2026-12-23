@@ -11,25 +11,37 @@ import net.minecraft.network.codec.StreamCodec;
 
 /**
  * What is wrong in a territory right now: posts and patrol points marked blocked, the shapes (post, route or area
- * ids) that have a stuck guard, and the roles it cannot serve (a {@link Coverage} bitmask). Only loaded guards are seen.
+ * ids) that have a stuck guard, the roles it cannot serve (a {@link Coverage} bitmask) and the shapes that lie beyond the
+ * settlement's shape reach (see {@link io.github.linusx1402.garrison.model.ShapeReach}). Only loaded guards are seen.
  */
-public record TerritoryStatus(List<BlockedSpot> blocked, List<StuckMark> stuck, int missing) {
-    public static final TerritoryStatus NONE = new TerritoryStatus(List.of(), List.of(), 0);
+public record TerritoryStatus(List<BlockedSpot> blocked, List<StuckMark> stuck, int missing, List<UUID> beyondReach) {
+    public static final TerritoryStatus NONE = new TerritoryStatus(List.of(), List.of(), 0, List.of());
 
     public static final StreamCodec<ByteBuf, TerritoryStatus> STREAM_CODEC = StreamCodec.composite(
             BlockedSpot.STREAM_CODEC.apply(ByteBufCodecs.list(NetLimits.STATUS_MARKS)), TerritoryStatus::blocked,
             StuckMark.STREAM_CODEC.apply(ByteBufCodecs.list(NetLimits.STATUS_MARKS)), TerritoryStatus::stuck,
             ByteBufCodecs.VAR_INT, TerritoryStatus::missing,
+            net.minecraft.core.UUIDUtil.STREAM_CODEC.apply(ByteBufCodecs.list(NetLimits.STATUS_MARKS)), TerritoryStatus::beyondReach,
             TerritoryStatus::new);
 
     public TerritoryStatus {
         blocked = List.copyOf(blocked.size() > NetLimits.STATUS_MARKS ? blocked.subList(0, NetLimits.STATUS_MARKS) : blocked);
         stuck = List.copyOf(stuck.size() > NetLimits.STATUS_MARKS ? stuck.subList(0, NetLimits.STATUS_MARKS) : stuck);
         missing &= 7;
+        beyondReach = List.copyOf(beyondReach.size() > NetLimits.STATUS_MARKS ? beyondReach.subList(0, NetLimits.STATUS_MARKS) : beyondReach);
+    }
+
+    public TerritoryStatus(List<BlockedSpot> blocked, List<StuckMark> stuck, int missing) {
+        this(blocked, stuck, missing, List.of());
     }
 
     public TerritoryStatus(List<BlockedSpot> blocked, List<StuckMark> stuck) {
         this(blocked, stuck, 0);
+    }
+
+    /** True when the area, post or route lies beyond the settlement's shape reach. */
+    public boolean isBeyondReach(UUID shape) {
+        return beyondReach.contains(shape);
     }
 
     /** True when the territory cannot serve the role (no area, no post, no route of 2+ points). */

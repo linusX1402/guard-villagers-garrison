@@ -201,6 +201,7 @@ public final class UiShotDriver {
             case "sp3" -> planSp3(mc);
             case "sp4" -> planSp4(mc);
             case "own1" -> planOwn1(mc);
+            case "own2" -> planOwn2(mc);
             case "own1config" -> {
                 ownNames = true;
                 defaultSizes = OWN1;
@@ -1840,6 +1841,44 @@ public final class UiShotDriver {
         scroll(mc, extra);
     }
 
+    /** Scrolls to the very top, then down until {@code match} is visible, then on while it stays visible: it ends up at the top of the view. */
+    private static void scrollToTopAt(Minecraft mc, java.util.function.Predicate<AbstractWidget> match) {
+        scrollBy(mc, 80, 1);
+        Screen screen = mc.gui.screen();
+        boolean seen = false;
+        for (int i = 0; i < 80; i++) {
+            boolean visible = false;
+            for (AbstractWidget w : widgets(screen)) if (w.isVisible() && match.test(w)) visible = true;
+            if (visible) {
+                seen = true;
+            } else if (seen) {
+                scrollBy(mc, 3, 1); // "visible" means partly: back up so the whole target shows below the top edge
+                LOG.info(P + "target at the top of the view after {} notches", i);
+                return;
+            }
+            screen.mouseScrolled(screen.width / 2.0, screen.height / 2.0, 0, -1);
+            screen = mc.gui.screen();
+        }
+        LOG.info(P + "target {}; stopped at the end of the content", seen ? "seen" : "NOT FOUND");
+    }
+
+    private static void scrollBy(Minecraft mc, int notches, int dir) {
+        Screen screen = mc.gui.screen();
+        for (int i = 0; i < notches; i++) {
+            screen.mouseScrolled(screen.width / 2.0, screen.height / 2.0, 0, dir);
+            screen = mc.gui.screen();
+        }
+    }
+
+    private static void scrollToWarning(Minecraft mc) {
+        scrollToTopAt(mc, w -> w.getMessage().getString().contains("beyond this settlement's reach"));
+    }
+
+    private static void scrollHeadingToTop(Minecraft mc, String key) {
+        String wanted = Component.translatable(key).getString();
+        scrollToTopAt(mc, w -> w.getMessage().getString().equals(wanted));
+    }
+
     private static void scrollToMapIfFits(Minecraft mc) {
         try {
             scrollToMap(mc);
@@ -1942,6 +1981,118 @@ public final class UiShotDriver {
         configScreen(mc, "own1_config_duty", new String[] {gameplay, "guardvillagersgarrison.configuration.duty"});
     }
 
+    // ---- own2: guard ownership M2 (settlement names, Settlement page, dissolve, prompt, far shapes, help, config) ----
+
+    private static final String LONG_SETTLEMENT = "Gro\u00dfwei\u00dfenbr\u00fcck an der Hohen Aue";
+
+    /** Teleports to x,z at the base height, waits for the chunks, then builds a stone platform with clear air above. */
+    private static void goTo(Minecraft mc, String what, java.util.function.IntSupplier xs, java.util.function.IntSupplier zs) {
+        add("tp " + what, 100, () -> command(mc, "tp @s " + xs.getAsInt() + " " + base.getY() + " " + zs.getAsInt()));
+        add("platform " + what, 30, () -> {
+            int x = xs.getAsInt(), z = zs.getAsInt(), y = base.getY();
+            command(mc, "fill " + (x - 6) + " " + (y - 4) + " " + (z - 6) + " " + (x + 6) + " " + (y - 1) + " " + (z + 6) + " minecraft:stone");
+            command(mc, "fill " + (x - 6) + " " + y + " " + (z - 6) + " " + (x + 6) + " " + (y + 6) + " " + (z + 6) + " minecraft:air");
+        });
+        add("settle " + what, 20, () -> {});
+    }
+
+    private static void typeFocused(Minecraft mc, String fieldMessage, String text) {
+        typeInto(mc, fieldMessage, text);
+        for (var c : mc.gui.screen().children()) {
+            if (c instanceof EditBox b && b.getMessage().getString().equals(fieldMessage)) mc.gui.screen().setFocused(b);
+        }
+    }
+
+    private static void planOwn2(Minecraft mc) {
+        ownNames = true;
+        defaultSizes = OWN1;
+        String settlementField = Component.translatable(LANG + "board.settlement.rename_field").getString();
+        add("scene", 0, () -> {
+            command(mc, "setblock " + xyz(board) + " guardvillagersgarrison:garrison_board");
+            command(mc, "kill @e[type=" + GUARD + "]");
+            command(mc, "kill @e[type=minecraft:villager]");
+        });
+        add("wait kill", 20, () -> {});
+        // Without the rank (it is permanent, so these come first): the hub with the generated name, the Settlement page.
+        page(mc, "own2_hub_name", "home", null, null, 10);
+        page(mc, "own2_settlement_page_no_rank", "settlement", null, null, 10);
+        cmd(mc, "garrison commander grant @s", 20);
+        page(mc, "own2_settlement_page", "settlement", null, null, 10);
+        page(mc, "own2_settlement_rename", "settlement", null, () -> typeFocused(mc, settlementField, "Ostwacht"), 10);
+        // The confirmation is entered once (the tab click); the state survives the resizes of one screen.
+        page(mc, "own2_dissolve_confirm", "settlement", null, () -> scroll(mc, 30), 10, LANG + "board.settlement.dissolve");
+        // Rename for real to a 32-character name with umlauts and sharp s.
+        openBoard(mc);
+        add("go settlement", 10, () -> click(mc, LANG + "board.menu.settlement"));
+        add("type long name", 10, () -> typeFocused(mc, settlementField, LONG_SETTLEMENT));
+        add("press rename", 20, () -> click(mc, LANG + "board.rename"));
+        add("settle rename", 30, () -> {});
+        add("close", 10, () -> mc.gui.setScreen(null));
+        page(mc, "own2_hub_long_name", "home", null, null, 10);
+        page(mc, "own2_settlement_page_long_name", "settlement", null, null, 10);
+
+        // Help: the new section, in the board and in the standalone screen.
+        String settlementsHead = io.github.linusx1402.garrison.client.screen.help.HelpKeys.LANG_PREFIX + "h.settlements";
+        page(mc, "own2_board_help_settlements", "help", null, () -> scrollHeadingToTop(mc, settlementsHead), 10, settlementsHead);
+        page(mc, "own2_board_help_settlements_end", "help", null, () -> scrollBy(mc, 80, -1), 10, settlementsHead);
+        helpScreen(mc, "own2_help_screen_settlements", () -> scrollHeadingToTop(mc, settlementsHead), new String[] {settlementsHead});
+        helpScreen(mc, "own2_help_screen_settlements_end", () -> scrollBy(mc, 80, -1), new String[] {settlementsHead});
+        // Config: this mod's synced section "Settlements".
+        String gameplay = "guardvillagersgarrison.configuration.section.guardvillagersgarrison.synced.toml";
+        configScreen(mc, "own2_config_settlements", new String[] {gameplay, "guardvillagersgarrison.configuration.settlements"});
+
+        // The prompt: 1.5 x the radius from the first settlement's centre (inside the ring), a board placed there is used.
+        BlockPos[] first = new BlockPos[1];
+        add("remember first centre", 0, () -> first[0] = board);
+        java.util.function.IntSupplier ringX = () -> first[0].getX() - io.github.linusx1402.garrison.GarrisonConfig.SETTLEMENT_RADIUS.get() * 3 / 2;
+        java.util.function.IntSupplier ringZ = () -> first[0].getZ();
+        goTo(mc, "ring", ringX, ringZ);
+        add("board in the ring", 20, () -> {
+            board = new BlockPos(ringX.getAsInt() + 2, base.getY(), ringZ.getAsInt());
+            command(mc, "setblock " + xyz(board) + " guardvillagersgarrison:garrison_board");
+        });
+        add("use ring board", 0, () -> {
+            Vec3 at = Vec3.atCenterOf(board);
+            mc.player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, at);
+            LOG.info(P + "useItemOn -> {}", mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, new BlockHitResult(at, Direction.UP, board, false)));
+        });
+        untilScreenRetrying(mc, "prompt screen", "BoardPromptScreen");
+        shoot(mc, "own2_prompt", null, 10);
+        add("close prompt", 10, () -> mc.gui.setScreen(null));
+
+        // A village 400+ blocks away with a territory that reaches beyond its shape reach.
+        int[] far = new int[2];
+        add("far centre", 0, () -> {
+            far[0] = first[0].getX() + 500;
+            far[1] = first[0].getZ() + 500;
+        });
+        goTo(mc, "far village", () -> far[0], () -> far[1]);
+        add("register village", 0, () -> onServer(mc, server ->
+                GarrisonData.get(server).registerSettlement(io.github.linusx1402.garrison.model.SettlementKind.VILLAGE, mc.level.dimension(),
+                        new BlockPos(far[0], base.getY(), far[1]))));
+        add("far board", 20, () -> {
+            board = new BlockPos(far[0] + 2, base.getY(), far[1]);
+            command(mc, "setblock " + xyz(board) + " guardvillagersgarrison:garrison_board");
+        });
+        add("create far territory", 20, () -> ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.CreateTerritory("Far Watch"))));
+        add("settle far territory", 30, () -> {});
+        add("fill far territory", 0, () -> onServer(mc, server -> {
+            GarrisonData data = GarrisonData.get(server);
+            var settlement = data.settlementAt(mc.level.dimension(), board).orElseThrow();
+            LOG.info(P + "far settlement {} kind {}", data.name(settlement.id()), settlement.kind());
+            int y = base.getY();
+            for (var t : data.territoriesOf(settlement.id())) {
+                if (!t.name().equals("Far Watch")) continue;
+                data.putTerritory(t.withAreas(List.of(new AreaEntry(UUID.randomUUID(),
+                                RectArea.of(far[0] + 50, y - 2, far[1] + 50, far[0] + 110, y + 8, far[1] + 110))))
+                        .withPosts(List.of(new Post(UUID.randomUUID(), new BlockPos(far[0] + 150, y, far[1]), "Far Tower"))));
+            }
+        }));
+        add("settle far fill", 20, () -> {});
+        page(mc, "own2_territories_far_list", "territories", null, null, 10);
+        page(mc, "own2_territories_far_warning", "territories", () -> clickRow(mc, "Far Watch"), () -> scrollToWarning(mc), 10);
+    }
+
     private static void helpScreen(Minecraft mc, String shot, Runnable prep, String[] headings) {
         add("open help screen", 10, () -> mc.gui.setScreen(new io.github.linusx1402.garrison.client.screen.HelpScreen(null)));
         until("help screen", () -> screenIs(mc, "HelpScreen"), () -> {});
@@ -1980,6 +2131,27 @@ public final class UiShotDriver {
         return p.getX() + " " + p.getY() + " " + p.getZ();
     }
 
+    private static int useWait;
+
+    /** Waits for the screen; when it has not opened after 3 s the board is used again (a use right after a teleport or setblock can be lost). */
+    private static void untilScreenRetrying(Minecraft mc, String name, String simpleName) {
+        add("reset retry " + name, 0, () -> useWait = 0);
+        until(name, () -> {
+            if (screenIs(mc, simpleName)) return true;
+            if (++useWait % 60 == 0) {
+                Vec3 at = Vec3.atCenterOf(board);
+                onServer(mc, server -> {
+                    var p = server.getPlayerList().getPlayers().getFirst();
+                    LOG.info(P + "diag: player {} alive={} mode={} dist={} board block={} loaded={}", p.blockPosition(), p.isAlive(), p.gameMode(),
+                            Math.sqrt(p.distanceToSqr(Vec3.atCenterOf(board))), p.level().getBlockState(board).getBlock(), p.level().isLoaded(board));
+                });
+                LOG.info(P + "{} not open yet, using the board again -> {}", simpleName,
+                        mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, new BlockHitResult(at, Direction.UP, board, false)));
+            }
+            return false;
+        }, () -> {});
+    }
+
     private static void openBoard(Minecraft mc) {
         add("use board", 0, () -> {
             Vec3 at = Vec3.atCenterOf(board);
@@ -1987,7 +2159,7 @@ public final class UiShotDriver {
             var result = mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, new BlockHitResult(at, Direction.UP, board, false));
             LOG.info(P + "useItemOn -> {}", result);
         });
-        until("board screen", () -> screenIs(mc, "BoardScreen"), () -> {});
+        untilScreenRetrying(mc, "board screen", "BoardScreen");
     }
 
     private static boolean screenIs(Minecraft mc, String simpleName) {

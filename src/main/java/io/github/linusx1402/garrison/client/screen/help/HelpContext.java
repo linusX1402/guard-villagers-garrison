@@ -46,4 +46,29 @@ public record HelpContext(@Nullable RankProgress rank) {
     public String patrolSpacing() {
         return LiveConfig.number(GarrisonConfig.MAX_PATROL_SPACING);
     }
+
+    /** Blocks from a village's centre within which its territory shapes must lie. */
+    public String villageReach() {
+        return Integer.toString(LiveConfig.get(GarrisonConfig.SETTLEMENT_RADIUS) + LiveConfig.get(GarrisonConfig.VILLAGE_SHAPE_MARGIN));
+    }
+
+    /** Blocks from the centre within which shapes of a board settlement must lie. */
+    public String boardReach() {
+        return LiveConfig.number(GarrisonConfig.BOARD_SHAPE_REACH);
+    }
+
+    /** The settlement radius: a board this close to a settlement centre joins it by itself, and a re-placed board reconnects within it. */
+    public String promptNear() {
+        return LiveConfig.number(GarrisonConfig.SETTLEMENT_RADIUS);
+    }
+
+    /** Twice the settlement radius: the outer edge of the ring in which a new board asks to join or found. */
+    public String promptFar() {
+        return Integer.toString(2 * LiveConfig.get(GarrisonConfig.SETTLEMENT_RADIUS));
+    }
+
+    /** Whether villages are registered automatically. */
+    public boolean autoDetectVillages() {
+        return LiveConfig.get(GarrisonConfig.AUTO_DETECT_VILLAGES);
+    }
 }

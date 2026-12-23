@@ -270,7 +270,7 @@ public final class TerritoryCommandGameTests {
         expect(helper, commandTree(helper, player) == null, "the client never hears of /garrison");
         // Control: the same player as an operator.
         asOperatorAt(helper, player, settlement, () -> {
-            same(helper, commandTree(helper, player), List.of("commander", "release", "reputation", "territory"), "control: an operator's client knows all of it");
+            same(helper, commandTree(helper, player), List.of("commander", "release", "reputation", "settlement", "territory"), "control: an operator's client knows all of it");
             same(helper, suggest(helper, player, "garrison territory delete "), List.of("Gate"), "control: names are suggested");
             same(helper, run(helper, player.createCommandSourceStack(), "garrison territory delete Gate"), 1, "control: it works");
         });
@@ -341,6 +341,7 @@ public final class TerritoryCommandGameTests {
         CommandSourceStack console = at(console(helper, output), settlement);
         same(helper, run(helper, console, "garrison territory list"), 3, "all three are listed");
         String text = String.join("\n", output.stream().map(Component::getString).toList());
+        expect(helper, text.contains(data(helper).name(settlement.id()) + " ("), "the list names the settlement: " + text);
         expect(helper, text.chars().noneMatch(c -> Character.getType(c) == Character.FORMAT), "no hidden characters in the output");
         expect(helper, text.contains("\"Wall\\\", owner: Nobody\", owner: LookalikeSteve"), "a name cannot close its quotes: " + text);
         expect(helper, text.contains(fake.id().toString()) && text.contains(forged.id().toString()), "names with hidden characters go by ID: " + text);

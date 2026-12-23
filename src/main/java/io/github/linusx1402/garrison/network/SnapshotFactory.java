@@ -9,6 +9,7 @@ import io.github.linusx1402.garrison.model.BlockedSpot;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.PlayerStanding;
 import io.github.linusx1402.garrison.model.Settlement;
+import io.github.linusx1402.garrison.model.ShapeReach;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.registry.ModDataComponents;
@@ -49,7 +50,8 @@ public final class SnapshotFactory {
         return new BoardSnapshot(ReputationService.progress(player), settlement.id(), settlement.kind(), settlement.center(),
                 territories(player, data, data.territoriesOf(settlement.id()), stuckMarks(listed)), !orders.isEmpty(), active,
                 guards, trusted(server, data, player.getUUID()),
-                data.recentActivity(player.getUUID(), settlement.id()));
+                data.recentActivity(player.getUUID(), settlement.id()), new SettlementInfo(ShapeReach.of(settlement),
+                data.name(settlement.id()), data.names(settlement.id()).source()));
     }
 
     public static GuardOrdersSnapshot orders(ServerPlayer player, Guard guard) {
@@ -77,7 +79,8 @@ public final class SnapshotFactory {
             if (settlement.isEmpty()) return OrdersTerritoryPayload.EMPTY;
         }
         if (settlement.isEmpty()) return OrdersTerritoryPayload.EMPTY;
-        return new OrdersTerritoryPayload(Optional.ofNullable(activeId), List.copyOf(data.territoriesOf(settlement.get().id())));
+        return new OrdersTerritoryPayload(Optional.ofNullable(activeId), List.copyOf(data.territoriesOf(settlement.get().id())),
+                Optional.of(new OrdersFrame(settlement.get().center(), ShapeReach.of(settlement.get()))));
     }
 
     /** A guard the board of {@code settlement} may act on: inside the settlement, or one of the viewer's own nearby. */
@@ -103,7 +106,8 @@ public final class SnapshotFactory {
         List<TerritoryEntry> out = new ArrayList<>();
         for (Territory t : found) {
             TerritoryStatus status = new TerritoryStatus(blockedNow(player, data, t), stuck.getOrDefault(t.id(), List.of()),
-                    io.github.linusx1402.garrison.model.Coverage.missing(t));
+                    io.github.linusx1402.garrison.model.Coverage.missing(t),
+                    data.settlement(t.settlementId()).map(s -> ShapeReach.beyond(t, s.center(), ShapeReach.of(s))).orElse(List.of()));
             out.add(new TerritoryEntry(t, nameOf(player.level().getServer(), data, t.ownerId()), Authority.mayEditTerritory(player, t), status));
         }
         return out;

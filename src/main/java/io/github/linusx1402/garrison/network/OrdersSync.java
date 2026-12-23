@@ -80,7 +80,7 @@ public final class OrdersSync {
                     BOARDS.remove(viewer.getUUID());
                     continue;
                 }
-                BoardAccess access = BoardAccess.resolve(viewer, view.pos());
+                BoardAccess access = BoardAccess.resolve(viewer, view.pos(), false);
                 if (access.refusal() != null || !access.settlement().id().equals(settlement)) continue;
                 GarrisonNetwork.send(viewer, new BoardViewPayload(view.pos(), SnapshotFactory.board(viewer, access.level(), access.settlement()), false));
             }
@@ -98,6 +98,38 @@ public final class OrdersSync {
                     || settlement != null && GarrisonData.get(server).settlementAt(guard.level().dimension(), guard.blockPosition())
                             .filter(s -> s.id().equals(settlement)).isPresent();
             if (!affected || !Authority.mayCommand(viewer, guard, CommandKind.SIMPLE)) continue;
+            GarrisonNetwork.send(viewer, new GuardOrdersViewPayload(SnapshotFactory.orders(viewer, guard), false));
+        }
+    }
+
+    /**
+     * The settlement was dissolved: everyone who has one of its boards open gets the screen closed and {@code message}
+     * on the action bar. Their lease is dropped, so nothing is pushed to them afterwards. Returns how many viewers were told.
+     */
+    public static int closeBoards(MinecraftServer server, UUID settlement, net.minecraft.network.chat.Component message) {
+        int told = 0;
+        for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
+            BoardView view = BOARDS.get(viewer.getUUID());
+            if (view == null || !view.settlement().equals(settlement)) continue;
+            BOARDS.remove(viewer.getUUID());
+            GarrisonNetwork.send(viewer, new BoardClosedPayload(view.pos()));
+            viewer.sendSystemMessage(message, true);
+            told++;
+        }
+        return told;
+    }
+
+    /** A fresh orders view for everyone who has a guard's orders screen open (the guards' settlement just changed). */
+    public static void pushAllGuardViews(MinecraftServer server) {
+        for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
+            GuardView view = GUARDS.get(viewer.getUUID());
+            if (view == null) continue;
+            if (viewer.level().getGameTime() - view.seen() > GUARD_LEASE_TICKS) {
+                GUARDS.remove(viewer.getUUID());
+                continue;
+            }
+            if (!(viewer.level().getEntity(view.guard()) instanceof Guard guard) || !guard.isAlive()) continue;
+            if (!Authority.mayCommand(viewer, guard, CommandKind.SIMPLE)) continue;
             GarrisonNetwork.send(viewer, new GuardOrdersViewPayload(SnapshotFactory.orders(viewer, guard), false));
         }
     }

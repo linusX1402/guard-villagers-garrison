@@ -1,7 +1,12 @@
 package io.github.linusx1402.garrison.client.screen.widget;
 
 import io.github.linusx1402.garrison.client.screen.Theme;
+import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.locale.Language;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.Style;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -36,7 +41,19 @@ public class InkText extends AbstractWidget implements LineClipped {
 
     private void wrap() {
         lines = font.split(getMessage(), width);
-        if (lines.size() > maxLines) lines = lines.subList(0, maxLines);
+        if (lines.size() > maxLines) {
+            // Cut text ends in an ellipsis on its last line; the tooltip carries the whole text.
+            var parts = font.getSplitter().splitLines(getMessage(), width, Style.EMPTY);
+            var kept = new ArrayList<>(lines.subList(0, maxLines - 1));
+            FormattedText last = FormattedText.composite(
+                    font.substrByWidth(parts.get(maxLines - 1), Math.max(1, width - font.width("\u2026"))),
+                    FormattedText.of("\u2026"));
+            kept.add(Language.getInstance().getVisualOrder(last));
+            lines = kept;
+            setTooltip(Tooltip.create(getMessage()));
+        } else {
+            setTooltip(null);
+        }
         height = Math.max(1, lines.size()) * LINE;
     }
 
@@ -53,7 +70,7 @@ public class InkText extends AbstractWidget implements LineClipped {
 
     /** Shows at most this many lines (the rest is cut). */
     public InkText maxLines(int maxLines) {
-        this.maxLines = maxLines;
+        this.maxLines = Math.max(1, maxLines);
         wrap();
         return this;
     }

@@ -48,7 +48,7 @@ class ScreenTextBudgetTest {
         for (var e : lang().entrySet()) {
             String key = e.getKey();
             boolean button = key.matches(SCREEN + "(guard\\.(apply|save|cancel|back|release_confirm|duty\\.(area|post|patrol))"
-                    + "|board\\.(confirm|create|rename|cancel|orders|orders_active|delete|delete_confirm|trust_add|menu\\.(standing|guards|territories|trust|help))|close)");
+                    + "|board\\.(confirm|create|rename|cancel|orders|orders_active|delete|delete_confirm|trust_add|menu\\.(standing|guards|territories|trust|settlement|help))|close)");
             if (button && width(e.getValue().getAsString()) + PAD > DETAIL_COLUMN) tooWide.add(key + " = " + e.getValue().getAsString());
         }
         assertTrue(tooWide.isEmpty(), "button labels wider than a detail column: " + tooWide);
@@ -115,7 +115,7 @@ class ScreenTextBudgetTest {
         List<String> bad = new ArrayList<>();
         for (var e : lang().entrySet()) {
             String key = e.getKey();
-            if (!key.matches(SCREEN + "board\\.menu\\.(standing|guards|territories|trust|help)(\\.desc)?")) continue;
+            if (!key.matches(SCREEN + "board\\.menu\\.(standing|guards|territories|trust|settlement|help)(\\.desc)?")) continue;
             String text = e.getValue().getAsString();
             if (key.endsWith(".desc")) {
                 for (String word : text.split("\\s+")) if (width(word) > CARD_TEXT_COLUMN) bad.add(key + ": " + word);
@@ -172,7 +172,7 @@ class ScreenTextBudgetTest {
         assertTrue(bad.isEmpty(), "help texts that do not fit: " + bad);
     }
 
-    /** The map legend is one line under a map as narrow as 110 px: its three words and the tooltips stay short. */
+    /** The map legend wraps under a map as narrow as 110 px; its four labels fit two lines of that width and the tooltips stay short. */
     @Test
     void mapTextsAreShort() throws Exception {
         final int legendPx = 110 - (8 + 3) * 2 - 13 - 2 * 7;
@@ -183,7 +183,32 @@ class ScreenTextBudgetTest {
             if (key.startsWith(SCREEN + "board.map.legend.")) legend += width(e.getValue().getAsString());
             if (key.startsWith(SCREEN + "board.map.tip.") && e.getValue().getAsString().length() > 40) bad.add(key + " is too long for a tooltip line");
         }
-        if (legend > 3 * legendPx) bad.add("legend labels need " + legend + " px, the line has " + 3 * legendPx);
+        if (legend > 2 * 3 * legendPx) bad.add("legend labels need " + legend + " px, two lines have " + 2 * 3 * legendPx);
         assertTrue(bad.isEmpty(), "map texts that do not fit: " + bad);
+    }
+
+    /** The board prompt's buttons get the whole content width (284 px at the smallest panel); Join carries a 32-character name. */
+    @Test
+    void boardPromptButtonsFitTheContentWidth() throws Exception {
+        final int content = 284;
+        Map<String, com.google.gson.JsonElement> lang = lang();
+        List<String> bad = new ArrayList<>();
+        String join = lang.get(SCREEN + "board.prompt.join").getAsString().replace("%s", "W".repeat(32));
+        if (width(join) + PAD > content) bad.add("board.prompt.join with a 32-character name");
+        String found = lang.get(SCREEN + "board.prompt.found").getAsString();
+        if (width(found) + PAD > content) bad.add("board.prompt.found");
+        assertTrue(bad.isEmpty(), "prompt buttons wider than the content: " + bad);
+    }
+
+    /** The Settlement page's dissolve buttons each fit a row of their own at the smallest panel (284 px). */
+    @Test
+    void dissolveButtonsFitTheContentWidth() throws Exception {
+        final int content = 284;
+        Map<String, com.google.gson.JsonElement> lang = lang();
+        List<String> bad = new ArrayList<>();
+        for (String key : List.of("board.settlement.dissolve", "board.settlement.dissolve_confirm", "board.cancel")) {
+            if (width(lang.get(SCREEN + key).getAsString()) + PAD > content) bad.add(key);
+        }
+        assertTrue(bad.isEmpty(), "dissolve buttons wider than the content: " + bad);
     }
 }

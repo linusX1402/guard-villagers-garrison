@@ -91,11 +91,26 @@ class PayloadCodecTest {
     }
 
     @Test
+    void boardPromptPayloadsRoundTrip() {
+        BoardPromptPayload prompt = new BoardPromptPayload(new BlockPos(150, -3, 7), A, "Ä".repeat(32), 150);
+        assertEquals(prompt, roundTrip(BoardPromptPayload.STREAM_CODEC, prompt));
+        BoardPromptPayload plain = new BoardPromptPayload(BlockPos.ZERO, B, "Hohenbrück", 0);
+        assertEquals(plain, roundTrip(BoardPromptPayload.STREAM_CODEC, plain));
+        for (boolean join : new boolean[] {true, false}) {
+            BoardPromptAnswerPayload answer = new BoardPromptAnswerPayload(new BlockPos(-1, 64, 2), A, join);
+            assertEquals(answer, roundTrip(BoardPromptAnswerPayload.STREAM_CODEC, answer));
+        }
+        BoardClosedPayload closed = new BoardClosedPayload(new BlockPos(-5, 70, 12));
+        assertEquals(closed, roundTrip(BoardClosedPayload.STREAM_CODEC, closed));
+    }
+
+    @Test
     void boardActionsRoundTrip() {
         for (BoardAction a : List.of(new BoardAction.ConfirmRank(), new BoardAction.CreateTerritory("North"),
                 new BoardAction.RenameTerritory(A, "x".repeat(32)), new BoardAction.DeleteTerritory(A),
                 new BoardAction.SelectTerritory(B), new BoardAction.AddTrust("Steve"), new BoardAction.RemoveTrust(A),
-                new BoardAction.Refresh())) {
+                new BoardAction.Refresh(), new BoardAction.RenameSettlement("Weißenfels"), new BoardAction.RenameSettlement(""),
+                new BoardAction.DissolveSettlement(B))) {
             assertEquals(new BoardActionPayload(new BlockPos(1, -2, 3), a),
                     roundTrip(BoardActionPayload.STREAM_CODEC, new BoardActionPayload(new BlockPos(1, -2, 3), a)));
         }
@@ -153,7 +168,8 @@ class PayloadCodecTest {
         BoardSnapshot snapshot = new BoardSnapshot(new RankProgress(120.5, 100, 7, 25, false, false, true), A,
                 SettlementKind.BOARD, new BlockPos(9, 64, -9), List.of(new TerritoryEntry(territory(1), "Alex", true, status()), new TerritoryEntry(territory(2), "Ann", false)),
                 true, Optional.of(B), List.of(guard), List.of(new TrustEntry(B, "Steve")),
-                List.of(new LogEntry(LogKind.TRADE, 3, 6.5, 123456L), new LogEntry(LogKind.KILL_GUARD, 1, -20, 99L)));
+                List.of(new LogEntry(LogKind.TRADE, 3, 6.5, 123456L), new LogEntry(LogKind.KILL_GUARD, 1, -20, 99L)),
+                new SettlementInfo(128, "Hohenbrück", io.github.linusx1402.garrison.model.NameSource.WAYSTONE));
         assertEquals(snapshot, roundTripReg(BoardSnapshot.STREAM_CODEC, snapshot));
         BoardViewPayload view = new BoardViewPayload(new BlockPos(1, 2, 3), snapshot, true);
         assertEquals(view, roundTripReg(BoardViewPayload.STREAM_CODEC, view));
@@ -162,6 +178,29 @@ class PayloadCodecTest {
         OrdersTerritoryPayload payload = new OrdersTerritoryPayload(Optional.of(A), List.of(territory(1), territory(2)));
         assertEquals(payload, roundTrip(OrdersTerritoryPayload.STREAM_CODEC, payload));
         assertEquals(OrdersTerritoryPayload.EMPTY, roundTrip(OrdersTerritoryPayload.STREAM_CODEC, OrdersTerritoryPayload.EMPTY));
+        OrdersTerritoryPayload framed = new OrdersTerritoryPayload(Optional.of(A), List.of(territory(1)), Optional.of(new OrdersFrame(new BlockPos(5, 70, -5), 192)));
+        assertEquals(framed, roundTrip(OrdersTerritoryPayload.STREAM_CODEC, framed));
+        assertEquals(Optional.empty(), roundTrip(OrdersTerritoryPayload.STREAM_CODEC, payload).frame());
+    }
+
+    @Test
+    void shapeReachFieldsRoundTrip() {
+        TerritoryStatus far = new TerritoryStatus(List.of(), List.of(), 0, List.of(A, B));
+        assertEquals(far, roundTrip(TerritoryStatus.STREAM_CODEC, far));
+        assertEquals(true, far.isBeyondReach(A));
+        assertEquals(List.of(), new TerritoryStatus(List.of(), List.of(), 3).beyondReach());
+        SettlementInfo info = new SettlementInfo(192);
+        assertEquals(info, roundTrip(SettlementInfo.STREAM_CODEC, info));
+    }
+
+    @Test
+    void settlementNameFieldsRoundTrip() {
+        for (var source : io.github.linusx1402.garrison.model.NameSource.values()) {
+            SettlementInfo named = new SettlementInfo(128, "Ober-Lindenau XII", source);
+            assertEquals(named, roundTrip(SettlementInfo.STREAM_CODEC, named));
+        }
+        SettlementInfo longest = new SettlementInfo(192, "Ä".repeat(32), io.github.linusx1402.garrison.model.NameSource.CUSTOM);
+        assertEquals(longest, roundTrip(SettlementInfo.STREAM_CODEC, longest));
     }
 
     private static TerritoryStatus status() {
