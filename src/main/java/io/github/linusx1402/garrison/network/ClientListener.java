@@ -11,8 +11,8 @@ public interface ClientListener {
     /** @param open true after sneak + right-click on a guard: open the orders screen. */
     default void onGuardOrdersView(GuardOrdersViewPayload view, boolean open) {}
 
-    /** The baton state changed (it may be empty: stop drawing). */
-    default void onBatonTerritory(BatonTerritoryPayload state) {}
+    /** The orders scroll state changed (it may be empty: stop drawing). */
+    default void onOrdersTerritory(OrdersTerritoryPayload state) {}
 
     /** The outcome of the last action; show {@code result.message()} when {@code !result.success()}. */
     default void onActionResult(ActionResultPayload result) {}

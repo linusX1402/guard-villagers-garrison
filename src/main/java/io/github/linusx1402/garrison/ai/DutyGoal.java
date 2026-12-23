@@ -62,7 +62,8 @@ public final class DutyGoal extends Goal {
     /** Distance left when the current leg began; negative before the first leg. */
     private double legStart = -1;
     private boolean detour;
-    private int patrolIndex;
+    /** Position in the zone's route cycle (see PatrolRoute.cycle), not a point index. */
+    private int patrolStep;
     private int failures;
     private long pauseUntil;
     private long backoffUntil;
@@ -120,11 +121,12 @@ public final class DutyGoal extends Goal {
         pauseUntil = 0;
         backoffUntil = 0;
         unreachableAreas.clear();
-        patrolIndex = 0;
+        patrolStep = 0;
         if (zone.role() == GuardRole.PATROL) {
-            List<BlockPos> points = zone.territory().patrol();
-            for (int i = 1; i < points.size(); i++) {
-                if (points.get(i).distSqr(here) < points.get(patrolIndex).distSqr(here)) patrolIndex = i;
+            List<BlockPos> points = zone.route().points();
+            int[] cycle = zone.route().cycle();
+            for (int step = 1; step < cycle.length; step++) {
+                if (points.get(cycle[step]).distSqr(here) < points.get(cycle[patrolStep]).distSqr(here)) patrolStep = step;
             }
         }
     }
@@ -133,7 +135,7 @@ public final class DutyGoal extends Goal {
         return switch (zone.role()) {
             case HOME -> zone.contains(here) ? stroll(zone, now) : new Trip(Kind.RETURN, zone.anchor(), null);
             case AREA -> areaTrip(zone, here, now);
-            case PATROL -> new Trip(Kind.PATROL, zone.territory().patrol().get(patrolIndex), null);
+            case PATROL -> new Trip(Kind.PATROL, patrolPoint(zone), null);
             default -> atSpot(here, zone.anchor()) ? null : new Trip(Kind.SPOT, zone.anchor(), null);
         };
     }
@@ -262,8 +264,13 @@ public final class DutyGoal extends Goal {
         }
     }
 
+    private BlockPos patrolPoint(DutyZone zone) {
+        int[] cycle = zone.route().cycle();
+        return zone.route().points().get(cycle[Math.min(patrolStep, cycle.length - 1)]);
+    }
+
     private void nextPatrolPoint(DutyZone zone) {
-        patrolIndex = (patrolIndex + 1) % zone.territory().patrol().size();
+        patrolStep = (patrolStep + 1) % zone.route().cycle().length;
     }
 
     private static boolean arrived(Trip trip, DutyZone zone, BlockPos here) {

@@ -17,7 +17,8 @@ public sealed interface GuardAction {
 
     record SetHome() implements GuardAction {}
 
-    record Assign(UUID territory, GuardRole role, Optional<UUID> post) implements GuardAction {}
+    /** {@code route} is only valid with PATROL; empty means the territory's first route. */
+    record Assign(UUID territory, GuardRole role, Optional<UUID> post, Optional<UUID> route) implements GuardAction {}
 
     record Rename(String name) implements GuardAction {}
 
@@ -38,7 +39,7 @@ public sealed interface GuardAction {
             StreamCodec.<ByteBuf, Stay>unit(new Stay()),
             StreamCodec.<ByteBuf, SetHome>unit(new SetHome()),
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, Assign::territory, GuardRole.STREAM_CODEC, Assign::role,
-                    ActionCodecs.OPTIONAL_UUID, Assign::post, Assign::new),
+                    ActionCodecs.OPTIONAL_UUID, Assign::post, ActionCodecs.OPTIONAL_UUID, Assign::route, Assign::new),
             StreamCodec.composite(ActionCodecs.NAME, Rename::name, Rename::new),
             StreamCodec.<ByteBuf, Release>unit(new Release()));
 }

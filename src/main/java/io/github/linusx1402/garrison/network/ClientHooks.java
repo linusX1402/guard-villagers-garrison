@@ -5,7 +5,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * The single client-side entry point of the network package. The S2C handlers store the payload in
- * {@link ClientCache} and call every registered {@link ClientListener}; screens (S10) and the baton renderer
+ * {@link ClientCache} and call every registered {@link ClientListener}; screens (S10) and the orders scroll renderer
  * (S11) register a listener from their own client setup, so this package never changes for them.
  * Nothing here touches Minecraft client classes.
  */
@@ -28,9 +28,9 @@ public final class ClientHooks {
         LISTENERS.forEach(l -> l.onGuardOrdersView(view, view.open()));
     }
 
-    static void batonTerritory(BatonTerritoryPayload state) {
+    static void ordersTerritory(OrdersTerritoryPayload state) {
         ClientCache.set(state);
-        LISTENERS.forEach(l -> l.onBatonTerritory(state));
+        LISTENERS.forEach(l -> l.onOrdersTerritory(state));
     }
 
     static void actionResult(ActionResultPayload result) {

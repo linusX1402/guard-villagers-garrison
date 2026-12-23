@@ -26,19 +26,19 @@ public final class GarrisonNetwork {
 
     @SubscribeEvent
     static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("1");
+        PayloadRegistrar registrar = event.registrar("2");
         registrar.playToServer(BoardActionPayload.TYPE, BoardActionPayload.STREAM_CODEC,
                 (payload, ctx) -> ServerHandlers.onBoardAction(ctx.player(), payload));
         registrar.playToServer(GuardActionPayload.TYPE, GuardActionPayload.STREAM_CODEC,
                 (payload, ctx) -> ServerHandlers.onGuardAction(ctx.player(), payload));
-        registrar.playToServer(BatonActionPayload.TYPE, BatonActionPayload.STREAM_CODEC,
-                (payload, ctx) -> ServerHandlers.onBatonAction(ctx.player(), payload));
+        registrar.playToServer(OrdersActionPayload.TYPE, OrdersActionPayload.STREAM_CODEC,
+                (payload, ctx) -> ServerHandlers.onOrdersAction(ctx.player(), payload));
         registrar.playToClient(BoardViewPayload.TYPE, BoardViewPayload.STREAM_CODEC,
                 (payload, ctx) -> ClientHooks.boardView(payload));
         registrar.playToClient(GuardOrdersViewPayload.TYPE, GuardOrdersViewPayload.STREAM_CODEC,
                 (payload, ctx) -> ClientHooks.guardOrdersView(payload));
-        registrar.playToClient(BatonTerritoryPayload.TYPE, BatonTerritoryPayload.STREAM_CODEC,
-                (payload, ctx) -> ClientHooks.batonTerritory(payload));
+        registrar.playToClient(OrdersTerritoryPayload.TYPE, OrdersTerritoryPayload.STREAM_CODEC,
+                (payload, ctx) -> ClientHooks.ordersTerritory(payload));
         registrar.playToClient(ActionResultPayload.TYPE, ActionResultPayload.STREAM_CODEC,
                 (payload, ctx) -> ClientHooks.actionResult(payload));
     }

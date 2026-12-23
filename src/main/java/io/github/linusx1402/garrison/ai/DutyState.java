@@ -182,11 +182,15 @@ public final class DutyState {
         Optional<Territory> territory = duty.territoryId().flatMap(data::territory);
         if (hasTerritoryRole(duty)) {
             if (territory.isEmpty()) {
-                duty = duty.withRole(GuardRole.HOME).withTerritoryId(Optional.empty()).withPostId(Optional.empty());
+                duty = duty.withRole(GuardRole.HOME).withTerritoryId(Optional.empty()).withPostId(Optional.empty())
+                        .withRouteId(Optional.empty());
             } else if (role == GuardRole.POST
                     && duty.postId().flatMap(id -> DutyZone.post(territory.get(), id)).isEmpty()) {
                 duty = duty.withRole(GuardRole.AREA).withPostId(Optional.empty());
             }
+        }
+        if (duty.routeId().isPresent() && (territory.isEmpty() || territory.get().route(duty.routeId().get()).isEmpty())) {
+            duty = duty.withRouteId(Optional.empty());
         }
         if (duty.home().isPresent()) return duty;
         GlobalPos here = GlobalPos.of(level.dimension(), guard.blockPosition());

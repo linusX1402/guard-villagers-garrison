@@ -79,7 +79,7 @@ public final class ServerHandlers {
             case BoardAction.Refresh a -> GuardOrders.Result.OK;
         };
         if (!refresh) send(player, result);
-        if (result.success() && !refresh) BatonSync.refreshAll(level.getServer());
+        if (result.success() && !refresh) OrdersSync.refreshAll(level.getServer());
         GarrisonNetwork.send(player, new BoardViewPayload(payload.boardPos(), SnapshotFactory.board(player, level, settlement), false));
     }
 
@@ -128,7 +128,7 @@ public final class ServerHandlers {
             case GuardAction.Stay a -> GuardOrders.stay(player, guard);
             case GuardAction.SetHome a -> GuardOrders.setHome(player, guard);
             case GuardAction.Assign a -> inSettlement(player, settlement, a.territory())
-                    .orElseGet(() -> GuardOrders.assign(player, guard, a.territory(), a.role(), a.post()));
+                    .orElseGet(() -> GuardOrders.assign(player, guard, a.territory(), a.role(), a.post(), a.route()));
             case GuardAction.Rename a -> GuardOrders.rename(player, guard, a.name());
             case GuardAction.Release a -> GuardOrders.release(player, guard);
         };
@@ -152,38 +152,63 @@ public final class ServerHandlers {
         return Optional.empty();
     }
 
-    // ---- baton ----------------------------------------------------------------------------------------------
+    // ---- orders scroll ----------------------------------------------------------------------------------------------
 
-    public static void onBatonAction(Player sender, BatonActionPayload payload) {
+    public static void onOrdersAction(Player sender, OrdersActionPayload payload) {
         if (!(sender instanceof ServerPlayer player) || !admit(player)) return;
-        if (!TerritoryService.holdsBaton(player)) {
-            send(player, false, reason("no_baton"));
+        if (!TerritoryService.holdsOrders(player)) {
+            send(player, false, reason("no_scroll"));
             return;
         }
         UUID id = payload.territoryId();
         GuardOrders.Result result = switch (payload.action()) {
-            case BatonAction.AddArea a -> TerritoryService.addArea(player, id, a.area());
-            case BatonAction.RemoveArea a -> TerritoryService.removeArea(player, id, a.area());
-            case BatonAction.AddPost a -> TerritoryService.addPost(player, id, a.pos());
-            case BatonAction.RemovePost a -> TerritoryService.removePost(player, id, a.post());
-            case BatonAction.AddPatrolPoint a -> TerritoryService.addPatrolPoint(player, id, a.pos());
-            case BatonAction.RemovePatrolPoint a -> TerritoryService.removePatrolPoint(player, id, a.index());
-            case BatonAction.ClearPatrol a -> TerritoryService.clearPatrol(player, id);
+            case OrdersAction.AddArea a -> TerritoryService.addArea(player, id, a.area());
+            case OrdersAction.RemoveArea a -> TerritoryService.removeArea(player, id, a.area());
+            case OrdersAction.AddPost a -> TerritoryService.addPost(player, id, a.pos(), a.name());
+            case OrdersAction.RemovePost a -> TerritoryService.removePost(player, id, a.post());
+            case OrdersAction.StartRoute a -> TerritoryService.startRoute(player, id, a.name(), a.pos());
+            case OrdersAction.InsertRoutePoint a -> TerritoryService.insertRoutePoint(player, id, a.route(), a.after(), a.at(), a.pos());
+            case OrdersAction.RemoveRoutePoint a -> TerritoryService.removeRoutePoint(player, id, a.route(), a.index(), a.at());
+            case OrdersAction.FinishRoute a -> TerritoryService.finishRoute(player, id, a.route(), a.index(), a.at());
+            case OrdersAction.RemoveRoute a -> TerritoryService.removeRoute(player, id, a.route());
+            case OrdersAction.RenamePost a -> TerritoryService.renamePost(player, id, a.post(), a.name());
+            case OrdersAction.RenameRoute a -> TerritoryService.renameRoute(player, id, a.route(), a.name());
+            case OrdersAction.AssignRoute a -> assignRoute(player, id, a.guard(), a.route());
         };
         send(player, result);
-        if (result.success()) BatonSync.refreshAll(player.level().getServer());
+        if (result.success()) OrdersSync.refreshAll(player.level().getServer());
+    }
+
+    /** Scroll click on a route point with a guard selected: the guard must be near the player and in the territory's settlement. */
+    private static GuardOrders.Result assignRoute(ServerPlayer player, UUID territoryId, UUID guardId, UUID routeId) {
+        if (!(player.level().getEntity(guardId) instanceof Guard guard) || !guard.isAlive() || guard.isRemoved()) {
+            return new GuardOrders.Result(reason("unknown_guard"));
+        }
+        // ORDERS_REACH, not the 8-block guard reach: the player selects a guard, then clicks a far route point.
+        if (player.distanceToSqr(guard) > NetLimits.ORDERS_REACH * NetLimits.ORDERS_REACH) {
+            return new GuardOrders.Result(reason("too_far"));
+        }
+        GarrisonData data = GarrisonData.get(player.level().getServer());
+        Optional<Settlement> settlement = data.settlementAt(guard.level().dimension(), guard.blockPosition());
+        GuardOrders.Result result = inSettlement(player, settlement, territoryId)
+                .orElseGet(() -> GuardOrders.assignRoute(player, guard, territoryId, routeId));
+        if (result.success()) {
+            String name = data.territory(territoryId).flatMap(t -> t.route(routeId)).map(r -> r.name()).orElse("");
+            player.sendSystemMessage(Component.translatable("message.guardvillagersgarrison.net.route_assigned", name), true);
+        }
+        return result;
     }
 
     // ---- guard gestures ---------------------------------------------------------------------------------------
 
-    /** Baton right-click on a guard: assigns it to the baton's active territory as an area guard. */
-    public static void assignWithBaton(ServerPlayer player, Guard guard) {
+    /** Orders scroll right-click on a guard: assigns it to the orders scroll's active territory as an area guard. */
+    public static void assignWithOrders(ServerPlayer player, Guard guard) {
         if (!admit(player)) return;
         if (player.distanceToSqr(guard) > NetLimits.GUARD_REACH * NetLimits.GUARD_REACH) {
             tell(player, new GuardOrders.Result(reason("too_far")));
             return;
         }
-        UUID active = TerritoryService.heldBaton(player).get(io.github.linusx1402.garrison.registry.ModDataComponents.ACTIVE_TERRITORY.get());
+        UUID active = TerritoryService.heldOrders(player).get(io.github.linusx1402.garrison.registry.ModDataComponents.ACTIVE_TERRITORY.get());
         if (active == null) {
             tell(player, new GuardOrders.Result(reason("no_active_territory")));
             return;

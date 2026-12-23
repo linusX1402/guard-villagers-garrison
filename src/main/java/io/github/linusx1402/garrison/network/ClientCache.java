@@ -5,12 +5,12 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * The newest snapshots the client has received. Plain Java: it loads no client class, so a dedicated server can
- * load it. Written on the client main thread; read by screens and the baton renderer.
+ * load it. Written on the client main thread; read by screens and the orders scroll renderer.
  */
 public final class ClientCache {
     private static volatile @Nullable BoardViewPayload board;
     private static volatile @Nullable GuardOrdersViewPayload guardOrders;
-    private static volatile BatonTerritoryPayload baton = BatonTerritoryPayload.EMPTY;
+    private static volatile OrdersTerritoryPayload orders = OrdersTerritoryPayload.EMPTY;
     private static volatile @Nullable ActionResultPayload lastResult;
 
     private ClientCache() {}
@@ -23,8 +23,8 @@ public final class ClientCache {
         return Optional.ofNullable(guardOrders);
     }
 
-    public static BatonTerritoryPayload baton() {
-        return baton;
+    public static OrdersTerritoryPayload orders() {
+        return orders;
     }
 
     public static Optional<ActionResultPayload> lastResult() {
@@ -39,8 +39,8 @@ public final class ClientCache {
         guardOrders = value;
     }
 
-    static void set(BatonTerritoryPayload value) {
-        baton = value;
+    static void set(OrdersTerritoryPayload value) {
+        orders = value;
     }
 
     static void set(ActionResultPayload value) {
@@ -51,7 +51,7 @@ public final class ClientCache {
     public static void clear() {
         board = null;
         guardOrders = null;
-        baton = BatonTerritoryPayload.EMPTY;
+        orders = OrdersTerritoryPayload.EMPTY;
         lastResult = null;
     }
 }

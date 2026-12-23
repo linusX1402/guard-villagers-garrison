@@ -12,20 +12,20 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 /**
- * Keeps each ranked baton holder's {@link BatonTerritoryPayload} current. A payload goes out only when it differs
+ * Keeps each ranked orders scroll holder's {@link OrdersTerritoryPayload} current. A payload goes out only when it differs
  * from the last one sent, so polling is cheap; changes to territories also call {@link #refreshAll}.
  */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID)
-public final class BatonSync {
+public final class OrdersSync {
     /** Checking twice a second finds equip and hotbar changes, which have no server event of their own. */
     private static final int CHECK_INTERVAL = 10;
-    private static final Map<UUID, BatonTerritoryPayload> LAST = new HashMap<>();
+    private static final Map<UUID, OrdersTerritoryPayload> LAST = new HashMap<>();
 
-    private BatonSync() {}
+    private OrdersSync() {}
 
     public static void sync(ServerPlayer player) {
-        BatonTerritoryPayload now = SnapshotFactory.baton(player);
-        BatonTerritoryPayload before = LAST.getOrDefault(player.getUUID(), BatonTerritoryPayload.EMPTY);
+        OrdersTerritoryPayload now = SnapshotFactory.orders(player);
+        OrdersTerritoryPayload before = LAST.getOrDefault(player.getUUID(), OrdersTerritoryPayload.EMPTY);
         if (now.equals(before)) return;
         if (now.isEmpty()) LAST.remove(player.getUUID()); else LAST.put(player.getUUID(), now);
         GarrisonNetwork.send(player, now);

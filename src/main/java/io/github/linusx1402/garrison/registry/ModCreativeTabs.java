@@ -15,10 +15,10 @@ public final class ModCreativeTabs {
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> GARRISON = CREATIVE_TABS.register("garrison",
             () -> CreativeModeTab.builder()
                     .title(Component.translatable("itemGroup." + GarrisonMod.MOD_ID))
-                    .icon(() -> new ItemStack(ModItems.BATON.get()))
+                    .icon(() -> new ItemStack(ModItems.ORDERS_SCROLL.get()))
                     .displayItems((parameters, output) -> {
                         output.accept(ModItems.GARRISON_BOARD.get());
-                        output.accept(ModItems.BATON.get());
+                        output.accept(ModItems.ORDERS_SCROLL.get());
                     })
                     .build());
 

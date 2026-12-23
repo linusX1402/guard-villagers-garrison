@@ -85,7 +85,8 @@ class PayloadCodecTest {
     private static Territory territory(int n) {
         return new Territory(UUID.randomUUID(), "T" + n, A, B,
                 List.of(new AreaEntry(A, RectArea.of(0, 60, 0, 10, 70, 10)), new AreaEntry(B, CircleArea.of(5, 5, 12, 60, 70))),
-                List.of(new Post(A, new BlockPos(1, 64, 1))), List.of(new BlockPos(2, 64, 2)));
+                List.of(new Post(A, new BlockPos(1, 64, 1), "Gate")),
+                List.of(new io.github.linusx1402.garrison.model.PatrolRoute(A, "Wall", List.of(new BlockPos(2, 64, 2), new BlockPos(5, 64, 2)), Optional.of(0))));
     }
 
     @Test
@@ -102,8 +103,10 @@ class PayloadCodecTest {
     @Test
     void guardActionsRoundTrip() {
         for (GuardAction a : List.of(new GuardAction.Follow(), new GuardAction.StopFollowing(), new GuardAction.Stay(),
-                new GuardAction.SetHome(), new GuardAction.Assign(A, GuardRole.POST, Optional.of(B)),
-                new GuardAction.Assign(A, GuardRole.AREA, Optional.empty()), new GuardAction.Rename("Bob"), new GuardAction.Release())) {
+                new GuardAction.SetHome(), new GuardAction.Assign(A, GuardRole.POST, Optional.of(B), Optional.empty()),
+                new GuardAction.Assign(A, GuardRole.AREA, Optional.empty(), Optional.empty()),
+                new GuardAction.Assign(A, GuardRole.PATROL, Optional.empty(), Optional.of(B)),
+                new GuardAction.Assign(A, GuardRole.PATROL, Optional.empty(), Optional.empty()), new GuardAction.Rename("Bob"), new GuardAction.Release())) {
             for (Optional<BlockPos> board : List.of(Optional.<BlockPos>empty(), Optional.of(new BlockPos(5, 6, 7)))) {
                 GuardActionPayload p = new GuardActionPayload(77, board, a);
                 assertEquals(p, roundTrip(GuardActionPayload.STREAM_CODEC, p));
@@ -112,20 +115,24 @@ class PayloadCodecTest {
     }
 
     @Test
-    void batonActionsRoundTrip() {
-        for (BatonAction a : List.of(new BatonAction.AddArea(RectArea.of(0, 1, 2, 3, 4, 5)),
-                new BatonAction.AddArea(CircleArea.of(1, 2, 3, 4, 5)), new BatonAction.RemoveArea(A),
-                new BatonAction.AddPost(new BlockPos(1, 2, 3)), new BatonAction.RemovePost(B),
-                new BatonAction.AddPatrolPoint(new BlockPos(-1, 2, 3)), new BatonAction.RemovePatrolPoint(3),
-                new BatonAction.ClearPatrol())) {
-            BatonActionPayload p = new BatonActionPayload(A, a);
-            assertEquals(p, roundTrip(BatonActionPayload.STREAM_CODEC, p));
+    void ordersActionsRoundTrip() {
+        for (OrdersAction a : List.of(new OrdersAction.AddArea(RectArea.of(0, 1, 2, 3, 4, 5)),
+                new OrdersAction.AddArea(CircleArea.of(1, 2, 3, 4, 5)), new OrdersAction.RemoveArea(A),
+                new OrdersAction.AddPost(new BlockPos(1, 2, 3), "North gate"), new OrdersAction.AddPost(new BlockPos(1, 2, 3), ""),
+                new OrdersAction.RemovePost(B),
+                new OrdersAction.StartRoute("Wall walk", new BlockPos(-1, 2, 3)), new OrdersAction.StartRoute("", new BlockPos(0, 0, 0)),
+                new OrdersAction.InsertRoutePoint(B, 2, new BlockPos(1, 2, 3), new BlockPos(4, 5, 6)),
+                new OrdersAction.RemoveRoutePoint(B, 3, new BlockPos(-7, 8, 9)), new OrdersAction.FinishRoute(B, 0, new BlockPos(1, 1, 1)),
+                new OrdersAction.RemoveRoute(B), new OrdersAction.RenamePost(A, "Tower"), new OrdersAction.RenameRoute(B, "Loop"),
+                new OrdersAction.AssignRoute(A, B))) {
+            OrdersActionPayload p = new OrdersActionPayload(A, a);
+            assertEquals(p, roundTrip(OrdersActionPayload.STREAM_CODEC, p));
         }
     }
 
     @Test
     void unknownTagsAndOverlongNamesFailToDecode() {
-        for (StreamCodec<ByteBuf, ?> codec : List.of(BoardAction.STREAM_CODEC, GuardAction.STREAM_CODEC, BatonAction.STREAM_CODEC)) {
+        for (StreamCodec<ByteBuf, ?> codec : List.of(BoardAction.STREAM_CODEC, GuardAction.STREAM_CODEC, OrdersAction.STREAM_CODEC)) {
             ByteBuf buf = Unpooled.buffer();
             buf.writeByte(99);
             assertThrows(DecoderException.class, () -> codec.decode(buf));
@@ -141,7 +148,7 @@ class PayloadCodecTest {
     @Test
     void snapshotsRoundTrip() {
         GuardEntry guard = new GuardEntry(5, "Bob", GuardRole.AREA, Optional.of(A), "Alex", 18.5F, 20F,
-                GuardEntry.Relation.OTHER, true, false, true, armed());
+                GuardEntry.Relation.OTHER, true, false, true, armed(), Optional.of(B));
         BoardSnapshot snapshot = new BoardSnapshot(new RankProgress(120.5, 100, 7, 25, false, false, true), A,
                 SettlementKind.BOARD, new BlockPos(9, 64, -9), List.of(new TerritoryEntry(territory(1), "Alex", true)),
                 true, Optional.of(B), List.of(guard), List.of(new TrustEntry(B, "Steve")),
@@ -151,9 +158,9 @@ class PayloadCodecTest {
         assertEquals(view, roundTripReg(BoardViewPayload.STREAM_CODEC, view));
         GuardOrdersViewPayload orders = new GuardOrdersViewPayload(new GuardOrdersSnapshot(guard, List.of()), false);
         assertEquals(orders, roundTripReg(GuardOrdersViewPayload.STREAM_CODEC, orders));
-        BatonTerritoryPayload baton = new BatonTerritoryPayload(Optional.of(A), List.of(territory(1), territory(2)));
-        assertEquals(baton, roundTrip(BatonTerritoryPayload.STREAM_CODEC, baton));
-        assertEquals(BatonTerritoryPayload.EMPTY, roundTrip(BatonTerritoryPayload.STREAM_CODEC, BatonTerritoryPayload.EMPTY));
+        OrdersTerritoryPayload payload = new OrdersTerritoryPayload(Optional.of(A), List.of(territory(1), territory(2)));
+        assertEquals(payload, roundTrip(OrdersTerritoryPayload.STREAM_CODEC, payload));
+        assertEquals(OrdersTerritoryPayload.EMPTY, roundTrip(OrdersTerritoryPayload.STREAM_CODEC, OrdersTerritoryPayload.EMPTY));
     }
 
     @Test
@@ -172,10 +179,10 @@ class PayloadCodecTest {
     void overLimitListsFailToDecode() {
         List<Territory> tooMany = new ArrayList<>();
         for (int i = 0; i <= Limits.TERRITORIES_PER_SETTLEMENT; i++) tooMany.add(territory(i));
-        ByteBuf baton = Unpooled.buffer();
-        ActionCodecs.OPTIONAL_UUID.encode(baton, Optional.empty());
-        listBytes(Territory.STREAM_CODEC, tooMany, baton);
-        assertThrows(DecoderException.class, () -> BatonTerritoryPayload.STREAM_CODEC.decode(baton));
+        ByteBuf orders = Unpooled.buffer();
+        ActionCodecs.OPTIONAL_UUID.encode(orders, Optional.empty());
+        listBytes(Territory.STREAM_CODEC, tooMany, orders);
+        assertThrows(DecoderException.class, () -> OrdersTerritoryPayload.STREAM_CODEC.decode(orders));
 
         // The same for the lists inside a territory.
         List<BlockPos> patrol = new ArrayList<>();
@@ -193,7 +200,7 @@ class PayloadCodecTest {
 
         List<GuardEntry> guards = new ArrayList<>();
         for (int i = 0; i <= NetLimits.LISTED_GUARDS; i++) {
-            guards.add(new GuardEntry(i, "", GuardRole.HOME, Optional.empty(), "", 1, 1, GuardEntry.Relation.UNCLAIMED, false, false, false, GuardEquipment.EMPTY));
+            guards.add(new GuardEntry(i, "", GuardRole.HOME, Optional.empty(), "", 1, 1, GuardEntry.Relation.UNCLAIMED, false, false, false, GuardEquipment.EMPTY, Optional.empty()));
         }
         RegistryFriendlyByteBuf board = reg();
         BoardSnapshot.RANK_CODEC.encode(board, new RankProgress(0, 100, 0, 25, false, false, false));

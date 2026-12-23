@@ -268,6 +268,10 @@ public final class OrdersGameTests {
         expectDenied(helper, GuardOrders.assign(owner, guard, territory.id(), GuardRole.POST, Optional.empty()), "post role without post");
         expectDenied(helper, GuardOrders.assign(owner, guard, territory.id(), GuardRole.AREA, Optional.of(post)), "post given for area role");
         expectDenied(helper, GuardOrders.assign(owner, guard, territory.id(), GuardRole.STAY, Optional.empty()), "non-assignment role");
+        UUID shortRoute = UUID.randomUUID();
+        data.putTerritory(territory.withRoutes(List.of(new io.github.linusx1402.garrison.model.PatrolRoute(shortRoute, "Short", List.of(BlockPos.ZERO)))));
+        expectDenied(helper, GuardOrders.assignRoute(owner, guard, territory.id(), shortRoute), "one-point route");
+        data.putTerritory(territory);
         expectDenied(helper, GuardOrders.assign(owner, guard, UUID.randomUUID(), GuardRole.AREA, Optional.empty()), "unknown territory");
         expect(helper, GuardOrders.assign(owner, guard, territory.id(), GuardRole.POST, Optional.of(post)).success()
                 && duty(guard).postId().equals(Optional.of(post)), "post assignment");

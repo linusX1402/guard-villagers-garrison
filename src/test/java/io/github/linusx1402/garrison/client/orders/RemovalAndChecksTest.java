@@ -1,4 +1,4 @@
-package io.github.linusx1402.garrison.client.baton;
+package io.github.linusx1402.garrison.client.orders;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -15,7 +15,9 @@ import org.junit.jupiter.api.Test;
 
 class RemovalAndChecksTest {
     private static Territory territory(List<AreaEntry> areas, List<Post> posts, List<BlockPos> patrol) {
-        return new Territory(UUID.randomUUID(), "t", UUID.randomUUID(), UUID.randomUUID(), areas, posts, patrol);
+        List<io.github.linusx1402.garrison.model.PatrolRoute> routes = patrol.isEmpty() ? List.of()
+                : List.of(new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "Route 1", patrol));
+        return new Territory(UUID.randomUUID(), "t", UUID.randomUUID(), UUID.randomUUID(), areas, posts, routes);
     }
 
     @Test
@@ -69,20 +71,20 @@ class RemovalAndChecksTest {
     }
 
     @Test
-    void aRectangleIsTwelveLinesAndSixQuadsHoweverLarge() {
+    void aRectangleOutlineIsATwelveLineBoxHoweverLarge() {
         Scene scene = new Scene();
-        PreviewBuilder.area(scene, RectArea.of(0, 60, 0, 127, 123, 127), 1, 1);
+        PreviewBuilder.outline(scene, RectArea.of(0, 60, 0, 127, 123, 127), 1);
         assertEquals(12, scene.lines().size());
-        assertEquals(6, scene.quads().size());
+        assertEquals(0, scene.quads().size());
     }
 
     @Test
-    void aCylinderCostScalesWithSegmentsNotBlocks() {
-        Scene scene = new Scene();
-        PreviewBuilder.area(scene, CircleArea.of(0, 0, 64, 60, 120), 1, 1);
-        int n = PreviewBuilder.segments(64);
-        assertEquals(96, n);
-        assertEquals(3 * n, scene.quads().size());
-        assertTrue(scene.lines().size() < 4 * n);
+    void aFlatAreaIsFoundByAimingAtItsGround() {
+        AreaEntry flat = new AreaEntry(UUID.randomUUID(), RectArea.of(0, 65, 0, 4, 65, 4));
+        Territory t = territory(List.of(flat), List.of(), List.of());
+        assertEquals(flat, ((Removal.OfArea) Removal.find(t, 2, 64, 2)).entry()); // the ground below the 1-high area
+        assertEquals(flat, ((Removal.OfArea) Removal.find(t, 2, 65, 2)).entry());
+        assertNull(Removal.find(t, 2, 63, 2));
+        assertNull(Removal.find(t, 2, 66, 2));
     }
 }

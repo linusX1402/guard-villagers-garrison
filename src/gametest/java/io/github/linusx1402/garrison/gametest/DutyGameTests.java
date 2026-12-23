@@ -72,6 +72,8 @@ public final class DutyGameTests {
         register(event, "duty_home_does_not_drift", 2500, DutyGameTests::homeDoesNotDrift);
         register(event, "duty_post_holds", 800, DutyGameTests::postHolds);
         register(event, "duty_patrol_in_order", 2500, DutyGameTests::patrolInOrder);
+        register(event, "duty_patrol_join_back", 3000, DutyGameTests::patrolJoinBack);
+        register(event, "duty_patrol_assigned_route", 2500, DutyGameTests::patrolAssignedRoute);
         register(event, "duty_area_stays_inside", 1500, DutyGameTests::areaStaysInside);
         register(event, "duty_two_areas", 8000, DutyGameTests::movesBetweenAreas);
         register(event, "duty_leash_drops_target", 1200, DutyGameTests::leashDropsTarget);
@@ -169,7 +171,14 @@ public final class DutyGameTests {
             Territory t = Territory.create(UUID.randomUUID(), "Test", s.id(), UUID.randomUUID())
                     .withAreas(areas.stream().map(a -> new AreaEntry(UUID.randomUUID(), a)).toList())
                     .withPosts(posts.stream().map(p -> new Post(UUID.randomUUID(), p)).toList())
-                    .withPatrol(patrol);
+                    .withRoutes(TestRoutes.of(patrol));
+            data().putTerritory(t);
+            return t;
+        }
+
+        Territory territoryWithRoutes(List<PatrolRoute> routes) {
+            Settlement s = data().registerSettlement(SettlementKind.BOARD, level.dimension(), centre);
+            Territory t = Territory.create(UUID.randomUUID(), "Test", s.id(), UUID.randomUUID()).withRoutes(routes);
             data().putTerritory(t);
             return t;
         }
@@ -254,6 +263,40 @@ public final class DutyGameTests {
             a.check(visits.subList(0, 5).equals(List.of(0, 1, 2, 0, 1)), "points in order, was " + visits);
             a.succeed();
         });
+    }
+
+    private static void patrolJoinBack(Arena a) {
+        List<BlockPos> points = List.of(a.at(0, 0), a.at(12, 0), a.at(12, 10), a.at(0, 10));
+        Territory t = a.territoryWithRoutes(List.of(new PatrolRoute(UUID.randomUUID(), "Loop", points, Optional.of(1))));
+        Guard guard = a.guard(a.at(-3, 0), assigned(GuardRole.PATROL, t));
+        List<Integer> visits = new ArrayList<>();
+        a.helper.onEachTick(() -> {
+            for (int i = 0; i < points.size(); i++) {
+                if (flatDistance(guard, points.get(i)) <= 1.5 && (visits.isEmpty() || visits.getLast() != i)) visits.add(i);
+            }
+        });
+        a.helper.startSequence().thenWaitUntil(() -> a.check(visits.size() >= 7, "visits so far " + visits)).thenExecute(() -> {
+            a.check(visits.subList(0, 7).equals(List.of(0, 1, 2, 3, 1, 0, 1)), "walks to the end, joins back and retraces, was " + visits);
+            a.succeed();
+        });
+    }
+
+    private static void patrolAssignedRoute(Arena a) {
+        List<BlockPos> first = List.of(a.at(0, 0), a.at(12, 0));
+        List<BlockPos> second = List.of(a.at(0, 14), a.at(12, 14));
+        PatrolRoute routeA = new PatrolRoute(UUID.randomUUID(), "A", first);
+        PatrolRoute routeB = new PatrolRoute(UUID.randomUUID(), "B", second);
+        Territory t = a.territoryWithRoutes(List.of(routeA, routeB));
+        Guard onSecond = a.guard(a.at(-3, 14), assigned(GuardRole.PATROL, t).withRouteId(Optional.of(routeB.id())));
+        Guard onFirst = a.guard(a.at(-3, 0), assigned(GuardRole.PATROL, t));
+        boolean[] reached = new boolean[2];
+        a.helper.onEachTick(() -> {
+            for (BlockPos p : first) a.check(flatDistance(onSecond, p) > 4, "the assigned guard stays off the first route");
+            for (BlockPos p : second) a.check(flatDistance(onFirst, p) > 4, "the unassigned guard stays off the second route");
+            reached[0] |= flatDistance(onSecond, second.get(1)) <= 1.5;
+            reached[1] |= flatDistance(onFirst, first.get(1)) <= 1.5;
+        });
+        a.helper.startSequence().thenWaitUntil(() -> a.check(reached[0] && reached[1], "both guards walk their own route")).thenExecute(a::succeed);
     }
 
     private static void areaStaysInside(Arena a) {
@@ -736,8 +779,8 @@ public final class DutyGameTests {
         Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, a.centre);
         Territory empty = Territory.create(UUID.randomUUID(), "Empty", s.id(), UUID.randomUUID());
         Territory onePoint = Territory.create(UUID.randomUUID(), "One", s.id(), UUID.randomUUID())
-                .withAreas(List.of(new AreaEntry(UUID.randomUUID(), a.rect(0, 0, 4, 4)))).withPatrol(List.of(a.centre));
-        Territory route = empty.withPatrol(List.of(a.centre, a.at(40, 0)));
+                .withAreas(List.of(new AreaEntry(UUID.randomUUID(), a.rect(0, 0, 4, 4)))).withRoutes(TestRoutes.of(List.of(a.centre)));
+        Territory route = empty.withRoutes(TestRoutes.of(List.of(a.centre, a.at(40, 0))));
         data.putTerritory(empty);
         data.putTerritory(onePoint);
         GuardDuty home = a.home(a.centre);

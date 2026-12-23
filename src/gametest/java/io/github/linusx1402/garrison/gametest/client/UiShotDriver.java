@@ -1,6 +1,7 @@
 package io.github.linusx1402.garrison.gametest.client;
 
 import com.mojang.logging.LogUtils;
+import io.github.linusx1402.garrison.gametest.TestRoutes;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.AreaEntry;
@@ -21,7 +22,25 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
 import java.util.function.BooleanSupplier;
+import io.github.linusx1402.garrison.client.orders.OrdersClient;
+import io.github.linusx1402.garrison.client.orders.OrdersMode;
+import io.github.linusx1402.garrison.client.orders.StandableCache;
+import io.github.linusx1402.garrison.registry.ModAttachments;
+import io.github.linusx1402.garrison.registry.ModItems;
+import java.util.Map;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import tallestegg.guardvillagers.common.entities.Guard;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.events.GuiEventListener;
@@ -178,6 +197,8 @@ public final class UiShotDriver {
             case "m3" -> planM3(mc);
             case "m4" -> planM4(mc);
             case "m5" -> planM5(mc);
+            case "sp3" -> planSp3(mc);
+            case "sp4" -> planSp4(mc);
             case "m4small" -> {
                 mapPage(mc, "territories-map-small", "Northern Watch", null, 10, new int[][] {{1280, 540, 3}, {1280, 480, 3}});
             }
@@ -297,7 +318,7 @@ public final class UiShotDriver {
                                 new AreaEntry(UUID.randomUUID(), RectArea.of(base.getX() - 8, base.getY() - 2, base.getZ() - 8, base.getX() + 8, base.getY() + 8, base.getZ() + 8)),
                                 new AreaEntry(UUID.randomUUID(), RectArea.of(base.getX() + 12, base.getY() - 2, base.getZ() + 4, base.getX() + 20, base.getY() + 8, base.getZ() + 14))))
                         .withPosts(List.of(new Post(UUID.randomUUID(), base.offset(0, 0, 6))))
-                        .withPatrol(List.of(base.offset(-6, 0, -6), base.offset(6, 0, -6), base.offset(6, 0, 6))));
+                        .withRoutes(TestRoutes.of(List.of(base.offset(-6, 0, -6), base.offset(6, 0, -6), base.offset(6, 0, 6)))));
             }
         }));
         add("settle fill", 20, () -> {});
@@ -443,7 +464,7 @@ public final class UiShotDriver {
                 data.putTerritory(t.withAreas(List.of(
                                 new AreaEntry(UUID.randomUUID(), RectArea.of(base.getX() - 8, base.getY() - 2, base.getZ() - 8, base.getX() + 8, base.getY() + 8, base.getZ() + 8))))
                         .withPosts(List.of(new Post(UUID.randomUUID(), base.offset(0, 0, 6)), new Post(UUID.randomUUID(), base.offset(5, 0, 6))))
-                        .withPatrol(List.of(base.offset(-6, 0, -6), base.offset(6, 0, -6), base.offset(6, 0, 6))));
+                        .withRoutes(TestRoutes.of(List.of(base.offset(-6, 0, -6), base.offset(6, 0, -6), base.offset(6, 0, 6)))));
             }
         }));
         add("settle fill", 20, () -> {});
@@ -545,6 +566,572 @@ public final class UiShotDriver {
         add("close", 10, () -> mc.gui.setScreen(null));
     }
 
+    // ---- sp3: previews, names and routes of the orders scroll ----------------------------------------------------
+
+    /** In-world pictures: one size, GUI scale 2 (hotbar and action bar readable). */
+    private static final int[][] WORLD = {{1280, 720, 2}};
+    /** The name prompt at the two standard sizes and at GUI scale 4. */
+    private static final int[][] NAME_SIZES = {{640, 480, 2}, {1280, 720, 2}, {1920, 1080, 4}};
+    private static final Map<String, UUID> territoryIds = new java.util.concurrent.ConcurrentHashMap<>();
+    private static BlockPos barrier;
+    private static volatile boolean measuring;
+    private static long frameLast;
+    private static long frameCount;
+    private static long frameSlow;
+    private static double frameSum;
+    private static double frameMax;
+    private static int scanTicks;
+    private static int scanStable;
+    private static int scanLastSize;
+
+    @SubscribeEvent
+    static void onFrame(RenderFrameEvent.Pre event) {
+        long now = System.nanoTime();
+        if (measuring && frameLast != 0) {
+            double ms = (now - frameLast) / 1e6;
+            frameCount++;
+            frameSum += ms;
+            frameMax = Math.max(frameMax, ms);
+            if (ms > 50) frameSlow++;
+        }
+        frameLast = now;
+    }
+
+    /** Scene centre: the spot level (feet on the floor) 20 blocks north of the player's start. */
+    private static BlockPos sc() {
+        return base.offset(0, 0, -20);
+    }
+
+    /** The ground block (the floor, one below the spot) at the offset from the scene centre. */
+    private static BlockPos gnd(int dx, int dz) {
+        return sc().offset(dx, -1, dz);
+    }
+
+    private static String bar(Minecraft mc) {
+        try {
+            var f = io.github.linusx1402.garrison.client.WrappedOverlay.class.getDeclaredField("message");
+            f.setAccessible(true);
+            Object o = f.get(null);
+            return o == null ? "(none)" : ((Component) o).getString();
+        } catch (ReflectiveOperationException e) {
+            return "(unreadable: " + e + ")";
+        }
+    }
+
+    private static void logState(Minecraft mc, String label) {
+        add("state " + label, 0, () -> {
+            var st = OrdersClient.INSTANCE.state;
+            var held = OrdersClient.INSTANCE.held();
+            StringBuilder sb = new StringBuilder();
+            if (held != null && held.active() != null) {
+                var t = held.active();
+                sb.append("territory '").append(t.name()).append("' areas=").append(t.areas().size()).append(" posts=[");
+                t.posts().forEach(p -> sb.append(p.name()).append("@").append(p.pos().toShortString()).append("; "));
+                sb.append("] routes=[");
+                t.routes().forEach(r -> sb.append(r.name()).append(":").append(r.points().size()).append(" join=").append(r.join()).append("; "));
+                sb.append("]");
+            } else {
+                sb.append("no active territory");
+            }
+            LOG.info(P + "state[{}]: mode={} pending={} routeSel={} hasSel={} screen={} bar='{}' {}", label, st.mode(), st.pending(), st.routeId(),
+                    OrdersClient.INSTANCE.state.hasRouteSelection(), mc.gui.screen() == null ? "none" : mc.gui.screen().getClass().getSimpleName(), bar(mc), sb);
+        });
+    }
+
+    private static void sv(Minecraft mc, java.util.function.Consumer<ServerLevel> work) {
+        UUID id = mc.player.getUUID();
+        onServer(mc, server -> work.accept(server.getPlayerList().getPlayer(id).level()));
+    }
+
+    private static void fill(ServerLevel level, int x1, int y1, int z1, int x2, int y2, int z2, BlockState state) {
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        for (int x = x1; x <= x2; x++) for (int z = z1; z <= z2; z++) for (int y = y1; y <= y2; y++) level.setBlock(p.set(x, y, z), state, 2);
+    }
+
+    /** One z-slice of the plateau: dirt, a grass floor at the player's feet level minus one, air above (clears trees). */
+    private static void terrain(Minecraft mc, int slice) {
+        int bx = base.getX(), by = base.getY(), bz = base.getZ();
+        int z1 = bz - 90 + slice * 18;
+        int z2 = Math.min(bz + 50, z1 + 17);
+        sv(mc, l -> {
+            fill(l, bx - 70, by - 5, z1, bx + 70, by - 2, z2, Blocks.DIRT.defaultBlockState());
+            fill(l, bx - 70, by - 1, z1, bx + 70, by - 1, z2, Blocks.GRASS_BLOCK.defaultBlockState());
+            fill(l, bx - 70, by, z1, bx + 70, by + 25, z2, Blocks.AIR.defaultBlockState());
+        });
+    }
+
+    /** Hill, three-storey tower with full-block floors, soul sand / dirt path / stairs / slab / carpet, slab and carpet patches. */
+    private static void features(Minecraft mc) {
+        BlockPos s = sc();
+        int sx = s.getX(), sy = s.getY(), sz = s.getZ();
+        int g = sy - 1;
+        sv(mc, l -> {
+            BlockState grass = Blocks.GRASS_BLOCK.defaultBlockState();
+            fill(l, sx - 15, g + 1, sz - 16, sx - 7, g + 1, sz - 8, grass);
+            fill(l, sx - 14, g + 2, sz - 15, sx - 8, g + 2, sz - 9, grass);
+            fill(l, sx - 13, g + 3, sz - 14, sx - 9, g + 3, sz - 10, grass);
+            fill(l, sx - 12, g + 4, sz - 13, sx - 10, g + 4, sz - 11, grass);
+            BlockState bricks = Blocks.STONE_BRICKS.defaultBlockState();
+            for (int y : new int[] {g + 4, g + 8, g + 12}) fill(l, sx + 6, y, sz - 16, sx + 14, y, sz - 8, bricks);
+            for (int x : new int[] {sx + 6, sx + 14}) for (int z : new int[] {sz - 16, sz - 8}) fill(l, x, g + 1, z, x, g + 12, z, Blocks.COBBLESTONE.defaultBlockState());
+            l.setBlock(new BlockPos(sx - 6, g, sz + 10), Blocks.SOUL_SAND.defaultBlockState(), 2);
+            l.setBlock(new BlockPos(sx - 2, g, sz + 10), Blocks.DIRT_PATH.defaultBlockState(), 2);
+            l.setBlock(new BlockPos(sx + 2, g + 1, sz + 10), Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.NORTH), 2);
+            l.setBlock(new BlockPos(sx + 6, g + 1, sz + 10), Blocks.OAK_SLAB.defaultBlockState(), 2);
+            l.setBlock(new BlockPos(sx + 10, g + 1, sz + 10), Blocks.CARPET.red().defaultBlockState(), 2);
+            fill(l, sx - 4, g + 1, sz - 12, sx - 2, g + 1, sz - 10, Blocks.OAK_SLAB.defaultBlockState());
+            fill(l, sx, g + 1, sz - 12, sx + 2, g + 1, sz - 10, Blocks.CARPET.red().defaultBlockState());
+        });
+    }
+
+    /** Moves the camera: {@code dist} blocks from the target (offsets from the scene centre) towards the south, {@code pitch} degrees down. */
+    private static void cam(Minecraft mc, double dx, double dy, double dz, double dist, double pitch) {
+        add("camera " + dx + "," + dz + " d" + dist, 10, () -> {
+            BlockPos s = sc();
+            double tx = s.getX() + 0.5 + dx, ty = s.getY() + dy, tz = s.getZ() + 0.5 + dz;
+            double rad = Math.toRadians(pitch);
+            double ex = tx, ey = ty + dist * Math.sin(rad), ez = tz + dist * Math.cos(rad);
+            BlockPos stand = BlockPos.containing(ex, ey - 1.62, ez).below();
+            BlockPos old = barrier;
+            barrier = stand;
+            sv(mc, l -> {
+                if (old != null) l.setBlock(old, Blocks.AIR.defaultBlockState(), 2);
+                l.setBlock(stand, Blocks.BARRIER.defaultBlockState(), 2);
+            });
+            command(mc, String.format(java.util.Locale.ROOT, "tp @s %.2f %d %.2f", stand.getX() + 0.5, stand.getY() + 1, stand.getZ() + 0.5));
+        });
+        add("aim camera", 5, () -> {
+            BlockPos s = sc();
+            aim(mc, new Vec3(s.getX() + 0.5 + dx, s.getY() + dy, s.getZ() + 0.5 + dz));
+        });
+    }
+
+    private static void aim(Minecraft mc, Vec3 at) {
+        mc.player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, at);
+    }
+
+    private static void aimAt(Minecraft mc, java.util.function.Supplier<BlockPos> block, double top, int delay) {
+        add("aim " + top, delay, () -> {
+            BlockPos b = block.get();
+            aim(mc, new Vec3(b.getX() + 0.5, b.getY() + top, b.getZ() + 0.5));
+        });
+    }
+
+    /** A real use-key click on the aimed block, optionally with sneak held; {@code after} ticks pass before the next step. */
+    private static void clickAt(Minecraft mc, java.util.function.Supplier<BlockPos> block, double top, boolean sneak, int after) {
+        if (sneak) add("sneak on", 6, () -> mc.options.keyShift.setDown(true));
+        aimAt(mc, block, top, 4);
+        add("use key", 8, () -> KeyMapping.click(mc.options.keyUse.getKey()));
+        add("bar after click", Math.max(0, after - 8), () -> LOG.info(P + "bar after click: {} (sneak {}, screen {})", bar(mc), mc.player.isShiftKeyDown(),
+                mc.gui.screen() == null ? "none" : mc.gui.screen().getClass().getSimpleName()));
+        if (sneak) add("sneak off", 6, () -> mc.options.keyShift.setDown(false));
+    }
+
+    private static void click(Minecraft mc, int dx, int dz) {
+        clickAt(mc, () -> gnd(dx, dz), 0.97, false, 25);
+    }
+
+    private static void mode(Minecraft mc, OrdersMode target) {
+        add("mode " + target, 6, () -> {
+            for (int i = 0; i < 6 && OrdersClient.INSTANCE.state.mode() != target; i++) {
+                Runnable r = OrdersClient.INSTANCE.scrollAction(-1, true, false);
+                if (r == null) throw new IllegalStateException("the scroll is not ready");
+                r.run();
+            }
+            LOG.info(P + "mode is now {}", OrdersClient.INSTANCE.state.mode());
+        });
+    }
+
+    private static void wheel(Minecraft mc, String what, int times, boolean heightKey) {
+        add(what + " x" + times, 4, () -> {
+            for (int i = 0; i < times; i++) {
+                Runnable r = OrdersClient.INSTANCE.scrollAction(1, false, heightKey);
+                if (r == null) throw new IllegalStateException("scroll action not available for " + what);
+                r.run();
+            }
+        });
+    }
+
+    private static void select(Minecraft mc, String name) {
+        add("to the board", 12, () -> command(mc, String.format(java.util.Locale.ROOT, "tp @s %.2f %d %.2f", base.getX() + 0.5, base.getY(), base.getZ() + 1.5)));
+        add("select " + name, 10, () -> ClientPacketDistributor.sendToServer(
+                new BoardActionPayload(board, new BoardAction.SelectTerritory(territoryIds.get(name)))));
+        until("scroll on " + name, () -> {
+            var held = OrdersClient.INSTANCE.held();
+            return held != null && held.ready() && held.active().id().equals(territoryIds.get(name));
+        }, () -> {});
+        add("settled " + name, 10, () -> {});
+    }
+
+    private static void shot(Minecraft mc, String name) {
+        shot(mc, name, WORLD);
+    }
+
+    private static void shot(Minecraft mc, String name, int[][] sizes) {
+        add("bar " + name, 0, () -> LOG.info(P + "bar[{}]: {}", name, bar(mc)));
+        shoot(mc, name, null, 5, sizes);
+    }
+
+    /** Waits for the name prompt, shoots it (when {@code shot} is set), types {@code typed}, then confirms or cancels. */
+    private static void nameScreen(Minecraft mc, String shot, String typed, boolean confirm) {
+        until("name screen", () -> screenIs(mc, "NameScreen"), () -> {});
+        add("name box", 5, () -> {
+            for (var w : mc.gui.screen().children()) if (w instanceof EditBox b) LOG.info(P + "name box shows '{}', title '{}'", b.getValue(), mc.gui.screen().getTitle().getString());
+        });
+        if (shot != null) shoot(mc, shot, null, 5, NAME_SIZES);
+        if (typed != null) {
+            add("type " + typed, 5, () -> {
+                for (var w : mc.gui.screen().children()) if (w instanceof EditBox b) b.setValue(typed);
+            });
+        }
+        add(confirm ? "done" : "cancel", 30, () -> click(mc, confirm ? "gui.done" : "gui.cancel"));
+    }
+
+    private static void logDuty(Minecraft mc, String label) {
+        add("duty " + label, 0, () -> sv(mc, l -> {
+            var player = l.getPlayerByUUID(mc.player.getUUID());
+            for (Guard g : l.getEntitiesOfClass(Guard.class, new AABB(player.blockPosition()).inflate(80))) {
+                var duty = g.getData(ModAttachments.GUARD_DUTY);
+                LOG.info(P + "duty[{}]: guard at {} role={} territory={} route={} commander={}", label, g.blockPosition().toShortString(), duty.role(),
+                        duty.territoryId(), duty.routeId(), duty.commander());
+            }
+        }));
+    }
+
+    private static void planSp3(Minecraft mc) {
+        add("hide chat", 0, () -> mc.options.chatVisibility().set(net.minecraft.world.entity.player.ChatVisiblity.HIDDEN));
+        add("settle", 20, () -> {});
+        for (int s = 0; s < 8; s++) {
+            int slice = s;
+            add("terrain " + s, 25, () -> terrain(mc, slice));
+        }
+        add("features", 60, () -> features(mc));
+        add("board", 20, () -> command(mc, "setblock " + xyz(board) + " guardvillagersgarrison:garrison_board"));
+        cmd(mc, "garrison commander grant @s", 20);
+        for (String name : List.of("Northern Watch", "Mill Quarter", "Gate Duty")) {
+            add("create " + name, 20, () -> ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.CreateTerritory(name))));
+        }
+        add("find territories", 20, () -> {
+            var dim = mc.level.dimension();
+            BlockPos at = board;
+            onServer(mc, server -> {
+                GarrisonData data = GarrisonData.get(server);
+                var settlement = data.settlementAt(dim, at).orElseThrow();
+                for (var t : data.territoriesOf(settlement.id())) territoryIds.put(t.name(), t.id());
+                LOG.info(P + "territories {}", territoryIds);
+            });
+        });
+        until("territory ids", () -> territoryIds.size() >= 3, () -> {});
+        cmd(mc, "item replace entity @s weapon.mainhand with guardvillagersgarrison:orders_scroll", 15);
+
+        // ---- Mill Quarter: the dim second territory --------------------------------------------------------------
+        select(mc, "Mill Quarter");
+        cam(mc, 0, 1, -16, 24, 35);
+        click(mc, -4, -24);
+        click(mc, 5, -12);
+        logState(mc, "mill-area");
+
+        // ---- Northern Watch: areas --------------------------------------------------------------------------------
+        select(mc, "Northern Watch");
+        cam(mc, -11, 1, -12, 26, 35);
+        click(mc, -18, -18);
+        aimAt(mc, () -> gnd(-5, -6), 0.97, 12);
+        shot(mc, "rect-candidate");
+        click(mc, -5, -6);
+        logState(mc, "after-hill-area");
+        mode(mc, OrdersMode.CIRCLE);
+        wheel(mc, "height up", 8, true);
+        click(mc, 0, -12);
+        wheel(mc, "radius up", 4, false);
+        cam(mc, 0, 1, -12, 28, 38);
+        add("settle r12", 40, () -> {});
+        shot(mc, "circle-candidate-r12");
+        // r64, tall (tower floors inside): camera far above, then measure the first scan.
+        cam(mc, 0, 1, -12, 66, 65);
+        add("scan start", 0, () -> {
+            scanTicks = 0;
+            scanStable = 0;
+            scanLastSize = -1;
+            frameCount = 0;
+            frameSlow = 0;
+            frameSum = 0;
+            frameMax = 0;
+            measuring = true;
+            LOG.info(P + "r64: cache size {} before", StandableCache.INSTANCE.size());
+            for (int i = 0; i < 52; i++) {
+                Runnable r = OrdersClient.INSTANCE.scrollAction(1, false, false);
+                if (r == null) throw new IllegalStateException("no radius action");
+                r.run();
+            }
+            LOG.info(P + "r64: radius is now {}", OrdersClient.INSTANCE.state.radius());
+        });
+        until("scan r64 complete", () -> {
+            scanTicks++;
+            int size = StandableCache.INSTANCE.size();
+            scanStable = size == scanLastSize ? scanStable + 1 : 0;
+            scanLastSize = size;
+            if (scanTicks % 5 != 0 && scanStable < 40) return false;
+            var st = OrdersClient.INSTANCE.state;
+            var area = st.areaAt(st.anchorX(), st.anchorY(), st.anchorZ());
+            var status = StandableCache.INSTANCE.cells(area, new it.unimi.dsi.fastutil.longs.LongOpenHashSet(), 3_000_000);
+            return status == StandableCache.Status.OK || scanStable >= 40 || scanTicks > 1500;
+        }, () -> {
+            measuring = false;
+            LOG.info(P + "r64 scan: {} ticks, cache size {}, worst scan step {} ms, last step {} columns; frames {} avg {} ms max {} ms, over 50 ms: {}",
+                    scanTicks, StandableCache.INSTANCE.size(), StandableCache.INSTANCE.worstScanNanos() / 1e6, StandableCache.INSTANCE.lastScanColumns(),
+                    frameCount, frameCount == 0 ? 0 : frameSum / frameCount, frameMax, frameSlow);
+        });
+        add("settle r64", 40, () -> {});
+        shot(mc, "circle-candidate-r64");
+        // First scan of a big multi-floor area is over: a short window with the warm cache for comparison.
+        add("measure warm", 0, () -> {
+            frameCount = 0;
+            frameSlow = 0;
+            frameSum = 0;
+            frameMax = 0;
+            measuring = true;
+        });
+        add("warm 100 ticks", 100, () -> {});
+        add("measure warm done", 0, () -> {
+            measuring = false;
+            LOG.info(P + "r64 warm: frames {} avg {} ms max {} ms, over 50 ms: {}", frameCount, frameCount == 0 ? 0 : frameSum / frameCount, frameMax, frameSlow);
+        });
+        // Cancel the pending circle with sneak + click.
+        add("sneak on", 5, () -> mc.options.keyShift.setDown(true));
+        add("cancel pending", 10, () -> KeyMapping.click(mc.options.keyUse.getKey()));
+        add("sneak off", 8, () -> mc.options.keyShift.setDown(false));
+        logState(mc, "after-cancel");
+
+        // Second area over the tower (overlapping the hill rectangle), tall: tower floors.
+        mode(mc, OrdersMode.RECTANGLE);
+        cam(mc, 3, 1, -12, 26, 36);
+        click(mc, -10, -19);
+        click(mc, 16, -5);
+        logState(mc, "after-tower-area");
+        cam(mc, 3, 2, -12, 32, 36);
+        shot(mc, "areas-overlap");
+        cam(mc, 10, 5, -12, 20, 32);
+        shot(mc, "tower-floors");
+        mode(mc, OrdersMode.REMOVE);
+        cam(mc, -11, 2, -12, 22, 36);
+        shot(mc, "delete-hover-area");
+
+        // ---- Gate Duty: posts -------------------------------------------------------------------------------------
+        select(mc, "Gate Duty");
+        mode(mc, OrdersMode.POST);
+        cam(mc, -2, 1, 10, 20, 35);
+        aimAt(mc, () -> gnd(-6, 10), 0.8, 10);
+        shot(mc, "post-candidate");
+        clickAt(mc, () -> gnd(-6, 10), 0.8, false, 10);
+        nameScreen(mc, "post-name-prompt", null, true);
+        add("settle post 1", 25, () -> {});
+        clickAt(mc, () -> gnd(-2, 10), 0.85, false, 10);
+        nameScreen(mc, null, "North Gate", true);
+        add("settle post 2", 25, () -> {});
+        clickAt(mc, () -> gnd(2, 10).above(), 0.9, false, 10);
+        nameScreen(mc, null, null, true);
+        add("settle post 3", 25, () -> {});
+        clickAt(mc, () -> gnd(6, 10).above(), 0.4, false, 8);
+        shot(mc, "post-refused-slab");
+        cam(mc, 4, 1, 10, 20, 35);
+        shot(mc, "posts-saved");
+        cam(mc, 0, 1, 11, 10, 30);
+        shot(mc, "posts-saved-near");
+        logState(mc, "posts");
+
+        // ---- Gate Duty: routes ------------------------------------------------------------------------------------
+        mode(mc, OrdersMode.PATROL);
+        cam(mc, 0, 1, 0, 20, 35);
+        click(mc, -8, 0);
+        nameScreen(mc, null, null, true);
+        add("settle route 1", 35, () -> {});
+        click(mc, -4, -2);
+        click(mc, 0, 0);
+        click(mc, 4, -2);
+        click(mc, 8, 0);
+        click(mc, 4, 3);
+        logState(mc, "route-1-built");
+        click(mc, 4, 3); // the selected last point: plain click deselects
+        cam(mc, -6, 1, 15, 20, 35);
+        click(mc, -12, 14);
+        nameScreen(mc, null, null, true);
+        add("settle route 2", 35, () -> {});
+        click(mc, -6, 16);
+        click(mc, 0, 14);
+        click(mc, 0, 14);
+        logState(mc, "route-2-built");
+        cam(mc, -4, 1, 8, 34, 40);
+        shot(mc, "routes-two");
+
+        cam(mc, 0, 1, 0, 20, 35);
+        click(mc, -4, -2); // select B
+        logState(mc, "b-selected");
+        aimAt(mc, () -> gnd(-2, -3), 0.97, 12);
+        shot(mc, "route-selected-insert");
+        click(mc, -4, -2); // deselect B
+        clickAt(mc, () -> gnd(0, 0), 0.97, true, 30); // finish at C
+        aimAt(mc, () -> gnd(2, 4), 0.97, 10);
+        logState(mc, "joined-c");
+        shot(mc, "route-joined-c");
+        mode(mc, OrdersMode.REMOVE);
+        click(mc, 0, 0); // remove C: A B D E F C'
+        aimAt(mc, () -> gnd(2, 4), 0.97, 10);
+        logState(mc, "c-removed");
+        shot(mc, "route-remove-join");
+        add("sneak on", 5, () -> mc.options.keyShift.setDown(true));
+        aimAt(mc, () -> gnd(-4, -2), 0.97, 10);
+        shot(mc, "remove-route-hover");
+        add("sneak off", 8, () -> mc.options.keyShift.setDown(false));
+        mode(mc, OrdersMode.PATROL);
+        click(mc, 12, 5);
+        nameScreen(mc, "route-new-prompt", null, false);
+
+        // ---- Guard -------------------------------------------------------------------------------------------------
+        add("summon guard", 0, () -> {
+            BlockPos s = sc();
+            command(mc, "summon guardvillagers:guard " + (s.getX() - 9) + " " + s.getY() + " " + (s.getZ() + 15) + " {NoAI:1b}");
+        });
+        add("settle guard", 40, () -> {});
+        add("guard commander", 20, () -> sv(mc, l -> {
+            var player = l.getPlayerByUUID(mc.player.getUUID());
+            for (Guard g : l.getEntitiesOfClass(Guard.class, new AABB(player.blockPosition()).inflate(80))) {
+                g.setData(ModAttachments.GUARD_DUTY, g.getData(ModAttachments.GUARD_DUTY).withCommander(java.util.Optional.of(player.getUUID())));
+            }
+        }));
+        cam(mc, -9, 1, 15, 3, 12);
+        add("aim guard", 5, () -> {
+            Guard g = mc.level.getEntitiesOfClass(Guard.class, mc.player.getBoundingBox().inflate(30)).stream().findFirst().orElseThrow();
+            aim(mc, g.getBoundingBox().getCenter());
+            LOG.info(P + "guard at {}", g.blockPosition());
+        });
+        add("use on guard", 12, () -> KeyMapping.click(mc.options.keyUse.getKey()));
+        logState(mc, "guard-pending");
+        shot(mc, "guard-assign-pending");
+        cam(mc, -6, 1, 15, 20, 35);
+        click(mc, -6, 16);
+        add("guard ai on", 0, () -> sv(mc, l -> {
+            var player = l.getPlayerByUUID(mc.player.getUUID());
+            for (Guard g : l.getEntitiesOfClass(Guard.class, new AABB(player.blockPosition()).inflate(80))) g.setNoAi(false);
+        }));
+        add("guard walks", 300, () -> {});
+        logDuty(mc, "after-assign");
+        add("settle duty log", 10, () -> {});
+        cam(mc, -6, 1, 15, 22, 40);
+        shot(mc, "guard-on-route");
+
+        // ---- Rename key ---------------------------------------------------------------------------------------------
+        cam(mc, -2, 1, 10, 12, 35);
+        aimAt(mc, () -> gnd(-2, 10), 0.85, 10);
+        add("rename key", 6, () -> KeyMapping.click(OrdersClient.RENAME_KEY.getKey()));
+        nameScreen(mc, "rename-key", null, false);
+
+        // ---- The item and the recipe ----------------------------------------------------------------------------
+        add("slot 1", 3, () -> mc.player.getInventory().setSelectedSlot(1));
+        add("slot 0", 3, () -> mc.player.getInventory().setSelectedSlot(0));
+        shoot(mc, "scroll-item-hotbar", null, 0, WORLD);
+        add("open creative", 5, () -> {
+            try {
+                for (var tab : net.minecraft.core.registries.BuiltInRegistries.CREATIVE_MODE_TAB) {
+                    var key = net.minecraft.core.registries.BuiltInRegistries.CREATIVE_MODE_TAB.getKey(tab);
+                    if (key != null && key.getNamespace().equals(GarrisonMod.MOD_ID)) {
+                        var f = CreativeModeInventoryScreen.class.getDeclaredField("selectedTab");
+                        f.setAccessible(true);
+                        f.set(null, tab);
+                        LOG.info(P + "creative tab {}", key);
+                    }
+                }
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+            mc.gui.setScreen(new CreativeModeInventoryScreen(mc.player, mc.player.connection.enabledFeatures(), false));
+        });
+        until("creative screen", () -> screenIs(mc, "CreativeModeInventoryScreen"), () -> {});
+        Runnable hoverScroll = () -> {
+            var screen = (CreativeModeInventoryScreen) mc.gui.screen();
+            for (var slot : screen.getMenu().slots) {
+                if (!slot.getItem().is(ModItems.ORDERS_SCROLL.get())) continue;
+                double scale = mc.getWindow().getGuiScale();
+                double x = (screen.getLeftPos() + slot.x + 8) * scale, y = (screen.getTopPos() + slot.y + 8) * scale;
+                try {
+                    for (String name : new String[] {"xpos", "ypos"}) {
+                        var f = mc.mouseHandler.getClass().getDeclaredField(name);
+                        f.setAccessible(true);
+                        f.setDouble(mc.mouseHandler, name.equals("xpos") ? x : y);
+                    }
+                } catch (ReflectiveOperationException e) {
+                    throw new IllegalStateException(e);
+                }
+                screen.mouseMoved(x / scale, y / scale);
+                LOG.info(P + "hover scroll slot at {},{}", x, y);
+                return;
+            }
+            LOG.info(P + "no scroll in the creative tab");
+        };
+        shoot(mc, "scroll-creative-tab", hoverScroll, 15, WORLD);
+        add("close creative", 10, () -> mc.gui.setScreen(null));
+
+        add("table", 0, () -> {
+            command(mc, "setblock " + (base.getX() - 3) + " " + base.getY() + " " + (base.getZ() + 3) + " minecraft:crafting_table");
+            command(mc, "give @s minecraft:paper 2");
+            command(mc, "give @s minecraft:string 1");
+            command(mc, "give @s minecraft:ink_sac 1");
+        });
+        add("to the table", 20, () -> command(mc, String.format(java.util.Locale.ROOT, "tp @s %.2f %d %.2f", base.getX() - 3 + 0.5, base.getY(), base.getZ() + 1.5)));
+        add("use table", 10, () -> {
+            BlockPos table = base.offset(-3, 0, 3);
+            Vec3 at = Vec3.atCenterOf(table);
+            mc.player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, at);
+            LOG.info(P + "useItemOn table -> {}", mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, new BlockHitResult(at, Direction.UP, table, false)));
+        });
+        until("crafting screen", () -> screenIs(mc, "CraftingScreen"), () -> {});
+        add("settle crafting", 10, () -> {});
+        add("paper", 4, () -> slotClick(mc, net.minecraft.world.item.Items.PAPER, 0));
+        add("paper 1", 4, () -> gridClick(mc, 1, 1));
+        add("paper 2", 4, () -> gridClick(mc, 2, 1));
+        add("string", 4, () -> slotClick(mc, net.minecraft.world.item.Items.STRING, 0));
+        add("string in", 4, () -> gridClick(mc, 3, 0));
+        add("ink", 4, () -> slotClick(mc, net.minecraft.world.item.Items.INK_SAC, 0));
+        add("ink in", 20, () -> gridClick(mc, 4, 0));
+        add("recipe result", 0, () -> LOG.info(P + "crafting result slot: {}", mc.player.containerMenu.getSlot(0).getItem()));
+        shoot(mc, "scroll-recipe", null, 5, WORLD);
+        add("take result", 6, () -> gridClick(mc, 0, 0));
+        add("put result away", 10, () -> {
+            AbstractContainerMenu menu = mc.player.containerMenu;
+            for (int i = 10; i < menu.slots.size(); i++) {
+                if (menu.getSlot(i).getItem().isEmpty()) {
+                    mc.gameMode.handleContainerInput(menu.containerId, i, 0, ContainerInput.PICKUP, mc.player);
+                    LOG.info(P + "put the result into slot {}", i);
+                    return;
+                }
+            }
+        });
+        add("check result", 5, () -> {
+            AbstractContainerMenu menu = mc.player.containerMenu;
+            int n = 0;
+            for (int i = 10; i < menu.slots.size(); i++) if (menu.getSlot(i).getItem().is(ModItems.ORDERS_SCROLL.get())) n++;
+            LOG.info(P + "scrolls in the inventory slots of the menu: {}", n);
+            mc.gui.setScreen(null);
+        });
+        add("show chat again", 0, () -> mc.options.chatVisibility().set(net.minecraft.world.entity.player.ChatVisiblity.FULL));
+    }
+
+    /** Left (or {@code button}) click on the first inventory slot of the open menu that holds {@code item}. */
+    private static void slotClick(Minecraft mc, net.minecraft.world.item.Item item, int button) {
+        AbstractContainerMenu menu = mc.player.containerMenu;
+        for (int i = 10; i < menu.slots.size(); i++) {
+            if (menu.getSlot(i).getItem().is(item)) {
+                mc.gameMode.handleContainerInput(menu.containerId, i, button, ContainerInput.PICKUP, mc.player);
+                return;
+            }
+        }
+        throw new IllegalStateException("no " + item + " in the menu");
+    }
+
+    private static void gridClick(Minecraft mc, int slot, int button) {
+        AbstractContainerMenu menu = mc.player.containerMenu;
+        mc.gameMode.handleContainerInput(menu.containerId, slot, button, ContainerInput.PICKUP, mc.player);
+    }
+
     // ---- m4: the territory map ---------------------------------------------------------------------------------
 
     /** The sizes at which the map shows: the two standard ones plus 1280x720 at scale 2 (GUI 640x360), where it fits. */
@@ -597,7 +1184,7 @@ public final class UiShotDriver {
                                 new AreaEntry(UUID.randomUUID(), RectArea.of(cx - 30, y - 10, cz - 25, cx - 5, y + 20, cz)),
                                 new AreaEntry(UUID.randomUUID(), CircleArea.of(cx + 25, cz + 20, 14, y - 10, y + 20))))
                         .withPosts(List.of(new Post(UUID.randomUUID(), new BlockPos(cx - 18, y, cz - 12)), new Post(UUID.randomUUID(), new BlockPos(cx + 25, y, cz + 20))))
-                        .withPatrol(List.of(new BlockPos(cx - 28, y, cz - 22), new BlockPos(cx - 6, y, cz - 22), new BlockPos(cx - 6, y, cz - 2), new BlockPos(cx - 28, y, cz - 2))));
+                        .withRoutes(TestRoutes.of(List.of(new BlockPos(cx - 28, y, cz - 22), new BlockPos(cx - 6, y, cz - 22), new BlockPos(cx - 6, y, cz - 2), new BlockPos(cx - 28, y, cz - 2)))));
             }
         }));
         add("settle fill north", 30, () -> {});
@@ -618,11 +1205,11 @@ public final class UiShotDriver {
                 if (t.name().equals("Mill Quarter")) {
                     data.putTerritory(t.withAreas(List.of(new AreaEntry(UUID.randomUUID(), RectArea.of(cx + 10, y - 10, cz - 50, cx + 45, y + 20, cz - 20))))
                             .withPosts(List.of(new Post(UUID.randomUUID(), new BlockPos(cx + 30, y, cz - 35))))
-                            .withPatrol(List.of(new BlockPos(cx + 14, y, cz - 46), new BlockPos(cx + 41, y, cz - 24))));
+                            .withRoutes(TestRoutes.of(List.of(new BlockPos(cx + 14, y, cz - 46), new BlockPos(cx + 41, y, cz - 24)))));
                 } else if (t.name().equals("East Fields")) {
                     data.putTerritory(t.withAreas(List.of(new AreaEntry(UUID.randomUUID(), RectArea.of(cx + 70, y - 10, cz - 10, cx + 130, y + 20, cz + 30))))
                             .withPosts(List.of(new Post(UUID.randomUUID(), new BlockPos(cx + 85, y, cz + 5))))
-                            .withPatrol(List.of(new BlockPos(cx + 80, y, cz), new BlockPos(cx + 120, y, cz + 10))));
+                            .withRoutes(TestRoutes.of(List.of(new BlockPos(cx + 80, y, cz), new BlockPos(cx + 120, y, cz + 10)))));
                 }
             }
         }));
@@ -851,6 +1438,283 @@ public final class UiShotDriver {
         }
     }
 
+    // ---- sp4: guard orders route picker, board lists and rename/delete, help folds --------------------------------
+
+    /** 320x240 (smallest window, scale 1), then GUI scales 2 and 4 (scale 4 needs 1920x1080). */
+    private static final int[][] SP4 = {{320, 240, 1}, {640, 480, 2}, {1920, 1080, 4}};
+    private static final Map<String, UUID> routeIds = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final String LONG_ROUTE = "Old Mill Road Night Watch Loop";
+    private static int sizeWait;
+
+    private static void plateau(Minecraft mc, int slice) {
+        int bx = base.getX(), by = base.getY(), bz = base.getZ();
+        int z1 = bz - 55 + slice * 28;
+        int z2 = z1 + 27;
+        sv(mc, l -> {
+            fill(l, bx - 45, by - 5, z1, bx + 45, by - 2, z2, Blocks.DIRT.defaultBlockState());
+            fill(l, bx - 45, by - 1, z1, bx + 45, by - 1, z2, Blocks.GRASS_BLOCK.defaultBlockState());
+            fill(l, bx - 45, by, z1, bx + 45, by + 25, z2, Blocks.AIR.defaultBlockState());
+        });
+    }
+
+    private static java.util.function.Predicate<AbstractWidget> w(String cls, String text) {
+        return x -> x.getClass().getSimpleName().equals(cls) && (text == null || x.getMessage().getString().contains(text));
+    }
+
+    private static AbstractWidget pick(Screen screen, java.util.function.Predicate<AbstractWidget> p, int index) {
+        List<AbstractWidget> all = new ArrayList<>();
+        for (AbstractWidget x : widgets(screen)) if (p.test(x)) all.add(x);
+        if (all.isEmpty()) return null;
+        return index < 0 ? all.get(all.size() - 1) : index < all.size() ? all.get(index) : null;
+    }
+
+    private static void scrollAt(Minecraft mc, double gx, int notches) {
+        double notchesDir = notches < 0 ? 1 : -1;
+        notches = Math.abs(notches);
+        for (int i = 0; i < notches; i++) {
+            Screen s = mc.gui.screen();
+            s.mouseScrolled(gx, s.height / 2.0, 0, notchesDir);
+        }
+    }
+
+    /** Scrolls the detail column (x of its first Rename button) until the widget is visible; the list and page scroll where the mouse is. */
+    private static AbstractWidget reveal(Minecraft mc, java.util.function.Predicate<AbstractWidget> p, int index) {
+        Screen screen = mc.gui.screen();
+        AbstractWidget t = pick(screen, p, index);
+        if (t == null) {
+            dump(mc);
+            throw new IllegalStateException("no widget to reveal");
+        }
+        for (int i = 0; i < 40 && !t.isVisible(); i++) {
+            screen.mouseScrolled(t.getX() + 2, screen.height / 2.0, 0, -1);
+            screen = mc.gui.screen();
+            t = pick(screen, p, index);
+            if (t == null) throw new IllegalStateException("widget lost while scrolling");
+        }
+        LOG.info(P + "reveal: {} '{}' visible={} at {},{}", t.getClass().getSimpleName(), t.getMessage().getString(), t.isVisible(), t.getX(), t.getY());
+        return t;
+    }
+
+    private static void clickW(Minecraft mc, java.util.function.Predicate<AbstractWidget> p, int index) {
+        AbstractWidget t = reveal(mc, p, index);
+        press(mc.gui.screen(), t.getX() + t.getWidth() / 2.0, t.getY() + t.getHeight() / 2.0);
+        LOG.info(P + "clicked '{}'", t.getMessage().getString());
+    }
+
+    private static void setMouse(Minecraft mc, double gx, double gy) {
+        double scale = mc.getWindow().getGuiScale();
+        try {
+            for (String name : new String[] {"xpos", "ypos"}) {
+                var f = mc.mouseHandler.getClass().getDeclaredField(name);
+                f.setAccessible(true);
+                f.setDouble(mc.mouseHandler, (name.equals("xpos") ? gx : gy) * scale);
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("cannot move the mouse", e);
+        }
+        mc.gui.screen().mouseMoved(gx, gy);
+    }
+
+    private static void hoverW(Minecraft mc, java.util.function.Predicate<AbstractWidget> p, int index) {
+        AbstractWidget t = reveal(mc, p, index);
+        setMouse(mc, t.getX() + t.getWidth() / 2.0, t.getY() + t.getHeight() / 2.0);
+        LOG.info(P + "hover '{}'", t.getMessage().getString());
+    }
+
+    private static void typeInto(Minecraft mc, String fieldMessage, String text) {
+        for (var c : mc.gui.screen().children()) {
+            if (c instanceof EditBox b && b.getMessage().getString().equals(fieldMessage)) {
+                b.setValue(text);
+                return;
+            }
+        }
+        dump(mc);
+        throw new IllegalStateException("no edit box '" + fieldMessage + "'");
+    }
+
+    /** As scrollToMap, but a map that never shows (the page hides it when the column is too narrow) is only logged. */
+    private static void tryMap(Minecraft mc) {
+        for (int i = 0; i < 60; i++) mc.gui.screen().mouseScrolled(mc.gui.screen().width / 2.0, mc.gui.screen().height / 2.0, 0, 1);
+        try {
+            scrollToMap(mc);
+        } catch (IllegalStateException e) {
+            LOG.info(P + "NO MAP on this size: {}", e.getMessage());
+        }
+    }
+
+    private static boolean hasMap(Minecraft mc) {
+        for (AbstractWidget x : widgets(mc.gui.screen())) if (x.getClass().getSimpleName().equals("TerritoryMapWidget") && x.isVisible()) return true;
+        return false;
+    }
+
+    private static TerritoryMapWidgetRef map(Minecraft mc) {
+        AbstractWidget m = pick(mc.gui.screen(), w("TerritoryMapWidget", null), 0);
+        if (m == null) throw new IllegalStateException("no map widget");
+        return new TerritoryMapWidgetRef((io.github.linusx1402.garrison.client.screen.map.TerritoryMapWidget) m);
+    }
+
+    private record TerritoryMapWidgetRef(io.github.linusx1402.garrison.client.screen.map.TerritoryMapWidget widget) {
+        int[] at(double wx, double wz) {
+            int[] a = widget.screenOf(wx + 0.5, wz + 0.5);
+            if (a == null) throw new IllegalStateException("the map has not been drawn yet");
+            return a;
+        }
+    }
+
+    /** Resets the map to the fit (double click), then zooms {@code notches} wheel notches in around the world column. */
+    private static void zoomMap(Minecraft mc, int wx, int wz, int notches) {
+        if (!hasMap(mc)) return;
+        Screen s = mc.gui.screen();
+        var m = map(mc);
+        int[] at = m.at(wx, wz);
+        MouseButtonEvent ev = new MouseButtonEvent(at[0], at[1], new MouseButtonInfo(0, 0));
+        s.mouseClicked(ev, true);
+        s.mouseReleased(ev);
+        for (int i = 0; i < notches; i++) {
+            at = map(mc).at(wx, wz);
+            s.mouseScrolled(at[0], at[1], 0, 1);
+        }
+        LOG.info(P + "zoomed map by {} around {},{}", notches, wx, wz);
+    }
+
+    private static void hoverMapPoint(Minecraft mc, int wx, int wz) {
+        if (!hasMap(mc)) return;
+        int[] at = map(mc).at(wx, wz);
+        setMouse(mc, at[0], at[1]);
+        LOG.info(P + "hover map {},{} at gui {},{}", wx, wz, at[0], at[1]);
+    }
+
+    private static void planSp4(Minecraft mc) {
+        add("settle", 20, () -> {});
+        for (int s = 0; s < 3; s++) {
+            int slice = s;
+            add("plateau " + s, 30, () -> plateau(mc, slice));
+        }
+        add("board", 20, () -> command(mc, "setblock " + xyz(board) + " guardvillagersgarrison:garrison_board"));
+        cmd(mc, "garrison commander grant @s", 20);
+        for (String name : List.of("Gate Duty", "Mill Quarter")) {
+            add("create " + name, 20, () -> ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.CreateTerritory(name))));
+        }
+        add("find territories", 20, () -> {
+            var dim = mc.level.dimension();
+            BlockPos at = board;
+            onServer(mc, server -> {
+                GarrisonData data = GarrisonData.get(server);
+                var settlement = data.settlementAt(dim, at).orElseThrow();
+                for (var t : data.territoriesOf(settlement.id())) territoryIds.put(t.name(), t.id());
+                LOG.info(P + "territories {}", territoryIds);
+            });
+        });
+        until("territory ids", () -> territoryIds.size() >= 2, () -> {});
+        // Data (dev-only hook, like m4): two areas, three posts (one unnamed), three routes (join at a middle point, loop, one point).
+        add("fill territories", 10, () -> onServer(mc, server -> {
+            GarrisonData data = GarrisonData.get(server);
+            int bx = base.getX(), by = base.getY(), bz = base.getZ();
+            for (var t : data.territoriesOf(data.settlementAt(mc.level.dimension(), board).orElseThrow().id())) {
+                if (t.name().equals("Gate Duty")) {
+                    var wall = new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "Wall Patrol", List.of(
+                            new BlockPos(bx - 28, by, bz - 38), new BlockPos(bx - 8, by, bz - 38), new BlockPos(bx - 8, by, bz - 18),
+                            new BlockPos(bx - 28, by, bz - 18), new BlockPos(bx - 18, by, bz - 28)), java.util.Optional.of(2));
+                    var loop = new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), LONG_ROUTE, List.of(
+                            new BlockPos(bx + 15, by, bz - 25), new BlockPos(bx + 25, by, bz - 35), new BlockPos(bx + 35, by, bz - 25),
+                            new BlockPos(bx + 25, by, bz - 15)));
+                    var lookout = new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "Lookout", List.of(new BlockPos(bx - 18, by, bz - 8)));
+                    routeIds.put("Wall Patrol", wall.id());
+                    routeIds.put(LONG_ROUTE, loop.id());
+                    routeIds.put("Lookout", lookout.id());
+                    data.putTerritory(t.withAreas(List.of(
+                                    new AreaEntry(UUID.randomUUID(), RectArea.of(bx - 30, by - 5, bz - 40, bx - 5, by + 10, bz - 15)),
+                                    new AreaEntry(UUID.randomUUID(), CircleArea.of(bx + 25, bz - 25, 12, by - 5, by + 10))))
+                            .withPosts(List.of(new Post(UUID.randomUUID(), new BlockPos(bx - 28, by, bz - 38), "North Gate"),
+                                    new Post(UUID.randomUUID(), new BlockPos(bx - 8, by, bz - 18), "Mill Bridge"),
+                                    new Post(UUID.randomUUID(), new BlockPos(bx + 25, by, bz - 25), "")))
+                            .withRoutes(List.of(wall, loop, lookout)));
+                } else if (t.name().equals("Mill Quarter")) {
+                    data.putTerritory(t.withAreas(List.of(new AreaEntry(UUID.randomUUID(), RectArea.of(bx + 10, by - 5, bz, bx + 40, by + 10, bz + 20))))
+                            .withPosts(List.of(new Post(UUID.randomUUID(), new BlockPos(bx + 25, by, bz + 10), "Granary"))));
+                }
+            }
+        }));
+        add("settle data", 30, () -> {});
+        cmd(mc, "item replace entity @s weapon.offhand with guardvillagersgarrison:orders_scroll", 15);
+        add("summon guard", 0, () -> command(mc, "summon " + GUARD + " ~ ~ ~3 {NoAI:1b,Silent:1b,PersistenceRequired:1b,CustomName:\"Captain Aldric\"}"));
+        add("settle guard", 30, () -> {});
+        add("guard commander", 10, () -> sv(mc, l -> {
+            var player = l.getPlayerByUUID(mc.player.getUUID());
+            for (Guard g : l.getEntitiesOfClass(Guard.class, new AABB(player.blockPosition()).inflate(80))) {
+                g.setData(ModAttachments.GUARD_DUTY, g.getData(ModAttachments.GUARD_DUTY).withCommander(java.util.Optional.of(player.getUUID())));
+            }
+        }));
+        add("settle commander", 20, () -> {});
+
+        // ---- Board home ---------------------------------------------------------------------------------------
+        openBoard(mc);
+        shoot(mc, "board-home", null, 10, SP4);
+        // ---- Territories --------------------------------------------------------------------------------------
+        add("go territories", 10, () -> click(mc, LANG + "board.menu.territories"));
+        until("rows", () -> hasRow(mc), () -> {});
+        add("select Gate Duty", 10, () -> clickRow(mc, "Gate Duty"));
+        shoot(mc, "territories-detail", null, 10, SP4);
+        shoot(mc, "territories-marked", () -> reveal(mc, w("IconButton", "North Gate"), 0), 10, SP4, () -> scrollAt(mc, pick(mc.gui.screen(), w("SpriteButton", "Rename"), 0).getX() + 2, 1));
+        shoot(mc, "territories-detail-end", () -> scrollAt(mc, pick(mc.gui.screen(), w("SpriteButton", "Rename"), 0).getX() + 2, 80), 10, SP4);
+        // The map: fitted, zoomed, and a route point's tooltip.
+        shoot(mc, "territories-map-fit", () -> tryMap(mc), 10, SP4, () -> zoomMap(mc, base.getX(), base.getZ() - 28, 0));
+        shoot(mc, "territories-map-zoomed", () -> tryMap(mc), 10, SP4, () -> zoomMap(mc, base.getX() - 18, base.getZ() - 28, 2));
+        shoot(mc, "territories-map-tooltip-route", () -> tryMap(mc), 10, SP4, () -> zoomMap(mc, base.getX() - 18, base.getZ() - 28, 2),
+                () -> hoverMapPoint(mc, base.getX() - 18, base.getZ() - 28));
+        add("map reset", 5, () -> zoomMap(mc, base.getX(), base.getZ() - 28, 0));
+        // Rename a route (opens the inline field), then save it.
+        add("open rename route", 10, () -> clickW(mc, w("SpriteButton", "Rename"), 4));
+        shoot(mc, "territories-rename-route", () -> reveal(mc, w("EditBox", "New name"), 0), 10, SP4);
+        add("type name", 5, () -> typeInto(mc, "New name", "Wall Patrol East"));
+        add("save rename", 5, () -> clickW(mc, w("SpriteButton", "Rename"), 4));
+        add("settle rename", 30, () -> {});
+        shoot(mc, "territories-route-renamed", () -> reveal(mc, w("IconButton", "Wall Patrol East"), 0), 10, SP4);
+        // Route delete asks first.
+        add("trash route", 10, () -> clickW(mc, w("IconButton", LONG_ROUTE), 0));
+        shoot(mc, "territories-route-delete-confirm", () -> reveal(mc, w("SpriteButton", "Really delete?"), 0), 10, SP4);
+        add("cancel route delete", 10, () -> clickW(mc, w("SpriteButton", "Cancel"), 0));
+        // Post delete: the tooltip, then the delete (no confirm).
+        shoot(mc, "territories-post-trash-tooltip", () -> hoverW(mc, w("IconButton", "North Gate"), 0), 20, SP4);
+        add("trash post", 10, () -> clickW(mc, w("IconButton", "North Gate"), 0));
+        add("settle post delete", 30, () -> {});
+        shoot(mc, "territories-post-deleted", () -> reveal(mc, w("IconButton", "Mill Bridge"), 0), 10, SP4);
+        add("close board", 10, () -> mc.gui.setScreen(null));
+
+        // ---- Guard orders -------------------------------------------------------------------------------------
+        add("sneak", 15, () -> mc.options.keyShift.setDown(true));
+        add("interact guard", 0, () -> {
+            Entity g = nearest(mc, GUARD);
+            if (g == null) throw new IllegalStateException("no guard near the player");
+            mc.player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, g.getEyePosition());
+            LOG.info(P + "interact guard -> {}", mc.gameMode.interact(mc.player, g, new EntityHitResult(g), InteractionHand.MAIN_HAND));
+        });
+        until("orders screen", () -> screenIs(mc, "GuardOrdersScreen"), () -> mc.options.keyShift.setDown(false));
+        shoot(mc, "orders-main-before", null, 10, SP4);
+        add("assign card", 10, () -> click(mc, "screen." + GarrisonMod.MOD_ID + ".guard.card.assign"));
+        add("pick territory", 10, () -> clickRow(mc, "Gate Duty"));
+        shoot(mc, "orders-assign-area", null, 10, SP4);
+        add("duty patrol", 10, () -> click(mc, "screen." + GarrisonMod.MOD_ID + ".guard.duty.patrol"));
+        shoot(mc, "orders-assign-patrol-default", () -> reveal(mc, w("RowButton", "Wall Patrol East"), 0), 10, SP4);
+        add("pick route", 10, () -> clickW(mc, w("RowButton", LONG_ROUTE), 0));
+        shoot(mc, "orders-assign-patrol", () -> reveal(mc, w("RowButton", LONG_ROUTE), 0), 10, SP4);
+        shoot(mc, "orders-assign-short-tooltip", () -> hoverW(mc, w("RowButton", "Lookout"), 0), 20, SP4);
+        add("apply", 10, () -> click(mc, "screen." + GarrisonMod.MOD_ID + ".guard.apply"));
+        add("settle apply", 40, () -> {});
+        logDuty(mc, "after-apply");
+        shoot(mc, "orders-main-route", null, 10, SP4);
+        add("close orders", 10, () -> mc.gui.setScreen(null));
+
+        // ---- Help ---------------------------------------------------------------------------------------------
+        openBoard(mc);
+        add("go help", 10, () -> click(mc, LANG + "board.menu.help"));
+        shoot(mc, "help-folded", null, 10, SP4);
+        add("unfold orders", 10, () -> click(mc, LANG + "board.help.h.orders"));
+        shoot(mc, "help-orders", null, 10, SP4);
+        shoot(mc, "help-orders-end", () -> scrollAt(mc, mc.gui.screen().width / 2.0, 12), 10, SP4);
+        add("close help", 10, () -> mc.gui.setScreen(null));
+    }
+
     // ---- building blocks -------------------------------------------------------------------------------------
 
     private static void cmd(Minecraft mc, String command, int delay) {
@@ -902,10 +1766,19 @@ public final class UiShotDriver {
 
     /** As above; {@code after} runs one frame-wait after {@code prep} (for what needs the layout that prep caused to be drawn). */
     private static void shoot(Minecraft mc, String name, Runnable prep, int prepWait, int[][] sizes, Runnable after) {
+        shoot(mc, name, prep, prepWait, sizes, after, null);
+    }
+
+    /** As above; {@code after2} runs another wait later (a hover that needs the zoom of {@code after} drawn first). */
+    private static void shoot(Minecraft mc, String name, Runnable prep, int prepWait, int[][] sizes, Runnable after, Runnable after2) {
         for (int[] size : sizes) {
             int w = size[0], h = size[1], scale = size[2];
-            add("size " + w + "x" + h, 0, () -> mc.getWindow().setWindowed(w, h));
-            until("size applied " + w, () -> mc.getWindow().getWidth() == w && mc.getWindow().getHeight() == h, () -> {});
+            add("size " + w + "x" + h, 0, () -> {
+                sizeWait = 0;
+                mc.getWindow().setWindowed(w, h);
+            });
+            // A window may refuse a size (a minimum): give up after 5 s and shoot what it is (the file name has the real size).
+            until("size applied " + w, () -> (mc.getWindow().getWidth() == w && mc.getWindow().getHeight() == h) || ++sizeWait > 100, () -> {});
             // The scale option is clamped to what the current window allows, so it is set after the size.
             add("scale " + name, 5, () -> {
                 mc.options.guiScale().set(scale);
@@ -916,6 +1789,7 @@ public final class UiShotDriver {
             add("layout " + name, 20, () -> mc.resizeGui());
             if (prep != null) add("prep " + name, prepWait, prep);
             if (after != null) add("after " + name, prepWait, after);
+            if (after2 != null) add("after2 " + name, prepWait, after2);
             add("grab " + name, 10, () -> {
                 String file = name + "-" + mc.getWindow().getWidth() + "x" + mc.getWindow().getHeight() + "-s" + mc.getWindow().getGuiScale() + ".png";
                 LOG.info(P + "grab {} (gui {}x{}) screen={}", file, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight(),

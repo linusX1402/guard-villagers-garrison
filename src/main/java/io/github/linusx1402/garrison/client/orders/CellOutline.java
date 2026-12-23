@@ -1,0 +1,115 @@
+package io.github.linusx1402.garrison.client.orders;
+
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
+import java.util.Arrays;
+import java.util.TreeMap;
+import net.minecraft.core.BlockPos;
+
+/**
+ * Turns a set of block cells into one merged top-face outline: an edge is drawn only where the neighbour at the same
+ * height is missing (so shared sides, and cells of overlapping areas, vanish), and the faint fill is a handful of greedy
+ * rectangles per height. Cells are {@link BlockPos#asLong} keys of the standable spot. Pure geometry, no client classes.
+ */
+public final class CellOutline {
+    /** The top face sits this far above the spot's floor level, so it does not z-fight with the block below. */
+    public static final double TOP = 0.02;
+    /** How much the hover layer is raised over the territory layer. */
+    public static final double HOVER_LIFT = 0.03;
+
+    private CellOutline() {}
+
+    public static long key(int x, int y, int z) {
+        return BlockPos.asLong(x, y, z);
+    }
+
+    /** Outer edges and merged fill of {@code cells} at {@code y + TOP + lift}. A colour of 0 skips that part. */
+    public static void draw(LongSet cells, Scene scene, int lineArgb, int fillArgb, double lift) {
+        if (cells.isEmpty()) return;
+        long[] sorted = cells.toLongArray();
+        Arrays.sort(sorted);
+        if (lineArgb != 0) edges(sorted, cells, scene, lineArgb, lift, false);
+        if (fillArgb != 0) fill(sorted, scene, fillArgb, lift);
+    }
+
+    /** Only the outer edges of a flat cell set, all at the absolute height {@code y} (cell heights are ignored). */
+    public static void ring(LongSet cells, Scene scene, int lineArgb, double y) {
+        if (cells.isEmpty() || lineArgb == 0) return;
+        long[] sorted = cells.toLongArray();
+        Arrays.sort(sorted);
+        edges(sorted, cells, scene, lineArgb, y, true);
+    }
+
+    /** The block columns of a circle: every offset within {@code radius} of the centre, boundary included, at height 0. */
+    public static LongSet circleFootprint(int cx, int cz, int radius) {
+        LongSet out = new LongOpenHashSet();
+        long r2 = (long) radius * radius;
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                if ((long) dx * dx + (long) dz * dz <= r2) out.add(key(cx + dx, 0, cz + dz));
+            }
+        }
+        return out;
+    }
+
+    private static void edges(long[] sorted, LongSet cells, Scene scene, int argb, double yValue, boolean absolute) {
+        for (long c : sorted) {
+            int x = BlockPos.getX(c);
+            int y = BlockPos.getY(c);
+            int z = BlockPos.getZ(c);
+            double h = absolute ? yValue : y + TOP + yValue;
+            if (!cells.contains(key(x - 1, y, z))) scene.line(x, h, z, x, h, z + 1, argb);
+            if (!cells.contains(key(x + 1, y, z))) scene.line(x + 1, h, z, x + 1, h, z + 1, argb);
+            if (!cells.contains(key(x, y, z - 1))) scene.line(x, h, z, x + 1, h, z, argb);
+            if (!cells.contains(key(x, y, z + 1))) scene.line(x, h, z + 1, x + 1, h, z + 1, argb);
+        }
+    }
+
+    private static void fill(long[] sorted, Scene scene, int argb, double lift) {
+        TreeMap<Integer, LongOpenHashSet> levels = new TreeMap<>();
+        for (long c : sorted) {
+            levels.computeIfAbsent(BlockPos.getY(c), k -> new LongOpenHashSet()).add(columnKey(BlockPos.getX(c), BlockPos.getZ(c)));
+        }
+        for (var level : levels.entrySet()) {
+            double h = level.getKey() + TOP + lift;
+            LongOpenHashSet free = level.getValue();
+            long[] seeds = free.toLongArray();
+            Arrays.sort(seeds);
+            LongOpenHashSet used = new LongOpenHashSet();
+            for (long seed : seeds) {
+                if (used.contains(seed)) continue;
+                int x0 = columnX(seed);
+                int z0 = columnZ(seed);
+                int x1 = x0;
+                while (free.contains(columnKey(x1 + 1, z0)) && !used.contains(columnKey(x1 + 1, z0))) x1++;
+                int z1 = z0;
+                while (rowFree(free, used, x0, x1, z1 + 1)) z1++;
+                for (int z = z0; z <= z1; z++) {
+                    for (int x = x0; x <= x1; x++) used.add(columnKey(x, z));
+                }
+                scene.quad(argb, x0, h, z0, x1 + 1, h, z0, x1 + 1, h, z1 + 1, x0, h, z1 + 1);
+            }
+        }
+    }
+
+    private static boolean rowFree(LongSet free, LongSet used, int x0, int x1, int z) {
+        for (int x = x0; x <= x1; x++) {
+            long k = columnKey(x, z);
+            if (!free.contains(k) || used.contains(k)) return false;
+        }
+        return true;
+    }
+
+    /** Orders by z, then x. */
+    private static long columnKey(int x, int z) {
+        return ((long) z << 32) | ((long) x + (1L << 31));
+    }
+
+    private static int columnX(long k) {
+        return (int) ((k & 0xFFFFFFFFL) - (1L << 31));
+    }
+
+    private static int columnZ(long k) {
+        return (int) (k >> 32);
+    }
+}

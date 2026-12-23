@@ -579,13 +579,13 @@ public final class AuthReviewGameTests {
         Settlement settlement = data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)));
         Territory t = Territory.create(UUID.randomUUID(), "T", settlement.id(), p.getUUID());
         data(helper).putTerritory(t);
-        p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.BATON.get()));
+        p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.ORDERS_SCROLL.get()));
         p.getMainHandItem().set(ModDataComponents.ACTIVE_TERRITORY.get(), t.id());
         Guard guard = guard(helper, GuardDuty.UNASSIGNED);
         Vec3 spot = guard.position();
         p.setPos(spot.x + 9, spot.y, spot.z);
-        ServerHandlers.assignWithBaton(p, guard);
-        expect(helper, duty(guard).equals(GuardDuty.UNASSIGNED), "baton assign from 9 blocks is refused");
+        ServerHandlers.assignWithOrders(p, guard);
+        expect(helper, duty(guard).equals(GuardDuty.UNASSIGNED), "orders scroll assign from 9 blocks is refused");
         List<CustomPacketPayload> got = new ArrayList<>();
         GarrisonNetwork.intercept(p.getUUID(), got::add);
         guard.setData(ModAttachments.GUARD_DUTY, commandedBy(p));
@@ -593,8 +593,8 @@ public final class AuthReviewGameTests {
         expect(helper, got.stream().noneMatch(GuardOrdersViewPayload.class::isInstance), "the orders view does not open from 9 blocks");
         p.setPos(spot.x + 5, spot.y, spot.z);
         guard.setData(ModAttachments.GUARD_DUTY, GuardDuty.UNASSIGNED);
-        ServerHandlers.assignWithBaton(p, guard);
-        expect(helper, duty(guard).role() == GuardRole.AREA, "the same baton assign from 5 blocks works: " + duty(guard));
+        ServerHandlers.assignWithOrders(p, guard);
+        expect(helper, duty(guard).role() == GuardRole.AREA, "the same orders scroll assign from 5 blocks works: " + duty(guard));
         ServerHandlers.openOrders(p, guard);
         expect(helper, got.stream().anyMatch(GuardOrdersViewPayload.class::isInstance), "and so does the orders view");
         helper.succeed();

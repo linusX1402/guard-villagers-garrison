@@ -1,4 +1,4 @@
-package io.github.linusx1402.garrison.client.baton;
+package io.github.linusx1402.garrison.client.orders;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -18,20 +18,20 @@ class SelectionStateTest {
     @Test
     void modesCycleBothWaysAndWrap() {
         SelectionState s = new SelectionState();
-        assertEquals(BatonMode.RECTANGLE, s.mode());
+        assertEquals(OrdersMode.RECTANGLE, s.mode());
         s.cycleMode(1);
-        assertEquals(BatonMode.CIRCLE, s.mode());
+        assertEquals(OrdersMode.CIRCLE, s.mode());
         s.cycleMode(-2);
-        assertEquals(BatonMode.REMOVE, s.mode());
+        assertEquals(OrdersMode.REMOVE, s.mode());
         s.cycleMode(1);
-        assertEquals(BatonMode.RECTANGLE, s.mode());
+        assertEquals(OrdersMode.RECTANGLE, s.mode());
     }
 
     @Test
     void changingModeCancelsPendingButSameModeDoesNot() {
         SelectionState s = new SelectionState();
         assertTrue(s.begin(1, 64, 1));
-        s.setMode(BatonMode.RECTANGLE);
+        s.setMode(OrdersMode.RECTANGLE);
         assertTrue(s.pending());
         s.cycleMode(1);
         assertFalse(s.pending());
@@ -40,9 +40,9 @@ class SelectionStateTest {
     @Test
     void onlyAreaModesBeginAndOnlyOnce() {
         SelectionState s = new SelectionState();
-        s.setMode(BatonMode.POST);
+        s.setMode(OrdersMode.POST);
         assertFalse(s.begin(0, 0, 0));
-        s.setMode(BatonMode.CIRCLE);
+        s.setMode(OrdersMode.CIRCLE);
         assertTrue(s.begin(5, 70, 5));
         assertFalse(s.begin(9, 9, 9));
         assertEquals(5, s.anchorX());
@@ -120,13 +120,13 @@ class SelectionStateTest {
         RectArea r = (RectArea) s.areaAt(4, 65, 6);
         assertEquals(5, r.sizeX());
         assertEquals(7, r.sizeZ());
-        s.setMode(BatonMode.CIRCLE);
+        s.setMode(OrdersMode.CIRCLE);
         s.begin(10, 64, 10);
         s.adjustRadius(4);
         CircleArea c = (CircleArea) s.areaAt(99, 99, 99); // target is irrelevant once the centre is set
         assertEquals(10, c.centerX());
         assertEquals(12, c.radius());
-        s.setMode(BatonMode.POST);
+        s.setMode(OrdersMode.POST);
         assertNull(s.areaAt(0, 0, 0));
     }
 
@@ -144,7 +144,7 @@ class SelectionStateTest {
         s.begin(0, 64, 0);
         assertTrue(s.updateContext(ctx(T2, "the_nether", 3))); // item or slot
         s.begin(0, 64, 0);
-        assertTrue(s.updateContext(null)); // baton put away, no rank or no territory
+        assertTrue(s.updateContext(null)); // orders scroll put away, no rank or no territory
         assertFalse(s.pending());
     }
 
@@ -162,5 +162,62 @@ class SelectionStateTest {
         s.begin(0, 0, 0);
         assertTrue(s.cancel());
         assertFalse(s.cancel());
+    }
+
+    @Test
+    void routePointSelectsAndDeselects() {
+        SelectionState s = new SelectionState();
+        UUID route = UUID.randomUUID();
+        assertFalse(s.hasRouteSelection());
+        s.selectPoint(route, 3, 64, -5);
+        assertTrue(s.hasRouteSelection());
+        assertTrue(s.isSelected(route, 3, 64, -5));
+        assertFalse(s.isSelected(route, 3, 64, -4));
+        assertFalse(s.isSelected(UUID.randomUUID(), 3, 64, -5));
+        assertTrue(s.clearRouteSelection());
+        assertFalse(s.clearRouteSelection());
+        assertNull(s.routeId());
+    }
+
+    @Test
+    void modeAndContextChangesClearRouteSelectionAndGuard() {
+        SelectionState s = new SelectionState();
+        s.updateContext(ctx(T1, "overworld", 0));
+        s.setMode(OrdersMode.PATROL);
+        s.selectPoint(UUID.randomUUID(), 1, 2, 3);
+        s.rememberGuard(UUID.randomUUID(), 0);
+        s.setMode(OrdersMode.PATROL);
+        assertTrue(s.hasRouteSelection());
+        assertNotNull(s.guard(1));
+        s.updateContext(ctx(T1, "overworld", 0));
+        assertTrue(s.hasRouteSelection());
+        s.updateContext(ctx(T1, "overworld", 1));
+        assertFalse(s.hasRouteSelection());
+        assertNull(s.guard(1));
+
+        s.selectPoint(UUID.randomUUID(), 1, 2, 3);
+        s.rememberGuard(UUID.randomUUID(), 0);
+        s.cycleMode(1);
+        assertFalse(s.hasRouteSelection());
+        assertNull(s.guard(1));
+
+        s.selectPoint(UUID.randomUUID(), 1, 2, 3);
+        s.updateContext(null);
+        assertFalse(s.hasRouteSelection());
+    }
+
+    @Test
+    void rememberedGuardExpiresAfter600Ticks() {
+        SelectionState s = new SelectionState();
+        UUID guard = UUID.randomUUID();
+        s.rememberGuard(guard, 100);
+        assertEquals(guard, s.guard(100));
+        assertEquals(guard, s.guard(699));
+        assertNull(s.guard(700));
+        assertNull(s.guard(701));
+        s.rememberGuard(guard, 1000);
+        assertTrue(s.forgetGuard());
+        assertFalse(s.forgetGuard());
+        assertNull(s.guard(1001));
     }
 }

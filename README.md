@@ -53,23 +53,27 @@ Guards without orders stay around their village.
 ## Garrison Board
 
 Craft it from 6 planks, 2 paper and an iron sword (sword in the middle, paper beside it). Right-click it to open an overview with five cards:
-Standing (reputation, rank and the next step), Guards (the list, orders and assignments), Territories (areas, posts and patrol points),
-Trust (players who may command your guards) and Help. Each page has a back button. The Help page is an in-game guide: how to earn the rank, recruiting and the bell, the baton, guard roles and trust. Place it in a village to manage that village, or anywhere else, such as a castle,
+Standing (reputation, rank and the next step), Guards (the list, orders and assignments), Territories (areas, named posts and routes),
+Trust (players who may command your guards) and Help. Each page has a back button. The Help page is an in-game guide: how to earn the rank, recruiting and the bell, the Garrison Orders scroll, guard roles and trust. Place it in a village to manage that village, or anywhere else, such as a castle,
 to found a settlement of its own.
 
 The overview and the Standing page list your recent activity in that settlement: the last 8 events, such as trading, curing, killing hostile mobs, or hurting a villager, each with its reputation change and age. Repeats of the same kind within five minutes of play merge into one entry ("x3"). Only you see your own list, and operator commands do not appear in it.
 
 Sneak + right-click a guard, or pick it on the Guards page, to open its orders as command cards: follow, stay, set home, assign, rename and release. Assign, Rename and Release open their own page with a back arrow. Without the rank you only get the simple cards (follow, stay, set home).
 
+On the Assign page, choosing the Patrol role lists the territory's routes (name and number of points). Pick one to send the guard on it; routes with fewer than 2 points are greyed out. A patrol guard's header shows its route name, or "first route" when none is set.
+
 The guard screens show a 3D preview of the guard with its armour, weapon and shield, gently idling. It is on the Guard Orders screen, and on the Guards page when the window is tall enough. It is only a picture and also works for guards that are not loaded on your client.
 
-The Territories page also shows a map of the selected territory (all territories when none is selected): areas, guard posts, patrol routes, the settlement centre and you, with tooltips and a legend. It is read-only; use the baton to change a territory. Scroll down to see it; it appears once it fits fully on screen.
+The Territories page lists each territory's areas, posts and routes by name. Posts and routes have a Rename button for changing the name in place. Deleting a route asks for confirmation; deleting a post is immediate.
+
+The Territories page also shows a map of the selected territory (all territories when none is selected): areas, guard posts, every patrol route with its closing line, the settlement centre and you, with tooltips and a legend. It is read-only; use the Garrison Orders scroll to change a territory. Scroll down to see it; it appears once it fits fully on screen.
 
 Players you trust may command all your guards and edit all your territories. They need the rank too.
 
-## Commander's Baton
+## Garrison Orders
 
-Craft it from a gold ingot and 2 sticks, diagonally. Choose a territory on the board with "Edit with baton" first.
+Craft the scroll shapeless from 2 paper, 1 string and 1 ink sac. Choose a territory on the board first. While you hold the scroll, the territory's areas, posts and routes are drawn in the world, with the name of each post and route above it.
 
 | Input | Effect |
 |---|---|
@@ -77,8 +81,16 @@ Craft it from a gold ingot and 2 sticks, diagonally. Choose a territory on the b
 | Sneak + scroll | Change mode: rectangle, circle, post, patrol, remove |
 | Scroll (circle) | Change the radius |
 | Left Alt + scroll | Move the top edge, with Sneak the bottom edge (the key can be changed) |
-| Right-click a guard | Assign it to the territory as area guard |
+| R | Rename the post or route you aim at (the key can be changed) |
+| Right-click a guard | Select it, and assign it to the territory as area guard |
 | Sneak + right-click a guard | Open its orders (also with an empty hand) |
+
+- **Posts:** placing one opens a small name box with a default such as "Post 3".
+- **Patrol mode:** a territory can have up to 8 routes of up to 32 points each. Click free ground to start a new, named route. Click a point to select it, then each click inserts a point after the selection. Sneak + click a point to finish: the route links back to that point. Points A B C D E F finished at C are walked A B C D E F C B A and then again from A. Finished at A the route is a loop, at the last point it goes there and back. An unfinished route is a loop.
+- **Remove mode:** click removes the point you aim at, sneak + click removes the whole route.
+- **Sending a guard on a route:** right-click the guard with the scroll, then click a point of the route. A guard without a route walks the first route.
+- **Ground:** posts and points need a standable block: full blocks, stairs, dirt paths, soul sand and similar. Slabs, carpets and fences are refused.
+- **Previews:** posts and points show their air blocks as an outline. Areas outline every standable block inside them, at any height, so tower floors count. Overlapping areas are drawn once, and a hovered area or route is highlighted in Remove mode.
 
 A territory can have several separate areas. Its guards are area guards, post guards or patrols. They chase enemies a
 limited distance and then return.

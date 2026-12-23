@@ -1,4 +1,4 @@
-package io.github.linusx1402.garrison.client.baton;
+package io.github.linusx1402.garrison.client.orders;
 
 import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.model.CircleArea;
@@ -25,7 +25,7 @@ public final class SelectionState {
     /** What the selection belongs to; any change of it cancels a pending selection. */
     public record Context(@Nullable UUID territory, String dimension, int slot, boolean offHand) {}
 
-    private BatonMode mode = BatonMode.RECTANGLE;
+    private OrdersMode mode = OrdersMode.RECTANGLE;
     private boolean pending;
     private int anchorX;
     private int anchorY;
@@ -35,7 +35,7 @@ public final class SelectionState {
     private int above = DEFAULT_ABOVE;
     private @Nullable Context context;
 
-    public BatonMode mode() {
+    public OrdersMode mode() {
         return mode;
     }
 
@@ -74,8 +74,8 @@ public final class SelectionState {
         setMode(mode.step(steps));
     }
 
-    public void setMode(BatonMode next) {
-        if (next != mode) cancel();
+    public void setMode(OrdersMode next) {
+        if (next != mode) clearAll();
         mode = next;
     }
 
@@ -110,13 +110,90 @@ public final class SelectionState {
     }
 
     /**
-     * Tells the state what it currently belongs to. A null context (no baton in hand, no territory, no rank) or a
+     * Tells the state what it currently belongs to. A null context (no orders scroll in hand, no territory, no rank) or a
      * different one cancels a pending selection. Returns true when something was cancelled.
      */
     public boolean updateContext(@Nullable Context next) {
         boolean changed = next == null ? context != null : !next.equals(context);
         context = next;
-        return changed && cancel();
+        return changed && clearAll();
+    }
+
+    // ---- patrol route selection and the remembered guard ------------------------------------------------------
+
+    /** How long a right-clicked guard waits for a route point to be clicked. */
+    public static final int GUARD_TICKS = 600;
+
+    private @Nullable UUID routeId;
+    private int pointX;
+    private int pointY;
+    private int pointZ;
+    private @Nullable UUID guard;
+    private long guardUntil;
+
+    /** The selected route, or null. Together with {@link #pointX()}.. it names the selected point. */
+    public @Nullable UUID routeId() {
+        return routeId;
+    }
+
+    public int pointX() {
+        return pointX;
+    }
+
+    public int pointY() {
+        return pointY;
+    }
+
+    public int pointZ() {
+        return pointZ;
+    }
+
+    public boolean hasRouteSelection() {
+        return routeId != null;
+    }
+
+    public boolean isSelected(UUID route, int x, int y, int z) {
+        return route.equals(routeId) && x == pointX && y == pointY && z == pointZ;
+    }
+
+    public void selectPoint(UUID route, int x, int y, int z) {
+        routeId = route;
+        pointX = x;
+        pointY = y;
+        pointZ = z;
+    }
+
+    /** Drops the selected point; true when there was one. */
+    public boolean clearRouteSelection() {
+        boolean was = routeId != null;
+        routeId = null;
+        return was;
+    }
+
+    /** Remembers a guard for {@link #GUARD_TICKS} ticks counted from {@code now}. */
+    public void rememberGuard(UUID id, long now) {
+        guard = id;
+        guardUntil = now + GUARD_TICKS;
+    }
+
+    /** The remembered guard while it has not expired; an expired one is forgotten. */
+    public @Nullable UUID guard(long now) {
+        if (guard != null && now >= guardUntil) guard = null;
+        return guard;
+    }
+
+    public boolean forgetGuard() {
+        boolean was = guard != null;
+        guard = null;
+        return was;
+    }
+
+    /** Drops everything that belongs to the held scroll's context: a pending area, the route selection, the guard. */
+    public boolean clearAll() {
+        boolean a = cancel();
+        boolean b = clearRouteSelection();
+        boolean c = forgetGuard();
+        return a || b || c;
     }
 
     /** The shape the current mode would produce at the target block; a one-block cursor before the first click. */

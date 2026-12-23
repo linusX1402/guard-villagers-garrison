@@ -8,10 +8,12 @@ import io.github.linusx1402.garrison.client.screen.widget.Swatch;
 import io.github.linusx1402.garrison.model.AreaEntry;
 import io.github.linusx1402.garrison.model.CircleArea;
 import io.github.linusx1402.garrison.model.Limits;
+import io.github.linusx1402.garrison.client.orders.DisplayNames;
+import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.RectArea;
-import io.github.linusx1402.garrison.network.BatonAction;
-import io.github.linusx1402.garrison.network.BatonActionPayload;
+import io.github.linusx1402.garrison.network.OrdersAction;
+import io.github.linusx1402.garrison.network.OrdersActionPayload;
 import io.github.linusx1402.garrison.network.BoardAction;
 import io.github.linusx1402.garrison.network.BoardSnapshot;
 import io.github.linusx1402.garrison.network.TerritoryEntry;
@@ -19,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.components.EditBox;
@@ -67,10 +70,12 @@ final class BoardTerritoriesPage {
             boolean selected = territory.id().equals(c.selectedTerritory);
             Component name = Component.literal(territory.name());
             Component counts = counts(territory.areas().size(), territory.posts().size());
-            Component full = counts(territory.areas().size(), territory.posts().size(), territory.patrol().size());
+            Component full = counts(territory.areas().size(), territory.posts().size(), territory.routes().size());
             rows.add(new ScrollList.Row(List.of(name, counts), List.of(name, full), Swatch.Shape.SQUARE, TerritoryColours.of(colourIndex), selected, () -> {
                 c.selectedTerritory = territory.id();
                 c.confirmDelete = false;
+                c.renaming = null;
+                c.confirmRoute = null;
                 c.renameName = territory.name();
                 host.rebuildFromTop();
             }));
@@ -116,17 +121,17 @@ final class BoardTerritoriesPage {
         return top + widget.getHeight() + 4;
     }
 
-    /** "2 areas · 1 post": short enough for a list row; the patrol count is in the detail and the tooltip. */
+    /** "2 areas · 1 post": short enough for a list row; the route count is in the detail and the tooltip. */
     private static Component counts(int areas, int posts) {
         return Component.translatable(areas == 1 ? K + "count.area" : K + "count.areas", areas)
                 .append(" · ").append(Component.translatable(posts == 1 ? K + "count.post" : K + "count.posts", posts));
     }
 
-    /** "2 areas · 1 post · patrol 4". */
-    private static Component counts(int areas, int posts, int patrol) {
+    /** "2 areas · 1 post · 2 routes". */
+    private static Component counts(int areas, int posts, int routes) {
         return Component.translatable(areas == 1 ? K + "count.area" : K + "count.areas", areas)
                 .append(" · ").append(Component.translatable(posts == 1 ? K + "count.post" : K + "count.posts", posts))
-                .append(" · ").append(Component.translatable(K + "count.patrol", patrol));
+                .append(" · ").append(Component.translatable(routes == 1 ? K + "count.route" : K + "count.routes", routes));
     }
 
     /** The details of one territory, starting at {@code top}; {@code belowActions} places the map under the buttons. Returns the y below them. */
@@ -140,7 +145,7 @@ final class BoardTerritoriesPage {
         y = Ui.text(host, x + Swatch.SIZE + 4, y, w - Swatch.SIZE - 4, Component.literal(t.name()).withStyle(ChatFormatting.BOLD));
         Component owner = Component.translatable(K + "owner", entry.ownerName().isEmpty() ? Component.translatable(K + "unknown") : Component.literal(entry.ownerName()));
         y = Ui.text(host, x, y, w, owner, Theme.MUTED);
-        y = Ui.text(host, x, y, w, counts(t.areas().size(), t.posts().size(), t.patrol().size()), Theme.MUTED);
+        y = Ui.text(host, x, y, w, counts(t.areas().size(), t.posts().size(), t.routes().size()), Theme.MUTED);
         y += 2;
 
         // Rename: labelled field and button on one row.
@@ -161,13 +166,13 @@ final class BoardTerritoriesPage {
         host.add(renameButton);
         y += Ui.ROW_PITCH + 2;
 
-        // Edit with baton, with its one-line description.
+        // Edit with orders, with its one-line description.
         boolean active = s.activeTerritory().filter(t.id()::equals).isPresent();
-        boolean mayBaton = s.hasBaton() && entry.mayEdit();
-        y = Ui.buttons(host, x, y, w, List.of(new Ui.Btn(Component.translatable(active ? K + "baton_active" : K + "baton"), mayBaton,
-                Component.translatable(s.hasBaton() ? K + "may_not_edit" : K + "need_baton"), b -> c.act(new BoardAction.SelectTerritory(t.id())))
+        boolean mayOrders = s.hasOrders() && entry.mayEdit();
+        y = Ui.buttons(host, x, y, w, List.of(new Ui.Btn(Component.translatable(active ? K + "orders_active" : K + "orders"), mayOrders,
+                Component.translatable(s.hasOrders() ? K + "may_not_edit" : K + "need_orders"), b -> c.act(new BoardAction.SelectTerritory(t.id())))
                 .variant(active ? SpriteButton.Variant.GREEN : SpriteButton.Variant.NORMAL)));
-        y = Ui.text(host, x, y - 2, w, Component.translatable(K + "baton_desc"), Theme.MUTED);
+        y = Ui.text(host, x, y - 2, w, Component.translatable(K + "orders_desc"), Theme.MUTED);
         y += 2;
 
         // Delete needs a second click; Cancel backs out.
@@ -190,41 +195,103 @@ final class BoardTerritoriesPage {
         }
         y = Ui.buttons(host, x, y, w, del);
 
-        // The map sits below the actions, so Rename / Edit with baton / Delete are in view without scrolling.
+        // The map sits below the actions, so Rename / Edit with orders / Delete are in view without scrolling.
         y = belowActions.applyAsInt(y);
 
         // Marked places.
         y = Ui.text(host, x, y + 2, w, Component.translatable(K + "marked_header").withStyle(ChatFormatting.BOLD));
-        if (t.areas().isEmpty() && t.posts().isEmpty()) {
+        if (t.areas().isEmpty() && t.posts().isEmpty() && t.routes().isEmpty()) {
             return Ui.text(host, x, y, w, Component.translatable(K + "nothing_marked"), Theme.MUTED);
         }
-        Component removeWhy = Component.translatable(s.hasBaton() ? K + "may_not_edit" : K + "need_baton");
+        Component removeWhy = Component.translatable(s.hasOrders() ? K + "may_not_edit" : K + "need_orders");
         for (AreaEntry a : t.areas()) {
             Component label = Component.translatable(K + "area." + a.area().type().name().toLowerCase(Locale.ROOT), areaArgs(a));
             Swatch.Shape shape = a.area() instanceof CircleArea ? Swatch.Shape.CIRCLE : Swatch.Shape.SQUARE;
-            y = entryRow(c, x, y, w, shape, colour, label, mayBaton, removeWhy, () -> removeFromTerritory(c, t.id(), new BatonAction.RemoveArea(a.id())));
+            y = entryRow(c, x, y, w, new Entry(shape, colour, label, null, "", null, mayOrders, removeWhy,
+                    () -> sendEdit(c, t.id(), new OrdersAction.RemoveArea(a.id()))));
         }
-        for (Post p : t.posts()) {
-            Component label = Component.translatable(K + "post", p.pos().getX(), p.pos().getY(), p.pos().getZ());
-            y = entryRow(c, x, y, w, Swatch.Shape.FLAG, colour, label, mayBaton, removeWhy, () -> removeFromTerritory(c, t.id(), new BatonAction.RemovePost(p.id())));
+        for (int n = 0; n < t.posts().size(); n++) {
+            Post p = t.posts().get(n);
+            String name = DisplayNames.post(p.name(), n);
+            Component label = Component.translatable(K + "post", name, p.pos().getX(), p.pos().getY(), p.pos().getZ());
+            y = entryRow(c, x, y, w, new Entry(Swatch.Shape.FLAG, colour, label, p.id(), name, v -> new OrdersAction.RenamePost(p.id(), v), mayOrders, removeWhy,
+                    () -> sendEdit(c, t.id(), new OrdersAction.RemovePost(p.id()))));
+        }
+        for (int n = 0; n < t.routes().size(); n++) {
+            PatrolRoute r = t.routes().get(n);
+            String name = DisplayNames.route(r.name(), n);
+            Component label = Component.literal(name).append(" · ").append(Component.translatable(K + (r.points().size() == 1 ? "route.point" : "route.points"), r.points().size()))
+                    .append(r.points().size() < 2 ? Component.empty()
+                            : Component.literal(" · ").append(Component.translatable(K + (r.join().filter(j -> j > 0).isPresent() ? "route.back" : "route.loop"), r.join().orElse(0) + 1)));
+            boolean asking = r.id().equals(c.confirmRoute);
+            y = entryRow(c, x, y, w, new Entry(Swatch.Shape.ROUTE, colour, label, r.id(), name, v -> new OrdersAction.RenameRoute(r.id(), v), mayOrders, removeWhy, () -> {
+                if (asking) {
+                    sendEdit(c, t.id(), new OrdersAction.RemoveRoute(r.id()));
+                } else {
+                    c.confirmRoute = r.id();
+                    c.renaming = null;
+                    host.rebuild();
+                }
+            }));
+            if (asking) {
+                y = Ui.buttons(host, x, y - 2, w, List.of(
+                        new Ui.Btn(Component.translatable(K + "delete_confirm"), b -> sendEdit(c, t.id(), new OrdersAction.RemoveRoute(r.id()))).variant(SpriteButton.Variant.RED),
+                        new Ui.Btn(Component.translatable(K + "cancel"), b -> {
+                            c.confirmRoute = null;
+                            host.rebuild();
+                        }).variant(SpriteButton.Variant.GREY)));
+            }
         }
         return y;
     }
 
-    /** Shape swatch, wrapped label and a trash button. Returns the y below. */
-    private static int entryRow(BoardContext c, int x, int y, int w, Swatch.Shape shape, int colour, Component label, boolean enabled, Component why, Runnable remove) {
+    /**
+     * One marked place. {@code id} and {@code rename} are null for areas, which cannot be renamed.
+     */
+    private record Entry(Swatch.Shape shape, int colour, Component label, UUID id, String name, Function<String, OrdersAction> rename,
+                         boolean enabled, Component why, Runnable remove) {}
+
+    /** Shape swatch, wrapped label and a trash button; posts and routes get a Rename button (or its field) on a line below. Returns the y below. */
+    private static int entryRow(BoardContext c, int x, int y, int w, Entry e) {
         Host host = c.host();
         int textX = x + Swatch.SIZE + 4;
-        InkText text = new InkText(host.font(), textX, y + 3, w - (textX - x) - TRASH - 4, label);
+        InkText text = new InkText(host.font(), textX, y + 3, w - (textX - x) - TRASH - 4, e.label());
         host.add(text);
-        Swatch swatch = host.add(new Swatch(shape, x, y + 3, colour, label));
-        Component narration = Component.translatable(K + "remove_narration", label);
-        IconButton trash = new IconButton(IconButton.Kind.TRASH, x + w - TRASH, y, TRASH, narration, b -> remove.run());
-        trash.active = enabled;
-        trash.setTooltip(Tooltip.create(enabled ? narration : why));
+        Swatch swatch = host.add(new Swatch(e.shape(), x, y + 3, e.colour(), e.label()));
+        Component narration = Component.translatable(K + "remove_narration", e.label());
+        IconButton trash = new IconButton(IconButton.Kind.TRASH, x + w - TRASH, y, TRASH, narration, b -> e.remove().run());
+        trash.active = e.enabled();
+        trash.setTooltip(Tooltip.create(e.enabled() ? narration : e.why()));
         host.add(trash);
         host.keepTogether(text, swatch, trash);
-        return y + Math.max(TRASH, text.getHeight() + 3) + 3;
+        y += Math.max(TRASH, text.getHeight() + 3) + 3;
+        if (e.rename() == null) return y;
+
+        Component renameLabel = Component.translatable(K + "rename");
+        int renameW = Ui.widthFor(host.font(), renameLabel);
+        if (e.id().equals(c.renaming)) {
+            EditBox field = new EditBox(host.font(), textX, y, w - (textX - x) - renameW - 3, Ui.BUTTON_H, Component.translatable(K + "rename_entry_field"));
+            field.setMaxLength(Limits.NAME_LENGTH);
+            field.setValue(c.renameEntry);
+            field.setResponder(v -> c.renameEntry = v);
+            host.add(field);
+            SpriteButton save = new SpriteButton(host.font(), x + w - renameW, y, renameW, Ui.BUTTON_H, renameLabel,
+                    b -> sendEdit(c, c.selectedTerritory, e.rename().apply(Limits.clampName(c.renameEntry))));
+            host.add(save);
+            host.keepTogether(field, save);
+            return y + Ui.BUTTON_H + 3;
+        }
+        SpriteButton open = new SpriteButton(host.font(), textX, y, renameW, TRASH, renameLabel, b -> {
+            c.renaming = e.id();
+            c.renameEntry = e.name();
+            c.confirmRoute = null;
+            host.rebuild();
+        });
+        open.active = e.enabled();
+        if (!e.enabled()) open.whyNot(e.why());
+        host.add(open);
+        host.keepTogether(open);
+        return y + TRASH + 3;
     }
 
     private static Object[] areaArgs(AreaEntry entry) {
@@ -234,9 +301,11 @@ final class BoardTerritoriesPage {
         };
     }
 
-    /** Baton edits answer with the baton state only, so ask for a fresh board view right after. */
-    private static void removeFromTerritory(BoardContext c, UUID territory, BatonAction action) {
-        c.send(new BatonActionPayload(territory, action));
+    /** Orders scroll edits answer with the orders scroll state only, so ask for a fresh board view right after. */
+    private static void sendEdit(BoardContext c, UUID territory, OrdersAction action) {
+        c.renaming = null;
+        c.confirmRoute = null;
+        c.send(new OrdersActionPayload(territory, action));
         c.act(new BoardAction.Refresh());
     }
 }

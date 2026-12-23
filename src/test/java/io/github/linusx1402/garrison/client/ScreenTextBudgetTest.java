@@ -48,7 +48,7 @@ class ScreenTextBudgetTest {
         for (var e : lang().entrySet()) {
             String key = e.getKey();
             boolean button = key.matches(SCREEN + "(guard\\.(apply|save|cancel|back|release_confirm|duty\\.(area|post|patrol))"
-                    + "|board\\.(confirm|create|rename|cancel|baton|baton_active|delete|delete_confirm|trust_add|menu\\.(standing|guards|territories|trust|help))|close)");
+                    + "|board\\.(confirm|create|rename|cancel|orders|orders_active|delete|delete_confirm|trust_add|menu\\.(standing|guards|territories|trust|help))|close)");
             if (button && width(e.getValue().getAsString()) + PAD > DETAIL_COLUMN) tooWide.add(key + " = " + e.getValue().getAsString());
         }
         assertTrue(tooWide.isEmpty(), "button labels wider than a detail column: " + tooWide);
@@ -78,25 +78,25 @@ class ScreenTextBudgetTest {
     }
 
     /**
-     * The baton texts are drawn by WrappedOverlay, wrapped to the GUI width minus a margin (320 - 24 = 296 px at the
+     * The orders scroll texts are drawn by WrappedOverlay, wrapped to the GUI width minus a margin (320 - 24 = 296 px at the
      * minimum). Every composed text, with the largest numbers, must fit four wrapped lines at worst-case glyph width,
      * and no word may be wider than a line.
      */
     @Test
-    void batonTextsFitWrappedAtWidth320() throws Exception {
+    void ordersTextsFitWrappedAtWidth320() throws Exception {
         final int line = 296;
         Map<String, com.google.gson.JsonElement> lang = lang();
         List<String> bad = new ArrayList<>();
         String p = "message.guardvillagersgarrison.";
-        String height = lang.get(p + "baton.status_height").getAsString()
+        String height = lang.get(p + "orders.status_height").getAsString()
                 .replace("%1$s", "Rectangle").replace("%3$s", "-128").replace("%4$s", "-65").replace("%5$s", "64");
         for (var e : lang.entrySet()) {
             String key = e.getKey();
             if (!key.startsWith(p)) continue;
-            if (key.contains(".baton.status.") || key.equals(p + "baton.hint") || key.equals(p + "baton.aim")
-                    || key.equals(p + "baton.nothing_there") || key.startsWith(p + "territory.") || key.startsWith(p + "net.")) {
+            if (key.contains(".orders.status.") || key.equals(p + "orders.hint") || key.equals(p + "orders.aim")
+                    || key.equals(p + "orders.nothing_there") || key.startsWith(p + "territory.") || key.startsWith(p + "net.")) {
                 String text = e.getValue().getAsString();
-                if (key.contains(".baton.status.")) {
+                if (key.contains(".orders.status.")) {
                     text = height.replace("%2$s", text).replace("%1$s", "128").replace("%2$s", "128");
                     text = text.replace("%1$s", "128");
                 } else {
@@ -106,7 +106,7 @@ class ScreenTextBudgetTest {
                 for (String word : text.split("\\s+")) if (width(word) > line) bad.add(key + ": " + word);
             }
         }
-        assertTrue(bad.isEmpty(), "baton texts that do not fit wrapped at width 320: " + bad);
+        assertTrue(bad.isEmpty(), "orders scroll texts that do not fit wrapped at width 320: " + bad);
     }
 
     /** Menu cards: the label is one line in the text column, the description has no too-wide word and fits two lines. */
@@ -157,7 +157,7 @@ class ScreenTextBudgetTest {
         assertTrue(bad.isEmpty(), "activity labels too long: " + bad);
     }
 
-    /** Guide headings are one line next to a 16 px icon; the narrowest content column is 284 px. */
+    /** Guide headings are one line between a 16 px icon and the fold chevron; the narrowest content column is 284 px. */
     @Test
     void helpHeadingsFitOneLineAndParagraphsHaveNoWideWord() throws Exception {
         List<String> bad = new ArrayList<>();
@@ -165,7 +165,7 @@ class ScreenTextBudgetTest {
         for (var e : lang().entrySet()) {
             if (!e.getKey().startsWith(prefix)) continue;
             String text = e.getValue().getAsString();
-            if (e.getKey().startsWith(prefix + "h.") && width(text) > 284 - 20) bad.add(e.getKey() + " is wider than one line");
+            if (e.getKey().startsWith(prefix + "h.") && width(text) > 284 - 20 - 10) bad.add(e.getKey() + " is wider than one line");
             // Role lines are 12 px sprite + 4 px gap narrower than the content.
             for (String word : text.split("\\s+")) if (width(word) > 284 - 16) bad.add(e.getKey() + ": " + word);
         }

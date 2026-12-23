@@ -8,9 +8,11 @@ import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.model.Names;
+import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.RectArea;
 import io.github.linusx1402.garrison.model.Settlement;
+import io.github.linusx1402.garrison.rules.Footing;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.network.NetLimits;
 import io.github.linusx1402.garrison.registry.ModAttachments;
@@ -22,7 +24,6 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -39,7 +40,7 @@ import tallestegg.guardvillagers.common.entities.Guard;
  * a check still cannot change anything it should not. A refused call changes nothing.
  *
  * <p>Distances use the player's position: the nearest point of a shape, or the spot itself, must be within
- * {@link NetLimits#BATON_REACH} blocks. Every point of a shape must lie within
+ * {@link NetLimits#ORDERS_REACH} blocks. Every point of a shape must lie within
  * {@link Limits#SHAPE_DISTANCE_FROM_CENTRE} horizontal blocks of the settlement centre.
  */
 public final class TerritoryService {
@@ -100,7 +101,7 @@ public final class TerritoryService {
             GuardDuty d = g.getData(ModAttachments.GUARD_DUTY);
             if (d.territoryId().filter(territoryId::equals).isEmpty()) return d;
             return d.withRole(GuardRole.HOME).withHome(Optional.of(centre))
-                    .withTerritoryId(Optional.empty()).withPostId(Optional.empty());
+                    .withTerritoryId(Optional.empty()).withPostId(Optional.empty()).withRouteId(Optional.empty());
         });
     }
 
@@ -125,16 +126,35 @@ public final class TerritoryService {
         });
     }
 
-    public static GuardOrders.Result addPost(ServerPlayer player, UUID territoryId, BlockPos pos) {
+    /** A blank name becomes the stored default, the lowest "Post n" this territory does not use; the default is data, not a translation. */
+    public static GuardOrders.Result addPost(ServerPlayer player, UUID territoryId, BlockPos pos, String rawName) {
         return edit(player, territoryId, (level, settlement, territory) -> {
             if (territory.posts().size() >= Limits.POSTS_PER_TERRITORY) return refuse("limit_posts");
+            String name = isBlank(rawName) ? Names.lowestFreeShown("Post", territory.posts().stream().map(Post::name).toList()) : cleanName(rawName);
+            if (name == null) return refuse("bad_name");
             GuardOrders.Result spot = checkSpot(player, level, settlement, pos);
             if (!spot.success()) return spot;
             if (territory.posts().stream().anyMatch(p -> p.pos().equals(pos))) return refuse("duplicate_spot");
             List<Post> posts = new ArrayList<>(territory.posts());
-            posts.add(new Post(UUID.randomUUID(), pos.immutable()));
+            posts.add(new Post(UUID.randomUUID(), pos.immutable(), name));
             GarrisonData.get(level.getServer()).putTerritory(territory.withPosts(posts));
             return GuardOrders.Result.OK;
+        });
+    }
+
+    public static GuardOrders.Result renamePost(ServerPlayer player, UUID territoryId, UUID postId, String rawName) {
+        return edit(player, territoryId, (level, settlement, territory) -> {
+            String name = cleanName(rawName);
+            if (name == null) return refuse("bad_name");
+            List<Post> posts = new ArrayList<>(territory.posts());
+            for (int i = 0; i < posts.size(); i++) {
+                if (posts.get(i).id().equals(postId)) {
+                    posts.set(i, posts.get(i).withName(name));
+                    GarrisonData.get(level.getServer()).putTerritory(territory.withPosts(posts));
+                    return GuardOrders.Result.OK;
+                }
+            }
+            return refuse("unknown_post");
         });
     }
 
@@ -154,66 +174,150 @@ public final class TerritoryService {
         });
     }
 
-    public static GuardOrders.Result addPatrolPoint(ServerPlayer player, UUID territoryId, BlockPos pos) {
+    private static boolean isBlank(@Nullable String raw) {
+        return raw == null || raw.isBlank();
+    }
+
+    /** Blank = the smallest "Route n" no other route of the territory uses; else the cleaned name, null when invalid. */
+    private static @Nullable String routeName(Territory territory, @Nullable String raw) {
+        if (!isBlank(raw)) return cleanName(raw);
+        return Names.lowestFreeShown("Route", territory.routes().stream().map(PatrolRoute::name).toList());
+    }
+
+    private interface RouteEdit {
+        GuardOrders.Result apply(ServerLevel level, Settlement settlement, Territory territory, PatrolRoute route, int index);
+    }
+
+    private static GuardOrders.Result editRoute(ServerPlayer player, UUID territoryId, UUID routeId, RouteEdit change) {
         return edit(player, territoryId, (level, settlement, territory) -> {
-            if (territory.patrol().size() >= Limits.PATROL_POINTS) return refuse("limit_patrol");
+            for (int i = 0; i < territory.routes().size(); i++) {
+                if (territory.routes().get(i).id().equals(routeId)) {
+                    return change.apply(level, settlement, territory, territory.routes().get(i), i);
+                }
+            }
+            return refuse("unknown_route");
+        });
+    }
+
+    private static GuardOrders.Result putRoute(ServerLevel level, Territory territory, int index, PatrolRoute route) {
+        List<PatrolRoute> routes = new ArrayList<>(territory.routes());
+        routes.set(index, route);
+        GarrisonData.get(level.getServer()).putTerritory(territory.withRoutes(routes));
+        return GuardOrders.Result.OK;
+    }
+
+    /** Drops the route; guards walking it fall back to the first route (like removed posts). */
+    private static GuardOrders.Result dropRoute(ServerLevel level, Territory territory, int index) {
+        UUID routeId = territory.routes().get(index).id();
+        List<PatrolRoute> routes = new ArrayList<>(territory.routes());
+        routes.remove(index);
+        GarrisonData.get(level.getServer()).putTerritory(territory.withRoutes(routes));
+        forGuards(level, g -> {
+            GuardDuty d = g.getData(ModAttachments.GUARD_DUTY);
+            return d.routeId().filter(routeId::equals).isEmpty() ? d : d.withRouteId(Optional.empty());
+        });
+        return GuardOrders.Result.OK;
+    }
+
+    /** Starts a route with one point. A blank name becomes the stored default "Route n". */
+    public static GuardOrders.Result startRoute(ServerPlayer player, UUID territoryId, String rawName, BlockPos pos) {
+        return edit(player, territoryId, (level, settlement, territory) -> {
+            if (territory.routes().size() >= Limits.ROUTES_PER_TERRITORY) return refuse("limit_routes");
+            String name = routeName(territory, rawName);
+            if (name == null) return refuse("bad_name");
             GuardOrders.Result spot = checkSpot(player, level, settlement, pos);
             if (!spot.success()) return spot;
-            List<BlockPos> patrol = new ArrayList<>(territory.patrol());
-            patrol.add(pos.immutable());
-            GarrisonData.get(level.getServer()).putTerritory(territory.withPatrol(patrol));
+            List<PatrolRoute> routes = new ArrayList<>(territory.routes());
+            routes.add(new PatrolRoute(UUID.randomUUID(), name, List.of(pos.immutable())));
+            GarrisonData.get(level.getServer()).putTerritory(territory.withRoutes(routes));
             return GuardOrders.Result.OK;
         });
     }
 
-    public static GuardOrders.Result removePatrolPoint(ServerPlayer player, UUID territoryId, int index) {
-        return edit(player, territoryId, (level, settlement, territory) -> {
-            if (index < 0 || index >= territory.patrol().size()) return refuse("bad_index");
-            List<BlockPos> patrol = new ArrayList<>(territory.patrol());
-            patrol.remove(index);
-            GarrisonData.get(level.getServer()).putTerritory(territory.withPatrol(patrol));
-            return GuardOrders.Result.OK;
+    /** {@code at} must equal the point at {@code index}, else the client worked from an outdated route. */
+    private static boolean stale(PatrolRoute route, int index, BlockPos at) {
+        return !route.points().get(index).equals(at);
+    }
+
+    public static GuardOrders.Result insertRoutePoint(ServerPlayer player, UUID territoryId, UUID routeId, int after,
+                                                      BlockPos at, BlockPos pos) {
+        return editRoute(player, territoryId, routeId, (level, settlement, territory, route, idx) -> {
+            if (after < 0 || after >= route.points().size()) return refuse("bad_index");
+            if (stale(route, after, at)) return refuse("stale_patrol");
+            if (route.points().size() >= Limits.PATROL_POINTS) return refuse("limit_patrol");
+            if (route.points().contains(pos)) return refuse("duplicate_spot");
+            GuardOrders.Result spot = checkSpot(player, level, settlement, pos);
+            if (!spot.success()) return spot;
+            return putRoute(level, territory, idx, route.insertAfter(after, pos.immutable()));
         });
     }
 
-    public static GuardOrders.Result clearPatrol(ServerPlayer player, UUID territoryId) {
-        return edit(player, territoryId, (level, settlement, territory) -> {
-            GarrisonData.get(level.getServer()).putTerritory(territory.withPatrol(List.of()));
-            return GuardOrders.Result.OK;
+    /** Removes one point; the join rules are {@link io.github.linusx1402.garrison.model.RouteMath#remove}. The last point takes the route with it. */
+    public static GuardOrders.Result removeRoutePoint(ServerPlayer player, UUID territoryId, UUID routeId, int index,
+                                                      BlockPos at) {
+        return editRoute(player, territoryId, routeId, (level, settlement, territory, route, idx) -> {
+            if (index < 0 || index >= route.points().size()) return refuse("bad_index");
+            if (stale(route, index, at)) return refuse("stale_patrol");
+            // The re-appended copy of a removed join point needs no new spot check: its block was valid already.
+            PatrolRoute shrunk = route.removePoint(index);
+            if (shrunk.points().isEmpty()) return dropRoute(level, territory, idx);
+            return putRoute(level, territory, idx, shrunk);
         });
     }
 
-    /** Writes the territory to the baton in the player's hands or inventory; refuses when there is none. */
+    /** Links the last point back to the point at {@code index}. */
+    public static GuardOrders.Result finishRoute(ServerPlayer player, UUID territoryId, UUID routeId, int index, BlockPos at) {
+        return editRoute(player, territoryId, routeId, (level, settlement, territory, route, idx) -> {
+            if (route.points().size() < 2) return refuse("patrol_too_short");
+            if (index < 0 || index >= route.points().size()) return refuse("bad_index");
+            if (stale(route, index, at)) return refuse("stale_patrol");
+            return putRoute(level, territory, idx, route.finish(index));
+        });
+    }
+
+    public static GuardOrders.Result removeRoute(ServerPlayer player, UUID territoryId, UUID routeId) {
+        return editRoute(player, territoryId, routeId, (level, settlement, territory, route, idx) -> dropRoute(level, territory, idx));
+    }
+
+    public static GuardOrders.Result renameRoute(ServerPlayer player, UUID territoryId, UUID routeId, String rawName) {
+        return editRoute(player, territoryId, routeId, (level, settlement, territory, route, idx) -> {
+            String name = cleanName(rawName);
+            if (name == null) return refuse("bad_name");
+            return putRoute(level, territory, idx, route.withName(name));
+        });
+    }
+
+    /** Writes the territory to the orders scroll in the player's hands or inventory; refuses when there is none. */
     public static GuardOrders.Result select(ServerPlayer player, UUID territoryId) {
         return edit(player, territoryId, (level, settlement, territory) -> {
-            ItemStack baton = findBaton(player);
-            if (baton.isEmpty()) return refuse("no_baton");
-            baton.set(ModDataComponents.ACTIVE_TERRITORY.get(), territoryId);
+            ItemStack orders = findOrders(player);
+            if (orders.isEmpty()) return refuse("no_scroll");
+            orders.set(ModDataComponents.ACTIVE_TERRITORY.get(), territoryId);
             return GuardOrders.Result.OK;
         });
     }
 
-    /** Main hand, then off hand, then the first baton anywhere in the inventory; empty when there is none. */
-    public static ItemStack findBaton(ServerPlayer player) {
-        if (player.getMainHandItem().is(ModItems.BATON.get())) return player.getMainHandItem();
-        if (player.getOffhandItem().is(ModItems.BATON.get())) return player.getOffhandItem();
+    /** Main hand, then off hand, then the first orders scroll anywhere in the inventory; empty when there is none. */
+    public static ItemStack findOrders(ServerPlayer player) {
+        if (player.getMainHandItem().is(ModItems.ORDERS_SCROLL.get())) return player.getMainHandItem();
+        if (player.getOffhandItem().is(ModItems.ORDERS_SCROLL.get())) return player.getOffhandItem();
         var inventory = player.getInventory();
         for (int i = 0; i < inventory.getContainerSize(); i++) {
             ItemStack stack = inventory.getItem(i);
-            if (stack.is(ModItems.BATON.get())) return stack;
+            if (stack.is(ModItems.ORDERS_SCROLL.get())) return stack;
         }
         return ItemStack.EMPTY;
     }
 
-    /** The baton in a hand (main first), else empty. */
-    public static ItemStack heldBaton(ServerPlayer player) {
-        if (player.getMainHandItem().is(ModItems.BATON.get())) return player.getMainHandItem();
-        return player.getOffhandItem().is(ModItems.BATON.get()) ? player.getOffhandItem() : ItemStack.EMPTY;
+    /** The orders scroll in a hand (main first), else empty. */
+    public static ItemStack heldOrders(ServerPlayer player) {
+        if (player.getMainHandItem().is(ModItems.ORDERS_SCROLL.get())) return player.getMainHandItem();
+        return player.getOffhandItem().is(ModItems.ORDERS_SCROLL.get()) ? player.getOffhandItem() : ItemStack.EMPTY;
     }
 
-    /** A baton in either hand: what the baton actions require. */
-    public static boolean holdsBaton(ServerPlayer player) {
-        return player.getMainHandItem().is(ModItems.BATON.get()) || player.getOffhandItem().is(ModItems.BATON.get());
+    /** An orders scroll in either hand: what the orders scroll actions require. */
+    public static boolean holdsOrders(ServerPlayer player) {
+        return player.getMainHandItem().is(ModItems.ORDERS_SCROLL.get()) || player.getOffhandItem().is(ModItems.ORDERS_SCROLL.get());
     }
 
     // ---- internals ------------------------------------------------------------------------------------------
@@ -279,7 +383,7 @@ public final class TerritoryService {
         if (minY < level.getMinY() || maxY > level.getMaxY()) return refuse("shape_bounds");
         if (farthest > Limits.SHAPE_DISTANCE_FROM_CENTRE) return refuse("shape_far_centre");
         BlockPos at = player.blockPosition();
-        if (area.distance(at.getX(), at.getY(), at.getZ()) > NetLimits.BATON_REACH) return refuse("shape_far_player");
+        if (area.distance(at.getX(), at.getY(), at.getZ()) > NetLimits.ORDERS_REACH) return refuse("shape_far_player");
         return GuardOrders.Result.OK;
     }
 
@@ -292,13 +396,12 @@ public final class TerritoryService {
         if (Math.abs(pos.getX()) > COORD_LIMIT || Math.abs(pos.getZ()) > COORD_LIMIT
                 || pos.getY() < level.getMinY() || pos.getY() > level.getMaxY()) return refuse("shape_bounds");
         if (settlement.horizontalDistance(pos) > Limits.SHAPE_DISTANCE_FROM_CENTRE) return refuse("shape_far_centre");
-        if (player.distanceToSqr(Vec3.atCenterOf(pos)) > NetLimits.BATON_REACH * NetLimits.BATON_REACH) return refuse("shape_far_player");
+        if (player.distanceToSqr(Vec3.atCenterOf(pos)) > NetLimits.ORDERS_REACH * NetLimits.ORDERS_REACH) return refuse("shape_far_player");
         // Checked before any block read: reading an unloaded chunk would load it.
         if (!level.isLoaded(pos)) return refuse("unloaded");
-        BlockPos below = pos.below();
-        if (pos.getY() <= level.getMinY() || !level.getBlockState(below).isFaceSturdy(level, below, Direction.UP)) return refuse("no_floor");
-        if (!level.getBlockState(pos).getCollisionShape(level, pos).isEmpty()
-                || !level.getBlockState(pos.above()).getCollisionShape(level, pos.above()).isEmpty()) return refuse("no_headroom");
+        if (pos.getY() <= level.getMinY()) return refuse("no_floor");
+        Optional<String> footing = Footing.check(level, pos);
+        if (footing.isPresent()) return refuse(footing.get());
         return GuardOrders.Result.OK;
     }
 

@@ -1,11 +1,13 @@
-package io.github.linusx1402.garrison.client.baton;
+package io.github.linusx1402.garrison.client.orders;
 
 import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.model.AreaEntry;
 import io.github.linusx1402.garrison.model.CircleArea;
+import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.RectArea;
 import io.github.linusx1402.garrison.model.Territory;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import org.jetbrains.annotations.Nullable;
 
@@ -13,22 +15,38 @@ import org.jetbrains.annotations.Nullable;
 public sealed interface Removal {
     record OfPost(Post post) implements Removal {}
 
-    record OfPatrolPoint(int index, BlockPos pos) implements Removal {}
+    record OfPatrolPoint(UUID route, int index, BlockPos pos) implements Removal {}
 
     record OfArea(AreaEntry entry) implements Removal {}
+
+    /** The whole route, when sneaking over one of its points in Remove mode. */
+    record OfRoute(UUID route) implements Removal {}
+
+    /** The route point the crosshair block means (the point's floor or the point's own block), or null. */
+    static @Nullable OfPatrolPoint findPoint(Territory territory, int x, int y, int z) {
+        for (PatrolRoute route : territory.routes()) {
+            for (int i = 0; i < route.points().size(); i++) {
+                if (aims(route.points().get(i), x, y, z)) return new OfPatrolPoint(route.id(), i, route.points().get(i));
+            }
+        }
+        return null;
+    }
 
     /** {@code block} is the block the crosshair hit; points stand on top of it, so one above also matches. */
     static @Nullable Removal find(Territory territory, int x, int y, int z) {
         for (Post post : territory.posts()) {
             if (aims(post.pos(), x, y, z)) return new OfPost(post);
         }
-        for (int i = 0; i < territory.patrol().size(); i++) {
-            if (aims(territory.patrol().get(i), x, y, z)) return new OfPatrolPoint(i, territory.patrol().get(i));
+        for (PatrolRoute route : territory.routes()) {
+            for (int i = 0; i < route.points().size(); i++) {
+                if (aims(route.points().get(i), x, y, z)) return new OfPatrolPoint(route.id(), i, route.points().get(i));
+            }
         }
         AreaEntry best = null;
         double bestVolume = Double.POSITIVE_INFINITY;
         for (AreaEntry entry : territory.areas()) {
-            if (!entry.area().contains(x, y, z)) continue;
+            // A flat area is aimed at by its ground: the block above the aimed one (the spot) counts too.
+            if (!entry.area().contains(x, y, z) && !entry.area().contains(x, y + 1, z)) continue;
             double volume = volume(entry.area());
             if (volume < bestVolume) {
                 best = entry;

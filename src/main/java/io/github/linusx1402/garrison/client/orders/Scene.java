@@ -1,11 +1,11 @@
-package io.github.linusx1402.garrison.client.baton;
+package io.github.linusx1402.garrison.client.orders;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Geometry for one frame in world coordinates: coloured line segments and filled quads. Shapes are built from
- * edges (a box is 12 lines and 6 quads, a cylinder one quad per rim segment), never one quad per block.
+ * edges (a box is 12 lines and 6 quads; cell sets come from {@link CellOutline}: outer edges, merged fill).
  * Plain Java, so the builders are testable without a window.
  */
 public final class Scene {
@@ -54,33 +54,6 @@ public final class Scene {
             quad(fillArgb, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1);
             quad(fillArgb, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0);
             quad(fillArgb, x1, y0, z0, x1, y0, z1, x1, y1, z1, x1, y1, z0);
-        }
-    }
-
-    /**
-     * Upright cylinder around a centre in world space. Rims and a handful of vertical edges are lines; the wall
-     * and both caps are filled (a cap is a fan of degenerate quads).
-     */
-    public void cylinder(double cx, double cz, double radius, double y0, double y1, int segments, int lineArgb, int fillArgb) {
-        double[] px = new double[segments + 1];
-        double[] pz = new double[segments + 1];
-        for (int i = 0; i <= segments; i++) {
-            double a = 2 * Math.PI * (i % segments) / segments;
-            px[i] = cx + Math.cos(a) * radius;
-            pz[i] = cz + Math.sin(a) * radius;
-        }
-        int verticalEvery = Math.max(1, segments / 8);
-        for (int i = 0; i < segments; i++) {
-            if (lineArgb != 0) {
-                line(px[i], y0, pz[i], px[i + 1], y0, pz[i + 1], lineArgb);
-                line(px[i], y1, pz[i], px[i + 1], y1, pz[i + 1], lineArgb);
-                if (i % verticalEvery == 0) line(px[i], y0, pz[i], px[i], y1, pz[i], lineArgb);
-            }
-            if (fillArgb != 0) {
-                quad(fillArgb, px[i], y0, pz[i], px[i + 1], y0, pz[i + 1], px[i + 1], y1, pz[i + 1], px[i], y1, pz[i]);
-                quad(fillArgb, cx, y0, cz, px[i], y0, pz[i], px[i + 1], y0, pz[i + 1], px[i + 1], y0, pz[i + 1]);
-                quad(fillArgb, cx, y1, cz, px[i], y1, pz[i], px[i + 1], y1, pz[i + 1], px[i + 1], y1, pz[i + 1]);
-            }
         }
     }
 }
