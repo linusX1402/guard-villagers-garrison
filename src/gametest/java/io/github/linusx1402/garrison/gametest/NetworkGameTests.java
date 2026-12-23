@@ -223,7 +223,7 @@ public final class NetworkGameTests {
     }
 
     private static void hold(ServerPlayer player) {
-        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.BATON.get()));
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.ORDERS_SCROLL.get()));
     }
 
     private static void board(ServerPlayer player, BlockPos pos, BoardAction action) {
@@ -400,7 +400,7 @@ public final class NetworkGameTests {
         a.check(a.data().territory(created.id()).orElseThrow().name().equals("Gate"), "renamed");
 
         // Select writes the orders scroll in the inventory (not only the hand).
-        owner.getInventory().setItem(20, new ItemStack(ModItems.BATON.get()));
+        owner.getInventory().setItem(20, new ItemStack(ModItems.ORDERS_SCROLL.get()));
         accepted(a, inbox, "select", () -> board(owner, board, new BoardAction.SelectTerritory(created.id())));
         a.check(created.id().equals(owner.getInventory().getItem(20).get(ModDataComponents.ACTIVE_TERRITORY.get())), "orders scroll stores the territory");
 
@@ -409,7 +409,7 @@ public final class NetworkGameTests {
         a.data().putTerritory(a.data().territory(created.id()).orElseThrow().withPosts(List.of(new Post(postId, a.at(4, 4)))));
         Guard area = a.guard(a.at(5, 0), commandedBy(owner).withRole(GuardRole.AREA).withTerritoryId(Optional.of(created.id())));
         Guard post = a.guard(a.at(6, 0), commandedBy(owner).withRole(GuardRole.POST).withTerritoryId(Optional.of(created.id())).withPostId(Optional.of(postId)));
-        owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.BATON.get()));
+        owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.ORDERS_SCROLL.get()));
         a.check(TerritoryService.removePost(owner, created.id(), postId).success(), "post removed");
         a.check(duty(post).role() == GuardRole.AREA && duty(post).postId().isEmpty() && duty(post).territoryId().equals(Optional.of(created.id())),
                 "removing a post leaves the guard an area guard of the territory");

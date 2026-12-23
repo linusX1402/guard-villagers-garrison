@@ -49,7 +49,7 @@ public final class OrdersEvents {
     @SubscribeEvent
     static void onUse(InputEvent.InteractionKeyMappingTriggered event) {
         Minecraft mc = Minecraft.getInstance();
-        if (!event.isUseItem() || mc.player == null || !mc.player.getItemInHand(event.getHand()).is(ModItems.BATON.get())) return;
+        if (!event.isUseItem() || mc.player == null || !mc.player.getItemInHand(event.getHand()).is(ModItems.ORDERS_SCROLL.get())) return;
         if (OrdersClient.INSTANCE.onUse(mc.getDeltaTracker().getGameTimeDeltaPartialTick(false))) {
             event.setCanceled(true);
             event.setSwingHand(false);

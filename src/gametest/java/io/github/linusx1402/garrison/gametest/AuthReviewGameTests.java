@@ -579,7 +579,7 @@ public final class AuthReviewGameTests {
         Settlement settlement = data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)));
         Territory t = Territory.create(UUID.randomUUID(), "T", settlement.id(), p.getUUID());
         data(helper).putTerritory(t);
-        p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.BATON.get()));
+        p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.ORDERS_SCROLL.get()));
         p.getMainHandItem().set(ModDataComponents.ACTIVE_TERRITORY.get(), t.id());
         Guard guard = guard(helper, GuardDuty.UNASSIGNED);
         Vec3 spot = guard.position();

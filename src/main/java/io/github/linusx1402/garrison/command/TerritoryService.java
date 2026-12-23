@@ -195,25 +195,25 @@ public final class TerritoryService {
 
     /** Main hand, then off hand, then the first orders scroll anywhere in the inventory; empty when there is none. */
     public static ItemStack findOrders(ServerPlayer player) {
-        if (player.getMainHandItem().is(ModItems.BATON.get())) return player.getMainHandItem();
-        if (player.getOffhandItem().is(ModItems.BATON.get())) return player.getOffhandItem();
+        if (player.getMainHandItem().is(ModItems.ORDERS_SCROLL.get())) return player.getMainHandItem();
+        if (player.getOffhandItem().is(ModItems.ORDERS_SCROLL.get())) return player.getOffhandItem();
         var inventory = player.getInventory();
         for (int i = 0; i < inventory.getContainerSize(); i++) {
             ItemStack stack = inventory.getItem(i);
-            if (stack.is(ModItems.BATON.get())) return stack;
+            if (stack.is(ModItems.ORDERS_SCROLL.get())) return stack;
         }
         return ItemStack.EMPTY;
     }
 
     /** The orders scroll in a hand (main first), else empty. */
     public static ItemStack heldOrders(ServerPlayer player) {
-        if (player.getMainHandItem().is(ModItems.BATON.get())) return player.getMainHandItem();
-        return player.getOffhandItem().is(ModItems.BATON.get()) ? player.getOffhandItem() : ItemStack.EMPTY;
+        if (player.getMainHandItem().is(ModItems.ORDERS_SCROLL.get())) return player.getMainHandItem();
+        return player.getOffhandItem().is(ModItems.ORDERS_SCROLL.get()) ? player.getOffhandItem() : ItemStack.EMPTY;
     }
 
     /** An orders scroll in either hand: what the orders scroll actions require. */
     public static boolean holdsOrders(ServerPlayer player) {
-        return player.getMainHandItem().is(ModItems.BATON.get()) || player.getOffhandItem().is(ModItems.BATON.get());
+        return player.getMainHandItem().is(ModItems.ORDERS_SCROLL.get()) || player.getOffhandItem().is(ModItems.ORDERS_SCROLL.get());
     }
 
     // ---- internals ------------------------------------------------------------------------------------------

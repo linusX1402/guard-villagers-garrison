@@ -32,7 +32,7 @@ public final class GuardInteractionEvents {
 
     static Gesture gesture(Player player) {
         ItemStack held = player.getMainHandItem();
-        boolean orders = held.is(ModItems.BATON.get());
+        boolean orders = held.is(ModItems.ORDERS_SCROLL.get());
         if (orders && !player.isShiftKeyDown()) return Gesture.ASSIGN;
         if (player.isShiftKeyDown() && (orders || held.isEmpty())) return Gesture.ORDERS;
         return Gesture.NONE;

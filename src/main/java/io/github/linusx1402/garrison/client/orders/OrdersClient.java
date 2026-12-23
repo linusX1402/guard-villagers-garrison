@@ -79,8 +79,8 @@ public final class OrdersClient implements ClientListener {
         LocalPlayer player = Minecraft.getInstance().player;
         if (player == null) return null;
         InteractionHand hand;
-        if (player.getMainHandItem().is(ModItems.BATON.get())) hand = InteractionHand.MAIN_HAND;
-        else if (player.getOffhandItem().is(ModItems.BATON.get())) hand = InteractionHand.OFF_HAND;
+        if (player.getMainHandItem().is(ModItems.ORDERS_SCROLL.get())) hand = InteractionHand.MAIN_HAND;
+        else if (player.getOffhandItem().is(ModItems.ORDERS_SCROLL.get())) hand = InteractionHand.OFF_HAND;
         else return null;
         ItemStack stack = player.getItemInHand(hand);
         UUID id = stack.get(ModDataComponents.ACTIVE_TERRITORY.get());

@@ -304,7 +304,7 @@ public final class ReleaseGameTests {
             check(board(hero, new BoardAction.CreateTerritory("North Gate")), "create a territory");
             territory = data().territoriesOf(settlement.id()).iterator().next().id();
             hero.getInventory().clearContent();
-            hero.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.BATON.get()));
+            hero.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.ORDERS_SCROLL.get()));
             check(board(hero, new BoardAction.SelectTerritory(territory)), "put it on the orders scroll");
             int y = centre.getY();
             check(orders(hero, new OrdersAction.AddArea(RectArea.of(at(10, 0).getX(), y, at(0, 10).getZ(), at(18, 0).getX(), y + 4, at(0, 18).getZ()))), "first area");
@@ -326,7 +326,7 @@ public final class ReleaseGameTests {
         /** The rival holds the rank too, so every refusal here is about whose guards and territories they are. */
         private void twoPlayers() {
             data().updateStanding(rival.getUUID(), s -> s.withCommander(true));
-            rival.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.BATON.get()));
+            rival.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.ORDERS_SCROLL.get()));
             areaGuard.setPos(at(3, 3).getX() + 0.5, centre.getY(), at(3, 3).getZ() + 0.5);
             check(rivalMay() == 0, "a stranger changes nothing, " + rivalMay());
             check(board(hero, new BoardAction.AddTrust("storyrival")), "trust by name");

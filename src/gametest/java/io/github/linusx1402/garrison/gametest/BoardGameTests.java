@@ -13,6 +13,10 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestData;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeType;
+import java.util.List;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -29,6 +33,7 @@ public final class BoardGameTests {
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         register(event, "boards_join_or_split", BoardGameTests::boardsJoinOrSplit);
         register(event, "orders_component", BoardGameTests::ordersComponent);
+        register(event, "orders_scroll_recipe", BoardGameTests::ordersScrollRecipe);
     }
 
     private static void register(RegisterGameTestsEvent event, String name, Consumer<GameTestHelper> body) {
@@ -63,11 +68,36 @@ public final class BoardGameTests {
     }
 
     private static void ordersComponent(GameTestHelper helper) {
-        ItemStack orders = new ItemStack(ModItems.BATON.get());
+        ItemStack orders = new ItemStack(ModItems.ORDERS_SCROLL.get());
         helper.assertTrue(orders.getMaxStackSize() == 1, "orders scroll stacks to 1");
         UUID id = UUID.randomUUID();
         orders.set(ModDataComponents.ACTIVE_TERRITORY.get(), id);
         helper.assertTrue(id.equals(orders.get(ModDataComponents.ACTIVE_TERRITORY.get())), "active_territory stored");
+        helper.succeed();
+    }
+
+    private static void ordersScrollRecipe(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var manager = level.getServer().getRecipeManager();
+        ItemStack paper = new ItemStack(Items.PAPER);
+        ItemStack string = new ItemStack(Items.STRING);
+        ItemStack ink = new ItemStack(Items.INK_SAC);
+        List<List<ItemStack>> layouts = List.of(
+                List.of(paper, paper, string, ink), List.of(ink, string, paper, paper),
+                List.of(paper, ink, paper, string), List.of(string, paper, ink, paper));
+        for (List<ItemStack> layout : layouts) {
+            var input = CraftingInput.of(2, 2, layout);
+            var holder = manager.getRecipeFor(RecipeType.CRAFTING, input, level);
+            helper.assertTrue(holder.isPresent(), "paper, paper, string, ink sac craft in any order");
+            ItemStack out = holder.get().value().assemble(input);
+            helper.assertTrue(out.is(ModItems.ORDERS_SCROLL.get()) && out.getCount() == 1, "recipe yields 1 orders scroll");
+        }
+        helper.assertTrue(manager.getRecipeFor(RecipeType.CRAFTING,
+                CraftingInput.of(2, 2, List.of(paper, string, ink, ItemStack.EMPTY)), level).isEmpty(),
+                "one paper is not enough");
+        helper.assertTrue(net.minecraft.core.registries.BuiltInRegistries.ITEM
+                .getOptional(Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "baton")).isEmpty(),
+                "the old baton id is not registered");
         helper.succeed();
     }
 }

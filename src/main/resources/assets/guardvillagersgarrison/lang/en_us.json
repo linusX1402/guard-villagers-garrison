@@ -30,7 +30,7 @@
   "commands.guardvillagersgarrison.territory.not_near": "There is no settlement within %s blocks of this position. Add the position of the settlement, as shown by /garrison territory list.",
 
   "block.guardvillagersgarrison.garrison_board": "Garrison Board",
-  "item.guardvillagersgarrison.baton": "Commander's Baton",
+  "item.guardvillagersgarrison.orders_scroll": "Garrison Orders",
   "itemGroup.guardvillagersgarrison": "Guard Villagers: Garrison",
 
   "message.guardvillagersgarrison.net.rate_limited": "You are doing that too fast.",
@@ -40,8 +40,8 @@
   "message.guardvillagersgarrison.net.not_listed": "That guard is not part of this board's settlement.",
   "message.guardvillagersgarrison.net.unknown_territory": "That territory no longer exists.",
   "message.guardvillagersgarrison.net.foreign_territory": "That territory belongs to another settlement.",
-  "message.guardvillagersgarrison.net.no_orders": "Hold a baton to do that.",
-  "message.guardvillagersgarrison.net.no_active_territory": "Select a territory for the baton at a Garrison Board first.",
+  "message.guardvillagersgarrison.net.no_orders": "Hold your Garrison Orders to do that.",
+  "message.guardvillagersgarrison.net.no_active_territory": "Select a territory for your Garrison Orders at a Garrison Board first.",
   "message.guardvillagersgarrison.net.assigned": "Guard assigned.",
   "message.guardvillagersgarrison.net.no_orders": "You cannot give orders to this guard.",
   "message.guardvillagersgarrison.net.rank_not_ready": "You do not meet the requirements for the commander rank yet.",
@@ -296,8 +296,8 @@
   "screen.guardvillagersgarrison.board.help.about.requires": "Needs Guard Villagers 6.x.",
   "screen.guardvillagersgarrison.board.help.role_narration": "%1$s: %2$s",
 
-  "key.category.guardvillagersgarrison.orders": "Garrison Baton",
-  "key.guardvillagersgarrison.orders_height": "Baton: adjust height (hold, then scroll)",
+  "key.category.guardvillagersgarrison.orders": "Garrison Orders",
+  "key.guardvillagersgarrison.orders_height": "Garrison Orders: adjust height (hold, then scroll)",
   "message.guardvillagersgarrison.orders.hint": "Select a territory at a Garrison Board first (commanders only).",
   "message.guardvillagersgarrison.orders.aim": "Aim at a block.",
   "message.guardvillagersgarrison.orders.nothing_there": "Nothing to remove there.",

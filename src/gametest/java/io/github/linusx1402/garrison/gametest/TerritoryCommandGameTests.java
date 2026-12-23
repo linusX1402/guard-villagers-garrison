@@ -196,7 +196,7 @@ public final class TerritoryCommandGameTests {
         Guard bystander = guard(helper, owner, other);
 
         // The owner's client draws the territory through the orders; it must hear about the deletion at once.
-        ItemStack orders = new ItemStack(ModItems.BATON.get());
+        ItemStack orders = new ItemStack(ModItems.ORDERS_SCROLL.get());
         orders.set(ModDataComponents.ACTIVE_TERRITORY.get(), target.id());
         List<CustomPacketPayload> sent = new ArrayList<>();
         GarrisonNetwork.intercept(owner.getUUID(), sent::add);
