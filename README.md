@@ -18,14 +18,28 @@ this add-on. We wait for a fix there. Guard Villagers and this add-on must be in
 2. Complete one defence service: win a raid, or kill 25 hostile mobs inside settlements.
 3. Confirm the rank at a Garrison Board. It is permanent and counts everywhere.
 
+The board's Standing page shows this as a ladder with a check for each step (reputation, defence service, commander) and says what to do next.
+Once everything is checked, a Confirm rank button appears there.
+
+To recruit a guard, right-click it while holding a sword. A guard converted this way is yours, and you can open its inventory right away.
 Without the rank you can still tell guards you recruited yourself to follow, stay or make a place their home.
+Ringing a village bell makes your nearby guards follow you; ringing it again sends them back to their duty. Guards of another commander ignore your bell.
 Guards without orders stay around their village.
 
 ## Garrison Board
 
-Craft it from 6 planks, 2 paper and an iron sword (sword in the middle, paper beside it). Right-click it to see your standing, the guards,
-the territories and your trust list. Place it in a village to manage that village, or anywhere else, such as a castle,
+Craft it from 6 planks, 2 paper and an iron sword (sword in the middle, paper beside it). Right-click it to open an overview with five cards:
+Standing (reputation, rank and the next step), Guards (the list, orders and assignments), Territories (areas, posts and patrol points),
+Trust (players who may command your guards) and Help. Each page has a back button. The Help page is an in-game guide: how to earn the rank, recruiting and the bell, the baton, guard roles and trust. Place it in a village to manage that village, or anywhere else, such as a castle,
 to found a settlement of its own.
+
+The overview and the Standing page list your recent activity in that settlement: the last 8 events, such as trading, curing, killing hostile mobs, or hurting a villager, each with its reputation change and age. Repeats of the same kind within five minutes of play merge into one entry ("x3"). Only you see your own list, and operator commands do not appear in it.
+
+Sneak + right-click a guard, or pick it on the Guards page, to open its orders as command cards: follow, stay, set home, assign, rename and release. Assign, Rename and Release open their own page with a back arrow. Without the rank you only get the simple cards (follow, stay, set home).
+
+The guard screens show a 3D preview of the guard with its armour, weapon and shield, gently idling. It is on the Guard Orders screen, and on the Guards page when the window is tall enough. It is only a picture and also works for guards that are not loaded on your client.
+
+The Territories page also shows a map of the selected territory (all territories when none is selected): areas, guard posts, patrol routes, the settlement centre and you, with tooltips and a legend. It is read-only; use the baton to change a territory. Scroll down to see it; it appears once it fits fully on screen.
 
 Players you trust may command all your guards and edit all your territories. They need the rank too.
 
@@ -63,6 +77,7 @@ All need operator permission (cheats in singleplayer).
 ## Known limits
 
 - Only loaded guards are listed.
+- The territory map only shows terrain from chunks your client has loaded, within 192 blocks of the settlement centre. Unloaded parts stay blank paper.
 - Guards never teleport home. One left more than 160 blocks from its assignment waits there until you fetch it or give it new orders.
 - Trust covers all your guards and territories; it cannot be limited to some.
 - When a territory is deleted, its loaded guards go to the centre of the settlement. Unloaded ones go back to the home they had before.
@@ -79,6 +94,8 @@ Needs JDK 25.
 ```
 
 `runClientBackground` is for automated checks while you work. It has its own worlds and options in `runs/clientBackground`.
+
+To screenshot the UI at two window sizes, put a line such as `m1 myworld` into `runs/clientBackground/uishots.txt` and start `runClientBackground`. The driver (`UiShotDriver`) runs once, writes the pictures and quits.
 
 Guard Villagers is fetched from Modrinth Maven and is never bundled. Design decisions are in `DECISIONS.md`,
 placeholder textures in `TODO.md`.

@@ -1,10 +1,12 @@
 package io.github.linusx1402.garrison.client.screen;
 
+import io.github.linusx1402.garrison.client.screen.widget.IconButton;
+import io.github.linusx1402.garrison.client.screen.widget.Swatch;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -12,7 +14,22 @@ import org.jspecify.annotations.Nullable;
  * vanilla. Only the visible rows exist as widgets; the offset lives in the screen's map and survives rebuilds.
  */
 final class ScrollList {
-    record Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, boolean selected, Runnable onSelect) {
+    record Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
+               boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape) {
+        Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
+            boolean selected, Runnable onSelect) {
+            this(lines, tooltip, icon, item, badge, selected, onSelect, 0, null);
+        }
+
+        /** A row with a coloured shape swatch in place of an icon. */
+        Row(List<Component> lines, List<Component> tooltip, Swatch.Shape shape, int colour, boolean selected, Runnable onSelect) {
+            this(lines, tooltip, null, null, null, selected, onSelect, colour, shape);
+        }
+
+        Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, boolean selected, Runnable onSelect) {
+            this(lines, tooltip, icon, null, null, selected, onSelect);
+        }
+
         Component narration() {
             Component all = lines.get(0);
             for (int i = 1; i < lines.size(); i++) all = Component.translatable("screen.guardvillagersgarrison.row_narration", all, lines.get(i));
@@ -20,7 +37,7 @@ final class ScrollList {
         }
     }
 
-    private static final int ARROW_W = 11;
+    private static final int ARROW_W = 12;
 
     private final String key;
     private final Map<String, Integer> offsets;
@@ -73,13 +90,11 @@ final class ScrollList {
             host.add(new RowButton(x, y + i * rowH, rw, rowH - 1, row, host.font(), b -> row.onSelect().run()));
         }
         if (scrollable) {
-            Button up = Button.builder(Component.literal("^"), b -> scrollBy(-1, host))
-                    .bounds(x + rw + 1, y, ARROW_W - 1, 12)
-                    .createNarration(s -> Component.translatable("screen.guardvillagersgarrison.scroll_up")).build();
+            Component upLabel = Component.translatable("screen.guardvillagersgarrison.scroll_up");
+            Component downLabel = Component.translatable("screen.guardvillagersgarrison.scroll_down");
+            IconButton up = new IconButton(IconButton.Kind.SCROLL_UP, x + rw + 2, y, ARROW_W - 2, upLabel, b -> scrollBy(-1, host));
             up.active = offset > 0;
-            Button down = Button.builder(Component.literal("v"), b -> scrollBy(1, host))
-                    .bounds(x + rw + 1, y + h - 12, ARROW_W - 1, 12)
-                    .createNarration(s -> Component.translatable("screen.guardvillagersgarrison.scroll_down")).build();
+            IconButton down = new IconButton(IconButton.Kind.SCROLL_DOWN, x + rw + 2, y + h - (ARROW_W - 2), ARROW_W - 2, downLabel, b -> scrollBy(1, host));
             down.active = offset + visible() < rows.size();
             host.add(up);
             host.add(down);

@@ -1,0 +1,84 @@
+package io.github.linusx1402.garrison.client.screen;
+
+import io.github.linusx1402.garrison.network.BoardAction;
+import io.github.linusx1402.garrison.network.BoardActionPayload;
+import io.github.linusx1402.garrison.network.BoardSnapshot;
+import io.github.linusx1402.garrison.network.BoardViewPayload;
+import java.util.UUID;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
+/**
+ * What the board pages share: the newest snapshot, the layout box of the content, the state that survives a
+ * rebuild (selections, typed names) and the ways to act. One instance lives as long as the {@link BoardScreen}.
+ */
+final class BoardContext {
+    static final String K = "screen.guardvillagersgarrison.board.";
+
+    private final BoardScreen screen;
+    BoardViewPayload view;
+    Integer selectedGuard;
+    UUID selectedTerritory;
+    final GuardPanel.State guardState = new GuardPanel.State();
+    String createName = "";
+    String renameName = "";
+    String trustName = "";
+    boolean confirmDelete;
+    /** The territory map's terrain image: lives with the screen, closed in {@code removed()}. */
+    final io.github.linusx1402.garrison.client.screen.map.MapTerrain terrain = new io.github.linusx1402.garrison.client.screen.map.MapTerrain();
+
+    BoardContext(BoardScreen screen, BoardViewPayload view) {
+        this.screen = screen;
+        this.view = view;
+    }
+
+    BoardSnapshot snap() {
+        return view.snapshot();
+    }
+
+    /** The screen as widget host. */
+    Host host() {
+        return screen;
+    }
+
+    GarrisonScreen screen() {
+        return screen;
+    }
+
+    void act(BoardAction action) {
+        screen.send(new BoardActionPayload(view.boardPos(), action));
+    }
+
+    void send(CustomPacketPayload payload) {
+        screen.send(payload);
+    }
+
+    void open(BoardScreen.Page page) {
+        screen.open(page);
+    }
+
+    // ---- layout box of the content (screen pixels, before content scrolling)
+
+    int x() {
+        return screen.cx;
+    }
+
+    int w() {
+        return screen.cw;
+    }
+
+    int top() {
+        return screen.contentTop;
+    }
+
+    int listW() {
+        return w() * 45 / 100;
+    }
+
+    int detailX() {
+        return x() + listW() + 6;
+    }
+
+    int detailW() {
+        return w() - listW() - 6;
+    }
+}

@@ -1,0 +1,447 @@
+package io.github.linusx1402.garrison.client.screen.map;
+
+import io.github.linusx1402.garrison.client.screen.TerritoryColours;
+import io.github.linusx1402.garrison.client.screen.Theme;
+import io.github.linusx1402.garrison.client.screen.widget.Swatch;
+import io.github.linusx1402.garrison.model.AreaEntry;
+import io.github.linusx1402.garrison.model.CircleArea;
+import io.github.linusx1402.garrison.model.Post;
+import io.github.linusx1402.garrison.model.RectArea;
+import io.github.linusx1402.garrison.network.TerritoryEntry;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.narration.NarratedElementType;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+
+/**
+ * A read-only cartography-table preview of the settlement: vanilla map paper, the sampled terrain and the
+ * territories on top (areas as translucent fills with an outline, posts, the patrol route, the settlement centre and
+ * the player). The selected territory is drawn last and fully opaque, the others dimmer. Not interactive except for
+ * a tooltip under the mouse; editing stays with the baton. The view is zoomed to the territories (plus the centre);
+ * a legend sits below the map and wraps inside its width.
+ */
+public final class TerritoryMapWidget extends AbstractWidget {
+    private static final String K = "screen.guardvillagersgarrison.board.map.";
+    private static final Identifier PAPER = Identifier.withDefaultNamespace("textures/map/map_background.png");
+    private static final int PAPER_SIZE = 64;
+
+    private static final int FILL_SELECTED = 0x55;
+    private static final int FILL_DIM = 0x30;
+    private static final int HIT = 3;
+
+    private static final int ROW_H = 10;
+    private static final int LEGEND_GAP = 2;
+    /** Space around the territories in the zoomed view, in blocks, and the least the view may show. */
+    private static final int MARGIN = 8;
+    private static final int MIN_SPAN = 48;
+    private static final int DARK_DIM = 0xB0;
+    /** About 45 % opacity for the patrol routes and dots of the territories that are not selected. */
+    private static final int DIM_ALPHA = 0x73;
+
+    private final Font font;
+    private final MapTerrain terrain;
+    private final List<TerritoryEntry> territories;
+    private final int selected;
+    private final BlockPos centre;
+    private final int size;
+    private final List<Legend> legend;
+
+    private MapProjection projection;
+    private MapProjection.View view;
+    private int ix;
+    private int iy;
+    private int in;
+
+    private enum Mark { AREAS, POST, PATROL }
+
+    private record Legend(Mark mark, Component text, int width) {}
+
+    /**
+     * @param size the side of the square map in screen pixels; the widget is {@link #heightFor} high
+     * @param selected index of the selected territory in {@code territories}, or -1
+     */
+    public TerritoryMapWidget(Font font, int x, int y, int size, MapTerrain terrain, List<TerritoryEntry> territories, int selected, BlockPos centre) {
+        super(x, y, size, size + legendHeight(font, size), Component.translatable(K + "title"));
+        this.font = font;
+        this.terrain = terrain;
+        this.territories = territories;
+        this.selected = selected;
+        this.centre = centre;
+        this.size = size;
+        this.legend = legendItems(font);
+        // Not clickable and not focusable; the tooltip does its own hit test and does not need isMouseOver.
+        this.active = false;
+    }
+
+    /** Height of a map of this side with its legend (the legend wraps inside the map's width). */
+    public static int heightFor(Font font, int size) {
+        return size + legendHeight(font, size);
+    }
+
+    private static int legendHeight(Font font, int size) {
+        return LEGEND_GAP + legendRows(legendItems(font), size) * ROW_H;
+    }
+
+    /** Paper border width for a map of this size. */
+    private int inset() {
+        return Math.max(3, size / 16);
+    }
+
+    @Override
+    protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
+        int x = getX();
+        int y = getY();
+        g.blit(GuiPipeline.TEXTURED, PAPER, x, y, 0.0F, 0.0F, size, size, PAPER_SIZE, PAPER_SIZE, PAPER_SIZE, PAPER_SIZE);
+        int inset = inset();
+        ix = x + inset;
+        iy = y + inset;
+        in = size - 2 * inset;
+        var level = Minecraft.getInstance().level;
+        if (level != null) {
+            projection = terrain.update(level, centre);
+            view = fit();
+            int region = view.span() / projection.blocksPerPixel();
+            g.blit(GuiPipeline.TEXTURED, MapTexture.ID, ix, iy, (float) projection.pixelX(view.minX()), (float) projection.pixelZ(view.minZ()),
+                    in, in, region, region, projection.size(), projection.size());
+            g.enableScissor(ix, iy, ix + in, iy + in);
+            overlays(g);
+            g.disableScissor();
+            tooltip(g);
+        }
+        legend(g, y + size + LEGEND_GAP);
+    }
+
+    /**
+     * The part of the sampled square that is shown: the selected territory (areas, posts, patrol points) plus a margin,
+     * or with nothing selected every territory and the centre.
+     */
+    private MapProjection.View fit() {
+        MapProjection.Box box = new MapProjection.Box();
+        if (selected >= 0 && selected < territories.size()) {
+            include(box, territories.get(selected));
+        } else {
+            box.include(centre.getX(), centre.getZ());
+            for (TerritoryEntry entry : territories) include(box, entry);
+        }
+        return projection.view(box, MARGIN, MIN_SPAN);
+    }
+
+    private static void include(MapProjection.Box box, TerritoryEntry entry) {
+        var t = entry.territory();
+        for (AreaEntry a : t.areas()) {
+            int[] b = a.area().bounds();
+            box.include(b[0], b[2]);
+            box.include(b[3], b[5]);
+        }
+        for (Post p : t.posts()) box.include(p.pos().getX(), p.pos().getZ());
+        for (BlockPos p : t.patrol()) box.include(p.getX(), p.getZ());
+    }
+
+    /**
+     * Screen position of a world column on the map as drawn last frame ({x, y}), or null before the first draw. For
+     * tests and shot drivers that need to put the mouse on a marker.
+     */
+    public int[] screenOf(double worldX, double worldZ) {
+        if (view == null) return null;
+        int left = getX() + inset();
+        int top = getY() + inset();
+        return new int[] {left + (int) Math.round(view.fractionX(worldX) * in), top + (int) Math.round(view.fractionZ(worldZ) * in)};
+    }
+
+    // ---- overlays
+
+    private void overlays(GuiGraphicsExtractor g) {
+        for (int i = 0; i < territories.size(); i++) {
+            if (i != selected) territory(g, i, false);
+        }
+        if (selected >= 0 && selected < territories.size()) territory(g, selected, true);
+        sprite(g, Theme.MAP_CENTRE, centre.getX() + 0.5, centre.getZ() + 0.5, 7, 1.0F);
+        var player = Minecraft.getInstance().player;
+        if (player != null) {
+            int px = screenX(player.getX());
+            int py = screenZ(player.getZ());
+            g.fill(px - 2, py - 2, px + 3, py + 3, TerritoryColours.OUTLINE);
+            g.fill(px - 1, py - 1, px + 2, py + 2, 0xFFFFFFFF);
+        }
+    }
+
+    private void territory(GuiGraphicsExtractor g, int index, boolean top) {
+        var t = territories.get(index).territory();
+        int colour = TerritoryColours.of(index);
+        int fill = TerritoryColours.withAlpha(colour, top ? FILL_SELECTED : FILL_DIM);
+        int dark = top ? TerritoryColours.OUTLINE : TerritoryColours.withAlpha(TerritoryColours.OUTLINE, DARK_DIM);
+        int routeDark = top ? TerritoryColours.OUTLINE : TerritoryColours.withAlpha(TerritoryColours.OUTLINE, DIM_ALPHA);
+        float alpha = top ? 1.0F : DIM_ALPHA / 255.0F;
+        for (AreaEntry entry : t.areas()) area(g, entry, fill, top ? colour : TerritoryColours.withAlpha(colour, 0xCC), dark);
+        List<BlockPos> patrol = t.patrol();
+        // Solid route drawn through masks, so a translucent (dim) route has the same alpha along its whole length.
+        boolean[] core = new boolean[in * in];
+        boolean[] edge = new boolean[in * in];
+        for (int i = 1; i < patrol.size(); i++) {
+            BlockPos a = patrol.get(i - 1);
+            BlockPos b = patrol.get(i);
+            int x0 = screenX(a.getX() + 0.5);
+            int z0 = screenZ(a.getZ() + 0.5);
+            int x1 = screenX(b.getX() + 0.5);
+            int z1 = screenZ(b.getZ() + 0.5);
+            route(core, in, ix, iy, x0, z0, x1, z1, top ? -1 : 0, top ? 2 : 2);
+            route(edge, in, ix, iy, x0, z0, x1, z1, top ? -2 : -1, top ? 3 : 3);
+        }
+        paint(g, edge, core, in, ix, iy, routeDark);
+        paint(g, core, null, in, ix, iy, top ? colour : TerritoryColours.withAlpha(colour, DIM_ALPHA));
+        for (BlockPos p : patrol) sprite(g, Theme.MAP_PATROL, p.getX() + 0.5, p.getZ() + 0.5, top ? 5 : 4, alpha);
+        for (Post p : t.posts()) sprite(g, Theme.MAP_POST, p.pos().getX() + 0.5, p.pos().getZ() + 0.5, 7, alpha);
+    }
+
+    /**
+     * Fills the area row by row (exact for rectangles, per-row spans for circles), draws a 1 px outline in the
+     * territory colour on its edge pixels and a 1 px dark outline just outside them. The rows just above and below the
+     * map are computed too, so an area running off the map gets no outline at the map edge.
+     */
+    private void area(GuiGraphicsExtractor g, AreaEntry entry, int fill, int line, int dark) {
+        int rows = in + 2;
+        int[] lo = new int[rows];
+        int[] hi = new int[rows];
+        for (int i = 0; i < rows; i++) {
+            int blockZ = view.blockZ((i - 1 + 0.5) / in);
+            int[] span = MapAreaSpans.span(entry.area(), blockZ);
+            if (span == null) continue;
+            int a = ix + (int) Math.round(view.fractionX(span[0]) * in);
+            int b = ix + (int) Math.round(view.fractionX(span[1]) * in);
+            lo[i] = a;
+            hi[i] = Math.max(b, a + 1);
+        }
+        // Fill: runs of rows with the same span in one call.
+        for (int i = 1; i <= in; i++) {
+            if (hi[i] <= lo[i]) continue;
+            int end = i + 1;
+            while (end <= in && lo[end] == lo[i] && hi[end] == hi[i]) end++;
+            g.fill(Math.max(ix, lo[i]), iy + i - 1, Math.min(ix + in, hi[i]), iy + end - 1, fill);
+            i = end - 1;
+        }
+        // Outline: a covered pixel with an uncovered neighbour is edge (colour); an uncovered one next to a covered one is dark.
+        for (int i = 1; i <= in; i++) {
+            if (hi[i - 1] <= lo[i - 1] && hi[i] <= lo[i] && hi[i + 1] <= lo[i + 1]) continue;
+            int from = Math.min(lo[i], Math.min(lo[i - 1], lo[i + 1])) - 1;
+            int to = Math.max(hi[i], Math.max(hi[i - 1], hi[i + 1])) + 1;
+            from = Math.max(ix, from);
+            to = Math.min(ix + in, to);
+            int y = iy + i - 1;
+            int runStart = from;
+            int runKind = 0;
+            for (int x = from; x <= to; x++) {
+                int kind = 0;
+                if (x < to) {
+                    boolean c = covered(lo, hi, i, x);
+                    boolean n = covered(lo, hi, i, x - 1) || covered(lo, hi, i, x + 1) || covered(lo, hi, i - 1, x) || covered(lo, hi, i + 1, x);
+                    boolean all = covered(lo, hi, i, x - 1) && covered(lo, hi, i, x + 1) && covered(lo, hi, i - 1, x) && covered(lo, hi, i + 1, x);
+                    kind = c ? (all ? 0 : 1) : (n ? 2 : 0);
+                }
+                if (kind != runKind) {
+                    if (runKind != 0) g.fill(runStart, y, x, y + 1, runKind == 1 ? line : dark);
+                    runStart = x;
+                    runKind = kind;
+                }
+            }
+        }
+    }
+
+    private static boolean covered(int[] lo, int[] hi, int row, int x) {
+        return row >= 0 && row < lo.length && x >= lo[row] && x < hi[row];
+    }
+
+    /**
+     * Marks the pixels of a line between two screen points (Bresenham) in {@code mask}, a grid {@code w} wide whose
+     * top-left is the screen pixel ({@code ox}, {@code oy}): a square {@code lo..hi} (exclusive) around each step, so
+     * the line is {@code hi - lo} px wide. Pixels outside the grid are dropped.
+     */
+    private static void route(boolean[] mask, int w, int ox, int oy, int x0, int y0, int x1, int y1, int lo, int hi) {
+        int h = mask.length / w;
+        int dx = Math.abs(x1 - x0);
+        int dy = -Math.abs(y1 - y0);
+        int sx = x0 < x1 ? 1 : -1;
+        int sy = y0 < y1 ? 1 : -1;
+        int err = dx + dy;
+        int x = x0;
+        int y = y0;
+        while (true) {
+            for (int py = Math.max(0, y + lo - oy); py < Math.min(h, y + hi - oy); py++) {
+                for (int px = Math.max(0, x + lo - ox); px < Math.min(w, x + hi - ox); px++) mask[py * w + px] = true;
+            }
+            if (x == x1 && y == y1) break;
+            int e2 = 2 * err;
+            if (e2 >= dy) {
+                err += dy;
+                x += sx;
+            }
+            if (e2 <= dx) {
+                err += dx;
+                y += sy;
+            }
+        }
+    }
+
+    /** Fills every pixel set in {@code mask} but not in {@code except} (may be null) once, in runs per row. */
+    private static void paint(GuiGraphicsExtractor g, boolean[] mask, boolean[] except, int w, int ox, int oy, int colour) {
+        int h = mask.length / w;
+        for (int y = 0; y < h; y++) {
+            int start = -1;
+            for (int x = 0; x <= w; x++) {
+                boolean on = x < w && mask[y * w + x] && (except == null || !except[y * w + x]);
+                if (on && start < 0) start = x;
+                if (!on && start >= 0) {
+                    g.fill(ox + start, oy + y, ox + x, oy + y + 1, colour);
+                    start = -1;
+                }
+            }
+        }
+    }
+
+    private void sprite(GuiGraphicsExtractor g, Identifier id, double worldX, double worldZ, int px, float alpha) {
+        int x = screenX(worldX) - px / 2;
+        int y = screenZ(worldZ) - px / 2;
+        if (x + px <= ix || y + px <= iy || x >= ix + in || y >= iy + in) return;
+        g.blitSprite(GuiPipeline.TEXTURED, id, x, y, px, px, alpha);
+    }
+
+    private int screenX(double worldX) {
+        return ix + (int) Math.round(view.fractionX(worldX) * in);
+    }
+
+    private int screenZ(double worldZ) {
+        return iy + (int) Math.round(view.fractionZ(worldZ) * in);
+    }
+
+    // ---- tooltip
+
+    private void tooltip(GuiGraphicsExtractor g) {
+        int mx = g.mouseX();
+        int my = g.mouseY();
+        if (mx < ix || my < iy || mx >= ix + in || my >= iy + in) return;
+        List<Component> lines = hit(mx, my);
+        if (lines != null) g.setTooltipForNextFrame(font, lines, Optional.empty(), mx, my);
+    }
+
+    /** What is under the mouse: centre, post, patrol point, area (the selected territory first), else nothing. */
+    private List<Component> hit(int mx, int my) {
+        if (Math.abs(mx - screenX(centre.getX() + 0.5)) <= 4 && Math.abs(my - screenZ(centre.getZ() + 0.5)) <= 4) {
+            return List.of(Component.translatable(K + "tip.centre"));
+        }
+        List<Integer> order = new ArrayList<>();
+        if (selected >= 0 && selected < territories.size()) order.add(selected);
+        for (int i = 0; i < territories.size(); i++) if (i != selected) order.add(i);
+        for (int i : order) {
+            var t = territories.get(i).territory();
+            Component name = Component.literal(t.name());
+            for (Post p : t.posts()) {
+                if (near(mx, my, p.pos())) {
+                    return List.of(name, Component.translatable(K + "tip.post", p.pos().getX(), p.pos().getY(), p.pos().getZ()));
+                }
+            }
+            for (int k = 0; k < t.patrol().size(); k++) {
+                if (near(mx, my, t.patrol().get(k))) return List.of(name, Component.translatable(K + "tip.patrol", k + 1, t.patrol().size()));
+            }
+        }
+        int blockX = view.blockX((mx - ix) / (double) in);
+        int blockZ = view.blockZ((my - iy) / (double) in);
+        for (int i : order) {
+            var t = territories.get(i).territory();
+            for (AreaEntry entry : t.areas()) {
+                if (!MapAreaSpans.covers(entry.area(), blockX, blockZ)) continue;
+                Component what = switch (entry.area()) {
+                    case RectArea r -> Component.translatable(K + "tip.rect", r.sizeX(), r.sizeY(), r.sizeZ());
+                    case CircleArea c -> Component.translatable(K + "tip.circle", c.radius(), c.maxY() - c.minY() + 1);
+                };
+                return List.of(Component.literal(t.name()), what);
+            }
+        }
+        return null;
+    }
+
+    private boolean near(int mx, int my, BlockPos p) {
+        return Math.abs(mx - screenX(p.getX() + 0.5)) <= HIT && Math.abs(my - screenZ(p.getZ() + 0.5)) <= HIT;
+    }
+
+    // ---- legend
+
+    private static final int PATROL_SAMPLE = 14;
+
+    private static List<Legend> legendItems(Font font) {
+        List<Legend> items = new ArrayList<>();
+        Component areas = Component.translatable(K + "legend.areas");
+        Component post = Component.translatable(K + "legend.post");
+        Component patrol = Component.translatable(K + "legend.patrol");
+        items.add(new Legend(Mark.AREAS, areas, Swatch.SIZE + 3 + font.width(areas)));
+        items.add(new Legend(Mark.POST, post, Swatch.SIZE + 3 + font.width(post)));
+        items.add(new Legend(Mark.PATROL, patrol, PATROL_SAMPLE + 3 + font.width(patrol)));
+        return items;
+    }
+
+    /** Rows needed when the items are placed left to right with a 7 px gap and wrap at {@code width}. */
+    private static int legendRows(List<Legend> items, int width) {
+        int rows = 1;
+        int x = 0;
+        for (Legend item : items) {
+            if (x > 0 && x + item.width() > width) {
+                rows++;
+                x = 0;
+            }
+            x += item.width() + 7;
+        }
+        return rows;
+    }
+
+    private void legend(GuiGraphicsExtractor g, int top) {
+        int colour = TerritoryColours.of(Math.max(0, selected));
+        int x = 0;
+        int y = top;
+        for (Legend item : legend) {
+            if (x > 0 && x + item.width() > size) {
+                x = 0;
+                y += ROW_H;
+            }
+            int left = getX() + x;
+            int textX;
+            switch (item.mark()) {
+                case AREAS -> {
+                    Swatch.draw(g, Swatch.Shape.SQUARE, left, y, colour);
+                    textX = left + Swatch.SIZE + 3;
+                }
+                case POST -> {
+                    Swatch.draw(g, Swatch.Shape.FLAG, left, y, colour);
+                    textX = left + Swatch.SIZE + 3;
+                }
+                default -> {
+                    // The same line style as on the map: 3 px line with a dark edge, a dot at each end.
+                    int cy = y + 3;
+                    boolean[] core = new boolean[PATROL_SAMPLE * 8];
+                    boolean[] edge = new boolean[PATROL_SAMPLE * 8];
+                    route(core, PATROL_SAMPLE, left, y - 1, left + 2, cy, left + PATROL_SAMPLE - 3, cy, -1, 2);
+                    route(edge, PATROL_SAMPLE, left, y - 1, left + 2, cy, left + PATROL_SAMPLE - 3, cy, -2, 3);
+                    paint(g, edge, core, PATROL_SAMPLE, left, y - 1, TerritoryColours.OUTLINE);
+                    paint(g, core, null, PATROL_SAMPLE, left, y - 1, colour);
+                    g.blitSprite(GuiPipeline.TEXTURED, Theme.MAP_PATROL, left, cy - 2, 5, 5, 1.0F);
+                    g.blitSprite(GuiPipeline.TEXTURED, Theme.MAP_PATROL, left + PATROL_SAMPLE - 5, cy - 2, 5, 5, 1.0F);
+                    textX = left + PATROL_SAMPLE + 3;
+                }
+            }
+            g.text(font, item.text(), textX, y + 1, Theme.TEXT, false);
+            x += item.width() + 7;
+        }
+    }
+
+
+    @Override
+    protected void updateWidgetNarration(NarrationElementOutput output) {
+        output.add(NarratedElementType.TITLE, getMessage());
+    }
+}

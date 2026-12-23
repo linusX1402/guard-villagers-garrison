@@ -1,17 +1,20 @@
 package io.github.linusx1402.garrison.client.screen;
 
 import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.client.screen.widget.InkText;
+import io.github.linusx1402.garrison.client.screen.widget.SpriteButton;
 import io.github.linusx1402.garrison.model.GuardRole;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.MultiLineTextWidget;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
 /** Layout helpers shared by the screens. Widths come from measured text; nothing is cut except unbounded names. */
@@ -19,32 +22,52 @@ final class Ui {
     static final int BUTTON_H = 16;
     static final int ROW_PITCH = 18;
     private static final int PAD = 12;
+    private static final int ICON_PAD = 20;
 
     private Ui() {}
 
-    /** One button of a {@link #buttons} row. */
-    record Btn(Component label, boolean enabled, @Nullable Component whyNot, Button.OnPress onPress) {
+    /** One button of a {@link #buttons} row; the variant picks its colour, the icon (an item) sits on its left. */
+    record Btn(Component label, boolean enabled, @Nullable Component whyNot, Button.OnPress onPress,
+               SpriteButton.Variant variant, @Nullable ItemStack icon) {
+        Btn(Component label, boolean enabled, @Nullable Component whyNot, Button.OnPress onPress) {
+            this(label, enabled, whyNot, onPress, SpriteButton.Variant.NORMAL, null);
+        }
+
         Btn(Component label, Button.OnPress onPress) {
             this(label, true, null, onPress);
         }
+
+        Btn variant(SpriteButton.Variant variant) {
+            return new Btn(label, enabled, whyNot, onPress, variant, icon);
+        }
+
+        Btn icon(ItemStack icon) {
+            return new Btn(label, enabled, whyNot, onPress, variant, icon);
+        }
     }
 
-    static Button button(Component label, int x, int y, int w, int h, Button.OnPress onPress) {
-        return Button.builder(label, onPress).bounds(x, y, w, h).build();
+    static SpriteButton button(Component label, int x, int y, int w, int h, Button.OnPress onPress) {
+        return new SpriteButton(Minecraft.getInstance().font, x, y, w, h, label, onPress);
     }
 
     /** A button that stays selected-looking: inactive, underlined, and narrated as selected. */
     static Button selected(Component label, int x, int y, int w, int h) {
-        Button b = Button.builder(label.copy().withStyle(ChatFormatting.UNDERLINE), x2 -> {})
-                .bounds(x, y, w, h)
-                .createNarration(s -> Component.translatable("screen.guardvillagersgarrison.selected", label)).build();
-        b.active = false;
-        return b;
+        SpriteButton b = new SpriteButton(Minecraft.getInstance().font, x, y, w, h, label.copy().withStyle(ChatFormatting.UNDERLINE), x2 -> {}) {
+            @Override
+            protected MutableComponent createNarrationMessage() {
+                return Component.translatable("screen.guardvillagersgarrison.selected", label);
+            }
+        };
+        return b.selected();
     }
 
-    /** Wrapped text. Returns the y below it. */
+    /** Wrapped ink text. Returns the y below it. */
     static int text(Host host, int x, int y, int w, Component text) {
-        MultiLineTextWidget widget = new MultiLineTextWidget(x, y, text, host.font()).setMaxWidth(w);
+        return text(host, x, y, w, text, Theme.TEXT);
+    }
+
+    static int text(Host host, int x, int y, int w, Component text, int colour) {
+        InkText widget = new InkText(host.font(), x, y, w, text, colour);
         host.add(widget);
         return y + widget.getHeight() + 2;
     }
@@ -56,15 +79,16 @@ final class Ui {
     static int buttons(Host host, int x, int y, int w, List<Btn> buttons) {
         Font font = host.font();
         int total = 2 * (buttons.size() - 1);
-        for (Btn b : buttons) total += font.width(b.label()) + PAD;
+        for (Btn b : buttons) total += need(font, b);
         boolean oneRow = total <= w;
         int spare = oneRow ? (w - total) / buttons.size() : 0;
         int bx = x;
         for (Btn b : buttons) {
-            int bw = oneRow ? font.width(b.label()) + PAD + spare : w;
-            Button button = button(b.label(), bx, y, bw, BUTTON_H, b.onPress());
+            int bw = oneRow ? need(font, b) + spare : w;
+            SpriteButton button = new SpriteButton(font, bx, y, bw, BUTTON_H, b.label(), b.variant(), b.onPress());
+            if (b.icon() != null) button.icon(b.icon());
             button.active = b.enabled();
-            if (!b.enabled() && b.whyNot() != null) button.setTooltip(Tooltip.create(b.whyNot()));
+            if (!b.enabled()) button.whyNot(b.whyNot());
             host.add(button);
             if (oneRow) {
                 bx += bw + 2;
@@ -73,6 +97,10 @@ final class Ui {
             }
         }
         return oneRow ? y + ROW_PITCH : y;
+    }
+
+    private static int need(Font font, Btn b) {
+        return font.width(b.label()) + (b.icon() != null ? ICON_PAD : 0) + PAD;
     }
 
     /** Width a button needs for this label. */
@@ -94,6 +122,11 @@ final class Ui {
 
     static Component roleName(GuardRole role) {
         return Component.translatable("screen.guardvillagersgarrison.role." + role.name().toLowerCase(Locale.ROOT));
+    }
+
+    /** A reputation value as a whole number (rounded down), for captions and hints. */
+    static String whole(double value) {
+        return String.format(Locale.ROOT, "%d", (long) Math.floor(value));
     }
 
     static String number(double value) {

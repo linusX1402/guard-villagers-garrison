@@ -1,0 +1,120 @@
+package io.github.linusx1402.garrison.client.screen.map;
+
+/**
+ * Pure world-to-pixel mapping of the territory map: a square of {@code 2 * halfSize} blocks centred on
+ * ({@code centreX}, {@code centreZ}), drawn with {@code blocksPerPixel} blocks per texture pixel. North (-Z) is up.
+ * No Minecraft classes, so it can be unit tested.
+ */
+public record MapProjection(int centreX, int centreZ, int halfSize, int blocksPerPixel) {
+    public MapProjection {
+        if (halfSize <= 0 || blocksPerPixel <= 0 || (2 * halfSize) % blocksPerPixel != 0) {
+            throw new IllegalArgumentException("halfSize must be a positive and 2 * halfSize a multiple of blocksPerPixel");
+        }
+    }
+
+    /** Width and height of the image in pixels. */
+    public int size() {
+        return 2 * halfSize / blocksPerPixel;
+    }
+
+    /** First (north-west) block covered by the image. */
+    public int minX() {
+        return centreX - halfSize;
+    }
+
+    public int minZ() {
+        return centreZ - halfSize;
+    }
+
+    /** Pixel column of a world x (fractional pixels allowed, for overlays). Centre maps to {@code size() / 2}. */
+    public double pixelX(double worldX) {
+        return (worldX - minX()) / blocksPerPixel;
+    }
+
+    public double pixelZ(double worldZ) {
+        return (worldZ - minZ()) / blocksPerPixel;
+    }
+
+    /** Whether the block column lies inside the image. */
+    public boolean contains(int worldX, int worldZ) {
+        return worldX >= minX() && worldX < minX() + 2 * halfSize && worldZ >= minZ() && worldZ < minZ() + 2 * halfSize;
+    }
+
+    /** World x of the first block of pixel column {@code px}. */
+    public int worldX(int px) {
+        return minX() + px * blocksPerPixel;
+    }
+
+    public int worldZ(int pz) {
+        return minZ() + pz * blocksPerPixel;
+    }
+
+    /**
+     * The square part of the image that is shown: {@code span} blocks across from block ({@code minX}, {@code minZ}).
+     * The widget draws the matching region of the texture over its whole inner square.
+     */
+    public record View(int minX, int minZ, int span) {
+        /** Fraction 0..1 across the view of a world x (fractional blocks allowed). */
+        public double fractionX(double worldX) {
+            return (worldX - minX) / span;
+        }
+
+        public double fractionZ(double worldZ) {
+            return (worldZ - minZ) / span;
+        }
+
+        /** The world block under a fraction across the view. */
+        public int blockX(double fraction) {
+            return (int) Math.floor(minX + fraction * span);
+        }
+
+        public int blockZ(double fraction) {
+            return (int) Math.floor(minZ + fraction * span);
+        }
+    }
+
+    /** The whole image as the view. */
+    public View fullView() {
+        return new View(minX(), minZ(), 2 * halfSize);
+    }
+
+    /**
+     * The view for a box of blocks ({@code boxMaxX}/{@code boxMaxZ} exclusive): the box grown by {@code margin} on
+     * every side, made square and at least {@code minSpan} wide, centred on the box and moved back inside the image
+     * when it sticks out. Never wider than the image. The span is a multiple of {@code blocksPerPixel}.
+     */
+    public View view(int boxMinX, int boxMinZ, int boxMaxX, int boxMaxZ, int margin, int minSpan) {
+        int full = 2 * halfSize;
+        int x0 = boxMinX - margin;
+        int x1 = boxMaxX + margin;
+        int z0 = boxMinZ - margin;
+        int z1 = boxMaxZ + margin;
+        int span = Math.max(Math.max(x1 - x0, z1 - z0), minSpan);
+        span = Math.min(full, ((span + blocksPerPixel - 1) / blocksPerPixel) * blocksPerPixel);
+        int vx = Math.floorDiv(x0 + x1 - span, 2);
+        int vz = Math.floorDiv(z0 + z1 - span, 2);
+        vx = Math.max(minX(), Math.min(vx, minX() + full - span));
+        vz = Math.max(minZ(), Math.min(vz, minZ() + full - span));
+        return new View(vx, vz, span);
+    }
+
+    /** The view for a {@link Box} of blocks (both corners inclusive). */
+    public View view(Box box, int margin, int minSpan) {
+        return view(box.minX, box.minZ, box.maxX + 1, box.maxZ + 1, margin, minSpan);
+    }
+
+    /** The bounding box of the blocks fed to {@link #include}; both corners inclusive. */
+    public static final class Box {
+        private int minX = Integer.MAX_VALUE;
+        private int minZ = Integer.MAX_VALUE;
+        private int maxX = Integer.MIN_VALUE;
+        private int maxZ = Integer.MIN_VALUE;
+
+        public void include(int x, int z) {
+            minX = Math.min(minX, x);
+            minZ = Math.min(minZ, z);
+            maxX = Math.max(maxX, x);
+            maxZ = Math.max(maxZ, z);
+        }
+    }
+}

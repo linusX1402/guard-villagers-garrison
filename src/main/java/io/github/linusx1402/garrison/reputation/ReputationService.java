@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.reputation;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Activity;
+import io.github.linusx1402.garrison.model.LogKind;
 import io.github.linusx1402.garrison.model.PlayerStanding;
 import io.github.linusx1402.garrison.model.RepeatCounter;
 import io.github.linusx1402.garrison.rules.ReputationMath;
@@ -40,7 +41,9 @@ public final class ReputationService {
         double min = GarrisonConfig.REPUTATION_MIN.get();
         double max = GarrisonConfig.REPUTATION_MAX.get();
 
+        double[] before = new double[1];
         update(player, s -> {
+            before[0] = s.reputation();
             ReputationMath.Result r = ReputationMath.reward(s.reputation(), base, toCounter(s.activity(activity)), activityCurve,
                     toCounter(settlementId.map(s::help).orElse(RepeatCounter.ZERO)), helpCurve, now, floor, min, max);
             PlayerStanding next = s.withReputation(r.reputation())
@@ -52,14 +55,35 @@ public final class ReputationService {
             if (activity == Activity.RAID) next = next.withRaidWon(true);
             return next;
         });
+        settlementId.ifPresent(id -> logActivity(player, id, LogKind.of(activity), standingOf(player).reputation() - before[0], now));
     }
 
     /** Lowers reputation by a positive amount. The commander rank is never touched. */
     public static void penalize(ServerPlayer player, double amount) {
+        penalize(player, amount, Optional.empty(), null);
+    }
+
+    /** As {@link #penalize(ServerPlayer, double)}, and logs {@code kind} in the player's activity of the settlement. */
+    public static void penalize(ServerPlayer player, double amount, Optional<UUID> settlement, LogKind kind) {
         if (!isEligible(player)) return;
         double min = GarrisonConfig.REPUTATION_MIN.get();
         double max = GarrisonConfig.REPUTATION_MAX.get();
-        update(player, s -> s.withReputation(ReputationMath.penalise(s.reputation(), amount, min, max)));
+        double[] before = new double[1];
+        update(player, s -> {
+            before[0] = s.reputation();
+            return s.withReputation(ReputationMath.penalise(s.reputation(), amount, min, max));
+        });
+        if (kind != null) {
+            settlement.ifPresent(id -> logActivity(player, id, kind, standingOf(player).reputation() - before[0], player.level().getGameTime()));
+        }
+    }
+
+    private static PlayerStanding standingOf(ServerPlayer player) {
+        return GarrisonData.get(player.level().getServer()).standing(player.getUUID());
+    }
+
+    private static void logActivity(ServerPlayer player, UUID settlement, LogKind kind, double delta, long now) {
+        GarrisonData.get(player.level().getServer()).recordActivity(player.getUUID(), settlement, kind, delta, now);
     }
 
     public static boolean isCommander(MinecraftServer server, UUID player) {

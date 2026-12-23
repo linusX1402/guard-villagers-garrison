@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.client.screen;
 
+import io.github.linusx1402.garrison.client.screen.widget.Swatch;
 import java.util.List;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -8,24 +9,34 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
 /**
  * A list row: optional icon and up to three lines. Lines hold names of unbounded length, so they are cut to the
- * row and the full text is in the tooltip. The selected row carries a ">" marker and an outline.
+ * row and the full text is in the tooltip. Rows sit on the inset sprite (card sprite when hovered); the selected row
+ * has a gold outline.
  */
 final class RowButton extends Button.Plain {
     private final Font font;
     private final List<Component> lines;
     private final @Nullable Identifier icon;
+    private final @Nullable ItemStack item;
+    private final @Nullable Component badge;
     private final boolean selected;
+    private final Swatch.@Nullable Shape swatchShape;
+    private final int swatchColour;
 
     RowButton(int x, int y, int width, int height, ScrollList.Row row, Font font, OnPress onPress) {
         super(x, y, width, height, row.narration(), onPress, DEFAULT_NARRATION);
         this.font = font;
         this.lines = row.lines();
         this.icon = row.icon();
+        this.item = row.item();
+        this.badge = row.badge();
         this.selected = row.selected();
+        this.swatchShape = row.swatchShape();
+        this.swatchColour = row.swatch();
         Component all = Component.empty();
         for (int i = 0; i < row.tooltip().size(); i++) {
             if (i > 0) all = all.copy().append("\n");
@@ -34,22 +45,44 @@ final class RowButton extends Button.Plain {
         setTooltip(Tooltip.create(all));
     }
 
+    private int textY() {
+        return getY() + (getHeight() - 8) / 2;
+    }
+
     @Override
     protected void extractContents(GuiGraphicsExtractor graphics) {
-        extractDefaultSprite(graphics);
+        graphics.blitSprite(GuiPipeline.TEXTURED, active && isHighlighted() ? Theme.CARD.get(true, true) : Theme.INSET, getX(), getY(), getWidth(), getHeight());
         int left = getX() + 3;
+        boolean single = lines.size() == 1;
+        // A one-line row centres its content; rows with several lines start at the top.
+        int iconY = single ? getY() + (getHeight() - 12) / 2 : getY() + 2;
         if (selected) {
-            graphics.outline(getX(), getY(), getWidth(), getHeight(), 0xFFFFFF55);
-            graphics.text(font, ">", left, getY() + 3, 0xFFFFFF55);
-            left += 7;
+            graphics.outline(getX(), getY(), getWidth(), getHeight(), Theme.SELECTED);
+            graphics.outline(getX() + 1, getY() + 1, getWidth() - 2, getHeight() - 2, Theme.SELECTED);
         }
-        if (icon != null) {
-            graphics.blitSprite(GuiPipeline.TEXTURED, icon, left, getY() + 2, 10, 10);
+        if (item != null) {
+            var pose = graphics.pose();
+            pose.pushMatrix();
+            pose.translate(left, iconY);
+            pose.scale(0.75f, 0.75f);
+            graphics.item(item, 0, 0);
+            pose.popMatrix();
+        } else if (icon != null) {
+            graphics.blitSprite(GuiPipeline.TEXTURED, icon, left, iconY, 12, 12);
         }
-        left += 12;
-        int room = getX() + getWidth() - 3 - left;
+        if (swatchShape != null) {
+            Swatch.draw(graphics, swatchShape, left, single ? getY() + (getHeight() - Swatch.SIZE) / 2 : getY() + 2, swatchColour);
+        }
+        left += swatchShape != null ? Swatch.SIZE + 4 : 15;
+        int full = getX() + getWidth() - 3 - left;
+        int firstRoom = full;
+        if (badge != null) {
+            int bw = font.width(badge);
+            graphics.text(font, badge.getVisualOrderText(), getX() + getWidth() - 3 - bw, single ? textY() : getY() + 2, Theme.MUTED, false);
+            firstRoom -= bw + 4;
+        }
         for (int i = 0; i < lines.size(); i++) {
-            graphics.text(font, Ui.fit(lines.get(i), font, room), left, getY() + 2 + i * 10, i == 0 && active ? 0xFFFFFFFF : 0xFFC0C0C0);
+            graphics.text(font, Ui.fit(lines.get(i), font, i == 0 ? firstRoom : full), left, (single ? textY() : getY() + 2) + i * 10, i == 0 && active ? Theme.TEXT : Theme.MUTED, false);
         }
     }
 }

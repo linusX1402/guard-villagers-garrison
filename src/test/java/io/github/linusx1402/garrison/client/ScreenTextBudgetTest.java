@@ -15,15 +15,19 @@ import org.junit.jupiter.api.Test;
 /**
  * Guards the screens against cut-off text without needing a client: the fixed lang strings are measured with a
  * worst-case glyph width (7 px; the vanilla font advances 6 px at most for ASCII) against the space the layout
- * gives them at the smallest panel (312 px wide: content 288, list column 129, detail column 153).
+ * gives them at the smallest panel (312 px wide: content 284, list column 127, detail column 151, menu card text column 123).
  * Wrapped text may use as many lines as it needs; it only must not contain a word wider than its column.
  * Buttons never wrap, so their labels must fit one detail column. Status lines have three rows of 300 px.
  */
 class ScreenTextBudgetTest {
     private static final int GLYPH = 7;
     private static final int PAD = 12;
-    private static final int DETAIL_COLUMN = 153;
-    private static final int LIST_COLUMN = 129;
+    private static final int DETAIL_COLUMN = 151;
+    private static final int LIST_COLUMN = 127;
+    /** Text column of a menu card in the two-column hub (160 px right column of the hub minus icon and padding). */
+    private static final int CARD_TEXT_COLUMN = 123;
+    /** A card description wraps to two lines; real glyphs average about 5.5 px, and wrapping wastes a tenth. */
+    private static final int CARD_DESC_MAX_PX = 2 * CARD_TEXT_COLUMN * 9 / 10;
     private static final int STATUS_ROWS_PX = 3 * 300;
     private static final String SCREEN = "screen.guardvillagersgarrison.";
 
@@ -43,8 +47,8 @@ class ScreenTextBudgetTest {
         List<String> tooWide = new ArrayList<>();
         for (var e : lang().entrySet()) {
             String key = e.getKey();
-            boolean button = key.matches(SCREEN + "(guard\\.(follow|stop|stay|home|assign|rename|release|release_confirm|next_territory|next_role|next_post|page\\..*)"
-                    + "|board\\.(confirm|create|rename|baton|baton_active|delete|delete_confirm|trust_add|tab\\..*)|close)");
+            boolean button = key.matches(SCREEN + "(guard\\.(apply|save|cancel|back|release_confirm|duty\\.(area|post|patrol))"
+                    + "|board\\.(confirm|create|rename|cancel|baton|baton_active|delete|delete_confirm|trust_add|menu\\.(standing|guards|territories|trust|help))|close)");
             if (button && width(e.getValue().getAsString()) + PAD > DETAIL_COLUMN) tooWide.add(key + " = " + e.getValue().getAsString());
         }
         assertTrue(tooWide.isEmpty(), "button labels wider than a detail column: " + tooWide);
@@ -103,5 +107,83 @@ class ScreenTextBudgetTest {
             }
         }
         assertTrue(bad.isEmpty(), "baton texts that do not fit wrapped at width 320: " + bad);
+    }
+
+    /** Menu cards: the label is one line in the text column, the description has no too-wide word and fits two lines. */
+    @Test
+    void menuCardsFitTheirTextColumn() throws Exception {
+        List<String> bad = new ArrayList<>();
+        for (var e : lang().entrySet()) {
+            String key = e.getKey();
+            if (!key.matches(SCREEN + "board\\.menu\\.(standing|guards|territories|trust|help)(\\.desc)?")) continue;
+            String text = e.getValue().getAsString();
+            if (key.endsWith(".desc")) {
+                for (String word : text.split("\\s+")) if (width(word) > CARD_TEXT_COLUMN) bad.add(key + ": " + word);
+                if (text.length() * 11 / 2 > CARD_DESC_MAX_PX) bad.add(key + " needs more than two lines");
+            } else if (width(text) > CARD_TEXT_COLUMN) {
+                bad.add(key + " is wider than the card text column");
+            }
+        }
+        assertTrue(bad.isEmpty(), "menu card texts that do not fit: " + bad);
+    }
+
+    /** Guard command cards sit two per row in the 300 px orders panel: a 134 px card leaves 97 px for text. */
+    @Test
+    void guardCommandCardsFitTheirTextColumn() throws Exception {
+        final int column = 97;
+        final int descMax = 2 * column * 9 / 10;
+        List<String> bad = new ArrayList<>();
+        for (var e : lang().entrySet()) {
+            String key = e.getKey();
+            if (!key.matches(SCREEN + "guard\\.card\\.(follow|stop|stay|home|assign|rename|release)(\\.desc)?")) continue;
+            String text = e.getValue().getAsString();
+            if (key.endsWith(".desc")) {
+                for (String word : text.split("\\s+")) if (width(word) > column) bad.add(key + ": " + word);
+                if (text.length() * 11 / 2 > descMax) bad.add(key + " needs more than two lines");
+            } else if (width(text) > column) {
+                bad.add(key + " is wider than the card text column");
+            }
+        }
+        assertTrue(bad.isEmpty(), "guard card texts that do not fit: " + bad);
+    }
+    /** Activity labels are cut to one line in the narrowest list (about 97 px in the hub's left column): keep them short. */
+    @Test
+    void activityLabelsAreShort() throws Exception {
+        List<String> bad = new ArrayList<>();
+        for (var e : lang().entrySet()) {
+            if (!e.getKey().matches(SCREEN + "board\\.activity\\.(trade|cure|hostile_kill|raid|hurt_villager|kill_villager|kill_guard)")) continue;
+            if (e.getValue().getAsString().length() > 24) bad.add(e.getKey());
+        }
+        assertTrue(bad.isEmpty(), "activity labels too long: " + bad);
+    }
+
+    /** Guide headings are one line next to a 16 px icon; the narrowest content column is 284 px. */
+    @Test
+    void helpHeadingsFitOneLineAndParagraphsHaveNoWideWord() throws Exception {
+        List<String> bad = new ArrayList<>();
+        String prefix = SCREEN + "board.help.";
+        for (var e : lang().entrySet()) {
+            if (!e.getKey().startsWith(prefix)) continue;
+            String text = e.getValue().getAsString();
+            if (e.getKey().startsWith(prefix + "h.") && width(text) > 284 - 20) bad.add(e.getKey() + " is wider than one line");
+            // Role lines are 12 px sprite + 4 px gap narrower than the content.
+            for (String word : text.split("\\s+")) if (width(word) > 284 - 16) bad.add(e.getKey() + ": " + word);
+        }
+        assertTrue(bad.isEmpty(), "help texts that do not fit: " + bad);
+    }
+
+    /** The map legend is one line under a map as narrow as 110 px: its three words and the tooltips stay short. */
+    @Test
+    void mapTextsAreShort() throws Exception {
+        final int legendPx = 110 - (8 + 3) * 2 - 13 - 2 * 7;
+        List<String> bad = new ArrayList<>();
+        int legend = 0;
+        for (var e : lang().entrySet()) {
+            String key = e.getKey();
+            if (key.startsWith(SCREEN + "board.map.legend.")) legend += width(e.getValue().getAsString());
+            if (key.startsWith(SCREEN + "board.map.tip.") && e.getValue().getAsString().length() > 40) bad.add(key + " is too long for a tooltip line");
+        }
+        if (legend > 3 * legendPx) bad.add("legend labels need " + legend + " px, the line has " + 3 * legendPx);
+        assertTrue(bad.isEmpty(), "map texts that do not fit: " + bad);
     }
 }

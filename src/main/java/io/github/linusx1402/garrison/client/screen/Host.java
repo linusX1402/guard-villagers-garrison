@@ -8,6 +8,9 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 interface Host {
     <T extends AbstractWidget> T add(T widget);
 
+    /** The widgets form one row: when the content scrolls, they show together or not at all. */
+    void keepTogether(AbstractWidget... widgets);
+
     /** Rebuilds every widget from the screen's state; keeps scroll positions and selections held in that state. */
     void rebuild();
 
@@ -17,6 +20,15 @@ interface Host {
     Font font();
 
     void send(CustomPacketPayload payload);
+
+    /**
+     * Pins a block to the bottom of the content area: it does not scroll and the content gets the room above it.
+     * Call it before building the scrolling content. {@code build} gets 0 as start y and returns its end y.
+     */
+    void footer(java.util.function.IntUnaryOperator build);
+
+    /** Everything added by {@code build} stays where it is when the content scrolls (a column that must stay in view). */
+    void fixed(Runnable build);
 
     /** Lowest y (screen pixels, before content scrolling) that content may use. */
     int contentBottom();

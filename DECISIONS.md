@@ -32,6 +32,8 @@ Later: dormant follower recovery, mounted guards, barracks structure, patrol pai
 - Diminishing returns: the activity multiplier is global, the general help multiplier is per village. Floor 1%, gradual recovery over time, raids decay hardest.
 - Creative, spectator and fake players neither earn nor lose reputation. Mobs from spawners, spawn eggs, dispensers and commands give nothing, and neither do mobs they turn into (drowned, frozen, split slimes) or villagers cured from such zombie villagers.
 - Only players who get the vanilla raid win (they killed a raider) are credited for a raid.
+- Each player has a recent activity log per settlement: the last 8 events, saved in the world data (old saves load without it). An event of the same kind within 6000 game ticks (5 minutes of play, a quarter of a Minecraft day) of the newest entry merges into it and counts how often it happened. Amounts are the real reputation change after diminishing returns and clamping, so 0 is possible. Admin commands are not logged. Only the player sees their own log.
+- Logged: trading, curing, hostile kills, raids, hurting a villager, killing a villager, killing a guard. Hurting a guard is a penalty but is not logged (it has no log kind).
 
 ## Settlements
 
@@ -58,11 +60,24 @@ Later: dormant follower recovery, mounted guards, barracks structure, patrol pai
 ## Board and baton
 
 - Board (craftable): standing, guard list, names, assignments, roles, rank confirmation.
+- Guard Orders (sneak + right-click a guard, or the Guards page) uses command cards with an icon, title and one-line description: follow/lead, stay, set home, assign, rename, release. Assign, Rename and Release are sub-pages with a back arrow and Apply/Save/Release plus Cancel. Without the rank only the four simple cards show, with a note on how to get the rank.
+- Screens size to their content and the window (panel height is the content height, at most the window minus a margin and 360 px), so Guard Orders is no longer fixed at 300x232. When the cards do not fit, guard cards switch to compact one-line cards with the description in the tooltip. Red buttons use light labels.
 - Baton (craftable, works only with the rank; the item may change later): draws areas, places posts and patrol points, assigns a clicked guard.
 - Areas: rectangle from two corners, or circle from center and scrolled radius. Sneak-scroll switches mode. Height is adjustable.
 
 - All UI text must be fully readable at GUI scales 2, 3, 4 and auto and at the 320x240 minimum: it wraps or scrolls. Only guard, player and territory names may be shortened, with the full name in a tooltip.
-- The screens draw their own panel instead of a fixed background texture, so they fit small windows.
+- The screens use GUI sprites in the vanilla GUI atlas with nine-slice scaling (parchment panel, wooden title bar, banner), so the panel still adapts to the window. Icons are vanilla item stacks.
+- The board opens on an overview hub with cards for Standing, Guards, Territories, Trust and Help. Each sub-page has a back button.
+- The rank ladder on the Standing page is UI only: it displays the existing `RankProgress` and adds no rules. Its Confirm button sends the same confirm request as before; the server still decides.
+- The Help text follows the README (earning the rank, recruiting with a sword, bell, baton, roles, trust). The recruiting and bell wording rests on the owner's description of the base mod; the code only shows that the converting player becomes commander.
+- Territory colours come from a fixed 14-colour palette by position in the territory list (`TerritoryColours.of(int index)`), so neighbouring territories differ. They are purely client-side, so nothing about them is saved or sent, and a colour can change when territories are added or removed.
+- The parchment sprites are calm paper: tileable low-contrast mottling instead of per-pixel speckle (the nine-slice centre tiles, so the field repeats seamlessly). The wooden title bar deliberately keeps its plank grain. Cancel uses a grey button variant.
+- The progress bar is one shared widget: its label is white with a dark outline so it reads at any fill; above the maximum it shows "(N needed)" and the bar is clamped.
+- `LangKeysPresentTest` fails when a lang key named in the sources is missing from `en_us.json` (dynamic key families are checked by prefix only). It was added after a regression with missing keys.
+- Page building blocks live in `client/screen/widget` (PlayerRow, Swatch, SectionHeader, RoleLine, CheckLine, ProgressBar, MenuCard). Text blocks that straddle a scroll edge draw only the lines that fit.
+- The guard preview (`GuardPreviewWidget`) is a client-only stand-in `Guard` that is never added to the level, so it works for guards the client has not loaded. The server sends the equipment (six slots and the skin variant) in the snapshot (`GuardEquipment` in `GuardEntry`); the stand-in copies it, or the real guard's gear when that one is loaded. Motion is idle only (slow sway, head turn, arm bob), no mouse or drag. GuardPanel shows it at the right of the header: always on the Guard Orders screen, on the Board's guard detail only when the window is at least 300 GUI px tall, since the header is tight there. Otherwise nothing is added and the layout does not change.
+- The Territories page shows a read-only territory map preview (below the action buttons in the detail column; it appears only when it fits whole in the visible area, so scroll to it). The client draws it itself from the chunks it has loaded, in vanilla map colours on map paper; unloaded parts stay blank paper. It samples a fixed 192x192-block square around the settlement centre, never loads chunks and refreshes about every 2 seconds. Nothing is sent or saved. Editing stays with the baton.
+- Map overlays: areas as translucent fills with an edge, posts, patrol routes with waypoint dots, the settlement centre and the player. The zoom is the selected territory's bounding box (areas, posts, patrol points) plus 8 blocks, at least 48 blocks, clamped to the sample; with nothing selected it fits all territories. The selected patrol is a 3 px line with a dark edge, unselected territories are dimmed to about 45 %. Hovering shows a tooltip for areas, posts and patrol points; a legend sits below.
 - The action-bar messages of this mod are drawn by an own HUD layer that wraps. Messages from vanilla and other mods are left alone; the newest message wins.
 
 ## Guard behaviour
