@@ -100,6 +100,12 @@ To screenshot the UI at two window sizes, put a line such as `m1 myworld` into `
 Guard Villagers is fetched from Modrinth Maven and is never bundled. Design decisions are in `DECISIONS.md`,
 placeholder textures in `TODO.md`.
 
+## CI
+
+`.github/workflows/build.yml` runs on every pull request and on pushes to `main`, on a GitHub-hosted `ubuntu-latest` runner with JDK 25.
+It runs `./gradlew build` (compile and unit tests), then `./gradlew runGameTestServer`; a failing GameTest fails the job.
+The mod jar is attached to the run as the `guardvillagersgarrison-jar` artifact (Actions run page, "Artifacts"). On failure the run logs are uploaded as `gametest-logs`.
+
 ## License
 
 MIT, see `LICENSE`.
