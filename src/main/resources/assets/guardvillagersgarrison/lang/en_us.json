@@ -14,6 +14,7 @@
   "message.guardvillagersgarrison.order.wrong_dimension": "That territory is in another dimension.",
   "message.guardvillagersgarrison.order.bad_post": "That post does not belong to this territory.",
   "message.guardvillagersgarrison.order.bad_route": "That route does not belong to this territory.",
+  "message.guardvillagersgarrison.order.route_too_short": "A route needs at least 2 points before a guard can walk it.",
   "message.guardvillagersgarrison.order.bad_name": "Names are at most 32 characters without control characters.",
   "commands.guardvillagersgarrison.release.none": "No guards were released.",
   "commands.guardvillagersgarrison.release.done": "Released %s guard(s).",

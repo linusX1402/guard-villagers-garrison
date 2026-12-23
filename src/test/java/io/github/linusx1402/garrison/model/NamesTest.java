@@ -34,6 +34,13 @@ class NamesTest {
     }
 
     @Test
+    void defaultNamesSkipWhatBlankNamesAreShownAs() {
+        assertEquals("Post 3", Names.lowestFreeShown("Post", java.util.List.of("", "")));
+        assertEquals("Post 2", Names.lowestFreeShown("Post", java.util.List.of("", "Gate")));
+        assertEquals("Route 2", Names.lowestFreeShown("Route", java.util.List.of("Route 1")));
+    }
+
+    @Test
     void defaultNumbersFillTheLowestGap() {
         assertEquals("Post 1", Names.lowestFree("Post", java.util.List.of()));
         assertEquals("Post 2", Names.lowestFree("Post", java.util.List.of("Post 1", "Gate")));

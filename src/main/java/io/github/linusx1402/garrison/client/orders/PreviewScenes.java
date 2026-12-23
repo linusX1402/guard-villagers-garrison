@@ -19,8 +19,8 @@ import org.jetbrains.annotations.Nullable;
  * {@link #REBUILD_TICKS} ticks when the standable cache moved or the player walked far; the candidate and hover layers
  * are rebuilt when their shape or the cache changes. Only {@link StandableCache} lookups, no block reads.
  */
-final class PreviewScenes {
-    static final PreviewScenes INSTANCE = new PreviewScenes();
+public final class PreviewScenes {
+    public static final PreviewScenes INSTANCE = new PreviewScenes();
 
     /** Cells drawn per frame; past this a territory falls back to block-aligned shape outlines. */
     static final int FRAME_CELLS = 60_000;
@@ -50,7 +50,7 @@ final class PreviewScenes {
         return out;
     }
 
-    void reset() {
+    public void reset() {
         territories.clear();
         candidate = null;
         hover = null;

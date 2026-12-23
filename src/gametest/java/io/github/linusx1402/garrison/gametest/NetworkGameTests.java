@@ -677,6 +677,7 @@ public final class NetworkGameTests {
 
         // Assigning guards to routes: by scroll click and by the guard order.
         Guard walker = a.guard(a.at(1, 1), commandedBy(owner));
+        accepted(a, box, "give route 2 a second point", () -> orders(owner, id, new OrdersAction.InsertRoutePoint(r2, 0, a.at(-4, 4), a.at(-6, 4))));
         accepted(a, box, "assign route by scroll", () -> orders(owner, id, new OrdersAction.AssignRoute(walker.getUUID(), r2)));
         GuardDuty walking = duty(walker);
         a.check(walking.role() == GuardRole.PATROL && walking.routeId().equals(Optional.of(r2))

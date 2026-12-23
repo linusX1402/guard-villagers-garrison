@@ -110,6 +110,9 @@ public final class GuardOrders {
         if (routeId.isPresent() && (role != GuardRole.PATROL || territory.route(routeId.get()).isEmpty())) {
             return Result.refuse("bad_route");
         }
+        if (routeId.isPresent() && territory.route(routeId.get()).get().points().size() < 2) {
+            return Result.refuse("route_too_short");
+        }
         Optional<UUID> claimant = claimant(player, guard);
         endFollowing(guard);
         update(guard, d -> {

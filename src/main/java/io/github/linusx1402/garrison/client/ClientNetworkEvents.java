@@ -1,6 +1,8 @@
 package io.github.linusx1402.garrison.client;
 
 import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.client.orders.PreviewScenes;
+import io.github.linusx1402.garrison.client.orders.StandableCache;
 import io.github.linusx1402.garrison.network.ClientCache;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -15,5 +17,7 @@ public final class ClientNetworkEvents {
     @SubscribeEvent
     static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientCache.clear();
+        StandableCache.INSTANCE.clear();
+        PreviewScenes.INSTANCE.reset();
     }
 }

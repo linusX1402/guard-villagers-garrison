@@ -36,6 +36,19 @@ public final class Names {
         }
     }
 
+    /**
+     * Like {@link #lowestFree}, but against what is shown: a blank stored name is shown as "prefix n" (1-based
+     * position), so the new default must not repeat that either.
+     */
+    public static String lowestFreeShown(String prefix, java.util.List<String> stored) {
+        java.util.List<String> shown = new java.util.ArrayList<>();
+        for (int i = 0; i < stored.size(); i++) {
+            String n = stored.get(i);
+            shown.add(n == null || n.isBlank() ? prefix + " " + (i + 1) : n);
+        }
+        return lowestFree(prefix, shown);
+    }
+
     private static boolean invisible(int c) {
         int type = Character.getType(c);
         return c == '\u00a7' || type == Character.CONTROL || type == Character.FORMAT || type == Character.SURROGATE

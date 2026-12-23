@@ -452,7 +452,7 @@ public final class OrdersClient implements ClientListener {
                 else {
                     // The spot is the one clicked; it is not looked at again once the prompt closes.
                     BlockPos spot = eval.spot().immutable();
-                    String initial = Names.lowestFree("Post", active.posts().stream().map(Post::name).toList());
+                    String initial = Names.lowestFreeShown("Post", active.posts().stream().map(Post::name).toList());
                     mc.gui.setScreen(new NameScreen(Component.translatable("message.guardvillagersgarrison.orders.name_post"), initial, name -> {
                         sent(false);
                         ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.AddPost(spot, name)));
@@ -472,7 +472,7 @@ public final class OrdersClient implements ClientListener {
                             new OrdersAction.InsertRoutePoint(route, selected.index(), selected.pos(), spot)));
                 } else {
                     BlockPos spot = eval.spot().immutable();
-                    String initial = Names.lowestFree("Route", active.routes().stream().map(PatrolRoute::name).toList());
+                    String initial = Names.lowestFreeShown("Route", active.routes().stream().map(PatrolRoute::name).toList());
                     mc.gui.setScreen(new NameScreen(Component.translatable("message.guardvillagersgarrison.orders.name_route"), initial, name -> {
                         sent(false, result -> {
                             startAt = spot;

@@ -265,6 +265,7 @@ public final class TerritoryMapWidget extends AbstractWidget {
             for (int i = 1; i < pts.size(); i++) segment(core, edge, pts.get(i - 1), pts.get(i), top);
             // The finish: the last point links back to the join point.
             if (r.join().isPresent() && pts.size() >= 2) segment(core, edge, pts.getLast(), pts.get(r.join().get()), top);
+            else if (r.join().isEmpty() && pts.size() >= 3) segment(core, edge, pts.getLast(), pts.getFirst(), top);
         }
         paint(g, edge, core, in, ix, iy, routeDark);
         paint(g, core, null, in, ix, iy, top ? colour : TerritoryColours.withAlpha(colour, DIM_ALPHA));
