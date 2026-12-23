@@ -1,8 +1,10 @@
 package io.github.linusx1402.garrison.client.orders;
 
 import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.network.ClientHooks;
 import io.github.linusx1402.garrison.registry.ModItems;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -31,6 +33,7 @@ public final class OrdersEvents {
     @SubscribeEvent
     static void onTick(ClientTickEvent.Post event) {
         OrdersClient.INSTANCE.onClientTick();
+        scanTick();
     }
 
     /** Only fired without a screen open, so screens keep their scrolling. Only claims scrolls that mean something. */
@@ -54,5 +57,17 @@ public final class OrdersEvents {
             event.setCanceled(true);
             event.setSwingHand(false);
         }
+    }
+
+    /** Keeps the standable cache warm, only while a ready scroll is held; drops it when the scroll goes away. */
+    private static void scanTick() {
+        Minecraft mc = Minecraft.getInstance();
+        OrdersClient.Held held = mc.player == null || mc.level == null ? null : OrdersClient.INSTANCE.held();
+        if (held == null || !held.ready()) {
+            PreviewScenes.INSTANCE.reset();
+            return;
+        }
+        List<Area> order = PreviewScenes.scanOrder(OrdersClient.INSTANCE.candidateArea(), held.active(), held.all());
+        StandableCache.INSTANCE.tick(mc.level, mc.player.getX(), mc.player.getZ(), mc.level.getGameTime(), order);
     }
 }

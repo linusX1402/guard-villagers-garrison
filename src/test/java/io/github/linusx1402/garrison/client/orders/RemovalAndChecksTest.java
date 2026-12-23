@@ -71,20 +71,20 @@ class RemovalAndChecksTest {
     }
 
     @Test
-    void aRectangleIsTwelveLinesAndSixQuadsHoweverLarge() {
+    void aRectangleOutlineIsATwelveLineBoxHoweverLarge() {
         Scene scene = new Scene();
-        PreviewBuilder.area(scene, RectArea.of(0, 60, 0, 127, 123, 127), 1, 1);
+        PreviewBuilder.outline(scene, RectArea.of(0, 60, 0, 127, 123, 127), 1);
         assertEquals(12, scene.lines().size());
-        assertEquals(6, scene.quads().size());
+        assertEquals(0, scene.quads().size());
     }
 
     @Test
-    void aCylinderCostScalesWithSegmentsNotBlocks() {
-        Scene scene = new Scene();
-        PreviewBuilder.area(scene, CircleArea.of(0, 0, 64, 60, 120), 1, 1);
-        int n = PreviewBuilder.segments(64);
-        assertEquals(96, n);
-        assertEquals(3 * n, scene.quads().size());
-        assertTrue(scene.lines().size() < 4 * n);
+    void aFlatAreaIsFoundByAimingAtItsGround() {
+        AreaEntry flat = new AreaEntry(UUID.randomUUID(), RectArea.of(0, 65, 0, 4, 65, 4));
+        Territory t = territory(List.of(flat), List.of(), List.of());
+        assertEquals(flat, ((Removal.OfArea) Removal.find(t, 2, 64, 2)).entry()); // the ground below the 1-high area
+        assertEquals(flat, ((Removal.OfArea) Removal.find(t, 2, 65, 2)).entry());
+        assertNull(Removal.find(t, 2, 63, 2));
+        assertNull(Removal.find(t, 2, 66, 2));
     }
 }

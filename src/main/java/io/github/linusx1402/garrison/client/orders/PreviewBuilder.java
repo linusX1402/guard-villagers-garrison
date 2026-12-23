@@ -1,8 +1,8 @@
 package io.github.linusx1402.garrison.client.orders;
 
 import io.github.linusx1402.garrison.model.Area;
-import io.github.linusx1402.garrison.model.AreaEntry;
 import io.github.linusx1402.garrison.model.CircleArea;
+import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.RectArea;
 import io.github.linusx1402.garrison.model.Territory;
@@ -27,45 +27,77 @@ public final class PreviewBuilder {
     /** Shapes farther than this from the player are not drawn. */
     public static final double DRAW_DISTANCE = 96;
 
+    /** Boxes are drawn a hair larger than the blocks so their lines do not fight the block faces. */
+    private static final double GROW = 0.002;
+
     private PreviewBuilder() {}
 
-    public static int segments(int radius) {
-        return Math.clamp(radius * 4L, 24, 96);
-    }
-
-    public static void area(Scene scene, Area area, int line, int fill) {
+    /** The shape's footprint, block aligned, at its lowest and highest level: a box for a rectangle, a staircase ring for a circle. */
+    public static void outline(Scene scene, Area area, int line) {
         switch (area) {
-            case RectArea r -> scene.box(r.minX(), r.minY(), r.minZ(), r.maxX() + 1.0, r.maxY() + 1.0, r.maxZ() + 1.0, line, fill);
-            case CircleArea c -> scene.cylinder(c.centerX() + 0.5, c.centerZ() + 0.5, c.radius() + 0.5,
-                    c.minY(), c.maxY() + 1.0, segments(c.radius()), line, fill);
+            case RectArea r -> scene.box(r.minX(), r.minY(), r.minZ(), r.maxX() + 1.0, r.maxY() + 1.0, r.maxZ() + 1.0, line, 0);
+            case CircleArea c -> {
+                var footprint = CellOutline.circleFootprint(c.centerX(), c.centerZ(), c.radius());
+                CellOutline.ring(footprint, scene, line, c.minY());
+                CellOutline.ring(footprint, scene, line, c.maxY() + 1.0);
+            }
         }
     }
 
-    /** A post: a slim pillar two blocks tall on the spot. */
+    /** A post: the two air blocks it stands in. */
     public static void post(Scene scene, BlockPos pos, int line, int fill) {
-        scene.box(pos.getX() + 0.3, pos.getY(), pos.getZ() + 0.3, pos.getX() + 0.7, pos.getY() + 2.0, pos.getZ() + 0.7, line, fill);
+        blocks(scene, pos, 2, line, fill);
     }
 
-    /** One block outline, used for the first corner, the circle centre and patrol points. */
+    /** A patrol point: the one air block it stands in. */
+    public static void point(Scene scene, BlockPos pos, int line, int fill) {
+        blocks(scene, pos, 1, line, fill);
+    }
+
+    private static void blocks(Scene scene, BlockPos pos, int height, int line, int fill) {
+        scene.box(pos.getX() - GROW, pos.getY() - GROW, pos.getZ() - GROW,
+                pos.getX() + 1 + GROW, pos.getY() + height + GROW, pos.getZ() + 1 + GROW, line, fill);
+    }
+
+    /** One block outline, used for the first corner and the circle centre. */
     public static void marker(Scene scene, int x, int y, int z, int line, int fill) {
         scene.box(x, y, z, x + 1.0, y + 1.0, z + 1.0, line, fill);
     }
 
-    /** Patrol points joined in order; a chevron on every leg shows the direction. */
-    public static void patrol(Scene scene, List<BlockPos> route, int line, int fill, double px, double py, double pz) {
-        for (int i = 0; i < route.size(); i++) {
-            BlockPos p = route.get(i);
-            if (!near(p.getX() + 0.5, p.getY(), p.getZ() + 0.5, px, py, pz)) continue;
-            double inset = i == 0 ? 0.15 : 0.3;
-            scene.box(p.getX() + inset, p.getY(), p.getZ() + inset, p.getX() + 1 - inset, p.getY() + (i == 0 ? 0.9 : 0.5), p.getZ() + 1 - inset, line, fill);
-            if (i + 1 < route.size()) {
-                BlockPos q = route.get(i + 1);
-                double ax = p.getX() + 0.5, ay = p.getY() + 0.15, az = p.getZ() + 0.5;
-                double bx = q.getX() + 0.5, by = q.getY() + 0.15, bz = q.getZ() + 0.5;
-                scene.line(ax, ay, az, bx, by, bz, line);
-                chevron(scene, ax, ay, az, bx, by, bz, line);
-            }
+    /** A colour with its alpha scaled down. */
+    public static int dim(int argb, double factor) {
+        int a = (int) Math.round((argb >>> 24) * factor);
+        return (a << 24) | (argb & 0xFFFFFF);
+    }
+
+    /**
+     * One route: a box per point, a leg (with a chevron) between neighbours, then the way back to the join point, drawn
+     * last. A route without a join closes its loop with a dimmer line from the last point to the first.
+     */
+    public static void route(Scene scene, PatrolRoute route, int line, int fill, double px, double py, double pz) {
+        List<BlockPos> pts = route.points();
+        int n = pts.size();
+        for (int i = 0; i < n; i++) {
+            BlockPos p = pts.get(i);
+            if (near(p.getX() + 0.5, p.getY(), p.getZ() + 0.5, px, py, pz)) point(scene, p, line, fill);
+            if (i + 1 < n) leg(scene, p, pts.get(i + 1), line);
         }
+        if (n < 2) return;
+        if (route.join().isPresent()) {
+            int j = route.join().get();
+            if (j != n - 1) leg(scene, pts.get(n - 1), pts.get(j), line);
+            BlockPos at = pts.get(j);
+            scene.box(at.getX() + 0.3, at.getY() + 0.3, at.getZ() + 0.3, at.getX() + 0.7, at.getY() + 0.7, at.getZ() + 0.7, BLUE, BLUE_FILL);
+        } else if (n >= 3) {
+            leg(scene, pts.get(n - 1), pts.get(0), dim(line, 0.45));
+        }
+    }
+
+    private static void leg(Scene scene, BlockPos p, BlockPos q, int argb) {
+        double ax = p.getX() + 0.5, ay = p.getY() + 0.15, az = p.getZ() + 0.5;
+        double bx = q.getX() + 0.5, by = q.getY() + 0.15, bz = q.getZ() + 0.5;
+        scene.line(ax, ay, az, bx, by, bz, argb);
+        chevron(scene, ax, ay, az, bx, by, bz, argb);
     }
 
     private static void chevron(Scene scene, double ax, double ay, double az, double bx, double by, double bz, int argb) {
@@ -84,18 +116,13 @@ public final class PreviewBuilder {
         scene.line(mx, my, mz, mx - ux * back + uz * side, my, mz - uz * back - ux * side, argb);
     }
 
-    /** Everything stored in a territory, in one colour pair. */
-    public static void territory(Scene scene, Territory territory, int line, int fill, double px, double py, double pz) {
-        for (AreaEntry entry : territory.areas()) {
-            if (entry.area().distance((int) Math.floor(px), (int) Math.floor(py), (int) Math.floor(pz)) <= DRAW_DISTANCE) {
-                area(scene, entry.area(), line, fill);
-            }
-        }
+    /** The posts and routes of a territory in one colour pair; areas are drawn from cached cells, see PreviewScenes. */
+    public static void postsAndRoutes(Scene scene, Territory territory, int line, int fill, double px, double py, double pz) {
         for (Post post : territory.posts()) {
             BlockPos p = post.pos();
             if (near(p.getX() + 0.5, p.getY(), p.getZ() + 0.5, px, py, pz)) post(scene, p, line, fill);
         }
-        for (var route : territory.routes()) patrol(scene, route.points(), line, fill, px, py, pz);
+        for (PatrolRoute route : territory.routes()) route(scene, route, line, fill, px, py, pz);
     }
 
     private static boolean near(double x, double y, double z, double px, double py, double pz) {

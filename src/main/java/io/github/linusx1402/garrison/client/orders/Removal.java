@@ -32,7 +32,8 @@ public sealed interface Removal {
         AreaEntry best = null;
         double bestVolume = Double.POSITIVE_INFINITY;
         for (AreaEntry entry : territory.areas()) {
-            if (!entry.area().contains(x, y, z)) continue;
+            // A flat area is aimed at by its ground: the block above the aimed one (the spot) counts too.
+            if (!entry.area().contains(x, y, z) && !entry.area().contains(x, y + 1, z)) continue;
             double volume = volume(entry.area());
             if (volume < bestVolume) {
                 best = entry;

@@ -62,6 +62,7 @@ public final class OrdersClient implements ClientListener {
     private long awaitingUntil;
     private boolean awaitingArea;
     private int outstanding;
+    private @Nullable Area tickArea;
 
     private OrdersClient() {}
 
@@ -177,10 +178,13 @@ public final class OrdersClient implements ClientListener {
         }
 
         if (held == null) {
+            tickArea = null;
             lastStatus = null;
             return;
         }
-        Component text = flash != null && tick < flashUntil ? flash : status(held, evaluate(1.0F));
+        Eval eval = held.ready() ? evaluate(1.0F) : null;
+        tickArea = eval == null ? null : eval.area();
+        Component text = flash != null && tick < flashUntil ? flash : status(held, eval);
         if (!text.equals(lastStatus) || tick - lastStatusTick >= STATUS_REFRESH_TICKS) {
             // Held back while a foreign overlay message is on the bar; then we simply try again next tick.
             if (io.github.linusx1402.garrison.client.WrappedOverlay.showStatus(text, !text.equals(lastStatus))) {
@@ -188,6 +192,11 @@ public final class OrdersClient implements ClientListener {
                 lastStatusTick = tick;
             }
         }
+    }
+
+    /** The shape the aimed-at click would make, as of the last tick; the scan cache scans it first. */
+    @Nullable Area candidateArea() {
+        return tickArea;
     }
 
     private Component status(Held held, @Nullable Eval eval) {

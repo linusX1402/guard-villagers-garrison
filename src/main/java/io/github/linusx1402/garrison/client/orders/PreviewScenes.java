@@ -1,0 +1,197 @@
+package io.github.linusx1402.garrison.client.orders;
+
+import io.github.linusx1402.garrison.model.Area;
+import io.github.linusx1402.garrison.model.AreaEntry;
+import io.github.linusx1402.garrison.model.Territory;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Builds and caches the preview geometry. Territory scenes are rebuilt when the territory changes, or at most every
+ * {@link #REBUILD_TICKS} ticks when the standable cache moved or the player walked far; the candidate and hover layers
+ * are rebuilt when their shape or the cache changes. Only {@link StandableCache} lookups, no block reads.
+ */
+final class PreviewScenes {
+    static final PreviewScenes INSTANCE = new PreviewScenes();
+
+    /** Cells drawn per frame; past this a territory falls back to block-aligned shape outlines. */
+    static final int FRAME_CELLS = 60_000;
+    static final int REBUILD_TICKS = 10;
+    private static final double MOVE_REBUILD = 16;
+
+    private record Territorial(Territory territory, boolean active, long generation, long builtAt, double bx, double bz,
+                               Scene full, Scene light, int cells) {}
+
+    private record Layer(Object key, long generation, Scene scene) {}
+
+    private final Map<UUID, Territorial> territories = new HashMap<>();
+    private @Nullable Layer candidate;
+    private @Nullable Layer hover;
+
+    private PreviewScenes() {}
+
+    /** Areas in scan priority order: the candidate, the active territory, then the others. */
+    static List<Area> scanOrder(@Nullable Area candidate, Territory active, List<Territory> all) {
+        List<Area> out = new ArrayList<>();
+        if (candidate != null) out.add(candidate);
+        for (AreaEntry e : active.areas()) out.add(e.area());
+        for (Territory t : all) {
+            if (t.id().equals(active.id())) continue;
+            for (AreaEntry e : t.areas()) out.add(e.area());
+        }
+        return out;
+    }
+
+    void reset() {
+        territories.clear();
+        candidate = null;
+        hover = null;
+    }
+
+    /** Everything for one frame, bottom to top. */
+    List<Scene> frame(OrdersClient.Eval eval, SelectionState state, long now, double px, double py, double pz) {
+        StandableCache cache = StandableCache.INSTANCE;
+        long gen = cache.generation();
+        Territory active = eval.held().active();
+        List<Scene> out = new ArrayList<>();
+        int used = 0;
+        territories.keySet().retainAll(eval.held().all().stream().map(Territory::id).toList());
+        for (Territory t : eval.held().all()) {
+            if (t.id().equals(active.id())) continue;
+            used += add(out, t, false, used, gen, now, px, py, pz);
+        }
+        add(out, active, true, used, gen, now, px, py, pz);
+
+        boolean bad = eval.invalid().isPresent();
+        int line = bad ? PreviewBuilder.RED : PreviewBuilder.YELLOW;
+        int fill = bad ? PreviewBuilder.RED_FILL : PreviewBuilder.YELLOW_FILL;
+        switch (state.mode()) {
+            case RECTANGLE, CIRCLE -> {
+                if (eval.area() != null) out.add(candidateScene(eval.area(), bad, line, fill, gen));
+                if (state.pending()) {
+                    Scene s = new Scene();
+                    PreviewBuilder.marker(s, state.anchorX(), state.anchorY(), state.anchorZ(), PreviewBuilder.BLUE, PreviewBuilder.BLUE_FILL);
+                    out.add(s);
+                } else if (state.mode() == OrdersMode.CIRCLE && eval.hit() != null) {
+                    BlockPos b = eval.hit().getBlockPos();
+                    Scene s = new Scene();
+                    PreviewBuilder.marker(s, b.getX(), b.getY(), b.getZ(), PreviewBuilder.BLUE, PreviewBuilder.BLUE_FILL);
+                    out.add(s);
+                }
+            }
+            case POST -> {
+                if (eval.spot() != null) {
+                    Scene s = new Scene();
+                    PreviewBuilder.post(s, eval.spot(), line, fill);
+                    out.add(s);
+                }
+            }
+            case PATROL -> {
+                if (eval.spot() != null) {
+                    Scene s = new Scene();
+                    PreviewBuilder.point(s, eval.spot(), line, fill);
+                    out.add(s);
+                }
+            }
+            case REMOVE -> {
+                Removal removal = eval.removal();
+                Scene s = new Scene();
+                if (removal instanceof Removal.OfArea a) {
+                    out.add(hoverScene(a.entry().area(), gen));
+                } else if (removal instanceof Removal.OfPost p) {
+                    PreviewBuilder.post(s, p.post().pos(), PreviewBuilder.HIGHLIGHT, PreviewBuilder.HIGHLIGHT_FILL);
+                    out.add(s);
+                } else if (removal instanceof Removal.OfPatrolPoint p) {
+                    PreviewBuilder.point(s, p.pos(), PreviewBuilder.HIGHLIGHT, PreviewBuilder.HIGHLIGHT_FILL);
+                    out.add(s);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Adds the territory's scene to the frame; returns the cells it spends. */
+    private int add(List<Scene> out, Territory t, boolean active, int used, long gen, long now, double px, double py, double pz) {
+        Territorial e = territories.get(t.id());
+        boolean stale = e == null || e.active != active || !(e.territory == t || e.territory.equals(t));
+        if (!stale && now - e.builtAt >= REBUILD_TICKS
+                && (e.generation != gen || Math.hypot(px - e.bx, pz - e.bz) > MOVE_REBUILD)) {
+            stale = true;
+        }
+        if (stale) {
+            e = build(t, active, gen, now, px, py, pz);
+            territories.put(t.id(), e);
+        }
+        if (used + e.cells <= FRAME_CELLS) {
+            out.add(e.full);
+            return e.cells;
+        }
+        out.add(e.light);
+        return 0;
+    }
+
+    private Territorial build(Territory t, boolean active, long gen, long now, double px, double py, double pz) {
+        int line = active ? PreviewBuilder.GREEN : PreviewBuilder.DIM;
+        int fill = active ? PreviewBuilder.GREEN_FILL : PreviewBuilder.DIM_FILL;
+        int fx = (int) Math.floor(px);
+        int fy = (int) Math.floor(py);
+        int fz = (int) Math.floor(pz);
+        LongOpenHashSet cells = new LongOpenHashSet();
+        Scene full = new Scene();
+        Scene light = new Scene();
+        List<Area> missing = new ArrayList<>();
+        boolean tooMany = false;
+        for (AreaEntry entry : t.areas()) {
+            Area area = entry.area();
+            if (area.distance(fx, fy, fz) > PreviewBuilder.DRAW_DISTANCE) continue;
+            PreviewBuilder.outline(light, area, line);
+            if (tooMany) continue;
+            StandableCache.Status status = StandableCache.INSTANCE.cells(area, cells, FRAME_CELLS);
+            if (status == StandableCache.Status.TOO_MANY) tooMany = true;
+            else if (status == StandableCache.Status.INCOMPLETE) missing.add(area);
+        }
+        if (tooMany) {
+            cells.clear();
+            full = light;
+        } else {
+            CellOutline.draw(cells, full, line, fill, 0);
+            for (Area area : missing) PreviewBuilder.outline(full, area, line);
+        }
+        PreviewBuilder.postsAndRoutes(full, t, line, fill, px, py, pz);
+        if (full != light) PreviewBuilder.postsAndRoutes(light, t, line, fill, px, py, pz);
+        return new Territorial(t, active, gen, now, px, pz, full, light, cells.size());
+    }
+
+    private Scene candidateScene(Area area, boolean bad, int line, int fill, long gen) {
+        Object key = List.of(area, bad);
+        Layer c = candidate;
+        if (c != null && c.generation == gen && Objects.equals(c.key, key)) return c.scene;
+        Scene scene = cellsScene(area, line, fill, 0);
+        candidate = new Layer(key, gen, scene);
+        return scene;
+    }
+
+    private Scene hoverScene(Area area, long gen) {
+        Layer h = hover;
+        if (h != null && h.generation == gen && Objects.equals(h.key, area)) return h.scene;
+        Scene scene = cellsScene(area, PreviewBuilder.HIGHLIGHT, PreviewBuilder.HIGHLIGHT_FILL, CellOutline.HOVER_LIFT);
+        hover = new Layer(area, gen, scene);
+        return scene;
+    }
+
+    private static Scene cellsScene(Area area, int line, int fill, double lift) {
+        Scene scene = new Scene();
+        LongOpenHashSet cells = new LongOpenHashSet();
+        StandableCache.Status status = StandableCache.INSTANCE.cells(area, cells, FRAME_CELLS);
+        if (status != StandableCache.Status.TOO_MANY) CellOutline.draw(cells, scene, line, fill, lift);
+        PreviewBuilder.outline(scene, area, line);
+        return scene;
+    }
+}
