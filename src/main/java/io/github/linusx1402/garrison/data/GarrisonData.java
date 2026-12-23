@@ -52,7 +52,7 @@ public final class GarrisonData extends SavedData {
                 d.standings.forEach((id, s) -> out.add(new StandingEntry(id, s)));
                 return out;
             }),
-            ActivityEntry.CODEC.listOf().optionalFieldOf("activity_log", List.of()).forGetter(d -> {
+            ActivityEntry.CODEC.listOf().lenientOptionalFieldOf("activity_log", List.of()).forGetter(d -> {
                 List<ActivityEntry> out = new ArrayList<>();
                 d.activity.forEach((k, v) -> out.add(new ActivityEntry(k.player(), k.settlement(), v)));
                 return out;
