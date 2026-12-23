@@ -44,7 +44,13 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue SETTLEMENT_RADIUS;
     public static final ModConfigSpec.IntValue MAX_RETURN_DISTANCE;
 
-    // Village buildings (weights in the vanilla village house pools, read when a server starts)
+    // Village buildings (read when a server starts)
+    public static final ModConfigSpec.IntValue COUNT_0;
+    public static final ModConfigSpec.IntValue COUNT_1;
+    public static final ModConfigSpec.IntValue COUNT_2;
+    public static final ModConfigSpec.IntValue COUNT_3;
+    public static final ModConfigSpec.IntValue GARRISON_STREET_WEIGHT;
+    public static final ModConfigSpec.DoubleValue GARRISON_STREET_PROMOTE;
     public static final ModConfigSpec.IntValue WEIGHT_BARRACKS;
     public static final ModConfigSpec.IntValue WEIGHT_GUARD_TOWER;
     public static final ModConfigSpec.IntValue WEIGHT_ARMOURY;
@@ -113,12 +119,28 @@ public final class GarrisonConfig {
                 .defineInRange("maxReturnDistance", 160, 16, 1024);
         b.pop();
 
-        b.comment("Weights of the garrison buildings in the house pools of new villages (plains, desert, savanna, taiga, snowy).",
-                "A vanilla house pool weighs 68 to 87 in total and most vanilla houses weigh 2. 0 turns a building off.",
+        b.comment("Garrison buildings in new villages (plains, desert, savanna, taiga, snowy; not zombie villages).",
+                "They stand on their own garrison streets, in addition to the normal houses, and never take a house slot.",
+                "A village gets at most one barracks, one guard tower and one armoury.",
                 "Read when a world or server starts; only newly generated villages are affected.").push("villageBuildings");
-        WEIGHT_BARRACKS = weight(b, "barracks", 2);
-        WEIGHT_GUARD_TOWER = weight(b, "guardTower", 1);
-        WEIGHT_ARMOURY = weight(b, "armoury", 1);
+        COUNT_0 = b.comment("Chance that a village gets no garrison building, as a weight against count1 to count3 (the defaults add",
+                "up to 100, so they read as percentages). A village can only get as many buildings as it has room for,",
+                "so the number actually reached can be slightly lower than rolled.")
+                .defineInRange("count0", 40, 0, 1000);
+        COUNT_1 = b.comment("Relative chance of exactly one garrison building.").defineInRange("count1", 50, 0, 1000);
+        COUNT_2 = b.comment("Relative chance of exactly two garrison buildings.").defineInRange("count2", 8, 0, 1000);
+        COUNT_3 = b.comment("Relative chance of all three garrison buildings.").defineInRange("count3", 2, 0, 1000);
+        GARRISON_STREET_WEIGHT = b.comment("Weight of each garrison street in the village street pool of a style.",
+                        "Vanilla streets weigh 3 or 4 each. 0 removes the garrison streets, and with them every garrison building.")
+                .defineInRange("garrisonStreetWeight", 4, 0, 50);
+        GARRISON_STREET_PROMOTE = b.comment("Chance that a garrison street is tried first whenever the village has fewer garrison streets",
+                        "than it was rolled for. Higher puts the garrison closer to the village centre and makes it more likely",
+                        "that the rolled number of buildings is reached.")
+                .defineInRange("garrisonStreetPromote", 0.3, 0.0, 1.0);
+        WEIGHT_BARRACKS = weight(b, "barracks", "Weight of the barracks in the garrison pool, the buildings a garrison street offers.",
+                "0 removes it. When a type is used up or the village's count is full, a normal house takes its place.", 2);
+        WEIGHT_GUARD_TOWER = weight(b, "guardTower", "Weight of the guard tower in the garrison pool. 0 removes it.", null, 1);
+        WEIGHT_ARMOURY = weight(b, "armoury", "Weight of the armoury in the garrison pool. 0 removes it.", null, 1);
         b.pop();
 
         b.comment("Guards placed by world generation (only newly generated villages are affected).").push("worldgenGuards");
@@ -143,7 +165,8 @@ public final class GarrisonConfig {
         return b.defineInRange(name, def, 0, 128);
     }
 
-    private static ModConfigSpec.IntValue weight(ModConfigSpec.Builder b, String name, int def) {
+    private static ModConfigSpec.IntValue weight(ModConfigSpec.Builder b, String name, String comment, String more, int def) {
+        if (more != null) b.comment(comment, more); else b.comment(comment);
         return b.defineInRange(name, def, 0, 50);
     }
 
