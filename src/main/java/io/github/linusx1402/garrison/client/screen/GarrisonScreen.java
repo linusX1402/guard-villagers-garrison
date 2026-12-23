@@ -52,6 +52,12 @@ abstract class GarrisonScreen extends Screen implements Host {
     private int statusColour = Theme.TEXT;
     private int statusRowsShown = 1;
 
+    @Override
+    public void removed() {
+        GuardPreviewWidget.clearCache();
+        super.removed();
+    }
+
     /** @param maxH the tallest the panel gets; it is only as tall as its content needs, or the window allows. */
     protected GarrisonScreen(Component title, int prefW, int maxH) {
         super(title);

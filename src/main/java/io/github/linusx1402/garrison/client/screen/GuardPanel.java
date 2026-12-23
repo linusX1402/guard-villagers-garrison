@@ -144,7 +144,34 @@ final class GuardPanel {
 
     // ---- header -------------------------------------------------------------------------------------------
 
+    /**
+     * Preview placement rule: the 3D guard sits at the right edge of the header, as tall as the header text (at least
+     * {@link #PREVIEW_MIN_H}), and the header text gets the width left of it. Wide column (>= {@link #PREVIEW_MIN_COLUMN}):
+     * always, 46 px wide. Narrow column (>= {@link #PREVIEW_NARROW_COLUMN}, the board's detail column): 36 px wide and only
+     * when the window is at least {@link #PREVIEW_NARROW_GUI_H} GUI px tall (a stable test, the panel height itself depends on the content), so the command cards
+     * (compact ones at GUI height 240) never lose room; otherwise nothing is drawn and nothing moves.
+     */
+    private static final int PREVIEW_MIN_COLUMN = 210;
+    private static final int PREVIEW_NARROW_COLUMN = 150;
+    private static final int PREVIEW_NARROW_GUI_H = 300;
+    private static final int PREVIEW_W = 46;
+    private static final int PREVIEW_NARROW_W = 36;
+    private static final int PREVIEW_MIN_H = 40;
+    private static final int PREVIEW_GAP = 4;
+
     private static int header(Host host, int x, int y, int w, GuardEntry guard, List<TerritoryEntry> territories) {
+        boolean wide = w >= PREVIEW_MIN_COLUMN;
+        boolean preview = wide || w >= PREVIEW_NARROW_COLUMN && net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScaledHeight() >= PREVIEW_NARROW_GUI_H;
+        int pw = wide ? PREVIEW_W : PREVIEW_NARROW_W;
+        int top = y;
+        int end = headerText(host, x, y, preview ? w - pw - PREVIEW_GAP : w, guard, territories);
+        if (!preview) return end;
+        int h = Math.max(PREVIEW_MIN_H, end - top - 2);
+        host.add(new GuardPreviewWidget(x + w - pw, top, pw, h, guard));
+        return Math.max(end, top + h);
+    }
+
+    private static int headerText(Host host, int x, int y, int w, GuardEntry guard, List<TerritoryEntry> territories) {
         Font font = host.font();
         Component full = guardName(guard);
         Component shown = full;
