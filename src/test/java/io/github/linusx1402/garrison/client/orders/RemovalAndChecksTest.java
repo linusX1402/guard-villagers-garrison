@@ -15,7 +15,9 @@ import org.junit.jupiter.api.Test;
 
 class RemovalAndChecksTest {
     private static Territory territory(List<AreaEntry> areas, List<Post> posts, List<BlockPos> patrol) {
-        return new Territory(UUID.randomUUID(), "t", UUID.randomUUID(), UUID.randomUUID(), areas, posts, patrol);
+        List<io.github.linusx1402.garrison.model.PatrolRoute> routes = patrol.isEmpty() ? List.of()
+                : List.of(new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "Route 1", patrol));
+        return new Territory(UUID.randomUUID(), "t", UUID.randomUUID(), UUID.randomUUID(), areas, posts, routes);
     }
 
     @Test

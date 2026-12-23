@@ -739,7 +739,7 @@ public final class NetworkGameTests {
             posts.add(new Post(UUID.randomUUID(), a.at(-10, i % 8)));
             patrol.add(a.at(-9, i % 8));
         }
-        a.data().putTerritory(full.withAreas(areas).withPosts(posts).withPatrol(patrol));
+        a.data().putTerritory(full.withAreas(areas).withPosts(posts).withRoutes(TestRoutes.of(patrol)));
         refused(a, box, TERRITORY + "limit_areas", "33rd area", () -> orders(owner, full.id(), new OrdersAction.AddArea(RectArea.of(cx, cy, cz, cx + 2, cy + 2, cz + 2))));
         refused(a, box, TERRITORY + "limit_posts", "33rd post", () -> orders(owner, full.id(), new OrdersAction.AddPost(spot)));
         refused(a, box, TERRITORY + "limit_patrol", "33rd patrol point", () -> orders(owner, full.id(), new OrdersAction.AddPatrolPoint(spot)));

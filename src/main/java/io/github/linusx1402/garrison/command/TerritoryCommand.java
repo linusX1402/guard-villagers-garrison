@@ -111,7 +111,7 @@ public final class TerritoryCommand {
             String command = command(argument(t, territories), settlement);
             Component hint = fillsChat(command, command);
             source.sendSuccess(() -> Component.translatable(KEY + "list.entry", shown(t.name()), owner(source.getServer(), data, t),
-                    t.areas().size(), t.posts().size(), t.patrol().size(), hint), false);
+                    t.areas().size(), t.posts().size(), t.routes().stream().mapToInt(r -> r.points().size()).sum(), hint), false);
         }
         return count;
     }

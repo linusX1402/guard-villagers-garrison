@@ -8,6 +8,7 @@ import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.model.Names;
+import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.RectArea;
 import io.github.linusx1402.garrison.model.Settlement;
@@ -154,31 +155,43 @@ public final class TerritoryService {
         });
     }
 
+    private static List<PatrolRoute> replaceFirst(List<PatrolRoute> routes, PatrolRoute first) {
+        List<PatrolRoute> next = new ArrayList<>(routes);
+        if (next.isEmpty()) next.add(first);
+        else next.set(0, first);
+        return next;
+    }
+
     public static GuardOrders.Result addPatrolPoint(ServerPlayer player, UUID territoryId, BlockPos pos) {
         return edit(player, territoryId, (level, settlement, territory) -> {
-            if (territory.patrol().size() >= Limits.PATROL_POINTS) return refuse("limit_patrol");
+            // Until the route actions arrive, the old single-patrol actions work on the first route.
+            PatrolRoute first = territory.routes().isEmpty() ? new PatrolRoute(UUID.randomUUID(), Territory.LEGACY_ROUTE_NAME, List.of())
+                    : territory.routes().getFirst();
+            if (first.points().size() >= Limits.PATROL_POINTS) return refuse("limit_patrol");
             GuardOrders.Result spot = checkSpot(player, level, settlement, pos);
             if (!spot.success()) return spot;
-            List<BlockPos> patrol = new ArrayList<>(territory.patrol());
-            patrol.add(pos.immutable());
-            GarrisonData.get(level.getServer()).putTerritory(territory.withPatrol(patrol));
+            PatrolRoute grown = first.insertAfter(first.points().size() - 1, pos.immutable());
+            GarrisonData.get(level.getServer()).putTerritory(territory.withRoutes(replaceFirst(territory.routes(), grown)));
             return GuardOrders.Result.OK;
         });
     }
 
     public static GuardOrders.Result removePatrolPoint(ServerPlayer player, UUID territoryId, int index) {
         return edit(player, territoryId, (level, settlement, territory) -> {
-            if (index < 0 || index >= territory.patrol().size()) return refuse("bad_index");
-            List<BlockPos> patrol = new ArrayList<>(territory.patrol());
-            patrol.remove(index);
-            GarrisonData.get(level.getServer()).putTerritory(territory.withPatrol(patrol));
+            if (territory.routes().isEmpty() || index < 0 || index >= territory.routes().getFirst().points().size()) {
+                return refuse("bad_index");
+            }
+            PatrolRoute shrunk = territory.routes().getFirst().removePoint(index);
+            List<PatrolRoute> routes = shrunk.points().isEmpty() ? territory.routes().subList(1, territory.routes().size())
+                    : replaceFirst(territory.routes(), shrunk);
+            GarrisonData.get(level.getServer()).putTerritory(territory.withRoutes(routes));
             return GuardOrders.Result.OK;
         });
     }
 
     public static GuardOrders.Result clearPatrol(ServerPlayer player, UUID territoryId) {
         return edit(player, territoryId, (level, settlement, territory) -> {
-            GarrisonData.get(level.getServer()).putTerritory(territory.withPatrol(List.of()));
+            GarrisonData.get(level.getServer()).putTerritory(territory.withRoutes(List.of()));
             return GuardOrders.Result.OK;
         });
     }

@@ -5,6 +5,7 @@ import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.AreaEntry;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardRole;
+import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.Territory;
@@ -19,8 +20,10 @@ import org.jspecify.annotations.Nullable;
 /**
  * Where a guard belongs while on duty. {@code role} is the role actually performed, after falling back from
  * roles whose territory lacks what they need. {@code anchor} is the spot or home centre; null for AREA and PATROL.
+ * {@code route} is the route a PATROL guard walks; null otherwise.
  */
-public record DutyZone(GuardRole role, ResourceKey<Level> dimension, @Nullable BlockPos anchor, @Nullable Territory territory) {
+public record DutyZone(GuardRole role, ResourceKey<Level> dimension, @Nullable BlockPos anchor, @Nullable Territory territory,
+                       @Nullable PatrolRoute route) {
     private static final int PATROL_POINT_RADIUS = 8;
     /** Covers the neighbouring blocks, so a guard nudged off an occupied spot still counts as being there. */
     private static final double SPOT_TOLERANCE = 1.5;
@@ -28,7 +31,7 @@ public record DutyZone(GuardRole role, ResourceKey<Level> dimension, @Nullable B
     static final int HEIGHT_TOLERANCE = 2;
 
     static DutyZone spot(ResourceKey<Level> dimension, BlockPos pos) {
-        return new DutyZone(GuardRole.STAY, dimension, pos, null);
+        return new DutyZone(GuardRole.STAY, dimension, pos, null, null);
     }
 
     /** Empty for unassigned guards and for a home that has not been determined yet. */
@@ -42,19 +45,30 @@ public record DutyZone(GuardRole role, ResourceKey<Level> dimension, @Nullable B
                 ResourceKey<Level> dimension = settlement.dimension();
                 if (role == GuardRole.POST) {
                     Optional<Post> post = duty.postId().flatMap(id -> post(territory, id));
-                    if (post.isPresent()) return Optional.of(new DutyZone(role, dimension, post.get().pos(), territory));
+                    if (post.isPresent()) return Optional.of(new DutyZone(role, dimension, post.get().pos(), territory, null));
                 }
-                if (role == GuardRole.PATROL && territory.patrol().size() >= 2) {
-                    return Optional.of(new DutyZone(role, dimension, null, territory));
+                if (role == GuardRole.PATROL) {
+                    PatrolRoute route = route(territory, duty.routeId());
+                    if (route != null) return Optional.of(new DutyZone(role, dimension, null, territory, route));
                 }
                 if (!territory.areas().isEmpty()) {
-                    return Optional.of(new DutyZone(GuardRole.AREA, dimension, null, territory));
+                    return Optional.of(new DutyZone(GuardRole.AREA, dimension, null, territory, null));
                 }
             }
             role = GuardRole.HOME;
         }
         GuardRole performed = role;
-        return duty.home().map(home -> new DutyZone(performed, home.dimension(), home.pos(), null));
+        return duty.home().map(home -> new DutyZone(performed, home.dimension(), home.pos(), null, null));
+    }
+
+    /** The guard's own route when it has at least two points, else the first such route; null when there is none. */
+    static @Nullable PatrolRoute route(Territory territory, Optional<UUID> routeId) {
+        PatrolRoute own = routeId.flatMap(territory::route).orElse(null);
+        if (own != null && own.points().size() >= 2) return own;
+        for (PatrolRoute candidate : territory.routes()) {
+            if (candidate.points().size() >= 2) return candidate;
+        }
+        return null;
     }
 
     static Optional<Post> post(Territory territory, UUID id) {
@@ -72,7 +86,7 @@ public record DutyZone(GuardRole role, ResourceKey<Level> dimension, @Nullable B
             case AREA -> areaDistance(pos);
             case PATROL -> {
                 double best = areaDistance(pos);
-                for (BlockPos point : territory.patrol()) {
+                for (BlockPos point : route.points()) {
                     best = Math.min(best, Math.max(0, Math.sqrt(point.distSqr(pos)) - PATROL_POINT_RADIUS));
                 }
                 yield best;
@@ -118,6 +132,6 @@ public record DutyZone(GuardRole role, ResourceKey<Level> dimension, @Nullable B
     /** Cheap comparison; territories are immutable, so an edited one is a different object. */
     boolean sameAs(@Nullable DutyZone other) {
         return other != null && role == other.role && territory == other.territory
-                && dimension.equals(other.dimension) && Objects.equals(anchor, other.anchor);
+                && route == other.route && dimension.equals(other.dimension) && Objects.equals(anchor, other.anchor);
     }
 }

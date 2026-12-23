@@ -42,7 +42,8 @@ class CodecTest {
                 List.of(new AreaEntry(A, RectArea.of(-3, 60, -9, 4, 70, 8)),
                         new AreaEntry(B, CircleArea.of(-100, 50, 12, 55, 80))),
                 List.of(new Post(A, new BlockPos(-1, 64, 3))),
-                List.of(new BlockPos(1, 2, 3), new BlockPos(-4, 5, -6)));
+                List.of(new PatrolRoute(A, "Wall walk", List.of(new BlockPos(1, 2, 3), new BlockPos(-4, 5, -6), new BlockPos(7, 8, 9)), Optional.of(1)),
+                        new PatrolRoute(B, "Gate", List.of(new BlockPos(0, 1, 2)))));
     }
 
     @Test
@@ -92,8 +93,11 @@ class CodecTest {
 
     @Test
     void streamCodecsRejectOversizedLists() {
-        Territory big = sampleTerritory().withPatrol(
-                java.util.stream.IntStream.range(0, Limits.PATROL_POINTS + 1).mapToObj(i -> new BlockPos(i, 0, 0)).toList());
+        Territory big = sampleTerritory().withRoutes(List.of(new PatrolRoute(A, "r",
+                java.util.stream.IntStream.range(0, Limits.PATROL_POINTS + 1).mapToObj(i -> new BlockPos(i, 0, 0)).toList())));
+        Territory manyRoutes = sampleTerritory().withRoutes(java.util.stream.IntStream.range(0, Limits.ROUTES_PER_TERRITORY + 1)
+                .mapToObj(i -> new PatrolRoute(UUID.randomUUID(), "r" + i, List.of())).toList());
+        assertThrows(RuntimeException.class, () -> Territory.STREAM_CODEC.encode(Unpooled.buffer(), manyRoutes));
         ByteBuf buf = Unpooled.buffer();
         Territory.STREAM_CODEC.encode(buf, sampleTerritory());
         assertDoesNotThrow(() -> Territory.STREAM_CODEC.decode(buf));
@@ -117,7 +121,65 @@ class CodecTest {
                 .withTerritoryId(Optional.of(A)).withPostId(Optional.of(B))
                 .withHome(Optional.of(GlobalPos.of(Level.OVERWORLD, new BlockPos(1, 2, 3))));
         roundTrip(GuardDuty.CODEC, d);
+        roundTrip(GuardDuty.CODEC, d.withRouteId(Optional.of(A)));
         roundTrip(GuardDuty.CODEC, GuardDuty.UNASSIGNED);
+    }
+
+    
+    @Test
+    void routesAndPostNamesCodecs() {
+        PatrolRoute route = new PatrolRoute(A, "Wall", List.of(new BlockPos(1, 2, 3), new BlockPos(4, 5, 6)), Optional.of(0));
+        roundTrip(PatrolRoute.CODEC, route);
+        assertEquals(route, stream(PatrolRoute.STREAM_CODEC, route));
+        PatrolRoute noJoin = new PatrolRoute(B, "", List.of(new BlockPos(1, 2, 3)));
+        roundTrip(PatrolRoute.CODEC, noJoin);
+        assertEquals(noJoin, stream(PatrolRoute.STREAM_CODEC, noJoin));
+        assertEquals(Optional.empty(), new PatrolRoute(A, "x", List.of(new BlockPos(0, 0, 0)), Optional.of(0)).join(), "join needs two points");
+        assertEquals(Optional.empty(), new PatrolRoute(A, "x", List.of(new BlockPos(0, 0, 0), new BlockPos(1, 0, 0)), Optional.of(5)).join());
+
+        Post named = new Post(B, new BlockPos(-7, 8, 9), "Gate");
+        roundTrip(Post.CODEC, named);
+        assertEquals(named, stream(Post.STREAM_CODEC, named));
+        assertThrows(RuntimeException.class, () -> Post.STREAM_CODEC.encode(Unpooled.buffer(), named.withName("x".repeat(Limits.NAME_LENGTH + 1))));
+
+        var legacyPost = new com.google.gson.JsonObject();
+        legacyPost.add("id", net.minecraft.core.UUIDUtil.CODEC.encodeStart(JsonOps.INSTANCE, B).getOrThrow());
+        legacyPost.add("pos", BlockPos.CODEC.encodeStart(JsonOps.INSTANCE, new BlockPos(1, 2, 3)).getOrThrow());
+        assertEquals("", Post.CODEC.parse(JsonOps.INSTANCE, legacyPost).getOrThrow().name());
+    }
+
+    @Test
+    void legacyPatrolListLoadsAsRouteOne() {
+        var json = new com.google.gson.JsonObject();
+        json.add("id", net.minecraft.core.UUIDUtil.CODEC.encodeStart(JsonOps.INSTANCE, A).getOrThrow());
+        json.addProperty("name", "Old");
+        json.add("settlement_id", net.minecraft.core.UUIDUtil.CODEC.encodeStart(JsonOps.INSTANCE, B).getOrThrow());
+        json.add("owner_id", net.minecraft.core.UUIDUtil.CODEC.encodeStart(JsonOps.INSTANCE, A).getOrThrow());
+        var patrol = new com.google.gson.JsonArray();
+        List<BlockPos> points = List.of(new BlockPos(1, 64, 1), new BlockPos(9, 64, 1), new BlockPos(9, 64, 9));
+        for (BlockPos p : points) patrol.add(BlockPos.CODEC.encodeStart(JsonOps.INSTANCE, p).getOrThrow());
+        json.add("patrol", patrol);
+        Territory loaded = Territory.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(1, loaded.routes().size());
+        assertEquals("Route 1", loaded.routes().getFirst().name());
+        assertEquals(points, loaded.routes().getFirst().points());
+        assertEquals(Optional.empty(), loaded.routes().getFirst().join());
+        assertEquals(loaded, Territory.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow(), "same id on every load");
+        var saved = Territory.CODEC.encodeStart(JsonOps.INSTANCE, loaded).getOrThrow().getAsJsonObject();
+        assertFalse(saved.has("patrol"), "saved in the new shape");
+        assertEquals(loaded, Territory.CODEC.parse(JsonOps.INSTANCE, saved).getOrThrow());
+
+        var empty = new com.google.gson.JsonObject();
+        for (String k : List.of("id", "name", "settlement_id", "owner_id")) empty.add(k, json.get(k));
+        assertTrue(Territory.CODEC.parse(JsonOps.INSTANCE, empty).getOrThrow().routes().isEmpty());
+    }
+
+    @Test
+    void dutyWithoutRouteIdLoads() {
+        var json = new com.google.gson.JsonObject();
+        json.addProperty("role", "patrol");
+        GuardDuty loaded = GuardDuty.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(Optional.empty(), loaded.routeId());
     }
 
     @Test

@@ -1,6 +1,7 @@
 package io.github.linusx1402.garrison.gametest.client;
 
 import com.mojang.logging.LogUtils;
+import io.github.linusx1402.garrison.gametest.TestRoutes;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.AreaEntry;
@@ -297,7 +298,7 @@ public final class UiShotDriver {
                                 new AreaEntry(UUID.randomUUID(), RectArea.of(base.getX() - 8, base.getY() - 2, base.getZ() - 8, base.getX() + 8, base.getY() + 8, base.getZ() + 8)),
                                 new AreaEntry(UUID.randomUUID(), RectArea.of(base.getX() + 12, base.getY() - 2, base.getZ() + 4, base.getX() + 20, base.getY() + 8, base.getZ() + 14))))
                         .withPosts(List.of(new Post(UUID.randomUUID(), base.offset(0, 0, 6))))
-                        .withPatrol(List.of(base.offset(-6, 0, -6), base.offset(6, 0, -6), base.offset(6, 0, 6))));
+                        .withRoutes(TestRoutes.of(List.of(base.offset(-6, 0, -6), base.offset(6, 0, -6), base.offset(6, 0, 6)))));
             }
         }));
         add("settle fill", 20, () -> {});
@@ -443,7 +444,7 @@ public final class UiShotDriver {
                 data.putTerritory(t.withAreas(List.of(
                                 new AreaEntry(UUID.randomUUID(), RectArea.of(base.getX() - 8, base.getY() - 2, base.getZ() - 8, base.getX() + 8, base.getY() + 8, base.getZ() + 8))))
                         .withPosts(List.of(new Post(UUID.randomUUID(), base.offset(0, 0, 6)), new Post(UUID.randomUUID(), base.offset(5, 0, 6))))
-                        .withPatrol(List.of(base.offset(-6, 0, -6), base.offset(6, 0, -6), base.offset(6, 0, 6))));
+                        .withRoutes(TestRoutes.of(List.of(base.offset(-6, 0, -6), base.offset(6, 0, -6), base.offset(6, 0, 6)))));
             }
         }));
         add("settle fill", 20, () -> {});
@@ -597,7 +598,7 @@ public final class UiShotDriver {
                                 new AreaEntry(UUID.randomUUID(), RectArea.of(cx - 30, y - 10, cz - 25, cx - 5, y + 20, cz)),
                                 new AreaEntry(UUID.randomUUID(), CircleArea.of(cx + 25, cz + 20, 14, y - 10, y + 20))))
                         .withPosts(List.of(new Post(UUID.randomUUID(), new BlockPos(cx - 18, y, cz - 12)), new Post(UUID.randomUUID(), new BlockPos(cx + 25, y, cz + 20))))
-                        .withPatrol(List.of(new BlockPos(cx - 28, y, cz - 22), new BlockPos(cx - 6, y, cz - 22), new BlockPos(cx - 6, y, cz - 2), new BlockPos(cx - 28, y, cz - 2))));
+                        .withRoutes(TestRoutes.of(List.of(new BlockPos(cx - 28, y, cz - 22), new BlockPos(cx - 6, y, cz - 22), new BlockPos(cx - 6, y, cz - 2), new BlockPos(cx - 28, y, cz - 2)))));
             }
         }));
         add("settle fill north", 30, () -> {});
@@ -618,11 +619,11 @@ public final class UiShotDriver {
                 if (t.name().equals("Mill Quarter")) {
                     data.putTerritory(t.withAreas(List.of(new AreaEntry(UUID.randomUUID(), RectArea.of(cx + 10, y - 10, cz - 50, cx + 45, y + 20, cz - 20))))
                             .withPosts(List.of(new Post(UUID.randomUUID(), new BlockPos(cx + 30, y, cz - 35))))
-                            .withPatrol(List.of(new BlockPos(cx + 14, y, cz - 46), new BlockPos(cx + 41, y, cz - 24))));
+                            .withRoutes(TestRoutes.of(List.of(new BlockPos(cx + 14, y, cz - 46), new BlockPos(cx + 41, y, cz - 24)))));
                 } else if (t.name().equals("East Fields")) {
                     data.putTerritory(t.withAreas(List.of(new AreaEntry(UUID.randomUUID(), RectArea.of(cx + 70, y - 10, cz - 10, cx + 130, y + 20, cz + 30))))
                             .withPosts(List.of(new Post(UUID.randomUUID(), new BlockPos(cx + 85, y, cz + 5))))
-                            .withPatrol(List.of(new BlockPos(cx + 80, y, cz), new BlockPos(cx + 120, y, cz + 10))));
+                            .withRoutes(TestRoutes.of(List.of(new BlockPos(cx + 80, y, cz), new BlockPos(cx + 120, y, cz + 10)))));
                 }
             }
         }));

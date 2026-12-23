@@ -85,7 +85,8 @@ class PayloadCodecTest {
     private static Territory territory(int n) {
         return new Territory(UUID.randomUUID(), "T" + n, A, B,
                 List.of(new AreaEntry(A, RectArea.of(0, 60, 0, 10, 70, 10)), new AreaEntry(B, CircleArea.of(5, 5, 12, 60, 70))),
-                List.of(new Post(A, new BlockPos(1, 64, 1))), List.of(new BlockPos(2, 64, 2)));
+                List.of(new Post(A, new BlockPos(1, 64, 1), "Gate")),
+                List.of(new io.github.linusx1402.garrison.model.PatrolRoute(A, "Wall", List.of(new BlockPos(2, 64, 2), new BlockPos(5, 64, 2)), Optional.of(0))));
     }
 
     @Test
