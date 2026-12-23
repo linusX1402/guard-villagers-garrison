@@ -1,6 +1,7 @@
 package io.github.linusx1402.garrison.mixin.worldgen;
 
 import com.mojang.datafixers.util.Either;
+import io.github.linusx1402.garrison.worldgen.ArmouryVillagers;
 import io.github.linusx1402.garrison.worldgen.GuardSpawns;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
@@ -41,5 +42,6 @@ public abstract class SinglePoolElementMixin {
         Identifier id = template.left().orElse(null);
         if (id == null) return;
         GuardSpawns.afterPlace((SinglePoolElement) (Object) this, id, templates, level, position, rotation, chunkBB);
+        ArmouryVillagers.afterPlace((SinglePoolElement) (Object) this, id, templates, level, position, rotation, chunkBB);
     }
 }

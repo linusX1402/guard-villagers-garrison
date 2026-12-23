@@ -53,4 +53,13 @@ The 15 village buildings: `src/main/resources/data/guardvillagersgarrison/struct
 - Keep when editing: the jigsaw (`minecraft:building_entrance`, pool `minecraft:empty`) on the doorstep at walking level pointing out of the building, and exactly 2 guard spawn markers (data structure blocks with metadata `guardvillagersgarrison:guard_spawn`). Each marker becomes a guard with the better gear.
 - Loot: chests and barrels get native loot tables at import; shelves, chiseled bookshelves, armour stands and bed colours are rolled at worldgen by `BuildingDecorProcessor`. Tables, palettes and how to change them: `docs/loot-tables.md`. In-game check: `/garrisondev lootcheck` with `LootCheckDriver` (`docs/test-world.md`).
 - Test world with all 15 buildings: `run/saves/Garrison Test Flat`, rebuilt with `/garrisondev grid` (`docs/test-world.md`).
-- Still open: a barracks cannot be limited to one per village; the barracks beds can be claimed by villagers; like vanilla village houses (legacy pool elements skip the template's air), grass or flowers that worldgen put there before the building can stay inside a building.
+- Still open: the barracks beds can be claimed by villagers; like vanilla village houses (legacy pool elements skip the template's air), grass or flowers that worldgen put there before the building can stay inside a building.
+
+## Garrison streets
+
+How garrison buildings get into villages is in DECISIONS.md (Garrison streets). Check the numbers in game with `/garrisondev streets` (`docs/test-world.md`, "Village distribution check").
+
+- Garrison streets are plain straight streets: no lamps or decoration, the lot beside the path is bare ground until the building is placed. Could get a lamp or a fence later.
+- Villages with a garrison have a few fewer pieces than villages without (114 against 122 on average in the check), because the garrison street and its lot take room.
+- On steep ground a garrison street is refused (the ground under it must lie within 14 below and 12 above the street's start). Mountain villages therefore get a garrison a little less often; taiga, the hilliest style, showed 67 % with at least one building against 73 % overall.
+- `JigsawPlacerMixin.garrison$idOf` duplicates `VillagePieces.templateId`; harmless, could be merged.
