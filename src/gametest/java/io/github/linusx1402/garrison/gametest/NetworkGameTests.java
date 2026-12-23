@@ -60,6 +60,7 @@ public final class NetworkGameTests {
     @SubscribeEvent
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         register(event, "net_board_snapshot", NetworkGameTests::boardSnapshot);
+        register(event, "net_snapshot_equipment", NetworkGameTests::equipmentInSnapshot);
         register(event, "net_board_accepts", NetworkGameTests::boardAccepts);
         register(event, "net_board_refuses", NetworkGameTests::boardRefuses);
         register(event, "net_guard_actions", NetworkGameTests::guardActions);
@@ -329,6 +330,46 @@ public final class NetworkGameTests {
         GuardOrdersViewPayload orders = inbox.last(GuardOrdersViewPayload.class);
         a.check(orders != null && orders.open() && orders.snapshot().guard().entityId() == free.getId()
                 && orders.snapshot().territories().size() == 2, "orders view of a guard lists its settlement's territories");
+        a.succeed();
+    }
+
+    private static void equipmentInSnapshot(Arena a) {
+        ServerPlayer viewer = a.player(true);
+        Inbox inbox = listen(viewer);
+        Guard armed = a.guard(a.at(6, 0), commandedBy(viewer));
+        Guard bare = a.guard(a.at(-6, 0), GuardDuty.UNASSIGNED);
+        armed.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        armed.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
+        armed.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        armed.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
+        bare.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, ItemStack.EMPTY);
+        bare.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, ItemStack.EMPTY);
+        bare.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+        bare.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+
+        GarrisonBoardBlock.openBoard(viewer, a.centre);
+        BoardViewPayload view = inbox.last(BoardViewPayload.class);
+        GuardEntry row = view.snapshot().guards().stream().filter(g -> g.entityId() == armed.getId()).findFirst().orElseThrow();
+        GuardEquipment eq = row.equipment();
+        a.check(eq.head().is(Items.IRON_HELMET) && eq.chest().is(Items.DIAMOND_CHESTPLATE) && eq.mainHand().is(Items.IRON_SWORD)
+                && eq.offHand().is(Items.SHIELD), "armour, sword and shield are in the snapshot row");
+        a.check(eq.legs().isEmpty() && eq.feet().isEmpty(), "unarmoured slots stay empty");
+        a.check(eq.head() != armed.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD)
+                && eq.head().getCount() == 1, "the row carries copies, not the live stacks");
+        a.check(eq.variant().equals(armed.getVariant()), "skin variant is carried");
+        GuardEntry bareRow = view.snapshot().guards().stream().filter(g -> g.entityId() == bare.getId()).findFirst().orElseThrow();
+        a.check(bareRow.equipment().head().isEmpty() && bareRow.equipment().mainHand().isEmpty()
+                && bareRow.equipment().offHand().isEmpty(), "bare guard has empty slots");
+
+        // The same row survives the real wire codec with the server's registries.
+        net.minecraft.network.RegistryFriendlyByteBuf buf = new net.minecraft.network.RegistryFriendlyByteBuf(
+                io.netty.buffer.Unpooled.buffer(), a.level.registryAccess());
+        GuardEntry.STREAM_CODEC.encode(buf, row);
+        a.check(GuardEntry.STREAM_CODEC.decode(buf).equipment().equals(eq), "equipment round-trips with the server registries");
+
+        ServerHandlers.openOrders(viewer, armed);
+        GuardOrdersViewPayload orders = inbox.last(GuardOrdersViewPayload.class);
+        a.check(orders.snapshot().guard().equipment().equals(eq), "orders view carries the same equipment");
         a.succeed();
     }
 

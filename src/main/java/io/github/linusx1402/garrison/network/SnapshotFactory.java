@@ -139,7 +139,7 @@ public final class SnapshotFactory {
                 commander.map(c -> nameOf(player.level().getServer(), data, c)).orElse(""),
                 guard.getHealth(), guard.getMaxHealth(), relation,
                 Authority.mayCommand(player, guard, CommandKind.SIMPLE), Authority.mayCommand(player, guard, CommandKind.FULL),
-                DutyState.of(guard).isAway());
+                DutyState.of(guard).isAway(), GuardEquipment.of(guard));
     }
 
     private static List<TrustEntry> trusted(MinecraftServer server, GarrisonData data, UUID owner) {

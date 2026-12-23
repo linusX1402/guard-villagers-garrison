@@ -21,7 +21,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.SharedConstants;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import org.junit.jupiter.api.Test;
@@ -29,6 +34,45 @@ import org.junit.jupiter.api.Test;
 class PayloadCodecTest {
     private static final UUID A = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     private static final UUID B = UUID.fromString("00000000-0000-0000-0000-00000000000b");
+
+    static {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        // Item holders have no default components in a plain unit test; an empty map is enough to build stacks.
+        net.minecraft.core.registries.BuiltInRegistries.ITEM.listElements()
+                .forEach(h -> h.bindComponents(net.minecraft.core.component.DataComponentMap.EMPTY));
+    }
+
+    private static RegistryFriendlyByteBuf reg() {
+        return new RegistryFriendlyByteBuf(Unpooled.buffer(), net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY));
+    }
+
+    private static <T> T roundTripReg(StreamCodec<RegistryFriendlyByteBuf, T> codec, T value) {
+        RegistryFriendlyByteBuf buf = reg();
+        codec.encode(buf, value);
+        T out = codec.decode(buf);
+        assertEquals(0, buf.readableBytes(), "all bytes consumed");
+        return out;
+    }
+
+    private static GuardEquipment armed() {
+        return new GuardEquipment("plains", new ItemStack(Items.IRON_HELMET), new ItemStack(Items.IRON_CHESTPLATE),
+                ItemStack.EMPTY, new ItemStack(Items.IRON_BOOTS), new ItemStack(Items.IRON_SWORD), new ItemStack(Items.SHIELD));
+    }
+
+    @Test
+    void guardEquipmentRoundTrips() {
+        GuardEquipment full = armed();
+        GuardEquipment back = roundTripReg(GuardEquipment.STREAM_CODEC, full);
+        assertEquals(full, back);
+        assertTrue(back.legs().isEmpty(), "empty slot stays empty");
+        assertTrue(back.chest().is(Items.IRON_CHESTPLATE) && back.mainHand().is(Items.IRON_SWORD) && back.offHand().is(Items.SHIELD));
+        assertEquals("plains", back.variant());
+        GuardEquipment bare = roundTripReg(GuardEquipment.STREAM_CODEC, GuardEquipment.EMPTY);
+        assertEquals(GuardEquipment.EMPTY, bare);
+        assertTrue(bare.stacks().stream().allMatch(ItemStack::isEmpty));
+        assertNotEquals(full, bare);
+    }
 
     private static <T> T roundTrip(StreamCodec<ByteBuf, T> codec, T value) {
         ByteBuf buf = Unpooled.buffer();
@@ -97,16 +141,16 @@ class PayloadCodecTest {
     @Test
     void snapshotsRoundTrip() {
         GuardEntry guard = new GuardEntry(5, "Bob", GuardRole.AREA, Optional.of(A), "Alex", 18.5F, 20F,
-                GuardEntry.Relation.OTHER, true, false, true);
+                GuardEntry.Relation.OTHER, true, false, true, armed());
         BoardSnapshot snapshot = new BoardSnapshot(new RankProgress(120.5, 100, 7, 25, false, false, true), A,
                 SettlementKind.BOARD, new BlockPos(9, 64, -9), List.of(new TerritoryEntry(territory(1), "Alex", true)),
                 true, Optional.of(B), List.of(guard), List.of(new TrustEntry(B, "Steve")),
                 List.of(new LogEntry(LogKind.TRADE, 3, 6.5, 123456L), new LogEntry(LogKind.KILL_GUARD, 1, -20, 99L)));
-        assertEquals(snapshot, roundTrip(BoardSnapshot.STREAM_CODEC, snapshot));
+        assertEquals(snapshot, roundTripReg(BoardSnapshot.STREAM_CODEC, snapshot));
         BoardViewPayload view = new BoardViewPayload(new BlockPos(1, 2, 3), snapshot, true);
-        assertEquals(view, roundTrip(BoardViewPayload.STREAM_CODEC, view));
+        assertEquals(view, roundTripReg(BoardViewPayload.STREAM_CODEC, view));
         GuardOrdersViewPayload orders = new GuardOrdersViewPayload(new GuardOrdersSnapshot(guard, List.of()), false);
-        assertEquals(orders, roundTrip(GuardOrdersViewPayload.STREAM_CODEC, orders));
+        assertEquals(orders, roundTripReg(GuardOrdersViewPayload.STREAM_CODEC, orders));
         BatonTerritoryPayload baton = new BatonTerritoryPayload(Optional.of(A), List.of(territory(1), territory(2)));
         assertEquals(baton, roundTrip(BatonTerritoryPayload.STREAM_CODEC, baton));
         assertEquals(BatonTerritoryPayload.EMPTY, roundTrip(BatonTerritoryPayload.STREAM_CODEC, BatonTerritoryPayload.EMPTY));
@@ -119,7 +163,7 @@ class PayloadCodecTest {
     }
 
     /** Writes {@code count} elements with a loose bound, then decodes with the payload's real (tight) bound. */
-    private static <T> ByteBuf listBytes(StreamCodec<ByteBuf, T> element, List<T> items, ByteBuf prefix) {
+    private static <B extends ByteBuf, T> B listBytes(StreamCodec<B, T> element, List<T> items, B prefix) {
         element.apply(ByteBufCodecs.list(10_000)).encode(prefix, items);
         return prefix;
     }
@@ -149,9 +193,9 @@ class PayloadCodecTest {
 
         List<GuardEntry> guards = new ArrayList<>();
         for (int i = 0; i <= NetLimits.LISTED_GUARDS; i++) {
-            guards.add(new GuardEntry(i, "", GuardRole.HOME, Optional.empty(), "", 1, 1, GuardEntry.Relation.UNCLAIMED, false, false, false));
+            guards.add(new GuardEntry(i, "", GuardRole.HOME, Optional.empty(), "", 1, 1, GuardEntry.Relation.UNCLAIMED, false, false, false, GuardEquipment.EMPTY));
         }
-        ByteBuf board = Unpooled.buffer();
+        RegistryFriendlyByteBuf board = reg();
         BoardSnapshot.RANK_CODEC.encode(board, new RankProgress(0, 100, 0, 25, false, false, false));
         net.minecraft.core.UUIDUtil.STREAM_CODEC.encode(board, A);
         SettlementKind.STREAM_CODEC.encode(board, SettlementKind.BOARD);
