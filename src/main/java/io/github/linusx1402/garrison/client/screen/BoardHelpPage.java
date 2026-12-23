@@ -7,6 +7,7 @@ import io.github.linusx1402.garrison.client.screen.widget.SectionHeader;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.network.NetLimits;
 import io.github.linusx1402.garrison.reputation.RankProgress;
+import io.github.linusx1402.garrison.registry.ModItems;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -47,13 +48,17 @@ final class BoardHelpPage {
             y = Ui.text(host, x, y, w, Component.translatable(K + "rank.confirm"));
         }
 
-        y = header(c, gap(c, y, RANK), Items.GOLD_INGOT, ORDERS);
+        y = header(c, gap(c, y, RANK), ModItems.ORDERS_SCROLL.get(), ORDERS);
         if (c.helpOpen.contains(ORDERS)) {
             y = Ui.text(host, x, y, w, Component.translatable(K + "orders.craft"));
             y = Ui.text(host, x, y, w, Component.translatable(K + "orders.select"));
             y = Ui.text(host, x, y, w, Component.translatable(K + "orders.use"));
             y = Ui.text(host, x, y, w, Component.translatable(K + "orders.modes"));
             y = Ui.text(host, x, y, w, Component.translatable(K + "orders.height", OrdersClient.HEIGHT_KEY.getTranslatedKeyMessage()));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "orders.names", OrdersClient.RENAME_KEY.getTranslatedKeyMessage()));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "orders.routes"));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "orders.join"));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "orders.remove"));
             y = Ui.text(host, x, y, w, Component.translatable(K + "orders.guard"));
         }
 
