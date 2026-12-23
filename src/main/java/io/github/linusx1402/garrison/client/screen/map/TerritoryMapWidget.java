@@ -30,16 +30,10 @@ import net.minecraft.resources.Identifier;
 /**
  * A read-only cartography-table preview of the settlement: vanilla map paper, the sampled terrain and the
  * territories on top (areas as translucent fills with an outline, posts, the patrol route, the settlement centre and
-<<<<<<< HEAD
  * the player). The selected territory is drawn last and fully opaque, the others dimmer. The view starts fitted to
  * the territories (plus the centre); the mouse wheel zooms around the cursor, dragging pans and a double-click goes
  * back to the fit, all inside the sampled square (kept in a {@link MapZoom} that outlives the widget). Nothing on the
- * map can be edited here; that stays with the baton. A legend sits below the map and wraps inside its width.
-=======
- * the player). The selected territory is drawn last and fully opaque, the others dimmer. Not interactive except for
- * a tooltip under the mouse; editing stays with the orders scroll. The view is zoomed to the territories (plus the centre);
- * a legend sits below the map and wraps inside its width.
->>>>>>> 1bae112 (Rename the internal baton names to orders (package, classes, payload ids, lang keys))
+ * map can be edited here; that stays with the orders scroll. A legend sits below the map and wraps inside its width.
  */
 public final class TerritoryMapWidget extends AbstractWidget {
     private static final String K = "screen.guardvillagersgarrison.board.map.";
