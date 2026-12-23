@@ -121,6 +121,16 @@ Decided on 2026-12-23.
 - Armouries: each armoury spawns 1 to 3 unemployed adult villagers (tag `guardvillagersgarrison.armoury_villager`, persistent) on free floor next to its guard spawn markers, seeded from the piece position (`ArmouryVillagers`). Barracks and towers get none.
 - Existing config files keep the count weights they were written with (old defaults 40/50/8/2); change them by hand or delete the `villageBuildings` counts to get the new defaults.
 
+## Guard ownership, limits and settlements (planned)
+
+Decided on 2026-12-23. Full spec: `docs/plans/guard-ownership-and-limits.md`; where it and this file disagree, the spec wins until it is implemented and folded in here.
+
+- Membership of a settlement becomes explicit (village-born, or moved in at the board), no longer by position. Guards can be owned by a player and/or members of a settlement; ownerless non-members are strays.
+- Caps: 32 guards per settlement (all members), 8 personal guards per player (owned, not in a settlement). Over the cap: existing guards stay, nothing new joins. Later the settlement cap can grow (reputation, payment, villagers, quests).
+- Recruiting a village guard: 150 global reputation plus rising emeralds (8, +4 each); converting a villager needs 200 reputation; recruiting a stray costs 6 emeralds. Unrecruited village guards stay in their village and cannot follow.
+- Shapes of village settlements reach 128 from the centre, board settlements keep 192. Settlements get names (Waystones name if present, else an original generated medieval name; renamable). Boards can dissolve a settlement; config can turn off village detection.
+- Guards that cannot reach their spot become "stuck" instead of retrying forever; path searches are staggered; a new Personal Guards screen (keybind) with one camp area and two posts. Help is shared between board and personal screen and must always describe the current behaviour.
+
 ## Guards from world generation
 
 Decided on 2026-12-22.

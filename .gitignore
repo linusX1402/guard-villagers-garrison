@@ -16,3 +16,5 @@ bin/
 *.log
 hs_err_pid*
 eula.txt
+
+docs/curseforge-description.html
