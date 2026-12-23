@@ -97,4 +97,24 @@ public record MapProjection(int centreX, int centreZ, int halfSize, int blocksPe
         vz = Math.max(minZ(), Math.min(vz, minZ() + full - span));
         return new View(vx, vz, span);
     }
+
+    /** The view for a {@link Box} of blocks (both corners inclusive). */
+    public View view(Box box, int margin, int minSpan) {
+        return view(box.minX, box.minZ, box.maxX + 1, box.maxZ + 1, margin, minSpan);
+    }
+
+    /** The bounding box of the blocks fed to {@link #include}; both corners inclusive. */
+    public static final class Box {
+        private int minX = Integer.MAX_VALUE;
+        private int minZ = Integer.MAX_VALUE;
+        private int maxX = Integer.MIN_VALUE;
+        private int maxZ = Integer.MIN_VALUE;
+
+        public void include(int x, int z) {
+            minX = Math.min(minX, x);
+            minZ = Math.min(minZ, z);
+            maxX = Math.max(maxX, x);
+            maxZ = Math.max(maxZ, z);
+        }
+    }
 }

@@ -108,4 +108,23 @@ class MapMathTest {
         assertEquals(Shade.LOW, MapShading.water(10, 0, 0));
         assertEquals(Shade.NORMAL, MapShading.water(3, 1, 0)); // 0.3 + 0.2 = 0.5
     }
+
+    @Test
+    void viewOfABoxIncludesBothCornersAndZoomsToIt() {
+        MapProjection p = new MapProjection(1000, 1000, 96, 1);
+        MapProjection.Box box = new MapProjection.Box();
+        box.include(1010, 1000);
+        box.include(1040, 1020);
+        box.include(1020, 1010);
+        MapProjection.View v = p.view(box, 8, 48);
+        // 31 x 21 blocks plus 8 on each side is 47 x 37: the minimum span of 48 wins, centred on the box
+        assertEquals(48, v.span());
+        assertEquals(1001, v.minX());
+        assertEquals(1, v.fractionX(v.minX() + 48), 1e-9);
+        // a second box far away gives a different view, so the selection decides what is shown
+        MapProjection.Box other = new MapProjection.Box();
+        other.include(940, 1040);
+        other.include(1000, 1060);
+        assertEquals(77, p.view(other, 8, 48).span());
+    }
 }
