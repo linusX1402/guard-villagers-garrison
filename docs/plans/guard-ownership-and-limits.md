@@ -198,6 +198,12 @@ guards in and out, releasing, strays drifting to villages, converting villagers 
 - **Controls per guard:** follow me, stay here (hold), guard the camp / a camp post, move to settlement (only
   while near that settlement's board), dismiss to stray, rename. **Recall all:** every loaded personal guard
   follows the player.
+- **Follow and Unfollow are one button, never both** (UI review U2, `docs/plans/ui-review.md`). The guard
+  snapshot carries a follow state (`NONE | FOLLOWING_YOU | HOLDING_FOR_YOU | FOLLOWING_OTHER`). The card slot
+  shows **Follow** when the guard is not following the player, and **Unfollow** while it follows them or holds
+  for them (leader offline, Phase 1.5). It swaps straight away on click. This applies to this screen and to
+  every other place `GuardPanel` is used (board Guards page, Guard Orders). Build the follow state into the
+  snapshot here, so the UI review's U2 only has to reuse it.
 - Small map like the board's territory map, showing the camp, posts, the player and loaded guards.
 - **Help:** the screen has a Help button/card opening the same shared help content as the board.
 
