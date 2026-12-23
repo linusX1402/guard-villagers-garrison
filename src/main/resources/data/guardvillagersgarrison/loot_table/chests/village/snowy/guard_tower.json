@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        { "type": "minecraft:loot_table", "value": "guardvillagersgarrison:chests/village/guard_tower" }
+      ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        { "type": "minecraft:loot_table", "value": "guardvillagersgarrison:village/tipped_arrows/snowy", "weight": 40 },
+        { "type": "minecraft:empty", "weight": 60 }
+      ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        { "type": "minecraft:loot_table", "value": "guardvillagersgarrison:village/snowy_extras", "weight": 35 },
+        { "type": "minecraft:empty", "weight": 65 }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,153 @@
+/*
+ * Generates the container loot tables of the garrison buildings (Guard Villagers: Garrison).
+ *
+ * Run from the repository root (plain JDK 25, no build, no dependencies):
+ *
+ *     java tools/loot/GenLootTables.java
+ *
+ * It writes into src/main/resources/data/guardvillagersgarrison/loot_table/ and is idempotent:
+ *
+ *   barrels/village/{barracks_loft,barracks,guard_tower,armoury}.json   base tables of the barrels
+ *   village/tipped_arrows/<style>.json                                  tipped arrows per village style
+ *   village/snowy_extras.json                                           ice balls and snowballs for the snowy style
+ *   chests/village/<style>/<type>.json                                  wrappers: base table + arrows (+ snowy extras)
+ *   barrels/village/<style>/<kind>.json                                 wrappers, same
+ *
+ * The chest base tables chests/village/{barracks,guard_tower,armoury}.json are written by hand and not touched here.
+ * Shelf, chiseled bookshelf and armour stand tables are not generated here either.
+ *
+ * The chances at which the addons are appended live in ARROW_CHANCE and SNOWY_EXTRAS_CHANCE below. No table of this
+ * mod may contain torches (GameTests check this).
+ *
+ * GenStructures (tools/structures) points the chests and barrels of the 15 templates at the wrapper ids written here.
+ */
+
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+
+public class GenLootTables {
+    static final String NS = "guardvillagersgarrison";
+    static final Path ROOT = Path.of("src/main/resources/data/" + NS + "/loot_table");
+    static final List<String> STYLES = List.of("plains", "desert", "savanna", "taiga", "snowy");
+
+    /** Percent chance that a container gets the tipped arrows of its style. 0 = the wrapper has no arrow pool. */
+    static final Map<String, Integer> ARROW_CHANCE = new LinkedHashMap<>();
+    static {
+        ARROW_CHANCE.put("chests/barracks", 40);
+        ARROW_CHANCE.put("chests/guard_tower", 40);
+        ARROW_CHANCE.put("chests/armoury", 40);
+        ARROW_CHANCE.put("barrels/barracks_loft", 0);
+        ARROW_CHANCE.put("barrels/barracks", 0);
+        ARROW_CHANCE.put("barrels/guard_tower", 20);
+        ARROW_CHANCE.put("barrels/armoury", 20);
+    }
+    /** Percent chance that any container of a snowy building also gets the snowy extras. */
+    static final int SNOWY_EXTRAS_CHANCE = 35;
+
+    public static void main(String[] args) throws IOException {
+        int n = 0;
+        // ---- base tables of the barrels
+        write("barrels/village/barracks_loft", table(
+                pool(uniform(2, 5),
+                        item("wheat", 10, 2, 8), item("bread", 10, 1, 3), item("string", 8, 1, 4),
+                        item("potato", 6, 1, 4), item("poisonous_potato", 5, 1, 3), item("carrot", 4, 1, 3),
+                        item("leather", 3, 1, 2), item("white_wool", 3, 1, 2), item("candle", 1, 1, 1))));
+        write("barrels/village/barracks", table(
+                pool(uniform(1, 3),
+                        item("bread", 6, 1, 3), item("coal", 5, 1, 4), item("leather", 4, 1, 2), item("arrow", 4, 2, 6),
+                        item("iron_nugget", 3, 1, 4), item("string", 3, 1, 3), empty(4))));
+        write("barrels/village/guard_tower", table(
+                pool(uniform(1, 3),
+                        item("arrow", 8, 2, 8), item("flint", 5, 1, 3), item("feather", 5, 1, 4), item("stick", 4, 2, 6),
+                        item("string", 4, 1, 3), item("bread", 4, 1, 2), item("lantern", 1, 1, 1),
+                        item("spyglass", 1, 1, 1), empty(4))));
+        write("barrels/village/armoury", table(
+                pool(uniform(1, 3),
+                        item("iron_nugget", 8, 2, 6), item("coal", 6, 1, 4), item("flint", 4, 1, 3), item("stick", 4, 2, 6),
+                        item("leather", 4, 1, 2), item("feather", 3, 1, 3), item("iron_ingot", 2, 1, 2),
+                        item("copper_ingot", 3, 1, 3), empty(4))));
+        n += 4;
+
+        // ---- tipped arrows per style: vanilla shooters where they exist (Stray: slowness, Parched: weakness), else proposals
+        write("village/tipped_arrows/plains", arrows(arrow("slowness", 4), arrow("poison", 4), arrow("healing", 1)));
+        write("village/tipped_arrows/desert", arrows(arrow("weakness", 1)));
+        write("village/tipped_arrows/savanna", arrows(arrow("weakness", 6), arrow("harming", 2)));
+        write("village/tipped_arrows/taiga", arrows(arrow("slowness", 6), arrow("poison", 2)));
+        write("village/tipped_arrows/snowy", arrows(arrow("slowness", 1)));
+        n += 5;
+
+        // ---- snowy extras (ice_ball is new in 26.4, stacks to 16)
+        write("village/snowy_extras", table(
+                pool("1", item("ice_ball", 5, 1, 4), item("snowball", 3, 2, 8), item("ice", 1, 1, 2))));
+        n++;
+
+        // ---- wrappers
+        for (String style : STYLES) {
+            for (Map.Entry<String, Integer> e : ARROW_CHANCE.entrySet()) {
+                String kind = e.getKey().substring(e.getKey().indexOf('/') + 1);
+                boolean chest = e.getKey().startsWith("chests/");
+                String base = (chest ? "chests/village/" : "barrels/village/") + kind;
+                List<String> pools = new ArrayList<>();
+                pools.add(pool("1", ref(NS + ":" + base, null)));
+                if (e.getValue() > 0)
+                    pools.add(pool("1", ref(NS + ":village/tipped_arrows/" + style, e.getValue()), empty(100 - e.getValue())));
+                if (style.equals("snowy"))
+                    pools.add(pool("1", ref(NS + ":village/snowy_extras", SNOWY_EXTRAS_CHANCE), empty(100 - SNOWY_EXTRAS_CHANCE)));
+                write((chest ? "chests/village/" : "barrels/village/") + style + "/" + kind, table(pools.toArray(String[]::new)));
+                n++;
+            }
+        }
+        System.out.println("wrote " + n + " loot tables under " + ROOT);
+    }
+
+    // ------------------------------------------------------------------ building blocks
+
+    static String table(String... pools) {
+        return "{\n  \"type\": \"minecraft:chest\",\n  \"pools\": [\n" + String.join(",\n", pools) + "\n  ]\n}\n";
+    }
+
+    static String pool(String rolls, String... entries) {
+        return "    {\n      \"rolls\": " + rolls + ",\n      \"entries\": [\n        " + String.join(",\n        ", entries)
+                + "\n      ]\n    }";
+    }
+
+    static String uniform(int min, int max) {
+        return "{ \"type\": \"minecraft:uniform\", \"min\": " + min + ", \"max\": " + max + " }";
+    }
+
+    /** An item entry; a count range is only written when it is not exactly 1. */
+    static String item(String id, int weight, int min, int max) {
+        String s = "{ \"type\": \"minecraft:item\", \"name\": \"minecraft:" + id + "\", \"weight\": " + weight;
+        if (min != 1 || max != 1) {
+            s += ",\n          \"modifier\": { \"type\": \"minecraft:set_count\", \"count\": "
+                    + (min == max ? String.valueOf(min) : uniform(min, max)) + " } }";
+        } else s += " }";
+        return s;
+    }
+
+    static String empty(int weight) {
+        return "{ \"type\": \"minecraft:empty\", \"weight\": " + weight + " }";
+    }
+
+    /** A nested loot table entry, with a weight if given. */
+    static String ref(String id, Integer weight) {
+        return "{ \"type\": \"minecraft:loot_table\", \"value\": \"" + id + "\"" + (weight == null ? "" : ", \"weight\": " + weight) + " }";
+    }
+
+    static String arrow(String potion, int weight) {
+        return "{ \"type\": \"minecraft:item\", \"name\": \"minecraft:tipped_arrow\", \"weight\": " + weight
+                + ",\n          \"modifier\": [\n            { \"type\": \"minecraft:set_potion\", \"id\": \"minecraft:" + potion + "\" },\n"
+                + "            { \"type\": \"minecraft:set_count\", \"count\": " + uniform(2, 6) + " }\n          ] }";
+    }
+
+    static String arrows(String... entries) {
+        return table(pool("1", entries));
+    }
+
+    static void write(String id, String json) throws IOException {
+        Path file = ROOT.resolve(id + ".json");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, json);
+    }
+}

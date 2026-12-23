@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        { "type": "minecraft:loot_table", "value": "guardvillagersgarrison:chests/village/armoury" }
+      ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        { "type": "minecraft:loot_table", "value": "guardvillagersgarrison:village/tipped_arrows/plains", "weight": 40 },
+        { "type": "minecraft:empty", "weight": 60 }
+      ]
+    }
+  ]
+}
