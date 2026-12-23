@@ -37,6 +37,8 @@ The overview and the Standing page list your recent activity in that settlement:
 
 Sneak + right-click a guard, or pick it on the Guards page, to open its orders as command cards: follow, stay, set home, assign, rename and release. Assign, Rename and Release open their own page with a back arrow. Without the rank you only get the simple cards (follow, stay, set home).
 
+The guard screens show a 3D preview of the guard with its armour, weapon and shield, gently idling. It is on the Guard Orders screen, and on the Guards page when the window is tall enough. It is only a picture and also works for guards that are not loaded on your client.
+
 The Territories page also shows a map of the selected territory (all territories when none is selected): areas, guard posts, patrol routes, the settlement centre and you, with tooltips and a legend. It is read-only; use the baton to change a territory. Scroll down to see it; it appears once it fits fully on screen.
 
 Players you trust may command all your guards and edit all your territories. They need the rank too.
