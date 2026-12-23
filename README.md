@@ -53,7 +53,7 @@ Guards without orders stay around their village.
 ## Garrison Board
 
 Craft it from 6 planks, 2 paper and an iron sword (sword in the middle, paper beside it). Right-click it to open an overview with five cards:
-Standing (reputation, rank and the next step), Guards (the list, orders and assignments), Territories (areas, posts and patrol points),
+Standing (reputation, rank and the next step), Guards (the list, orders and assignments), Territories (areas, named posts and routes),
 Trust (players who may command your guards) and Help. Each page has a back button. The Help page is an in-game guide: how to earn the rank, recruiting and the bell, the Garrison Orders scroll, guard roles and trust. Place it in a village to manage that village, or anywhere else, such as a castle,
 to found a settlement of its own.
 
@@ -61,9 +61,13 @@ The overview and the Standing page list your recent activity in that settlement:
 
 Sneak + right-click a guard, or pick it on the Guards page, to open its orders as command cards: follow, stay, set home, assign, rename and release. Assign, Rename and Release open their own page with a back arrow. Without the rank you only get the simple cards (follow, stay, set home).
 
+On the Assign page, choosing the Patrol role lists the territory's routes (name and number of points). Pick one to send the guard on it; routes with fewer than 2 points are greyed out. A patrol guard's header shows its route name, or "first route" when none is set.
+
 The guard screens show a 3D preview of the guard with its armour, weapon and shield, gently idling. It is on the Guard Orders screen, and on the Guards page when the window is tall enough. It is only a picture and also works for guards that are not loaded on your client.
 
-The Territories page also shows a map of the selected territory (all territories when none is selected): areas, guard posts, patrol routes, the settlement centre and you, with tooltips and a legend. It is read-only; use the Garrison Orders scroll to change a territory. Scroll down to see it; it appears once it fits fully on screen.
+The Territories page lists each territory's areas, posts and routes by name. Posts and routes have a Rename button for changing the name in place. Deleting a route asks for confirmation; deleting a post is immediate.
+
+The Territories page also shows a map of the selected territory (all territories when none is selected): areas, guard posts, every patrol route with its closing line, the settlement centre and you, with tooltips and a legend. It is read-only; use the Garrison Orders scroll to change a territory. Scroll down to see it; it appears once it fits fully on screen.
 
 Players you trust may command all your guards and edit all your territories. They need the rank too.
 
