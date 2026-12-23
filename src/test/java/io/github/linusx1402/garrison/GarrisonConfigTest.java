@@ -17,10 +17,10 @@ class GarrisonConfigTest {
 
     @Test
     void villageBuildingDefaultsMatchDesign() {
-        // 40 / 50 / 8 / 2 percent of villages get 0 / 1 / 2 / 3 garrison buildings
-        assertEquals(40, GarrisonConfig.COUNT_0.getDefault());
-        assertEquals(50, GarrisonConfig.COUNT_1.getDefault());
-        assertEquals(8, GarrisonConfig.COUNT_2.getDefault());
+        // 30 / 55 / 13 / 2 percent of villages get 0 / 1 / 2 / 3 garrison buildings
+        assertEquals(30, GarrisonConfig.COUNT_0.getDefault());
+        assertEquals(55, GarrisonConfig.COUNT_1.getDefault());
+        assertEquals(13, GarrisonConfig.COUNT_2.getDefault());
         assertEquals(2, GarrisonConfig.COUNT_3.getDefault());
         assertEquals(100, GarrisonConfig.COUNT_0.getDefault() + GarrisonConfig.COUNT_1.getDefault()
                 + GarrisonConfig.COUNT_2.getDefault() + GarrisonConfig.COUNT_3.getDefault());

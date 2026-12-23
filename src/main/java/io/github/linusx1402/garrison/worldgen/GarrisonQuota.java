@@ -14,13 +14,17 @@ import java.util.regex.Pattern;
  * How many garrison buildings one village may get, and which jigsaw candidates stay in the running while it is built.
  * Pure logic (no Minecraft types), so it is unit tested; {@code JigsawPlacerMixin} feeds it the pieces of a village.
  *
- * <p>Three rules, with {@code quota} drawn once per village from the configured weights for 0, 1, 2 and 3:
+ * <p>The rules, with {@code quota} drawn once per village from the configured weights for 0, 1, 2 and 3:
  * <ul>
- *   <li>a garrison building is dropped when its type (barracks, guard tower, armoury) is already in the village or the
- *       village already has {@code quota} garrison buildings;</li>
- *   <li>a garrison street is dropped once the village has {@code quota} garrison streets;</li>
- *   <li>while there are fewer garrison streets than {@code quota}, the garrison streets move to the front of the
- *       candidates with a configurable chance, so the quota is reached instead of depending on the weight alone.</li>
+ *   <li>a garrison building is dropped when its type (barracks, guard tower, armoury) is already in the village, the
+ *       village already has {@code quota} garrison buildings, or the garrison street asking already has its building
+ *       (one building per street);</li>
+ *   <li>a garrison street is dropped once the village has {@code quota} garrison streets, or as many as there are
+ *       building types in the garrison pool, or when it would sit too deep in the jigsaw tree for its own children to
+ *       come from the garrison pool. Together with one building per street this means every garrison street that is
+ *       placed still has a building type and a quota slot left for it: no empty garrison streets;</li>
+ *   <li>while a street may still be added, the garrison streets move to the front of the candidates with a
+ *       configurable chance, so the quota is reached instead of depending on the weight alone.</li>
  * </ul>
  * Lists that hold no garrison element are returned untouched, which keeps every other jigsaw structure inert.
  */
@@ -36,22 +40,46 @@ public final class GarrisonQuota {
         static final Classified OTHER = new Classified(Kind.OTHER, "");
     }
 
-    /** What the village holds so far: distinct garrison building types and the number of garrison streets. */
-    public record Placed(Set<String> types, int streets) {}
+    /**
+     * What the village holds so far and where the candidates would go: the distinct garrison building types, the
+     * number of garrison streets, whether the piece asking is a garrison street that already has its building, and
+     * whether a garrison street placed now would still get its children from the garrison pool (jigsaw depth).
+     */
+    public record Placed(Set<String> types, int streets, boolean sourceHasBuilding, boolean roomForStreet) {
+        public Placed(Set<String> types, int streets) {
+            this(types, streets, false, true);
+        }
+    }
 
     private static final Pattern BUILDING = Pattern.compile("^guardvillagersgarrison:village/[a-z]+/(barracks|guard_tower|armoury)$");
     private static final Pattern STREET = Pattern.compile("^guardvillagersgarrison:village/[a-z]+/streets/garrison_[a-z0-9_]+$");
 
     /** Weights for 0, 1, 2 and 3 garrison buildings; copied from the config when a server starts. */
-    private static volatile int[] countWeights = {40, 50, 8, 2};
+    private static volatile int[] countWeights = {30, 55, 13, 2};
     private static volatile double promoteChance = 0.3;
+    /** Building types left in the garrison pool after re-weighting (a type with weight 0 is removed). */
+    private static volatile int buildingTypes = 3;
 
     private GarrisonQuota() {}
 
-    public static void configure(int[] weightsFor0123, double promote) {
+    public static void configure(int[] weightsFor0123, double promote, int typesInPool) {
         if (weightsFor0123.length != 4) throw new IllegalArgumentException("need weights for 0, 1, 2 and 3 buildings");
         countWeights = weightsFor0123.clone();
         promoteChance = promote;
+        buildingTypes = Math.clamp(typesInPool, 0, 3);
+    }
+
+    public static int buildingTypes() {
+        return buildingTypes;
+    }
+
+    /**
+     * Whether a garrison street attached by a piece at {@code sourceDepth} gets its own children from the garrison
+     * pool. The street sits at {@code sourceDepth + 1}; vanilla only offers a pool's templates (and not just its
+     * fallback) to pieces below {@code maxDepth}.
+     */
+    public static boolean roomForStreet(int sourceDepth, int maxDepth) {
+        return sourceDepth + 1 < maxDepth;
     }
 
     public static int[] countWeights() {
@@ -118,6 +146,12 @@ public final class GarrisonQuota {
      */
     public static <T> List<T> filter(List<T> shuffled, Function<T, String> idOf, Supplier<Placed> placed, int quota,
             RandomGenerator random, double promote) {
+        return filter(shuffled, idOf, placed, quota, random, promote, buildingTypes);
+    }
+
+    /** As above, with the number of building types in the garrison pool given instead of the configured one. */
+    public static <T> List<T> filter(List<T> shuffled, Function<T, String> idOf, Supplier<Placed> placed, int quota,
+            RandomGenerator random, double promote, int typesInPool) {
         boolean any = false;
         for (T element : shuffled) {
             if (classify(idOf.apply(element)).kind() != Kind.OTHER) {
@@ -129,6 +163,8 @@ public final class GarrisonQuota {
 
         Placed have = placed.get();
         int buildings = have.types().size();
+        // every street placed gets exactly one building, so streets may not outnumber the quota or the types on offer
+        boolean streetAllowed = have.roomForStreet() && have.streets() < Math.min(quota, typesInPool);
         List<T> rest = new ArrayList<>(shuffled.size());
         List<T> streets = new ArrayList<>();
         // kept in the original order; streets are split out only to be promoted
@@ -137,12 +173,12 @@ public final class GarrisonQuota {
             Classified c = classify(idOf.apply(element));
             switch (c.kind()) {
                 case BUILDING -> {
-                    if (have.types().contains(c.type()) || buildings >= quota) continue;
+                    if (have.types().contains(c.type()) || buildings >= quota || have.sourceHasBuilding()) continue;
                     kept.add(element);
                     rest.add(element);
                 }
                 case STREET -> {
-                    if (have.streets() >= quota) continue;
+                    if (!streetAllowed) continue;
                     kept.add(element);
                     streets.add(element);
                 }
@@ -152,7 +188,7 @@ public final class GarrisonQuota {
                 }
             }
         }
-        if (streets.isEmpty() || have.streets() >= quota || random.nextDouble() >= promote) return kept;
+        if (streets.isEmpty() || random.nextDouble() >= promote) return kept;
         List<T> promoted = new ArrayList<>(kept.size());
         promoted.addAll(streets);
         promoted.addAll(rest);

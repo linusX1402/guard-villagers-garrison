@@ -126,9 +126,9 @@ public final class GarrisonConfig {
         COUNT_0 = b.comment("Chance that a village gets no garrison building, as a weight against count1 to count3 (the defaults add",
                 "up to 100, so they read as percentages). A village can only get as many buildings as it has room for,",
                 "so the number actually reached can be slightly lower than rolled.")
-                .defineInRange("count0", 40, 0, 1000);
-        COUNT_1 = b.comment("Relative chance of exactly one garrison building.").defineInRange("count1", 50, 0, 1000);
-        COUNT_2 = b.comment("Relative chance of exactly two garrison buildings.").defineInRange("count2", 8, 0, 1000);
+                .defineInRange("count0", 30, 0, 1000);
+        COUNT_1 = b.comment("Relative chance of exactly one garrison building.").defineInRange("count1", 55, 0, 1000);
+        COUNT_2 = b.comment("Relative chance of exactly two garrison buildings.").defineInRange("count2", 13, 0, 1000);
         COUNT_3 = b.comment("Relative chance of all three garrison buildings.").defineInRange("count3", 2, 0, 1000);
         GARRISON_STREET_WEIGHT = b.comment("Weight of each garrison street in the village street pool of a style.",
                         "Vanilla streets weigh 3 or 4 each. 0 removes the garrison streets, and with them every garrison building.")

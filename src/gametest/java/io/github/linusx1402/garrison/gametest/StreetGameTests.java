@@ -4,6 +4,7 @@ import com.mojang.datafixers.util.Pair;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.worldgen.GarrisonQuota;
 import io.github.linusx1402.garrison.worldgen.VillagePieces;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +22,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
 import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
 import net.minecraft.world.level.levelgen.structure.Structure;
@@ -104,9 +106,14 @@ public final class StreetGameTests {
         return id != null && id.startsWith(GarrisonMod.MOD_ID + ":");
     }
 
+    private static boolean insideXZ(BoundingBox inner, BoundingBox outer) {
+        return inner.minX() >= outer.minX() && inner.maxX() <= outer.maxX() && inner.minZ() >= outer.minZ() && inner.maxZ() <= outer.maxZ();
+    }
+
     /**
-     * Generates village starts for each style and checks every village: no type twice, at most three buildings, and
-     * buildings only where there is a garrison street. Also requires that the garrison shows up at all.
+     * Generates village starts for each style and checks every village: no type twice, at most three buildings,
+     * buildings only where there is a garrison street, and every garrison street with exactly one building (no empty
+     * garrison streets). Also requires that the garrison shows up at all.
      */
     private static void villageCap(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
@@ -131,14 +138,26 @@ public final class StreetGameTests {
 
                 Map<String, Integer> types = new HashMap<>();
                 int streets = 0;
+                List<BoundingBox> streetBoxes = new ArrayList<>();
+                List<BoundingBox> buildingBoxes = new ArrayList<>();
                 for (StructurePiece piece : start.getPieces()) {
                     if (!(piece instanceof PoolElementStructurePiece pooled)) continue;
                     StructurePoolElement element = pooled.getElement();
                     GarrisonQuota.Classified c = GarrisonQuota.classify(VillagePieces.templateId(element));
-                    if (c.kind() == GarrisonQuota.Kind.BUILDING) types.merge(c.type(), 1, Integer::sum);
-                    else if (c.kind() == GarrisonQuota.Kind.STREET) streets++;
+                    if (c.kind() == GarrisonQuota.Kind.BUILDING) {
+                        types.merge(c.type(), 1, Integer::sum);
+                        buildingBoxes.add(pooled.getBoundingBox());
+                    } else if (c.kind() == GarrisonQuota.Kind.STREET) {
+                        streets++;
+                        streetBoxes.add(pooled.getBoundingBox());
+                    }
                 }
                 String where = VILLAGES.get(s).identifier() + " at " + chunk;
+                // a street's buildings attach inside its own box, so every street must hold exactly one building box
+                for (BoundingBox street : streetBoxes) {
+                    long held = buildingBoxes.stream().filter(b -> insideXZ(b, street)).count();
+                    helper.assertTrue(held == 1, "garrison street " + street + " in " + where + " holds " + held + " garrison buildings");
+                }
                 int buildings = types.values().stream().mapToInt(Integer::intValue).sum();
                 helper.assertTrue(types.values().stream().allMatch(n -> n == 1), "duplicate garrison type in " + where + ": " + types);
                 helper.assertTrue(buildings <= 3, "more than 3 garrison buildings in " + where);

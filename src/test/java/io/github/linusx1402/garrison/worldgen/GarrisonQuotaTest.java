@@ -31,7 +31,7 @@ class GarrisonQuotaTest {
 
     @Test
     void rollFollowsTheWeights() {
-        int[] weights = {40, 50, 8, 2};
+        int[] weights = {30, 55, 13, 2};
         int[] counts = new int[4];
         Random seeds = new Random(7);
         int n = 100_000;
@@ -44,7 +44,7 @@ class GarrisonQuotaTest {
 
     @Test
     void rollIsDeterministicAndHandlesDegenerateWeights() {
-        int[] weights = {40, 50, 8, 2};
+        int[] weights = {30, 55, 13, 2};
         assertEquals(GarrisonQuota.roll(12345L, weights), GarrisonQuota.roll(12345L, weights));
         assertEquals(0, GarrisonQuota.roll(1L, new int[] {0, 0, 0, 0}));
         for (long seed = 0; seed < 200; seed++) assertEquals(3, GarrisonQuota.roll(seed, new int[] {0, 0, 0, 5}));
@@ -135,8 +135,72 @@ class GarrisonQuotaTest {
     }
 
     @Test
+    void aStreetThatAlreadyHasItsBuildingIsOfferedNoSecond() {
+        GarrisonQuota.Placed have = new GarrisonQuota.Placed(new HashSet<>(List.of("barracks")), 1, true, true);
+        assertEquals(List.of(HOUSE), filter(List.of(TOWER, ARMOURY, HOUSE), have, 3, 0.0, 1));
+        // another street asking still gets the remaining types
+        assertEquals(List.of(TOWER, ARMOURY, HOUSE), filter(List.of(TOWER, ARMOURY, HOUSE), placed(2, "barracks"), 3, 0.0, 1));
+    }
+
+    @Test
+    void noStreetTooDeepForItsBuilding() {
+        assertTrue(GarrisonQuota.roomForStreet(0, 6));
+        assertTrue(GarrisonQuota.roomForStreet(4, 6));
+        assertFalse(GarrisonQuota.roomForStreet(5, 6), "a street at max depth only gets fallback children");
+        assertFalse(GarrisonQuota.roomForStreet(6, 6));
+        GarrisonQuota.Placed deep = new GarrisonQuota.Placed(Set.of(), 0, false, false);
+        assertEquals(List.of(HOUSE, BARRACKS), filter(List.of(STREET, HOUSE, BARRACKS, STREET), deep, 3, 1.0, 1));
+    }
+
+    @Test
+    void streetsNeverOutnumberTheBuildingTypesOnOffer() {
+        List<String> pool = List.of(STREET, HOUSE);
+        assertEquals(List.of(HOUSE), GarrisonQuota.filter(pool, ID, () -> placed(1), 3, new Random(1), 0.0, 1));
+        assertEquals(pool, GarrisonQuota.filter(pool, ID, () -> placed(1), 3, new Random(1), 0.0, 2));
+        assertEquals(List.of(HOUSE), GarrisonQuota.filter(pool, ID, () -> placed(0), 3, new Random(1), 1.0, 0));
+    }
+
+    /**
+     * Simulates villages as the placer builds them: every street that gets in asks for its building once (and gets the
+     * first candidate left), in any order. No street may be left without a building.
+     */
+    @Test
+    void everyStreetThatIsPlacedStillGetsABuilding() {
+        List<String> streetPool = List.of(STREET, HOUSE, STREET);
+        List<String> garrisonPool = List.of(BARRACKS, TOWER, ARMOURY, BARRACKS);
+        Random random = new Random(11);
+        for (int village = 0; village < 2_000; village++) {
+            int quota = random.nextInt(4);
+            int types = 1 + random.nextInt(3);
+            List<String> pool = garrisonPool.stream().filter(b -> !b.equals(ARMOURY) || types >= 3).filter(b -> !b.equals(TOWER) || types >= 2).toList();
+            Set<String> placedTypes = new HashSet<>();
+            int streets = 0, pending = 0;
+            for (int step = 0; step < 30; step++) {
+                if (pending > 0 && random.nextBoolean()) {
+                    // a pending street places its building: its first entrance asks the garrison pool
+                    List<String> out = GarrisonQuota.filter(pool, ID, () -> new GarrisonQuota.Placed(placedTypes, 0, false, true), quota,
+                            random, 0.3, types);
+                    List<String> buildings = out.stream().filter(b -> GarrisonQuota.classify(b).kind() == GarrisonQuota.Kind.BUILDING).toList();
+                    assertFalse(buildings.isEmpty(), "street left empty: quota " + quota + ", types " + types + ", placed " + placedTypes);
+                    placedTypes.add(GarrisonQuota.classify(buildings.get(0)).type());
+                    pending--;
+                } else {
+                    int s = streets;
+                    List<String> out = GarrisonQuota.filter(streetPool, ID, () -> new GarrisonQuota.Placed(placedTypes, s, false, true), quota,
+                            random, 0.3, types);
+                    if (out.get(0).equals(STREET)) {
+                        streets++;
+                        pending++;
+                    }
+                }
+            }
+            assertTrue(placedTypes.size() <= Math.min(quota, types));
+        }
+    }
+
+    @Test
     void villageStateIsDeterministicPerSeed() {
-        int[] weights = {40, 50, 8, 2};
+        int[] weights = {30, 55, 13, 2};
         for (long seed = 0; seed < 50; seed++)
             assertEquals(new GarrisonQuota.Village(seed, weights).quota(), new GarrisonQuota.Village(seed, weights).quota());
         assertTrue(new GarrisonQuota.Village(9, weights).quota() <= 3);

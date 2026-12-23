@@ -38,7 +38,7 @@ import org.slf4j.Logger;
  *       streets of the style use) to {@code minecraft:village/<style>/streets} with the configured street weight;</li>
  *   <li>re-weight the garrison pool from the barracks, guard tower and armoury weights of the config (0 removes a type;
  *       if all are 0 no garrison streets are added);</li>
- *   <li>hand the building count weights to {@link GarrisonQuota}.</li>
+ *   <li>hand the building count weights and the number of building types left in the pool to {@link GarrisonQuota}.</li>
  * </ul>
  * Worldgen registries are rebuilt for every server start, so this runs once per pool; the duplicate check only guards
  * against the event firing twice for the same registries. Zombie village pools are left alone: zombie villages get no
@@ -76,14 +76,13 @@ public final class VillagePieces {
 
     @SubscribeEvent
     static void onServerAboutToStart(ServerAboutToStartEvent event) {
-        GarrisonQuota.configure(new int[] {
-                GarrisonConfig.COUNT_0.get(), GarrisonConfig.COUNT_1.get(), GarrisonConfig.COUNT_2.get(), GarrisonConfig.COUNT_3.get()},
-                GarrisonConfig.GARRISON_STREET_PROMOTE.get());
-
         Map<String, Integer> weights = Map.of(
                 "barracks", GarrisonConfig.WEIGHT_BARRACKS.get(),
                 "guard_tower", GarrisonConfig.WEIGHT_GUARD_TOWER.get(),
                 "armoury", GarrisonConfig.WEIGHT_ARMOURY.get());
+        GarrisonQuota.configure(new int[] {
+                GarrisonConfig.COUNT_0.get(), GarrisonConfig.COUNT_1.get(), GarrisonConfig.COUNT_2.get(), GarrisonConfig.COUNT_3.get()},
+                GarrisonConfig.GARRISON_STREET_PROMOTE.get(), (int) weights.values().stream().filter(w -> w > 0).count());
         int streetWeight = GarrisonConfig.GARRISON_STREET_WEIGHT.get();
         if (weights.values().stream().allMatch(w -> w <= 0)) {
             LOGGER.warn("All garrison building weights are 0, so villages get no garrison streets or buildings");
