@@ -6,7 +6,9 @@ import io.github.linusx1402.garrison.client.screen.widget.ProgressBar;
 import io.github.linusx1402.garrison.client.screen.widget.SpriteButton;
 import io.github.linusx1402.garrison.client.screen.widget.Swatch;
 import io.github.linusx1402.garrison.model.GuardRole;
+import io.github.linusx1402.garrison.client.orders.DisplayNames;
 import io.github.linusx1402.garrison.model.Limits;
+import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.network.GuardAction;
 import io.github.linusx1402.garrison.network.GuardActionPayload;
@@ -57,6 +59,7 @@ final class GuardPanel {
         UUID territory;
         GuardRole role = GuardRole.AREA;
         UUID post;
+        UUID route;
 
         void sync(GuardEntry guard, List<TerritoryEntry> territories) {
             if (forEntity != guard.entityId()) {
@@ -67,6 +70,7 @@ final class GuardPanel {
                         .orElse(territories.isEmpty() ? null : territories.get(0).territory().id());
                 role = guard.role() == GuardRole.POST || guard.role() == GuardRole.PATROL ? guard.role() : GuardRole.AREA;
                 post = null;
+                route = guard.routeId().orElse(null);
             }
             if (territory != null && territories.stream().noneMatch(t -> t.territory().id().equals(territory))) {
                 territory = territories.isEmpty() ? null : territories.get(0).territory().id();
@@ -207,7 +211,19 @@ final class GuardPanel {
 
         y = Ui.text(host, x, y, w, Component.translatable(K + "territory", territoryName(guard, territories))
                 .append(guard.away() ? Component.translatable(K + "away") : Component.empty()));
-        return Ui.text(host, x, y, w, Component.translatable(K + "commander", commanderName(guard)));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "commander", commanderName(guard)));
+        if (guard.role() == GuardRole.PATROL && guard.territoryId().isPresent()) {
+            Component route = Component.translatable(K + "route_first");
+            for (TerritoryEntry t : territories) {
+                if (!t.territory().id().equals(guard.territoryId().get())) continue;
+                List<PatrolRoute> routes = t.territory().routes();
+                for (int i = 0; i < routes.size() && guard.routeId().isPresent(); i++) {
+                    if (routes.get(i).id().equals(guard.routeId().get())) route = Component.literal(DisplayNames.route(routes.get(i).name(), i));
+                }
+            }
+            y = Ui.text(host, x, y, w, Component.translatable(K + "route", route));
+        }
+        return y;
     }
 
     /** A 12x12 sprite that only narrates its text. */
@@ -326,14 +342,19 @@ final class GuardPanel {
         Font font = host.font();
         TerritoryEntry current = territories.stream().filter(t -> t.territory().id().equals(state.territory)).findFirst().orElse(territories.get(0));
         List<Post> posts = current.territory().posts();
-        boolean hasPatrol = !current.territory().patrol().isEmpty();
+        List<PatrolRoute> routes = current.territory().routes();
+        boolean hasPatrol = routes.stream().anyMatch(r -> r.points().size() >= 2);
         if (state.role == GuardRole.POST && posts.isEmpty() || state.role == GuardRole.PATROL && !hasPatrol) state.role = GuardRole.AREA;
         if (state.role == GuardRole.POST && posts.stream().noneMatch(p -> p.id().equals(state.post))) state.post = posts.get(0).id();
+        if (state.role == GuardRole.PATROL && routes.stream().noneMatch(r -> r.id().equals(state.route) && r.points().size() >= 2)) {
+            state.route = routes.stream().filter(r -> r.points().size() >= 2).map(PatrolRoute::id).findFirst().orElse(null);
+        }
 
         boolean post = state.role == GuardRole.POST;
         UUID territory = current.territory().id();
         GuardRole role = state.role;
         Optional<UUID> postId = post ? Optional.ofNullable(state.post) : Optional.empty();
+        Optional<UUID> routeId = state.role == GuardRole.PATROL ? Optional.ofNullable(state.route) : Optional.empty();
 
         // Duty and Apply/Cancel stay pinned at the bottom; only the territories (and posts) scroll.
         host.footer(fy -> {
@@ -363,7 +384,7 @@ final class GuardPanel {
             fy = Ui.text(host, x, fy, w, Component.translatable(K + "duty." + key(state.role) + ".desc"), Theme.MUTED);
             return withCancel(host, x, fy + 2, w, state, new Ui.Btn(Component.translatable(K + "apply"), b -> {
                 state.page = Page.MAIN;
-                act(host, guard, boardPos, new GuardAction.Assign(territory, role, postId));
+                act(host, guard, boardPos, new GuardAction.Assign(territory, role, postId, routeId));
             }).variant(SpriteButton.Variant.GREEN));
         });
 
@@ -376,6 +397,7 @@ final class GuardPanel {
             ScrollList.Row row = new ScrollList.Row(List.of(name), List.of(name), Swatch.Shape.SQUARE, TerritoryColours.of(colourIndex), t == current, () -> {
                 state.territory = id;
                 state.post = null;
+                state.route = null;
                 host.rebuild();
             });
             host.add(new RowButton(x, y, w, 16, row, font, b -> row.onSelect().run()));
@@ -384,13 +406,38 @@ final class GuardPanel {
         if (post) {
             y = Ui.text(host, x, y + 2, w, Component.translatable(K + "step.post").withStyle(ChatFormatting.BOLD));
             int colour = TerritoryColours.of(territories.indexOf(current));
-            for (Post p : posts) {
-                Component label = Component.translatable(K + "post_row", p.pos().getX(), p.pos().getY(), p.pos().getZ());
-                ScrollList.Row row = new ScrollList.Row(List.of(label), List.of(label), Swatch.Shape.FLAG, colour, p.id().equals(state.post), () -> {
+            for (int i = 0; i < posts.size(); i++) {
+                Post p = posts.get(i);
+                Component label = Component.literal(DisplayNames.post(p.name(), i));
+                Component where = Component.translatable(K + "post_row", p.pos().getX(), p.pos().getY(), p.pos().getZ());
+                ScrollList.Row row = new ScrollList.Row(List.of(label), List.of(label, where), Swatch.Shape.FLAG, colour, p.id().equals(state.post), () -> {
                     state.post = p.id();
                     host.rebuild();
                 });
                 host.add(new RowButton(x, y, w, 16, row, font, b -> row.onSelect().run()));
+                y += 18;
+            }
+        }
+        if (state.role == GuardRole.PATROL) {
+            y = Ui.text(host, x, y + 2, w, Component.translatable(K + "step.route").withStyle(ChatFormatting.BOLD));
+            int colour = TerritoryColours.of(territories.indexOf(current));
+            for (int i = 0; i < routes.size(); i++) {
+                PatrolRoute r = routes.get(i);
+                boolean ok = r.points().size() >= 2;
+                Component label = Component.literal(DisplayNames.route(r.name(), i));
+                Component count = Component.translatable(K + "route_points", r.points().size());
+                UUID id = r.id();
+                ScrollList.Row row = new ScrollList.Row(List.of(label), List.of(label, count), null, null, count,
+                        ok && id.equals(state.route), () -> {
+                            state.route = id;
+                            host.rebuild();
+                        }, colour, Swatch.Shape.CIRCLE);
+                RowButton b = new RowButton(x, y, w, 16, row, font, btn -> row.onSelect().run());
+                if (!ok) {
+                    b.active = false;
+                    b.setTooltip(Tooltip.create(Component.translatable(K + "route_short")));
+                }
+                host.add(b);
                 y += 18;
             }
         }
