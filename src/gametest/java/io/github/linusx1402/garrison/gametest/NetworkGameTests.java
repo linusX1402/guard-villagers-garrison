@@ -632,12 +632,21 @@ public final class NetworkGameTests {
         Territory current = a.data().territory(id).orElseThrow();
         a.check(current.areas().size() == 2, "two areas");
         accepted(a, box, "post", () -> orders(owner, id, new OrdersAction.AddPost(spot)));
+        // Near-full floors take posts too (Footing).
+        a.level.setBlock(a.at(-6, 6).below(), Blocks.SOUL_SAND.defaultBlockState(), 3);
+        a.level.setBlock(a.at(-7, 6).below(), Blocks.DIRT_PATH.defaultBlockState(), 3);
+        accepted(a, box, "post on soul sand", () -> orders(owner, id, new OrdersAction.AddPost(a.at(-6, 6))));
+        accepted(a, box, "post on a dirt path", () -> orders(owner, id, new OrdersAction.AddPost(a.at(-7, 6))));
         accepted(a, box, "patrol 1", () -> orders(owner, id, new OrdersAction.AddPatrolPoint(spot)));
         accepted(a, box, "patrol 2", () -> orders(owner, id, new OrdersAction.AddPatrolPoint(a.at(-4, 4))));
         current = a.data().territory(id).orElseThrow();
-        a.check(current.posts().size() == 1 && current.patrol().size() == 2, "post and patrol points stored");
+        a.check(current.posts().size() == 3 && current.patrol().size() == 2, "posts and patrol points stored");
         UUID areaId = current.areas().get(0).id();
         UUID postId = current.posts().get(0).id();
+        UUID soulPost = current.posts().get(1).id();
+        UUID pathPost = current.posts().get(2).id();
+        accepted(a, box, "remove soul sand post", () -> orders(owner, id, new OrdersAction.RemovePost(soulPost)));
+        accepted(a, box, "remove path post", () -> orders(owner, id, new OrdersAction.RemovePost(pathPost)));
         accepted(a, box, "remove patrol point", () -> orders(owner, id, new OrdersAction.RemovePatrolPoint(0)));
         a.check(a.data().territory(id).orElseThrow().patrol().equals(List.of(a.at(-4, 4))), "first point removed");
         accepted(a, box, "clear patrol", () -> orders(owner, id, new OrdersAction.ClearPatrol()));

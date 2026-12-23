@@ -11,6 +11,7 @@ import io.github.linusx1402.garrison.model.Names;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.RectArea;
 import io.github.linusx1402.garrison.model.Settlement;
+import io.github.linusx1402.garrison.rules.Footing;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.network.NetLimits;
 import io.github.linusx1402.garrison.registry.ModAttachments;
@@ -22,7 +23,6 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -295,10 +295,9 @@ public final class TerritoryService {
         if (player.distanceToSqr(Vec3.atCenterOf(pos)) > NetLimits.ORDERS_REACH * NetLimits.ORDERS_REACH) return refuse("shape_far_player");
         // Checked before any block read: reading an unloaded chunk would load it.
         if (!level.isLoaded(pos)) return refuse("unloaded");
-        BlockPos below = pos.below();
-        if (pos.getY() <= level.getMinY() || !level.getBlockState(below).isFaceSturdy(level, below, Direction.UP)) return refuse("no_floor");
-        if (!level.getBlockState(pos).getCollisionShape(level, pos).isEmpty()
-                || !level.getBlockState(pos.above()).getCollisionShape(level, pos.above()).isEmpty()) return refuse("no_headroom");
+        if (pos.getY() <= level.getMinY()) return refuse("no_floor");
+        Optional<String> footing = Footing.check(level, pos);
+        if (footing.isPresent()) return refuse(footing.get());
         return GuardOrders.Result.OK;
     }
 

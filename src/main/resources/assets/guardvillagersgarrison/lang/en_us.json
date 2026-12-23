@@ -62,7 +62,7 @@
   "message.guardvillagersgarrison.territory.shape_far_centre": "That is too far from the settlement centre.",
   "message.guardvillagersgarrison.territory.shape_far_player": "That is too far from you.",
   "message.guardvillagersgarrison.territory.unloaded": "That place is not loaded.",
-  "message.guardvillagersgarrison.territory.no_floor": "There is no solid ground to stand on there.",
+  "message.guardvillagersgarrison.territory.no_floor": "There is no ground to stand on there (full blocks, stairs, paths, soul sand…).",
   "message.guardvillagersgarrison.territory.no_headroom": "There is not enough room to stand there.",
   "message.guardvillagersgarrison.territory.duplicate_spot": "There is already a post there.",
   "message.guardvillagersgarrison.trust.no_rank": "Only commanders have a trust list.",

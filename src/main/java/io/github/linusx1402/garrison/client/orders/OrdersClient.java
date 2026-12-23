@@ -16,6 +16,7 @@ import io.github.linusx1402.garrison.network.ClientCache;
 import io.github.linusx1402.garrison.network.ClientListener;
 import io.github.linusx1402.garrison.registry.ModDataComponents;
 import io.github.linusx1402.garrison.registry.ModItems;
+import io.github.linusx1402.garrison.rules.Footing;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.ChatFormatting;
@@ -24,7 +25,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
@@ -152,11 +152,7 @@ public final class OrdersClient implements ClientListener {
     }
 
     private static Optional<String> standingRoom(ClientLevel level, BlockPos spot) {
-        BlockPos below = spot.below();
-        if (!level.getBlockState(below).isFaceSturdy(level, below, Direction.UP)) return Optional.of("no_floor");
-        if (!level.getBlockState(spot).getCollisionShape(level, spot).isEmpty()
-                || !level.getBlockState(spot.above()).getCollisionShape(level, spot.above()).isEmpty()) return Optional.of("no_headroom");
-        return Optional.empty();
+        return Footing.check(level, spot);
     }
 
     // ---- per tick ------------------------------------------------------------------------------------------
