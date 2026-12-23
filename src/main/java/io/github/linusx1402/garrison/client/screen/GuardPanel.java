@@ -425,7 +425,7 @@ final class GuardPanel {
                 PatrolRoute r = routes.get(i);
                 boolean ok = r.points().size() >= 2;
                 Component label = Component.literal(DisplayNames.route(r.name(), i));
-                Component count = Component.translatable(K + "route_points", r.points().size());
+                Component count = Component.translatable(K + (r.points().size() == 1 ? "route_point" : "route_points"), r.points().size());
                 UUID id = r.id();
                 ScrollList.Row row = new ScrollList.Row(List.of(label), List.of(label, count), null, null, count,
                         ok && id.equals(state.route), () -> {

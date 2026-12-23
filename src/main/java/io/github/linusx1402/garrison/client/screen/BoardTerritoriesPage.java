@@ -221,7 +221,8 @@ final class BoardTerritoriesPage {
             PatrolRoute r = t.routes().get(n);
             String name = DisplayNames.route(r.name(), n);
             Component label = Component.literal(name).append(" · ").append(Component.translatable(K + (r.points().size() == 1 ? "route.point" : "route.points"), r.points().size()))
-                    .append(" · ").append(Component.translatable(K + (r.join().filter(j -> j > 0).isPresent() ? "route.back" : "route.loop"), r.join().orElse(0) + 1));
+                    .append(r.points().size() < 2 ? Component.empty()
+                            : Component.literal(" · ").append(Component.translatable(K + (r.join().filter(j -> j > 0).isPresent() ? "route.back" : "route.loop"), r.join().orElse(0) + 1)));
             boolean asking = r.id().equals(c.confirmRoute);
             y = entryRow(c, x, y, w, new Entry(Swatch.Shape.ROUTE, colour, label, r.id(), name, v -> new OrdersAction.RenameRoute(r.id(), v), mayOrders, removeWhy, () -> {
                 if (asking) {
