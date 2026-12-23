@@ -145,7 +145,7 @@ final class GuardPreviewWidget extends AbstractWidget {
             living.xRot = HEAD_NOD_DEG * (float) Math.sin(time * 0.07F + 2.0F);
         }
         float blocks = Math.max(0.5F, state.boundingBoxHeight);
-        float size = (y1 - y0) / (blocks * 1.1F);
+        float size = (y1 - y0) / (blocks * 1.25F);
         Quaternionf tilt = new Quaternionf().rotateX(TILT_RAD);
         Quaternionf rotation = new Quaternionf().rotateZ((float) Math.PI).mul(tilt);
         graphics.enableScissor(getX() + 1, getY() + 1, getX() + width - 1, getY() + height - 1);
