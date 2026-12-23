@@ -15,7 +15,11 @@ import net.minecraft.world.item.Items;
 import net.neoforged.fml.ModList;
 
 /**
+<<<<<<< HEAD
  * The in-game guide: rank, orders, guard roles and orders, trust, and what this mod is. Scrolls with the page. Each
+=======
+ * The in-game guide: rank, baton, guard roles and orders, trust, and what this mod is. Scrolls with the page. Each
+>>>>>>> 767eaa1 (Fold the guide's sections under clickable headings)
  * section folds under its heading (all folded at first); which are open lives in {@link BoardContext#helpOpen}.
  */
 final class BoardHelpPage {
@@ -25,7 +29,11 @@ final class BoardHelpPage {
     private static final int FOLDED_GAP = 2;
 
     static final String RANK = "rank";
+<<<<<<< HEAD
     static final String ORDERS = "orders";
+=======
+    static final String BATON = "baton";
+>>>>>>> 767eaa1 (Fold the guide's sections under clickable headings)
     static final String ROLES = "roles";
     static final String TRUST = "trust";
     static final String ABOUT = "about";
@@ -48,6 +56,7 @@ final class BoardHelpPage {
             y = Ui.text(host, x, y, w, Component.translatable(K + "rank.confirm"));
         }
 
+<<<<<<< HEAD
         y = header(c, gap(c, y, RANK), ModItems.ORDERS_SCROLL.get(), ORDERS);
         if (c.helpOpen.contains(ORDERS)) {
             y = Ui.text(host, x, y, w, Component.translatable(K + "orders.craft"));
@@ -63,6 +72,19 @@ final class BoardHelpPage {
         }
 
         y = header(c, gap(c, y, ORDERS), Items.IRON_HELMET, ROLES);
+=======
+        y = header(c, gap(c, y, RANK), Items.GOLD_INGOT, BATON);
+        if (c.helpOpen.contains(BATON)) {
+            y = Ui.text(host, x, y, w, Component.translatable(K + "baton.craft"));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "baton.select"));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "baton.use"));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "baton.modes"));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "baton.height", BatonClient.HEIGHT_KEY.getTranslatedKeyMessage()));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "baton.guard"));
+        }
+
+        y = header(c, gap(c, y, BATON), Items.IRON_HELMET, ROLES);
+>>>>>>> 767eaa1 (Fold the guide's sections under clickable headings)
         if (c.helpOpen.contains(ROLES)) {
             y = Ui.text(host, x, y, w, Component.translatable(K + "roles.intro"));
             for (GuardRole role : new GuardRole[] {GuardRole.HOME, GuardRole.STAY, GuardRole.AREA, GuardRole.POST, GuardRole.PATROL}) {

@@ -23,10 +23,13 @@ final class BoardContext {
     String renameName = "";
     String trustName = "";
     boolean confirmDelete;
+<<<<<<< HEAD
     /** The post or route whose name is being edited in the Territories list, its text, and the route waiting for a delete confirmation. */
     UUID renaming;
     String renameEntry = "";
     UUID confirmRoute;
+=======
+>>>>>>> 767eaa1 (Fold the guide's sections under clickable headings)
     /** The help page's open sections, by key ({@code BoardHelpPage.RANK} ...). All folded at first. */
     final java.util.Set<String> helpOpen = new java.util.HashSet<>();
     /** The territory map's terrain image: lives with the screen, closed in {@code removed()}. */
