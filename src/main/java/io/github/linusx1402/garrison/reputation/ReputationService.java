@@ -20,9 +20,12 @@ import net.minecraft.server.level.ServerPlayer;
 public final class ReputationService {
     private ReputationService() {}
 
-    /** Creative, spectator and fake players neither earn nor lose anything. */
+    /**
+     * Fake players (machines of other mods, such as automated mob grinders) neither earn nor lose anything. The game
+     * mode does not matter: a player in creative is not after progression, and blocking them only hinders testing.
+     */
     public static boolean isEligible(ServerPlayer player) {
-        return !player.isFakePlayer() && !player.isCreative() && !player.isSpectator();
+        return !player.isFakePlayer();
     }
 
     /**

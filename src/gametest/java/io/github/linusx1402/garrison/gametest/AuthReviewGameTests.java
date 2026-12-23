@@ -96,7 +96,6 @@ public final class AuthReviewGameTests {
         register(event, "fix_m2_cube_split_keeps_mark", 60, AuthReviewGameTests::m2Split);
         register(event, "fix_m2_cure_of_spawned_zombie_villager", 60, AuthReviewGameTests::m2Cure);
         register(event, "fix_m2_spawner_with_custom_data", 60, AuthReviewGameTests::m2CustomDataSpawner);
-        register(event, "fix_m2_dispenser_nothing", 60, AuthReviewGameTests::m2Dispenser);
         register(event, "fix_l1_refused_action_sends_no_view", 60, AuthReviewGameTests::l1);
         register(event, "fix_l2_spectator_and_dead_refused", 60, AuthReviewGameTests::l2);
         register(event, "fix_l3_led_guard_stays_claimed", 60, AuthReviewGameTests::l3);
@@ -334,13 +333,13 @@ public final class AuthReviewGameTests {
         settlementHere(helper);
         ServerPlayer p = inLevel(helper, GameType.SURVIVAL);
         try {
-            cure(helper, p, EntitySpawnReason.SPAWN_ITEM_USE, false);
-            expect(helper, standing(helper, p).reputation() == 0, "curing an egg-spawned zombie villager pays nothing, got " + standing(helper, p));
+            cure(helper, p, EntitySpawnReason.SPAWNER, false);
+            expect(helper, standing(helper, p).reputation() == 0, "curing a spawner zombie villager pays nothing, got " + standing(helper, p));
             // A marked one in a boat is dismounted somewhere else than where it stood: still unearned.
-            cure(helper, p, EntitySpawnReason.SPAWN_ITEM_USE, true);
-            expect(helper, standing(helper, p).reputation() == 0, "an egg-spawned zombie villager cured in a boat pays nothing, got " + standing(helper, p));
+            cure(helper, p, EntitySpawnReason.SPAWNER, true);
+            expect(helper, standing(helper, p).reputation() == 0, "a spawner zombie villager cured in a boat pays nothing, got " + standing(helper, p));
             // A marked one standing beside a natural one must not withhold the natural one's reward.
-            helper.spawn(EntityTypes.ZOMBIE_VILLAGER, BlockPos.ZERO, EntitySpawnReason.SPAWN_ITEM_USE);
+            helper.spawn(EntityTypes.ZOMBIE_VILLAGER, BlockPos.ZERO, EntitySpawnReason.SPAWNER);
             cure(helper, p, EntitySpawnReason.NATURAL, false);
         } catch (ReflectiveOperationException e) {
             throw new AssertionError(e);
@@ -362,15 +361,6 @@ public final class AuthReviewGameTests {
         kill(helper, zombie, p);
         PlayerStanding s = standing(helper, p);
         expect(helper, s.reputation() == 0 && s.defenceKills() == 0, "spawner with custom data: no reward, got " + s);
-        helper.succeed();
-    }
-
-    private static void m2Dispenser(GameTestHelper helper) {
-        settlementHere(helper);
-        ServerPlayer p = mock(helper, GameType.SURVIVAL, false);
-        kill(helper, helper.spawn(EntityTypes.ZOMBIE, BlockPos.ZERO, EntitySpawnReason.DISPENSER), p);
-        PlayerStanding s = standing(helper, p);
-        expect(helper, s.reputation() == 0 && s.defenceKills() == 0, "dispenser spawn: no reward, got " + s);
         helper.succeed();
     }
 

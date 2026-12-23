@@ -46,10 +46,12 @@ import tallestegg.guardvillagers.common.entities.Guard;
 public final class ReputationEvents {
     private static final Logger LOGGER = LogUtils.getLogger();
 
-    /** Mobs that arrived by these routes are farmable on demand, so killing them earns nothing. */
+    /**
+     * Spawners are the only endless mob source a survival player can reach, so their mobs earn nothing. Commands,
+     * spawn eggs and dispensers (which only spawn from eggs) need cheats or creative and are left alone.
+     */
     private static final Set<EntitySpawnReason> UNEARNED_SPAWNS = EnumSet.of(
-            EntitySpawnReason.SPAWNER, EntitySpawnReason.TRIAL_SPAWNER, EntitySpawnReason.SPAWN_ITEM_USE,
-            EntitySpawnReason.COMMAND, EntitySpawnReason.DISPENSER);
+            EntitySpawnReason.SPAWNER, EntitySpawnReason.TRIAL_SPAWNER);
 
     private record Seen(UUID player, String kind) {}
 
@@ -132,7 +134,7 @@ public final class ReputationEvents {
         if (reason != null && UNEARNED_SPAWNS.contains(reason)) return false;
         // Raid members are paid by the raid reward. Raid.removeFromRaid already cleared the raider's own raid
         // link by the time the death event fires, so the raid at its position counts as well.
-        return !(dead instanceof Raider raider && raider.hasRaid());
+        return !(dead instanceof Raider raider && (raider.hasRaid() || level.getRaidAt(dead.blockPosition()) != null));
     }
 
     static boolean isUnearned(Mob mob) {

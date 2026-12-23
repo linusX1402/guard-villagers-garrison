@@ -56,7 +56,7 @@ public final class ReputationGameTests {
         register(event, "rep_commands_operator", ReputationGameTests::commandsAsOperator);
         register(event, "rep_commands_refused", ReputationGameTests::commandsRefusedWithoutPermission);
         register(event, "rep_grant_permanent", ReputationGameTests::grantIsPermanent);
-        register(event, "rep_ineligible_players", ReputationGameTests::ineligiblePlayers);
+        register(event, "rep_only_fake_players_ineligible", ReputationGameTests::onlyFakePlayersIneligible);
     }
 
     private static void register(RegisterGameTestsEvent event, String name, Consumer<GameTestHelper> body) {
@@ -134,12 +134,17 @@ public final class ReputationGameTests {
     private static void spawnerZombieNothing(GameTestHelper helper) {
         settlementHere(helper);
         ServerPlayer p = player(helper);
-        for (EntitySpawnReason reason : new EntitySpawnReason[]{EntitySpawnReason.SPAWNER, EntitySpawnReason.TRIAL_SPAWNER,
-                EntitySpawnReason.SPAWN_ITEM_USE, EntitySpawnReason.COMMAND}) {
+        for (EntitySpawnReason reason : new EntitySpawnReason[]{EntitySpawnReason.SPAWNER, EntitySpawnReason.TRIAL_SPAWNER}) {
             killZombie(helper, p, reason);
         }
         PlayerStanding s = standing(helper, p);
         check(helper, s.reputation() == 0 && s.defenceKills() == 0, "no reward or service, got " + s);
+        // Commands, spawn eggs and dispensers need cheats or creative: their mobs count.
+        for (EntitySpawnReason reason : new EntitySpawnReason[]{EntitySpawnReason.SPAWN_ITEM_USE, EntitySpawnReason.COMMAND,
+                EntitySpawnReason.DISPENSER}) {
+            killZombie(helper, p, reason);
+        }
+        check(helper, standing(helper, p).defenceKills() == 3, "command, egg and dispenser mobs count, got " + standing(helper, p));
         helper.succeed();
     }
 
@@ -307,15 +312,15 @@ public final class ReputationGameTests {
         helper.succeed();
     }
 
-    private static void ineligiblePlayers(GameTestHelper helper) {
-        ServerPlayer creative = (ServerPlayer) helper.makeMockServerPlayer(GameType.CREATIVE);
-        ServerPlayer spectator = (ServerPlayer) helper.makeMockServerPlayer(GameType.SPECTATOR);
+    private static void onlyFakePlayersIneligible(GameTestHelper helper) {
         ServerPlayer fake = FakePlayerFactory.getMinecraft(helper.getLevel());
-        for (ServerPlayer p : new ServerPlayer[]{creative, spectator, fake}) {
-            ReputationService.reward(p, Activity.TRADE, Optional.empty());
-            ReputationService.penalize(p, 10);
-            check(helper, standing(helper, p).equals(PlayerStanding.EMPTY), p.getName().getString() + " changed: " + standing(helper, p));
-        }
+        ReputationService.reward(fake, Activity.TRADE, Optional.empty());
+        ReputationService.penalize(fake, 10);
+        check(helper, standing(helper, fake).equals(PlayerStanding.EMPTY), "fake player changed: " + standing(helper, fake));
+        // The game mode does not matter.
+        ServerPlayer creative = (ServerPlayer) helper.makeMockServerPlayer(GameType.CREATIVE);
+        ReputationService.reward(creative, Activity.TRADE, Optional.empty());
+        check(helper, standing(helper, creative).reputation() > 0, "creative player earns, got " + standing(helper, creative));
         helper.succeed();
     }
 }
