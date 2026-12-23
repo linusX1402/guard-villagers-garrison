@@ -37,6 +37,15 @@ Optional later improvement: create a fine-grained personal access token for this
 - Actions must be allowed to create pull requests (Settings, Actions, General, "Allow GitHub Actions to create and approve pull requests").
 - Do not enable "Automatically delete head branches". It would delete `dev` and `main` heads after their PRs.
 
+### Branch protection (apply when the repo goes public)
+
+GitHub refuses rulesets on a private repo on the Free plan, so `main` and `dev` are not protected yet. The ruleset bodies are kept in `.github/rulesets/`. Each one requires a PR, the checks `build` and `pr-title`, blocks force pushes and deletion, and lets the repository admin bypass (needed for the bot PRs above). Once the repo is public (or on Pro), apply them:
+
+```sh
+gh api -X POST repos/linusX1402/guard-villagers-garrison/rulesets --input .github/rulesets/ruleset-main.json
+gh api -X POST repos/linusX1402/guard-villagers-garrison/rulesets --input .github/rulesets/ruleset-dev.json
+```
+
 ## CurseForge
 
 Until these are set, releases still happen on GitHub and the upload step is skipped.
