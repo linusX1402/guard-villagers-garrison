@@ -6,7 +6,6 @@ import com.mojang.datafixers.util.Pair;
 import com.mojang.logging.LogUtils;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.mixin.basemod.GuardAccessor;
-import io.github.linusx1402.garrison.reputation.ReputationService;
 import io.github.linusx1402.garrison.worldgen.GuardSpawns;
 import io.github.linusx1402.garrison.worldgen.VillagePieces;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
@@ -394,8 +393,8 @@ public final class DevCommands {
         int removedF = removed;
         LOG.info(P + "raidwin: {} raiders removed, victory follows for {}", removed, player.getName().getString());
         source.sendSuccess(() -> Component.literal("Raid won: " + removedF + " raiders removed, victory in about 2 seconds."), true);
-        if (!ReputationService.isEligible(player)) {
-            source.sendFailure(Component.literal("You are in Creative or Spectator mode: the win earns no reputation. Use Survival or Adventure."));
+        if (player.isSpectator()) {
+            source.sendFailure(Component.literal("Vanilla gives spectators no raid win: leave spectator mode within 2 seconds."));
         }
         return 1;
     }
