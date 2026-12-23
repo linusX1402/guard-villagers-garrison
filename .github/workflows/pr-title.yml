@@ -1,0 +1,36 @@
+name: PR title
+
+# Release Please reads the squash-merge commit (= PR title) to decide the next version,
+# so the title must be a Conventional Commit: "feat: ...", "fix: ...", ...
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+    branches: [dev, main]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  pr-title:
+    name: pr-title
+    # GitHub-hosted on purpose: public repo, fork PRs must not run on a self-hosted machine
+    # (explicit user decision, overrides the self-hosted default).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: amannn/action-semantic-pull-request@v6
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: |
+            feat
+            fix
+            perf
+            revert
+            docs
+            chore
+            ci
+            build
+            test
+            refactor
+            style
+          requireScope: false

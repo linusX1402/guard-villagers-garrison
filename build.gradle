@@ -3,7 +3,8 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.151'
 }
 
-version = mod_version
+// Jar and release name carry the Minecraft version; mod_version stays plain semver (Release Please, neoforge.mods.toml).
+version = "${minecraft_version}-${mod_version}"
 group = mod_group_id
 
 base {
@@ -105,6 +106,7 @@ dependencies {
 }
 
 tasks.withType(ProcessResources).configureEach {
+    // mod_version (not project.version) so neoforge.mods.toml keeps the plain semver.
     var replaceProperties = [
             minecraft_version_range: minecraft_version_range,
             neo_version_range      : neo_version_range,

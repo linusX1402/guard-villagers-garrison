@@ -1,15 +1,39 @@
+<p align="center"><img src="docs/assets/logo.png" width="160" alt="Garrison Board"></p>
+
 # Guard Villagers: Garrison
+
+[![Build](https://github.com/linusX1402/guard-villagers-garrison/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/linusX1402/guard-villagers-garrison/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/linusX1402/guard-villagers-garrison)](https://github.com/linusX1402/guard-villagers-garrison/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A NeoForge add-on for [Guard Villagers](https://modrinth.com/mod/guard-villagers). Guards get a home, a post or a
 territory, and players who prove themselves to the villages earn the rank of commander to give them orders.
 
+CurseForge page: coming soon.
+
 **Singleplayer and LAN only for now.** Guard Villagers 6.0.0 crashes dedicated servers at startup, with or without
 this add-on. We wait for a fix there. Guard Villagers and this add-on must be installed by everyone who joins.
+
+## Features
+
+- Guards get a home, a post, a patrol or a territory.
+- Earn reputation in villages, then the rank of commander.
+- Garrison Board block: standing, guards, territories, trust and an in-game guide.
+- Commander's Baton to draw areas, posts and patrol routes.
+- Map of each territory and a 3D guard preview in the guard screens.
 
 ## Requirements
 
 - Minecraft 26.4.x, NeoForge 26.4.0.32-beta or newer
 - Guard Villagers 6.x
+
+## Installation
+
+1. Install NeoForge for Minecraft 26.4.x.
+2. Download Guard Villagers 6.x and this mod's jar, `guardvillagersgarrison-<mc>-<modver>.jar`.
+3. Put both jars into the `mods` folder.
+
+Versions look like `26.4.1-0.1.0`: the Minecraft version, a dash, then the mod's own version.
 
 ## Becoming a commander
 
@@ -102,9 +126,25 @@ placeholder textures in `TODO.md`.
 
 ## CI
 
-`.github/workflows/build.yml` runs on every pull request and on pushes to `main`, on a GitHub-hosted `ubuntu-latest` runner with JDK 25.
+`.github/workflows/build.yml` runs on every pull request to `dev` or `main` and on pushes to both, on a GitHub-hosted `ubuntu-latest` runner with JDK 25.
 It runs `./gradlew build` (compile and unit tests), then `./gradlew runGameTestServer`; a failing GameTest fails the job.
 The mod jar is attached to the run as the `guardvillagersgarrison-jar` artifact (Actions run page, "Artifacts"). On failure the run logs are uploaded as `gametest-logs`.
+`.github/workflows/pr-title.yml` checks that the pull request title is a Conventional Commit.
+
+## Releases and branches
+
+- Feature branches start from `dev` and are squash-merged into `dev`. The PR title is a Conventional Commit, such as `feat: add patrol pairs`.
+- `dev` is merged into `main` with a merge commit. `main` is the released code and the default branch.
+- [Release Please](https://github.com/googleapis/release-please) opens a release PR on `main`. Merging it creates the tag `vX.Y.Z` and a GitHub Release titled `<mc>-<modver>`, for example `26.4.1-0.1.0`, with the jar attached.
+- The release workflow uploads the jar to CurseForge and opens a PR that merges `main` back into `dev`.
+
+Details for maintainers: [docs/RELEASING.md](docs/RELEASING.md).
+
+## Reporting bugs and requesting features
+
+- Bugs and feature requests: [open an issue](https://github.com/linusX1402/guard-villagers-garrison/issues/new/choose) and fill in the form.
+- Questions and ideas: [Discussions](https://github.com/linusX1402/guard-villagers-garrison/discussions).
+- How to report well and how to contribute: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
