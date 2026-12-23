@@ -31,6 +31,7 @@ import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -100,7 +101,10 @@ final class GuardPanel {
     static List<Component> rowLines(GuardEntry guard, List<TerritoryEntry> territories, int number) {
         Component commander = guard.commanderName().isEmpty() && guard.relation() == GuardEntry.Relation.UNCLAIMED
                 ? Component.translatable(K + "no_commander") : commanderName(guard);
-        return List.of(rowName(guard, number), territoryName(guard, territories), commander);
+        Component territory = territoryName(guard, territories);
+        // The fixed word goes first, so a long territory name is what gets cut.
+        if (guard.status().stuck()) territory = Component.translatable(K + "row_stuck").withColor(Theme.WARNING).append(territory);
+        return List.of(rowName(guard, number), territory, commander);
     }
 
     /** Home and no role are not duties; the screens say "No duty" for both and show no role icon. */
@@ -126,8 +130,20 @@ final class GuardPanel {
     static List<Component> rowTooltip(GuardEntry guard, List<TerritoryEntry> territories, int number) {
         Component territory = Component.translatable(K + "territory", territoryName(guard, territories));
         if (guard.away()) territory = Component.translatable(K + "territory_away", territory);
-        return List.of(rowName(guard, number), Component.translatable(K + "role", roleText(guard)), territory,
-                Component.translatable(K + "commander", commanderName(guard)));
+        List<Component> lines = new ArrayList<>(List.of(rowName(guard, number), Component.translatable(K + "role", roleText(guard)),
+                territory, Component.translatable(K + "commander", commanderName(guard))));
+        if (guard.status().stuck()) lines.add(stuckText(guard).withColor(Theme.WARNING));
+        return lines;
+    }
+
+    /** "Stuck: can't reach its post", by the role the guard cannot get to. */
+    static MutableComponent stuckText(GuardEntry guard) {
+        return Component.translatable(switch (guard.role()) {
+            case POST -> K + "stuck_post";
+            case AREA -> K + "stuck_area";
+            case PATROL -> K + "stuck_patrol";
+            default -> K + "stuck_home";
+        });
     }
 
     /** @return the y below the panel */
@@ -212,6 +228,7 @@ final class GuardPanel {
         y = Ui.text(host, x, y, w, Component.translatable(K + "territory", territoryName(guard, territories))
                 .append(guard.away() ? Component.translatable(K + "away") : Component.empty()));
         y = Ui.text(host, x, y, w, Component.translatable(K + "commander", commanderName(guard)));
+        if (guard.status().stuck()) y = Ui.text(host, x, y, w, stuckText(guard), Theme.WARNING);
         if (guard.role() == GuardRole.PATROL && guard.territoryId().isPresent()) {
             Component route = Component.translatable(K + "route_first");
             for (TerritoryEntry t : territories) {
@@ -343,8 +360,18 @@ final class GuardPanel {
         TerritoryEntry current = territories.stream().filter(t -> t.territory().id().equals(state.territory)).findFirst().orElse(territories.get(0));
         List<Post> posts = current.territory().posts();
         List<PatrolRoute> routes = current.territory().routes();
-        boolean hasPatrol = routes.stream().anyMatch(r -> r.points().size() >= 2);
-        if (state.role == GuardRole.POST && posts.isEmpty() || state.role == GuardRole.PATROL && !hasPatrol) state.role = GuardRole.AREA;
+        io.github.linusx1402.garrison.network.TerritoryStatus coverage = current.status();
+        // Roles the territory cannot serve are disabled; the selection moves to the first one it can.
+        if (coverage.lacks(state.role)) {
+            for (GuardRole r : new GuardRole[]{GuardRole.AREA, GuardRole.POST, GuardRole.PATROL}) {
+                if (!coverage.lacks(r)) {
+                    state.role = r;
+                    break;
+                }
+            }
+        }
+        boolean nothing = coverage.nothingToGuard();
+        if (nothing) state.role = GuardRole.AREA;
         if (state.role == GuardRole.POST && posts.stream().noneMatch(p -> p.id().equals(state.post))) state.post = posts.get(0).id();
         if (state.role == GuardRole.PATROL && routes.stream().noneMatch(r -> r.id().equals(state.route) && r.points().size() >= 2)) {
             state.route = routes.stream().filter(r -> r.points().size() >= 2).map(PatrolRoute::id).findFirst().orElse(null);
@@ -364,7 +391,7 @@ final class GuardPanel {
             int bw = oneRow ? (w - 4) / 3 : w;
             for (int i = 0; i < roles.length; i++) {
                 GuardRole r = roles[i];
-                boolean ok = r == GuardRole.AREA || r == GuardRole.POST && !posts.isEmpty() || r == GuardRole.PATROL && hasPatrol;
+                boolean ok = !coverage.lacks(r);
                 int bx = oneRow ? x + i * (bw + 2) : x;
                 int width = oneRow && i == 2 ? w - 2 * (bw + 2) : bw;
                 SpriteButton b = new SpriteButton(font, bx, fy, width, Ui.BUTTON_H, Component.translatable(K + "duty." + key(r)), button -> {
@@ -375,14 +402,15 @@ final class GuardPanel {
                     b.selected();
                 } else if (!ok) {
                     b.active = false;
-                    b.whyNot(Component.translatable(K + (r == GuardRole.POST ? "no_posts" : "no_patrol")));
+                    b.whyNot(Component.translatable(K + (r == GuardRole.POST ? "no_posts" : r == GuardRole.PATROL ? "no_patrol" : "no_area")));
                 }
                 host.add(b);
                 if (!oneRow) fy += Ui.ROW_PITCH;
             }
             if (oneRow) fy += Ui.ROW_PITCH;
             fy = Ui.text(host, x, fy, w, Component.translatable(K + "duty." + key(state.role) + ".desc"), Theme.MUTED);
-            return withCancel(host, x, fy + 2, w, state, new Ui.Btn(Component.translatable(K + "apply"), b -> {
+            return withCancel(host, x, fy + 2, w, state, new Ui.Btn(Component.translatable(K + "apply"), !nothing,
+                    Component.translatable(K + "nothing_to_guard"), b -> {
                 state.page = Page.MAIN;
                 act(host, guard, boardPos, new GuardAction.Assign(territory, role, postId, routeId));
             }).variant(SpriteButton.Variant.GREEN));

@@ -18,7 +18,7 @@ import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
 /** Layout helpers shared by the screens. Widths come from measured text; nothing is cut except unbounded names. */
-final class Ui {
+public final class Ui {
     static final int BUTTON_H = 16;
     static final int ROW_PITCH = 18;
     private static final int PAD = 12;
@@ -62,11 +62,11 @@ final class Ui {
     }
 
     /** Wrapped ink text. Returns the y below it. */
-    static int text(Host host, int x, int y, int w, Component text) {
+    public static int text(Host host, int x, int y, int w, Component text) {
         return text(host, x, y, w, text, Theme.TEXT);
     }
 
-    static int text(Host host, int x, int y, int w, Component text, int colour) {
+    public static int text(Host host, int x, int y, int w, Component text, int colour) {
         InkText widget = new InkText(host.font(), x, y, w, text, colour);
         host.add(widget);
         return y + widget.getHeight() + 2;
@@ -113,19 +113,19 @@ final class Ui {
         return font.width(text) <= width ? text.getVisualOrderText() : net.minecraft.client.gui.components.ComponentRenderUtils.clipText(text, font, width);
     }
 
-    static @Nullable Identifier roleIcon(GuardRole role) {
+    public static @Nullable Identifier roleIcon(GuardRole role) {
         return switch (role) {
             case UNASSIGNED -> null;
             default -> Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "role/" + role.name().toLowerCase(Locale.ROOT));
         };
     }
 
-    static Component roleName(GuardRole role) {
+    public static Component roleName(GuardRole role) {
         return Component.translatable("screen.guardvillagersgarrison.role." + role.name().toLowerCase(Locale.ROOT));
     }
 
     /** A reputation value as a whole number (rounded down), for captions and hints. */
-    static String whole(double value) {
+    public static String whole(double value) {
         return String.format(Locale.ROOT, "%d", (long) Math.floor(value));
     }
 

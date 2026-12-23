@@ -13,11 +13,12 @@ import net.minecraft.network.codec.StreamCodec;
  * One loaded guard as the viewer may see it. {@code name} is the custom name, empty for the default one.
  * {@code commanderName} is empty for an unclaimed guard. The two permission flags are what the server would
  * allow right now; they only decide which buttons to draw. {@code equipment} is the look for the 3D preview.
- * {@code routeId} is the patrol route the guard was assigned (empty = the first one).
+ * {@code routeId} is the patrol route the guard was assigned (empty = the first one). {@code status} holds the
+ * state flags (stuck, and later ones).
  */
 public record GuardEntry(int entityId, String name, GuardRole role, Optional<UUID> territoryId, String commanderName,
                          float health, float maxHealth, Relation relation, boolean maySimple, boolean mayFull,
-                         boolean away, GuardEquipment equipment, Optional<UUID> routeId) {
+                         boolean away, GuardEquipment equipment, Optional<UUID> routeId, GuardStatus status) {
     public enum Relation {
         OWN, UNCLAIMED, OTHER;
 
@@ -38,5 +39,6 @@ public record GuardEntry(int entityId, String name, GuardRole role, Optional<UUI
             ByteBufCodecs.BOOL, GuardEntry::away,
             GuardEquipment.STREAM_CODEC, GuardEntry::equipment,
             ActionCodecs.OPTIONAL_UUID, GuardEntry::routeId,
+            GuardStatus.STREAM_CODEC, GuardEntry::status,
             GuardEntry::new);
 }

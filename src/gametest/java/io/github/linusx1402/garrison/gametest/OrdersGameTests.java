@@ -69,6 +69,10 @@ public final class OrdersGameTests {
         register(event, "orders_claim_rules", OrdersGameTests::claimRules);
         register(event, "orders_assign_checks", OrdersGameTests::assignChecks);
         register(event, "orders_rename_literal", OrdersGameTests::renameLiteral);
+        register(event, "orders_empty_territory_refused", OrdersGameTests::emptyTerritoryRefused);
+        register(event, "orders_scroll_role_for_territory", OrdersGameTests::scrollRole);
+        register(event, "orders_patrol_spacing", OrdersGameTests::patrolSpacing);
+        register(event, "orders_patrol_closing_spacing", OrdersGameTests::patrolClosingSpacing);
         register(event, "orders_release", OrdersGameTests::releaseClears);
         register(event, "operators_have_no_bypass", OrdersGameTests::operatorNoBypass);
         register(event, "mixin_get_owner_follows_leader", OrdersGameTests::getOwnerMixin);
@@ -257,7 +261,7 @@ public final class OrdersGameTests {
                 helper.absolutePos(new BlockPos(0, 1, 0)), 1);
         UUID post = UUID.randomUUID();
         Territory territory = new Territory(UUID.randomUUID(), "T", settlement.id(), owner.getUUID(),
-                List.of(), List.of(new Post(post, BlockPos.ZERO)), List.of());
+                List.of(area()), List.of(new Post(post, BlockPos.ZERO)), List.of());
         data.putTerritory(territory);
 
         Guard guard = guard(helper);
@@ -288,6 +292,121 @@ public final class OrdersGameTests {
         Territory thirds = Territory.create(UUID.randomUUID(), "3", settlement.id(), third.getUUID());
         data.putTerritory(thirds);
         expectDenied(helper, GuardOrders.assign(third, ownersGuard, thirds.id(), GuardRole.AREA, Optional.empty()), "guard of an untrusting commander");
+        helper.succeed();
+    }
+
+    private static boolean refusedWith(GuardOrders.Result result, String key) {
+        return !result.success() && result.refusal().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents t
+                && t.getKey().endsWith("." + key);
+    }
+
+    private static Settlement settlementAt(GameTestHelper helper) {
+        return data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(),
+                helper.absolutePos(new BlockPos(0, 1, 0)), 1);
+    }
+
+    private static io.github.linusx1402.garrison.model.AreaEntry area() {
+        return new io.github.linusx1402.garrison.model.AreaEntry(UUID.randomUUID(),
+                io.github.linusx1402.garrison.model.CircleArea.of(0, 0, 5, 60, 70));
+    }
+
+    /** Phase 1.7: a territory with nothing for the chosen role refuses the assignment, every other still works. */
+    private static void emptyTerritoryRefused(GameTestHelper helper) {
+        var data = data(helper);
+        ServerPlayer owner = player(helper, true);
+        Settlement settlement = settlementAt(helper);
+        UUID post = UUID.randomUUID();
+        Guard guard = guard(helper);
+
+        Territory empty = Territory.create(UUID.randomUUID(), "Empty", settlement.id(), owner.getUUID());
+        data.putTerritory(empty);
+        expect(helper, refusedWith(GuardOrders.assign(owner, guard, empty.id(), GuardRole.AREA, Optional.empty()), "nothing_area"), "area without areas");
+        expect(helper, refusedWith(GuardOrders.assign(owner, guard, empty.id(), GuardRole.POST, Optional.of(post)), "nothing_post"), "post without posts");
+        expect(helper, refusedWith(GuardOrders.assign(owner, guard, empty.id(), GuardRole.PATROL, Optional.empty()), "nothing_patrol"), "patrol without routes");
+        expect(helper, duty(guard).equals(GuardDuty.UNASSIGNED), "refused assignments leave the guard untouched");
+
+        // A one-point route is not a patrol.
+        var shortRoute = new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "Short", List.of(BlockPos.ZERO));
+        Territory shortOnly = new Territory(UUID.randomUUID(), "Short", settlement.id(), owner.getUUID(), List.of(), List.of(), List.of(shortRoute));
+        data.putTerritory(shortOnly);
+        expect(helper, refusedWith(GuardOrders.assign(owner, guard, shortOnly.id(), GuardRole.PATROL, Optional.empty()), "nothing_patrol"), "patrol with only a one-point route");
+
+        // The valid roles still go through.
+        var route = new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "Loop", List.of(BlockPos.ZERO, new BlockPos(5, 0, 0)));
+        Territory full = new Territory(UUID.randomUUID(), "Full", settlement.id(), owner.getUUID(), List.of(area()),
+                List.of(new Post(post, BlockPos.ZERO)), List.of(route));
+        data.putTerritory(full);
+        expect(helper, GuardOrders.assign(owner, guard, full.id(), GuardRole.AREA, Optional.empty()).success(), "area assignment");
+        expect(helper, GuardOrders.assign(owner, guard, full.id(), GuardRole.POST, Optional.of(post)).success(), "post assignment");
+        expect(helper, GuardOrders.assignRoute(owner, guard, full.id(), route.id()).success(), "route assignment");
+        helper.succeed();
+    }
+
+    /** The scroll assign picks area, else patrol, else post, and refuses a territory with nothing. */
+    private static void scrollRole(GameTestHelper helper) {
+        var route = new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "R", List.of(BlockPos.ZERO, new BlockPos(5, 0, 0)));
+        UUID id = UUID.randomUUID();
+        Territory empty = Territory.create(id, "E", id, id);
+        expect(helper, io.github.linusx1402.garrison.model.Coverage.scrollRole(empty) == null, "empty: no role");
+        expect(helper, io.github.linusx1402.garrison.model.Coverage.scrollRole(empty.withRoutes(List.of(route))) == GuardRole.PATROL, "routes only: patrol");
+        expect(helper, io.github.linusx1402.garrison.model.Coverage.scrollRole(empty.withPosts(List.of(new Post(id, BlockPos.ZERO)))) == GuardRole.POST, "posts only: post");
+        expect(helper, io.github.linusx1402.garrison.model.Coverage.scrollRole(
+                new Territory(id, "E", id, id, List.of(area()), List.of(), List.of(route))) == GuardRole.AREA, "area first");
+        helper.succeed();
+    }
+
+    /** Phase 1.8: a route point farther than maxPatrolSpacing from its neighbours is refused; startRoute has none. */
+    private static void patrolSpacing(GameTestHelper helper) {
+        var data = data(helper);
+        ServerPlayer owner = player(helper, true);
+        Settlement settlement = settlementAt(helper);
+        int max = io.github.linusx1402.garrison.GarrisonConfig.MAX_PATROL_SPACING.get();
+        BlockPos a = helper.absolutePos(new BlockPos(1, 1, 1));
+        BlockPos b = a.east(2);
+        var route = new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "R", List.of(a, b));
+        Territory t = new Territory(UUID.randomUUID(), "T", settlement.id(), owner.getUUID(), List.of(), List.of(), List.of(route));
+        data.putTerritory(t);
+        BlockPos far = b.east(max + 1);
+        expect(helper, refusedWith(io.github.linusx1402.garrison.command.TerritoryService.insertRoutePoint(owner, t.id(), route.id(), 1, b, far), "patrol_spacing"),
+                "appended point too far from the previous one");
+        // Between two points: far from the next neighbour even though close to the previous one.
+        BlockPos nearPrev = a.east(1);
+        var wide = new io.github.linusx1402.garrison.model.PatrolRoute(route.id(), "R", List.of(a, a.east(max)));
+        data.putTerritory(t.withRoutes(List.of(wide)));
+        expect(helper, refusedWith(io.github.linusx1402.garrison.command.TerritoryService.insertRoutePoint(owner, t.id(), route.id(), 0, a, a.south(max + 1)),
+                "patrol_spacing"), "inserted point too far from the previous neighbour");
+        expect(helper, !refusedWith(io.github.linusx1402.garrison.command.TerritoryService.insertRoutePoint(owner, t.id(), route.id(), 0, a, nearPrev), "patrol_spacing"),
+                "a near point is not refused for spacing");
+        helper.succeed();
+    }
+
+    /** M1-fix1: the closing link of a route (last point to join point or point 0) is limited like the other links. */
+    private static void patrolClosingSpacing(GameTestHelper helper) {
+        var data = data(helper);
+        ServerPlayer owner = player(helper, true);
+        Settlement settlement = settlementAt(helper);
+        int max = io.github.linusx1402.garrison.GarrisonConfig.MAX_PATROL_SPACING.get();
+        BlockPos a = helper.absolutePos(new BlockPos(1, 1, 1));
+        BlockPos b = a.east(max);
+        BlockPos c = b.east(max);
+        var route = new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "R", List.of(a, b));
+        Territory t = new Territory(UUID.randomUUID(), "T", settlement.id(), owner.getUUID(), List.of(), List.of(), List.of(route));
+        data.putTerritory(t);
+        // C is max from B, but 2*max from A, the point the closed loop returns to.
+        expect(helper, refusedWith(io.github.linusx1402.garrison.command.TerritoryService.insertRoutePoint(owner, t.id(), route.id(), 1, b, c), "patrol_spacing"),
+                "appended point too far from point 0 of a closed loop");
+        // Joined back to B (index 1), the same C is only max from its closing target.
+        var joined = new io.github.linusx1402.garrison.model.PatrolRoute(route.id(), "R", List.of(a, b), java.util.Optional.of(1));
+        data.putTerritory(t.withRoutes(List.of(joined)));
+        expect(helper, !refusedWith(io.github.linusx1402.garrison.command.TerritoryService.insertRoutePoint(owner, t.id(), route.id(), 1, b, c), "patrol_spacing"),
+                "a point within reach of the join point is not refused for spacing");
+        // Finishing a long route back to its first point is refused; the stored route stays as it was.
+        var longRoute = new io.github.linusx1402.garrison.model.PatrolRoute(route.id(), "R", List.of(a, b, c));
+        data.putTerritory(t.withRoutes(List.of(longRoute)));
+        expect(helper, refusedWith(io.github.linusx1402.garrison.command.TerritoryService.finishRoute(owner, t.id(), route.id(), 0, a), "patrol_spacing"),
+                "finish back to a point too far away");
+        expect(helper, !refusedWith(io.github.linusx1402.garrison.command.TerritoryService.finishRoute(owner, t.id(), route.id(), 1, b), "patrol_spacing"),
+                "finish back to a point within reach");
         helper.succeed();
     }
 

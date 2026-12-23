@@ -1,6 +1,8 @@
 package io.github.linusx1402.garrison.command;
 
+import io.github.linusx1402.garrison.ai.DutyState;
 import io.github.linusx1402.garrison.data.GarrisonData;
+import io.github.linusx1402.garrison.model.Coverage;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Limits;
@@ -45,6 +47,7 @@ public final class GuardOrders {
         if (!check.success()) return check;
         guard.setFollowing(true);
         guard.setPatrolling(false);
+        DutyState.of(guard).orderGiven();
         update(guard, d -> d.withLeader(Optional.of(player.getUUID())));
         return Result.OK;
     }
@@ -52,6 +55,7 @@ public final class GuardOrders {
     public static Result stopFollowing(ServerPlayer player, Guard guard) {
         Result check = check(player, guard, CommandKind.SIMPLE);
         if (!check.success()) return check;
+        DutyState.of(guard).orderGiven();
         endFollowing(guard);
         update(guard, d -> d.withLeader(Optional.empty()));
         return Result.OK;
@@ -100,6 +104,10 @@ public final class GuardOrders {
         if (settlement.isEmpty() || !settlement.get().dimension().equals(guard.level().dimension())) {
             return Result.refuse("wrong_dimension");
         }
+        // A territory without posts has none to name, so that is the answer for a post order whatever post was sent.
+        if (role == GuardRole.POST && (Coverage.missing(territory) & Coverage.POST) != 0) {
+            return Result.refuse(Coverage.refusalKey(role));
+        }
         if (role == GuardRole.POST) {
             if (postId.isEmpty() || territory.posts().stream().map(Post::id).noneMatch(postId.get()::equals)) {
                 return Result.refuse("bad_post");
@@ -113,6 +121,9 @@ public final class GuardOrders {
         if (routeId.isPresent() && territory.route(routeId.get()).get().points().size() < 2) {
             return Result.refuse("route_too_short");
         }
+        // Nothing to guard for this role (after the argument checks above, so malformed orders keep their own message).
+        if ((Coverage.missing(territory) & Coverage.bit(role)) != 0) return Result.refuse(Coverage.refusalKey(role));
+        DutyState.of(guard).orderGiven();
         Optional<UUID> claimant = claimant(player, guard);
         endFollowing(guard);
         update(guard, d -> {
@@ -163,7 +174,7 @@ public final class GuardOrders {
     public static void endUntrustedFollow(Guard guard) {
         endFollowing(guard);
         // Not a dismissal: the commander did not send the guard away, so its stored home must survive.
-        io.github.linusx1402.garrison.ai.DutyState.of(guard).followRevoked();
+        DutyState.of(guard).followRevoked();
         clearLeader(guard);
     }
 
@@ -181,6 +192,7 @@ public final class GuardOrders {
         if (!check.success()) return check;
         Optional<UUID> claimant = claimant(player, guard);
         GlobalPos home = GlobalPos.of(guard.level().dimension(), spot.immutable());
+        DutyState.of(guard).orderGiven();
         endFollowing(guard);
         update(guard, d -> {
             GuardDuty next = d.withRole(role).withHome(Optional.of(home)).withLeader(Optional.empty())

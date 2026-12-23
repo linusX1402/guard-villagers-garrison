@@ -129,6 +129,7 @@ public final class TerritoryCommand {
         Territory territory = matches.getFirst();
         Component owner = owner(source.getServer(), data, territory);
         if (!TerritoryService.adminDelete(source.getServer(), territory.id())) throw GONE.create();
+        OrdersSync.pushViews(source.getServer(), settlement.id(), -1, null);
         OrdersSync.refreshAll(source.getServer());
         source.sendSuccess(() -> Component.translatable(KEY + "deleted", shown(territory.name()), owner, centre(settlement)), true);
         return 1;

@@ -1,0 +1,121 @@
+package io.github.linusx1402.garrison.client.screen.help;
+
+import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.client.orders.OrdersClient;
+import io.github.linusx1402.garrison.client.screen.Host;
+import io.github.linusx1402.garrison.client.screen.Theme;
+import io.github.linusx1402.garrison.client.screen.Ui;
+import io.github.linusx1402.garrison.client.screen.widget.RoleLine;
+import io.github.linusx1402.garrison.client.screen.widget.SectionHeader;
+import io.github.linusx1402.garrison.model.GuardRole;
+import io.github.linusx1402.garrison.network.NetLimits;
+import io.github.linusx1402.garrison.registry.ModItems;
+import java.util.List;
+import java.util.Locale;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.neoforged.fml.ModList;
+
+/**
+ * The in-game guide, built once for every screen that shows it (Garrison Board, later Personal Guards, {@code HelpScreen}):
+ * rank, orders, guard roles, trust, and what this mod is. Each section folds under its heading (all folded at first);
+ * which are open lives in a {@link HelpState}. New sections are added to {@link #SECTIONS} (and {@link HelpKeys#ORDER}) only.
+ */
+public final class HelpBook {
+    private static final String K = HelpKeys.LANG_PREFIX;
+    private static final int SECTION_GAP = 6;
+    /** Gap below a folded heading, so the headings read as a list. */
+    private static final int FOLDED_GAP = 2;
+
+    /** All sections in display order; same keys, same order as {@link HelpKeys#ORDER}. */
+    static final List<HelpSection> SECTIONS = List.of(
+            new HelpSection(HelpKeys.RANK, () -> new ItemStack(Items.BANNER.blue()), HelpBook::rank),
+            new HelpSection(HelpKeys.ORDERS, () -> new ItemStack(ModItems.ORDERS_SCROLL.get()), HelpBook::orders),
+            new HelpSection(HelpKeys.ROLES, () -> new ItemStack(Items.IRON_HELMET), HelpBook::roles),
+            new HelpSection(HelpKeys.STATES, () -> new ItemStack(Items.COMPASS), HelpBook::states),
+            new HelpSection(HelpKeys.TRUST, () -> new ItemStack(Items.EMERALD), HelpBook::trust),
+            new HelpSection(HelpKeys.ABOUT, () -> new ItemStack(Items.BOOK), HelpBook::about));
+
+    private HelpBook() {}
+
+    /**
+     * Adds the whole guide to {@code host} from {@code top}, {@code w} wide at {@code x}. Returns the y below it.
+     * Toggling a heading rebuilds the host.
+     */
+    public static int build(Host host, HelpState state, HelpContext ctx, int x, int top, int w) {
+        int y = top;
+        for (int i = 0; i < SECTIONS.size(); i++) {
+            HelpSection s = SECTIONS.get(i);
+            if (i > 0) y += state.isOpen(SECTIONS.get(i - 1).key()) ? SECTION_GAP : FOLDED_GAP;
+            boolean open = state.isOpen(s.key());
+            host.add(new SectionHeader(host.font(), x, y, w, s.icon().get(), Component.translatable(K + "h." + s.key()), open, b -> {
+                state.toggle(s.key());
+                host.rebuild();
+            }));
+            y += SectionHeader.HEIGHT + 3;
+            if (open) y = s.body().build(host, ctx, x, y, w);
+        }
+        return y;
+    }
+
+    private static int rank(Host host, HelpContext c, int x, int y, int w) {
+        y = Ui.text(host, x, y, w, Component.translatable(K + "rank.earn"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "rank.repeat"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "rank.penalty"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "rank.service", c.threshold(), c.requiredKills()));
+        return Ui.text(host, x, y, w, Component.translatable(K + "rank.confirm"));
+    }
+
+    private static int orders(Host host, HelpContext c, int x, int y, int w) {
+        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.craft"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.select"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.use"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.modes"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.height", OrdersClient.HEIGHT_KEY.getTranslatedKeyMessage()));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.names", OrdersClient.RENAME_KEY.getTranslatedKeyMessage()));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.routes"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.spacing", c.patrolSpacing()));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.join"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.remove"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.empty"));
+        return Ui.text(host, x, y, w, Component.translatable(K + "orders.guard"));
+    }
+
+    private static int roles(Host host, HelpContext c, int x, int y, int w) {
+        y = Ui.text(host, x, y, w, Component.translatable(K + "roles.intro"));
+        for (GuardRole role : new GuardRole[] {GuardRole.HOME, GuardRole.STAY, GuardRole.AREA, GuardRole.POST, GuardRole.PATROL}) {
+            RoleLine line = new RoleLine(host.font(), x, y, w, Ui.roleIcon(role), Ui.roleName(role),
+                    Component.translatable(K + "roles." + role.name().toLowerCase(Locale.ROOT)));
+            host.add(line);
+            y += line.getHeight() + 3;
+        }
+        y = Ui.text(host, x, y + 2, w, Component.translatable(K + "orders.recruit"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.open"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.simple"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.full"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.far"));
+        return Ui.text(host, x, y, w, Component.translatable(K + "orders.bell"));
+    }
+
+    private static int states(Host host, HelpContext c, int x, int y, int w) {
+        y = Ui.text(host, x, y, w, Component.translatable(K + "states.stuck", c.stuckAfter(), c.stuckRetryMinutes()));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "states.blocked"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "states.hold", c.holdMinutes()));
+        return Ui.text(host, x, y, w, Component.translatable(K + "states.pulled", c.returnDistance()));
+    }
+
+    private static int trust(Host host, HelpContext c, int x, int y, int w) {
+        y = Ui.text(host, x, y, w, Component.translatable(K + "trust.what"));
+        return Ui.text(host, x, y, w, Component.translatable(K + "trust.limit", NetLimits.TRUSTED_PLAYERS));
+    }
+
+    private static int about(Host host, HelpContext c, int x, int y, int w) {
+        y = Ui.text(host, x, y, w, Component.translatable(K + "about.what"));
+        Component version = ModList.get().getModContainerById(GarrisonMod.MOD_ID)
+                .map(m -> Component.translatable(K + "about.version", m.getModInfo().getVersion().toString()))
+                .orElse(null);
+        if (version != null) y = Ui.text(host, x, y, w, version, Theme.MUTED);
+        return Ui.text(host, x, y, w, Component.translatable(K + "about.requires"), Theme.MUTED);
+    }
+}

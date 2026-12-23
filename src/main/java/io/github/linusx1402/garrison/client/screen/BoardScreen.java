@@ -119,7 +119,8 @@ public final class BoardScreen extends GarrisonScreen {
             case GUARDS -> BoardGuardsPage.build(ctx);
             case TERRITORIES -> BoardTerritoriesPage.build(ctx);
             case TRUST -> BoardTrustPage.build(ctx);
-            case HELP -> BoardHelpPage.build(ctx);
+            case HELP -> io.github.linusx1402.garrison.client.screen.help.HelpBook.build(this, ctx.helpState,
+                    new io.github.linusx1402.garrison.client.screen.help.HelpContext(ctx.snap().rank()), ctx.x(), ctx.top(), ctx.w());
         }
     }
 }

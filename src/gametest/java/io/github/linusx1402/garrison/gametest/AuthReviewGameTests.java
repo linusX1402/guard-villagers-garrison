@@ -433,6 +433,12 @@ public final class AuthReviewGameTests {
 
     // ---- L3 -------------------------------------------------------------------------------------------------
 
+    /** The territory with one small area, so an area assignment has something to guard. */
+    private static Territory withArea(Territory t) {
+        return t.withAreas(List.of(new io.github.linusx1402.garrison.model.AreaEntry(UUID.randomUUID(),
+                io.github.linusx1402.garrison.model.CircleArea.of(0, 0, 5, -64, 300))));
+    }
+
     private static void l3(GameTestHelper helper) {
         ServerPlayer leader = player(helper, true);
         ServerPlayer deputy = player(helper, true);
@@ -445,7 +451,7 @@ public final class AuthReviewGameTests {
                 case 1 -> GuardOrders.setHome(deputy, led);
                 default -> {
                     Settlement s = data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(BlockPos.ZERO));
-                    Territory t = Territory.create(UUID.randomUUID(), "T", s.id(), deputy.getUUID());
+                    Territory t = withArea(Territory.create(UUID.randomUUID(), "T", s.id(), deputy.getUUID()));
                     data(helper).putTerritory(t);
                     yield GuardOrders.assign(deputy, led, t.id(), GuardRole.AREA, Optional.empty());
                 }
@@ -577,7 +583,7 @@ public final class AuthReviewGameTests {
     private static void l8Reach(GameTestHelper helper) {
         ServerPlayer p = player(helper, true);
         Settlement settlement = data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)));
-        Territory t = Territory.create(UUID.randomUUID(), "T", settlement.id(), p.getUUID());
+        Territory t = withArea(Territory.create(UUID.randomUUID(), "T", settlement.id(), p.getUUID()));
         data(helper).putTerritory(t);
         p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.ORDERS_SCROLL.get()));
         p.getMainHandItem().set(ModDataComponents.ACTIVE_TERRITORY.get(), t.id());

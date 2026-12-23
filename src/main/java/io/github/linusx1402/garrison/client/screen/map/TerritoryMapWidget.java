@@ -4,6 +4,9 @@ import io.github.linusx1402.garrison.client.screen.TerritoryColours;
 import io.github.linusx1402.garrison.client.screen.Theme;
 import io.github.linusx1402.garrison.client.screen.widget.Swatch;
 import io.github.linusx1402.garrison.model.AreaEntry;
+import io.github.linusx1402.garrison.model.BlockedSpot;
+import io.github.linusx1402.garrison.network.TerritoryStatus;
+import java.util.UUID;
 import io.github.linusx1402.garrison.model.CircleArea;
 import io.github.linusx1402.garrison.client.orders.DisplayNames;
 import io.github.linusx1402.garrison.model.PatrolRoute;
@@ -239,6 +242,8 @@ public final class TerritoryMapWidget extends AbstractWidget {
             if (i != selected) territory(g, i, false);
         }
         if (selected >= 0 && selected < territories.size()) territory(g, selected, true);
+        // Warnings on top of every territory, at full strength: blocked spots and shapes with a stuck guard.
+        for (TerritoryEntry entry : territories) warnings(g, entry);
         sprite(g, Theme.MAP_CENTRE, centre.getX() + 0.5, centre.getZ() + 0.5, 7, 1.0F);
         var player = Minecraft.getInstance().player;
         if (player != null) {
@@ -273,6 +278,55 @@ public final class TerritoryMapWidget extends AbstractWidget {
             for (BlockPos p : r.points()) sprite(g, Theme.MAP_PATROL, p.getX() + 0.5, p.getZ() + 0.5, top ? 5 : 4, alpha);
         }
         for (Post p : t.posts()) sprite(g, Theme.MAP_POST, p.pos().getX() + 0.5, p.pos().getZ() + 0.5, 7, alpha);
+    }
+
+    /**
+     * A red cross on each blocked post or patrol point, and an amber "!" badge on each post, route (at its first
+     * point) or area (at its middle) that has a stuck guard. The tooltip says what they mean.
+     */
+    private void warnings(GuiGraphicsExtractor g, TerritoryEntry entry) {
+        TerritoryStatus status = entry.status();
+        if (status.blocked().isEmpty() && status.stuck().isEmpty()) return;
+        for (BlockedSpot b : status.blocked()) cross(g, screenX(b.pos().getX() + 0.5), screenZ(b.pos().getZ() + 0.5));
+        var t = entry.territory();
+        for (Post p : t.posts()) {
+            if (!status.stuckAt(p.id()).isEmpty()) badge(g, p.pos().getX() + 0.5, p.pos().getZ() + 0.5);
+        }
+        for (PatrolRoute r : t.routes()) {
+            if (!r.points().isEmpty() && !status.stuckAt(r.id()).isEmpty()) badge(g, r.points().getFirst().getX() + 0.5, r.points().getFirst().getZ() + 0.5);
+        }
+        for (AreaEntry a : t.areas()) {
+            if (status.stuckAt(a.id()).isEmpty()) continue;
+            int[] b = a.area().bounds();
+            badge(g, (b[0] + b[3]) / 2.0 + 0.5, (b[2] + b[5]) / 2.0 + 0.5);
+        }
+    }
+
+    /** The cross reaches this far from its centre, in GUI px: a fixed size, whatever the map zoom. */
+    private static final int CROSS_RADIUS = 3;
+
+    /** A 7 px red cross, 2 px thick, with a dark edge, centred on the spot. */
+    private static void cross(GuiGraphicsExtractor g, int cx, int cy) {
+        for (int i = -CROSS_RADIUS; i <= CROSS_RADIUS; i++) {
+            g.fill(cx + i - 1, cy + i - 1, cx + i + 3, cy + i + 3, TerritoryColours.OUTLINE);
+            g.fill(cx + i - 1, cy - i - 1, cx + i + 3, cy - i + 3, TerritoryColours.OUTLINE);
+        }
+        for (int i = -CROSS_RADIUS; i <= CROSS_RADIUS; i++) {
+            g.fill(cx + i, cy + i, cx + i + 2, cy + i + 2, Theme.NEGATIVE);
+            g.fill(cx + i, cy - i, cx + i + 2, cy - i + 2, Theme.NEGATIVE);
+        }
+    }
+
+    /** An amber badge (9 x 13 px) with a bold "!" just above and right of the spot, so the marker under it stays visible. */
+    private void badge(GuiGraphicsExtractor g, double worldX, double worldZ) {
+        int x = screenX(worldX) + 2;
+        int y = screenZ(worldZ) - 14;
+        g.fill(x, y, x + 9, y + 13, TerritoryColours.OUTLINE);
+        g.fill(x + 1, y + 1, x + 8, y + 12, 0xFFE8A33A);
+        Component mark = Component.literal("!");
+        int tx = x + 4 - (font.width(mark) + 1) / 2;
+        g.text(font, mark, tx, y + 3, TerritoryColours.OUTLINE, false);
+        g.text(font, mark, tx + 1, y + 3, TerritoryColours.OUTLINE, false);
     }
 
     private void segment(boolean[] core, boolean[] edge, BlockPos a, BlockPos b, boolean top) {
@@ -428,18 +482,21 @@ public final class TerritoryMapWidget extends AbstractWidget {
         for (int i = 0; i < territories.size(); i++) if (i != selected) order.add(i);
         for (int i : order) {
             var t = territories.get(i).territory();
+            TerritoryStatus status = territories.get(i).status();
             Component name = Component.literal(t.name());
             for (int n = 0; n < t.posts().size(); n++) {
                 Post p = t.posts().get(n);
                 if (near(mx, my, p.pos())) {
-                    return List.of(name, Component.translatable(K + "tip.post", DisplayNames.post(p.name(), n), p.pos().getX(), p.pos().getY(), p.pos().getZ()));
+                    return withWarnings(List.of(name, Component.translatable(K + "tip.post", DisplayNames.post(p.name(), n), p.pos().getX(), p.pos().getY(), p.pos().getZ())),
+                            status.blockedAt(p.id(), BlockedSpot.POST), status.stuckAt(p.id()));
                 }
             }
             for (int n = 0; n < t.routes().size(); n++) {
                 PatrolRoute r = t.routes().get(n);
                 for (int k = 0; k < r.points().size(); k++) {
                     if (near(mx, my, r.points().get(k))) {
-                        return List.of(name, Component.translatable(K + "tip.patrol", DisplayNames.route(r.name(), n), k + 1, r.points().size()));
+                        return withWarnings(List.of(name, Component.translatable(K + "tip.patrol", DisplayNames.route(r.name(), n), k + 1, r.points().size())),
+                                status.blockedAt(r.id(), k), status.stuckAt(r.id()));
                     }
                 }
             }
@@ -454,10 +511,30 @@ public final class TerritoryMapWidget extends AbstractWidget {
                     case RectArea r -> Component.translatable(K + "tip.rect", r.sizeX(), r.sizeY(), r.sizeZ());
                     case CircleArea c -> Component.translatable(K + "tip.circle", c.radius(), c.maxY() - c.minY() + 1);
                 };
-                return List.of(Component.literal(t.name()), what);
+                return withWarnings(List.of(Component.literal(t.name()), what), null, territories.get(i).status().stuckAt(entry.id()));
             }
         }
         return null;
+    }
+
+    /** Most stuck guard names listed in one tooltip line; the rest are counted. */
+    private static final int STUCK_NAMES = 3;
+
+    /** Adds "Blocked: no floor" and "Stuck: Bob, Ann" lines to a tooltip when they apply. */
+    private static List<Component> withWarnings(List<Component> lines, BlockedSpot blocked, List<String> stuck) {
+        if (blocked == null && stuck.isEmpty()) return lines;
+        List<Component> out = new ArrayList<>(lines);
+        if (blocked != null) {
+            String key = "no_headroom".equals(blocked.reason()) ? K + "tip.blocked_no_headroom" : K + "tip.blocked_no_floor";
+            out.add(Component.translatable(key).withColor(0xFFFF6E5E));
+        }
+        if (!stuck.isEmpty()) {
+            String names = String.join(", ", stuck.subList(0, Math.min(STUCK_NAMES, stuck.size())));
+            Component line = stuck.size() <= STUCK_NAMES ? Component.translatable(K + "tip.stuck", names)
+                    : Component.translatable(K + "tip.stuck_more", names, stuck.size() - STUCK_NAMES);
+            out.add(line.copy().withColor(0xFFFFB347));
+        }
+        return out;
     }
 
     private boolean near(int mx, int my, BlockPos p) {

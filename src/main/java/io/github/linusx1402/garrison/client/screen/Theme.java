@@ -54,6 +54,8 @@ public final class Theme {
     public static final int TITLE = 0xFFF2E6C8;
     public static final int POSITIVE = 0xFF2E7D32;
     public static final int NEGATIVE = 0xFFB5413A;
+    /** Warnings such as a stuck guard: amber ink, darker than the selection gold so it reads on parchment. */
+    public static final int WARNING = 0xFFB0620A;
     /** Outline of the selected row. */
     public static final int SELECTED = 0xFFD9A441;
     /** Dim of the world behind the panel. */

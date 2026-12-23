@@ -10,6 +10,8 @@ public final class NetLimits {
     /** Guards listed in one snapshot. */
     public static final int LISTED_GUARDS = 128;
     public static final int TRUSTED_PLAYERS = 64;
+    /** Blocked spots and stuck marks listed per territory, each. */
+    public static final int STATUS_MARKS = 128;
     /** Names in snapshots are cut to this length. */
     public static final int TEXT = 32;
 

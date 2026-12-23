@@ -121,6 +121,8 @@ abstract class GarrisonScreen extends Screen implements Host {
             add(new IconButton(IconButton.Kind.BACK, titleX, barY + (Theme.TITLE_BAR_H - closeSize) / 2, closeSize,
                     Component.translatable("screen.guardvillagersgarrison.back"), b -> onBack()));
             titleX += closeSize + 4;
+        } else {
+            titleX += 4; // air between the banner and a title with no arrow
         }
         add(new InkText(font, titleX, barY + (Theme.TITLE_BAR_H - 8) / 2 + 1, closeX - 4 - titleX, titleText(), Theme.TITLE).shadow(true).maxLines(1));
         contentTop = buildHeader();

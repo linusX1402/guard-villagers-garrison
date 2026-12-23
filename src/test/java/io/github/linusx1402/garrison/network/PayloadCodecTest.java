@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.network;
 import static org.junit.jupiter.api.Assertions.*;
 
 import io.github.linusx1402.garrison.model.AreaEntry;
+import io.github.linusx1402.garrison.model.BlockedSpot;
 import io.github.linusx1402.garrison.model.CircleArea;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Limits;
@@ -148,9 +149,9 @@ class PayloadCodecTest {
     @Test
     void snapshotsRoundTrip() {
         GuardEntry guard = new GuardEntry(5, "Bob", GuardRole.AREA, Optional.of(A), "Alex", 18.5F, 20F,
-                GuardEntry.Relation.OTHER, true, false, true, armed(), Optional.of(B));
+                GuardEntry.Relation.OTHER, true, false, true, armed(), Optional.of(B), new GuardStatus(true));
         BoardSnapshot snapshot = new BoardSnapshot(new RankProgress(120.5, 100, 7, 25, false, false, true), A,
-                SettlementKind.BOARD, new BlockPos(9, 64, -9), List.of(new TerritoryEntry(territory(1), "Alex", true)),
+                SettlementKind.BOARD, new BlockPos(9, 64, -9), List.of(new TerritoryEntry(territory(1), "Alex", true, status()), new TerritoryEntry(territory(2), "Ann", false)),
                 true, Optional.of(B), List.of(guard), List.of(new TrustEntry(B, "Steve")),
                 List.of(new LogEntry(LogKind.TRADE, 3, 6.5, 123456L), new LogEntry(LogKind.KILL_GUARD, 1, -20, 99L)));
         assertEquals(snapshot, roundTripReg(BoardSnapshot.STREAM_CODEC, snapshot));
@@ -161,6 +162,29 @@ class PayloadCodecTest {
         OrdersTerritoryPayload payload = new OrdersTerritoryPayload(Optional.of(A), List.of(territory(1), territory(2)));
         assertEquals(payload, roundTrip(OrdersTerritoryPayload.STREAM_CODEC, payload));
         assertEquals(OrdersTerritoryPayload.EMPTY, roundTrip(OrdersTerritoryPayload.STREAM_CODEC, OrdersTerritoryPayload.EMPTY));
+    }
+
+    private static TerritoryStatus status() {
+        return new TerritoryStatus(List.of(new BlockedSpot(A, BlockedSpot.POST, new BlockPos(1, 64, 2), "no_floor"),
+                new BlockedSpot(B, 3, new BlockPos(-4, 70, 9), "no_headroom")), List.of(new StuckMark(A, "Bob"), new StuckMark(B, "Guard")));
+    }
+
+    @Test
+    void statusFieldsRoundTrip() {
+        GuardStatus stuck = new GuardStatus(true);
+        assertEquals(stuck, roundTrip(GuardStatus.STREAM_CODEC, stuck));
+        assertEquals(GuardStatus.NONE, roundTrip(GuardStatus.STREAM_CODEC, GuardStatus.NONE));
+        TerritoryStatus status = status();
+        assertEquals(status, roundTrip(TerritoryStatus.STREAM_CODEC, status));
+        assertEquals(5, roundTrip(TerritoryStatus.STREAM_CODEC, new TerritoryStatus(List.of(), List.of(), 5)).missing());
+        assertEquals(true, new TerritoryStatus(List.of(), List.of(), 7).nothingToGuard());
+        assertEquals(true, new TerritoryStatus(List.of(), List.of(), 2).lacks(io.github.linusx1402.garrison.model.GuardRole.POST));
+        TerritoryEntry entry = new TerritoryEntry(territory(1), "Alex", true, status);
+        TerritoryEntry back = roundTrip(TerritoryEntry.STREAM_CODEC, entry);
+        assertEquals(entry, back);
+        assertEquals("no_headroom", back.status().blockedAt(B, 3).reason());
+        assertEquals(List.of("Bob"), back.status().stuckAt(A));
+        assertNull(back.status().blockedAt(A, 0));
     }
 
     @Test
@@ -200,7 +224,7 @@ class PayloadCodecTest {
 
         List<GuardEntry> guards = new ArrayList<>();
         for (int i = 0; i <= NetLimits.LISTED_GUARDS; i++) {
-            guards.add(new GuardEntry(i, "", GuardRole.HOME, Optional.empty(), "", 1, 1, GuardEntry.Relation.UNCLAIMED, false, false, false, GuardEquipment.EMPTY, Optional.empty()));
+            guards.add(new GuardEntry(i, "", GuardRole.HOME, Optional.empty(), "", 1, 1, GuardEntry.Relation.UNCLAIMED, false, false, false, GuardEquipment.EMPTY, Optional.empty(), GuardStatus.NONE));
         }
         RegistryFriendlyByteBuf board = reg();
         BoardSnapshot.RANK_CODEC.encode(board, new RankProgress(0, 100, 0, 25, false, false, false));

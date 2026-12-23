@@ -52,6 +52,7 @@ public final class ServerHandlers {
             return;
         }
         GarrisonNetwork.send(player, new BoardViewPayload(pos, SnapshotFactory.board(player, access.level(), access.settlement()), true));
+        OrdersSync.trackBoard(player, pos, access.settlement().id());
     }
 
     public static void onBoardAction(Player sender, BoardActionPayload payload) {
@@ -81,6 +82,8 @@ public final class ServerHandlers {
         if (!refresh) send(player, result);
         if (result.success() && !refresh) OrdersSync.refreshAll(level.getServer());
         GarrisonNetwork.send(player, new BoardViewPayload(payload.boardPos(), SnapshotFactory.board(player, level, settlement), false));
+        OrdersSync.trackBoard(player, payload.boardPos(), settlement.id());
+        if (result.success() && !refresh) OrdersSync.pushViews(level.getServer(), settlement.id(), -1, player);
     }
 
     /** Empty when the territory belongs to the board's settlement, else the refusal. */
@@ -133,12 +136,17 @@ public final class ServerHandlers {
             case GuardAction.Release a -> GuardOrders.release(player, guard);
         };
         send(player, result);
+        if (result.success()) {
+            OrdersSync.pushViews(player.level().getServer(), settlement.map(Settlement::id).orElse(null), guard.getId(), player);
+        }
         if (board != null) {
             GarrisonNetwork.send(player, new BoardViewPayload(payload.boardPos().get(),
                     SnapshotFactory.board(player, board.level(), board.settlement()), false));
+            OrdersSync.trackBoard(player, payload.boardPos().get(), board.settlement().id());
         } else if (Authority.mayCommand(player, guard, io.github.linusx1402.garrison.rules.CommandKind.SIMPLE)) {
             // The view only goes to someone who could open it; a refused stranger gets the result alone.
             GarrisonNetwork.send(player, new GuardOrdersViewPayload(SnapshotFactory.orders(player, guard), false));
+            OrdersSync.trackGuard(player, guard);
         }
     }
 
@@ -177,6 +185,10 @@ public final class ServerHandlers {
         };
         send(player, result);
         if (result.success()) OrdersSync.refreshAll(player.level().getServer());
+        if (result.success()) {
+            OrdersSync.pushViews(player.level().getServer(),
+                    GarrisonData.get(player.level().getServer()).territory(id).map(Territory::settlementId).orElse(null), -1, player);
+        }
     }
 
     /** Scroll click on a route point with a guard selected: the guard must be near the player and in the territory's settlement. */
@@ -215,11 +227,19 @@ public final class ServerHandlers {
         }
         Optional<Settlement> settlement = GarrisonData.get(player.level().getServer())
                 .settlementAt(guard.level().dimension(), guard.blockPosition());
-        GuardOrders.Result result = inSettlement(player, settlement, active)
-                .orElseGet(() -> GuardOrders.assign(player, guard, active, io.github.linusx1402.garrison.model.GuardRole.AREA, Optional.empty()));
+        // Role: area, else patrol (a territory with routes but no area still works), else post; none = nothing to guard.
+        GuardOrders.Result result = inSettlement(player, settlement, active).orElseGet(() -> {
+            var territory = GarrisonData.get(player.level().getServer()).territory(active);
+            var role = territory.map(io.github.linusx1402.garrison.model.Coverage::scrollRole).orElse(io.github.linusx1402.garrison.model.GuardRole.AREA);
+            if (role == null) return GuardOrders.Result.refuse("nothing_guard");
+            Optional<UUID> post = role == io.github.linusx1402.garrison.model.GuardRole.POST
+                    ? territory.map(t -> t.posts().get(0).id()) : Optional.empty();
+            return GuardOrders.assign(player, guard, active, role, post);
+        });
         tell(player, result);
         if (result.success()) {
             player.sendSystemMessage(Component.translatable("message.guardvillagersgarrison.net.assigned"), true);
+            OrdersSync.pushViews(player.level().getServer(), settlement.map(Settlement::id).orElse(null), guard.getId(), player);
         }
     }
 
@@ -235,6 +255,7 @@ public final class ServerHandlers {
             return;
         }
         GarrisonNetwork.send(player, new GuardOrdersViewPayload(SnapshotFactory.orders(player, guard), true));
+        OrdersSync.trackGuard(player, guard);
     }
 
     /** Refusals as a short action-bar message; success says nothing. */

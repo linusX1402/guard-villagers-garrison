@@ -1,5 +1,7 @@
 package io.github.linusx1402.garrison.settlement;
 
+import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.SettlementKind;
@@ -14,9 +16,17 @@ import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.entity.ai.village.poi.PoiRecord;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
 
 /** Finds the settlement around a point and registers villages the first time they are seen. */
+@EventBusSubscriber(modid = GarrisonMod.MOD_ID)
 public final class SettlementDetector {
+    /** Chunks where the last village search found nothing; see {@link NoVillageCache}. */
+    private static final NoVillageCache NO_VILLAGE = new NoVillageCache();
     private static final int SEARCH_RADIUS = 64;
     /** The search radius in chunk sections, the unit of vanilla's village distance. */
     private static final int CLOSE_SECTIONS = SEARCH_RADIUS / 16;
@@ -29,7 +39,51 @@ public final class SettlementDetector {
         ResourceKey<Level> dimension = level.dimension();
         Optional<Settlement> known = data.settlementAt(dimension, pos);
         if (known.isPresent()) return known;
-        return villageCentre(level, pos).map(c -> data.registerSettlement(SettlementKind.VILLAGE, dimension, c));
+        int chunkX = pos.getX() >> 4;
+        int chunkZ = pos.getZ() >> 4;
+        long now = level.getGameTime();
+        if (NO_VILLAGE.isKnownEmpty(dimension, chunkX, chunkZ, now)) return Optional.empty();
+        Optional<BlockPos> centre = villageCentre(level, pos);
+        if (centre.isEmpty()) {
+            NO_VILLAGE.rememberEmpty(dimension, chunkX, chunkZ, now, GarrisonConfig.NO_VILLAGE_CACHE_TICKS.get());
+            return Optional.empty();
+        }
+        Settlement settlement = data.registerSettlement(SettlementKind.VILLAGE, dimension, centre.get());
+        invalidateNoVillage(dimension, settlement.center());
+        return Optional.of(settlement);
+    }
+
+    /**
+     * Like {@link #findOrRegister} but never trusts a remembered "no village here": a board placed inside a village
+     * must join it and not found a BOARD settlement. Known settlements are answered without a search as before.
+     */
+    public static Optional<Settlement> findOrRegisterFresh(ServerLevel level, BlockPos pos) {
+        Optional<Settlement> known = GarrisonData.get(level.getServer()).settlementAt(level.dimension(), pos);
+        if (known.isPresent()) return known;
+        invalidateNoVillage(level.dimension(), pos);
+        return findOrRegister(level, pos);
+    }
+
+    /** Forgets every remembered "no village here" (tests change the world behind the detector's back). */
+    public static void clearNoVillageCache() {
+        NO_VILLAGE.clear();
+    }
+
+    /** A settlement appeared or a bell was placed: "no village here" answers near it are no longer trusted. */
+    public static void invalidateNoVillage(ResourceKey<Level> dimension, BlockPos at) {
+        NO_VILLAGE.invalidateNear(dimension, at.getX() >> 4, at.getZ() >> 4, CLOSE_SECTIONS + 1);
+    }
+
+    @SubscribeEvent
+    static void onBellPlaced(BlockEvent.EntityPlaceEvent event) {
+        if (event.getLevel() instanceof ServerLevel level && event.getPlacedBlock().is(Blocks.BELL)) {
+            invalidateNoVillage(level.dimension(), event.getPos());
+        }
+    }
+
+    @SubscribeEvent
+    static void onServerStopped(ServerStoppedEvent event) {
+        NO_VILLAGE.clear();
     }
 
     private static Optional<BlockPos> villageCentre(ServerLevel level, BlockPos pos) {

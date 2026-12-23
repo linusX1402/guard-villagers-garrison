@@ -71,6 +71,10 @@ final class BoardTerritoriesPage {
             Component name = Component.literal(territory.name());
             Component counts = counts(territory.areas().size(), territory.posts().size());
             Component full = counts(territory.areas().size(), territory.posts().size(), territory.routes().size());
+            if (t.status().nothingToGuard()) {
+                counts = Component.translatable(K + "nothing_to_guard").withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC);
+                full = full.copy().append("\n").append(Component.translatable(K + "nothing_to_guard.tip"));
+            }
             rows.add(new ScrollList.Row(List.of(name, counts), List.of(name, full), Swatch.Shape.SQUARE, TerritoryColours.of(colourIndex), selected, () -> {
                 c.selectedTerritory = territory.id();
                 c.confirmDelete = false;
@@ -146,6 +150,9 @@ final class BoardTerritoriesPage {
         Component owner = Component.translatable(K + "owner", entry.ownerName().isEmpty() ? Component.translatable(K + "unknown") : Component.literal(entry.ownerName()));
         y = Ui.text(host, x, y, w, owner, Theme.MUTED);
         y = Ui.text(host, x, y, w, counts(t.areas().size(), t.posts().size(), t.routes().size()), Theme.MUTED);
+        if (entry.status().nothingToGuard()) {
+            y = Ui.text(host, x, y, w, Component.translatable(K + "nothing_to_guard").append(". ").append(Component.translatable(K + "nothing_to_guard.tip")), Theme.MUTED);
+        }
         y += 2;
 
         // Rename: labelled field and button on one row.

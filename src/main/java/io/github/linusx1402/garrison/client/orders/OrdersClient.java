@@ -184,6 +184,16 @@ public final class OrdersClient implements ClientListener {
                 if (invalid.isEmpty() && selected != null && point == null && selected.route().points().contains(spot)) {
                     invalid = Optional.of("duplicate_spot");
                 }
+                if (invalid.isEmpty() && selected != null) {
+                    var points = selected.route().points();
+                    BlockPos next = selected.index() + 1 < points.size() ? points.get(selected.index() + 1) : null;
+                    invalid = ClientChecks.checkSpacing(spot, selected.pos(), next,
+                            spacing());
+                    if (invalid.isEmpty() && selected.index() == points.size() - 1 && point == null) {
+                        invalid = ClientChecks.checkClosing(selected.route().insertAfter(selected.index(), spot).points(),
+                                selected.route().join(), spacing());
+                    }
+                }
                 return new Eval(held, hit, null, spot, null, invalid, point);
             }
             case REMOVE -> {
@@ -193,6 +203,11 @@ public final class OrdersClient implements ClientListener {
             }
         }
         return null;
+    }
+
+    /** The patrol spacing limit as the refusal text's argument (other refusals ignore it). */
+    private static int spacing() {
+        return io.github.linusx1402.garrison.config.LiveConfig.get(io.github.linusx1402.garrison.GarrisonConfig.MAX_PATROL_SPACING);
     }
 
     private static Optional<String> standingRoom(ClientLevel level, BlockPos spot) {
@@ -281,7 +296,7 @@ public final class OrdersClient implements ClientListener {
         }
         if (eval != null && eval.invalid().isPresent()) {
             return Component.translatable("message.guardvillagersgarrison.orders.invalid", mode,
-                    Component.translatable("message.guardvillagersgarrison.territory." + eval.invalid().get())).withStyle(ChatFormatting.RED);
+                    Component.translatable("message.guardvillagersgarrison.territory." + eval.invalid().get(), spacing())).withStyle(ChatFormatting.RED);
         }
         String base = "message.guardvillagersgarrison.orders.status.";
         Component instruction = switch (state.mode()) {
@@ -413,6 +428,14 @@ public final class OrdersClient implements ClientListener {
                     flash(Component.translatable(lang + "territory.patrol_too_short").withStyle(ChatFormatting.RED));
                     return true;
                 }
+                for (PatrolRoute r : active.routes()) {
+                    if (!r.id().equals(point.route())) continue;
+                    PatrolRoute finished = r.finish(point.index());
+                    if (ClientChecks.checkClosing(finished.points(), finished.join(), spacing()).isPresent()) {
+                        flash(Component.translatable(lang + "territory.patrol_spacing", spacing()).withStyle(ChatFormatting.RED));
+                        return true;
+                    }
+                }
                 String routeName = routeName(active, point.route());
                 int number = point.index() + 1;
                 sent(false, result -> flash(Component.translatable(lang + "orders.route_finished", routeName, number)));
@@ -433,7 +456,7 @@ public final class OrdersClient implements ClientListener {
             case OTHER, START_ROUTE, INSERT -> {}
         }
         if (eval.invalid().isPresent()) {
-            flash(Component.translatable(lang + "territory." + eval.invalid().get()).withStyle(ChatFormatting.RED));
+            flash(Component.translatable(lang + "territory." + eval.invalid().get(), spacing()).withStyle(ChatFormatting.RED));
             return true;
         }
         switch (state.mode()) {

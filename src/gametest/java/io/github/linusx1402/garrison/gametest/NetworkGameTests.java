@@ -69,6 +69,9 @@ public final class NetworkGameTests {
         register(event, "net_orders_sync", NetworkGameTests::ordersSync);
         register(event, "net_gestures", NetworkGameTests::gestures);
         register(event, "net_rate_limit", NetworkGameTests::rateLimit);
+        register(event, "net_live_views_per_settlement", NetworkGameTests::liveViews);
+        register(event, "net_board_lists_guards_by_box", NetworkGameTests::boxScan);
+        register(event, "net_trust_removal_boxes", NetworkGameTests::trustRemovalBoxes);
         register(event, "net_classes_load_on_server", NetworkGameTests::classesLoad);
     }
 
@@ -167,6 +170,14 @@ public final class NetworkGameTests {
 
         Territory territory(Settlement in, ServerPlayer owner, String name) {
             Territory t = Territory.create(UUID.randomUUID(), name, in.id(), owner.getUUID());
+            data().putTerritory(t);
+            return t;
+        }
+
+        /** A territory with one area, so every role that needs an area can be assigned. */
+        Territory territoryWithArea(Settlement in, ServerPlayer owner, String name) {
+            Territory t = territory(in, owner, name).withAreas(List.of(new AreaEntry(UUID.randomUUID(),
+                    io.github.linusx1402.garrison.model.CircleArea.of(centre.getX(), centre.getZ(), 5, centre.getY() - 2, centre.getY() + 8))));
             data().putTerritory(t);
             return t;
         }
@@ -543,7 +554,7 @@ public final class NetworkGameTests {
         Inbox ranklessBox = listen(rankless);
         Inbox rivalBox = listen(rival);
         BlockPos board = a.centre;
-        Territory territory = a.territory(a.settlement, owner, "T");
+        Territory territory = a.territoryWithArea(a.settlement, owner, "T");
         Territory foreign = a.territory(other, owner, "Foreign");
         UUID postId = UUID.randomUUID();
         a.data().putTerritory(territory.withPosts(List.of(new Post(postId, a.at(5, 5)))));
@@ -790,7 +801,7 @@ public final class NetworkGameTests {
         accepted(a, box2, "second point", () -> orders(owner2, id2, new OrdersAction.InsertRoutePoint(route, 0, spot, a.at(-3, 3))));
         refused(a, box2, TERRITORY + "bad_index", "finish at a missing index", () -> orders(owner2, id2, new OrdersAction.FinishRoute(route, 2, spot)));
         refused(a, box2, TERRITORY + "stale_patrol", "finish with an outdated point", () -> orders(owner2, id2, new OrdersAction.FinishRoute(route, 1, spot)));
-        refused(a, box2, TERRITORY + "shape_far_player", "route point 70 blocks away", () -> orders(owner2, id2, new OrdersAction.InsertRoutePoint(route, 1, a.at(-3, 3), a.at(70, 0))));
+        refused(a, box2, TERRITORY + "patrol_spacing", "route point 70 blocks away (also beyond the 64 block spacing, which is checked first)", () -> orders(owner2, id2, new OrdersAction.InsertRoutePoint(route, 1, a.at(-3, 3), a.at(70, 0))));
 
         // Route assignment: wrong owner2, far guard, foreign route, wrong role.
         Guard mine = a.guard(a.at(1, 1), commandedBy(owner2));
@@ -937,7 +948,7 @@ public final class NetworkGameTests {
         ServerPlayer rankless = a.player(false);
         Inbox box = listen(owner);
         Inbox ranklessBox = listen(rankless);
-        Territory t = a.territory(a.settlement, owner, "T");
+        Territory t = a.territoryWithArea(a.settlement, owner, "T");
         Guard guard = a.guard(a.at(3, 1), GuardDuty.UNASSIGNED);
         boolean[] canceled = new boolean[1];
 
@@ -1024,6 +1035,134 @@ public final class NetworkGameTests {
         board(calm, a.centre, new BoardAction.Refresh());
         a.check(calmBox.last(BoardViewPayload.class) != null, "other players are not affected");
         a.succeed();
+    }
+
+    // ---- lookups and live views (Phase 1.9, 1.10) ---------------------------------------------------------
+
+    /** Chunks around {@code at} load and tick on their own; the test waits for it, then runs {@code body}. */
+    private static void whenFarTicks(Arena a, BlockPos at, Runnable body) {
+        a.forceChunks(at, true);
+        a.helper.startSequence().thenWaitUntil(() -> a.check(a.level.isPositionEntityTicking(at), "far chunks tick"))
+                .thenExecute(() -> {
+                    for (int x = -12; x <= 12; x++) {
+                        for (int z = -12; z <= 12; z++) {
+                            a.level.setBlock(at.offset(x, -1, z), Blocks.STONE.defaultBlockState(), 3);
+                            for (int y = 0; y <= 6; y++) a.level.setBlock(at.offset(x, y, z), Blocks.AIR.defaultBlockState(), 3);
+                        }
+                    }
+                    body.run();
+                });
+    }
+
+    private static void liveViews(Arena a) {
+        BlockPos far = a.at(300, 0);
+        whenFarTicks(a, far, () -> {
+            a.level.setBlock(far, ModBlocks.GARRISON_BOARD.get().defaultBlockState(), 3);
+            Settlement other = GarrisonBoardBlock.resolveSettlement(a.level, far);
+            a.check(!other.id().equals(a.settlement.id()), "the far board is another settlement");
+            ServerPlayer p1 = a.player(true);
+            ServerPlayer p2 = a.player(true);
+            ServerPlayer p3 = a.player(true, a.at(302, 0));
+            a.data().updateStanding(p1.getUUID(), s -> s.withTrusted(p2.getUUID(), true));
+            Territory t = a.territory(a.settlement, p1, "Gate");
+            Guard guard = a.guard(a.at(3, 1), commandedBy(p1));
+            Inbox b1 = listen(p1);
+            Inbox b2 = listen(p2);
+            Inbox b3 = listen(p3);
+            board(p1, a.centre, new BoardAction.Refresh());
+            board(p2, a.centre, new BoardAction.Refresh());
+            board(p3, far, new BoardAction.Refresh());
+            ServerHandlers.openOrders(p2, guard);
+            a.check(b2.last(GuardOrdersViewPayload.class) != null, "the trusted player opened the guard's orders view");
+            b1.clear();
+            b2.clear();
+            b3.clear();
+
+            board(p1, a.centre, new BoardAction.RenameTerritory(t.id(), "Renamed"));
+            BoardViewPayload pushed = b2.last(BoardViewPayload.class);
+            a.check(pushed != null && !pushed.open(), "player 2 (same board open) gets a fresh snapshot");
+            a.check(pushed.snapshot().territories().stream().anyMatch(e -> e.territory().name().equals("Renamed")),
+                    "and it shows the edit");
+            a.check(b3.all(BoardViewPayload.class).isEmpty(), "player 3 (another settlement's board) gets nothing");
+            a.check(b1.all(BoardViewPayload.class).size() == 1, "the sender gets exactly their own answer, not a second push");
+
+            b1.clear();
+            b2.clear();
+            b3.clear();
+            guardAction(p1, guard, Optional.empty(), new GuardAction.Stay());
+            GuardOrdersViewPayload view = b2.last(GuardOrdersViewPayload.class);
+            a.check(view != null && !view.open(), "an order on a guard refreshes the orders view of its other viewer");
+            a.check(b3.all(GuardOrdersViewPayload.class).isEmpty() && b3.all(BoardViewPayload.class).isEmpty(), "player 3 still gets nothing");
+
+            // A viewer who stopped asking (closed the screen) is dropped after the lease.
+            b2.clear();
+            p2.setPos(far.getX() + 0.5, far.getY(), far.getZ() + 0.5);
+            board(p1, a.centre, new BoardAction.RenameTerritory(t.id(), "Again"));
+            a.check(b2.all(BoardViewPayload.class).isEmpty(), "a viewer who walked away from the board is not sent the view");
+            a.forceChunks(far, false);
+            a.succeed();
+        });
+    }
+
+    private static void boxScan(Arena a) {
+        BlockPos far = a.at(300, 0);
+        whenFarTicks(a, far, () -> {
+            ServerPlayer owner = a.player(true);
+            Guard inside = a.guard(a.at(10, 0), commandedBy(owner));
+            Guard edge = a.guard(a.at(44, 0), GuardDuty.UNASSIGNED);
+            Guard outside = a.guard(far, GuardDuty.UNASSIGNED);
+            Guard ownOutside = a.guard(far.offset(2, 0, 0), commandedBy(owner));
+            Inbox box = listen(owner);
+            board(owner, a.centre, new BoardAction.Refresh());
+            List<Integer> listed = box.last(BoardViewPayload.class).snapshot().guards().stream().map(GuardEntry::entityId).toList();
+            a.check(listed.contains(inside.getId()), "a guard inside the settlement is listed");
+            a.check(listed.contains(edge.getId()), "a guard in the outer part of the settlement is listed");
+            a.check(!listed.contains(outside.getId()), "a guard outside the box is not listed");
+            a.check(!listed.contains(ownOutside.getId()), "nor is an own guard far from both the box and the player");
+            inside.discard();
+            edge.discard();
+            outside.discard();
+            ownOutside.discard();
+            a.forceChunks(far, false);
+            a.succeed();
+        });
+    }
+
+    /**
+     * Trust removal ends follows by box lookup: a follower within settlement radius + return distance of the remover's
+     * settlement is ended at once; one outside every box keeps following until the duty check (DutyState.repair) ends it.
+     */
+    private static void trustRemovalBoxes(Arena a) {
+        BlockPos mid = a.at(200, 0);
+        BlockPos far = a.at(400, 0);
+        a.forceChunks(mid, true);
+        whenFarTicks(a, far, () -> a.helper.startSequence()
+                .thenWaitUntil(() -> a.check(a.level.isPositionEntityTicking(mid), "mid chunks tick"))
+                .thenExecute(() -> {
+                    ServerPlayer sender = a.player(true);
+                    ServerPlayer leader = a.player(true);
+                    a.data().updateStanding(sender.getUUID(), s -> s.withTrusted(leader.getUUID(), true));
+                    a.territory(a.settlement, sender, "Owned");
+                    GuardDuty led = commandedBy(sender).withLeader(Optional.of(leader.getUUID()));
+                    Guard nearFollower = a.guard(a.at(5, 0), led);
+                    Guard midFollower = a.guard(mid, led);
+                    Guard farFollower = a.guard(far, led);
+                    nearFollower.setFollowing(true);
+                    midFollower.setFollowing(true);
+                    farFollower.setFollowing(true);
+                    a.check(io.github.linusx1402.garrison.command.TrustService.remove(sender, leader.getUUID()).success(), "trust removed");
+                    a.check(!nearFollower.isFollowing(), "a follower next to the players is ended at once");
+                    a.check(!midFollower.isFollowing(), "a follower within settlement radius + return distance is ended at once");
+                    a.check(farFollower.isFollowing(), "a follower outside every box is left for the duty check");
+                    a.helper.startSequence()
+                            .thenWaitUntil(() -> a.check(!farFollower.isFollowing() && duty(farFollower).leader().isEmpty(),
+                                    "the duty check ends the far follower's follow"))
+                            .thenExecute(() -> {
+                                a.forceChunks(mid, false);
+                                a.forceChunks(far, false);
+                                a.succeed();
+                            });
+                }));
     }
 
     // ---- server classes -------------------------------------------------------------------------------------

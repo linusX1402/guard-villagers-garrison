@@ -5,7 +5,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /** What the reusable pieces (lists, guard panel) need from the screen that hosts them. */
-interface Host {
+public interface Host {
     <T extends AbstractWidget> T add(T widget);
 
     /** The widgets form one row: when the content scrolls, they show together or not at all. */

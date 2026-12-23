@@ -82,7 +82,7 @@ Craft the scroll shapeless from 2 paper, 1 string and 1 ink sac. Choose a territ
 | Scroll (circle) | Change the radius |
 | Left Alt + scroll | Move the top edge, with Sneak the bottom edge (the key can be changed) |
 | R | Rename the post or route you aim at (the key can be changed) |
-| Right-click a guard | Select it, and assign it to the territory as area guard |
+| Right-click a guard | Select it, and assign it to the territory: as area guard, else on its first route, else to its first post |
 | Sneak + right-click a guard | Open its orders (also with an empty hand) |
 
 - **Posts:** placing one opens a small name box with a default such as "Post 3".
@@ -94,6 +94,16 @@ Craft the scroll shapeless from 2 paper, 1 string and 1 ink sac. Choose a territ
 
 A territory can have several separate areas. Its guards are area guards, post guards or patrols. They chase enemies a
 limited distance and then return.
+
+## Guard states
+
+- **Stuck:** a guard that fails 5 times in a row to reach its post, area, route or home stays where it gave up, still defends, and tries again every 2 minutes. It is marked "Stuck" on the Guards page, in its orders and on the territory map.
+- **Blocked:** a post or route point with no floor or headroom is marked with a red cross on the map until it is repaired or moved.
+- **Leader gone:** a following guard whose leader logs out or leaves the dimension holds for 5 minutes, then goes back to its duty.
+- **Pulled away:** a guard led away on a lead, or dismounted from a boat or cart, farther than 160 blocks from its duty stays where it stands; closer it walks back.
+- **Empty territories:** a territory with no area, post or route has nothing to guard; guards cannot be assigned to it. Route points may be at most 64 blocks apart (horizontal distance).
+
+These numbers are the defaults (`stuckAfterFailures`, `stuckRetryTicks`, `followHoldTimeoutTicks`, `maxReturnDistance`, `maxPatrolSpacing`); the in-game help shows the values of the current world.
 
 ## Commands
 
@@ -108,15 +118,20 @@ All need operator permission (cheats in singleplayer).
 
 ## Configuration
 
-`config/guardvillagersgarrison-local.toml`: reputation, rewards and how fast they shrink, service, chase distances and settlement size.
+`config/guardvillagersgarrison-synced.toml`: reputation, rewards and how fast they shrink, service, chase distances, settlement size, guard duty timings and the village buildings. The server sends these values to every player who joins, and the help shows them. A copy in `<world>/syncedconfig/` overrides the file for that world only.
+
+In singleplayer you can also change them in game: Mods, Guard Villagers: Garrison, Config. On a dedicated server, edit the file.
+
+Values from the old `config/guardvillagersgarrison-local.toml` are moved over once, on the first start of this version. The old file is then renamed to `guardvillagersgarrison-local.toml.migrated`.
 
 ## Known limits
 
 - Only loaded guards are listed.
+- A village without a bell can be noticed up to 5 minutes late, because the search is cached (`noVillageCacheTicks`).
 - The territory map only shows terrain from chunks your client has loaded, within 192 blocks of the settlement centre. Unloaded parts stay blank paper.
-- Guards never teleport home. One left more than 160 blocks from its assignment waits there until you fetch it or give it new orders.
+- Guards never teleport home. One led away or dismounted more than 160 blocks from its assignment waits there until you fetch it or give it new orders.
 - Trust covers all your guards and territories; it cannot be limited to some.
-- When a territory is deleted, its loaded guards go to the centre of the settlement. Unloaded ones go back to the home they had before.
+- When a territory is deleted, its loaded guards go to the centre of the settlement. Unloaded ones go there too when they load: the deletion is remembered for 30 days (`tombstoneDays`); after that they fall back to the settlement found at their position.
 
 ## Building
 

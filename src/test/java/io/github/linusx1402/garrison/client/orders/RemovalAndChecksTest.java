@@ -71,6 +71,35 @@ class RemovalAndChecksTest {
     }
 
     @Test
+    void patrolSpacingChecksBothNeighbours() {
+        net.minecraft.core.BlockPos a = new net.minecraft.core.BlockPos(0, 64, 0);
+        net.minecraft.core.BlockPos b = new net.minecraft.core.BlockPos(40, 64, 0);
+        // Exactly max from the previous neighbour is fine; one block more is refused.
+        assertEquals(Optional.empty(), ClientChecks.checkSpacing(new net.minecraft.core.BlockPos(64, 64, 0), a, null, 64));
+        assertEquals(Optional.of("patrol_spacing"), ClientChecks.checkSpacing(new net.minecraft.core.BlockPos(65, 64, 0), a, null, 64));
+        // Height is ignored.
+        assertEquals(Optional.empty(), ClientChecks.checkSpacing(new net.minecraft.core.BlockPos(64, 200, 0), a, null, 64));
+        // Between two points both neighbours count.
+        assertEquals(Optional.empty(), ClientChecks.checkSpacing(new net.minecraft.core.BlockPos(30, 64, 0), a, b, 64));
+        assertEquals(Optional.of("patrol_spacing"), ClientChecks.checkSpacing(new net.minecraft.core.BlockPos(-35, 64, 0), a, b, 64));
+        assertEquals(Optional.of("patrol_spacing"), ClientChecks.checkSpacing(new net.minecraft.core.BlockPos(105, 64, 0), a, b, 64));
+    }
+
+    @Test
+    void patrolSpacingCoversTheClosingLink() {
+        java.util.List<net.minecraft.core.BlockPos> line = java.util.List.of(new net.minecraft.core.BlockPos(0, 64, 0),
+                new net.minecraft.core.BlockPos(64, 64, 0), new net.minecraft.core.BlockPos(128, 64, 0), new net.minecraft.core.BlockPos(192, 64, 0));
+        // Closed loop: last point to point 0 is 192 blocks.
+        assertEquals(Optional.of("patrol_spacing"), ClientChecks.checkClosing(line, Optional.empty(), 64));
+        // Joined at point 2: last point to point 2 is 64 blocks, fine; joined at 1 it is 128.
+        assertEquals(Optional.empty(), ClientChecks.checkClosing(line, Optional.of(2), 64));
+        assertEquals(Optional.of("patrol_spacing"), ClientChecks.checkClosing(line, Optional.of(1), 64));
+        // A join on the last point links to the one before it (RouteMath.cycle).
+        assertEquals(Optional.empty(), ClientChecks.checkClosing(line, Optional.of(3), 64));
+        assertEquals(Optional.empty(), ClientChecks.checkClosing(line.subList(0, 1), Optional.empty(), 64));
+    }
+
+    @Test
     void aRectangleOutlineIsATwelveLineBoxHoweverLarge() {
         Scene scene = new Scene();
         PreviewBuilder.outline(scene, RectArea.of(0, 60, 0, 127, 123, 127), 1);

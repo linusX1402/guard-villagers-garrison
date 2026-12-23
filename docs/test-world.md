@@ -112,5 +112,5 @@ How many garrison buildings villages get in a normal world, and whether the rule
 
    Then it deletes the flag file and stops the game. Results: `[streets]` lines in
    `runs/clientBackground/logs/latest.log`.
-3. The config of the background client is `runs/clientBackground/config/guardvillagersgarrison-local.toml`. A config
+3. The config of the background client is `runs/clientBackground/config/guardvillagersgarrison-synced.toml`. A config
    written by an older version keeps its old count weights; check `villageBuildings` before comparing numbers.

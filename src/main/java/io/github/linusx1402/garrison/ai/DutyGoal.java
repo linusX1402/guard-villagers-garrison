@@ -1,8 +1,14 @@
 package io.github.linusx1402.garrison.ai;
 
+import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.model.AreaEntry;
+import io.github.linusx1402.garrison.model.BlockedSpot;
 import io.github.linusx1402.garrison.model.GuardRole;
+import io.github.linusx1402.garrison.model.Post;
+import io.github.linusx1402.garrison.rules.Footing;
+import java.util.Optional;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -12,11 +18,14 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.util.Mth;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.world.entity.ai.util.LandRandomPos;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
@@ -35,7 +44,6 @@ public final class DutyGoal extends Goal {
     private static final int DIRECT_DISTANCE = 20;
     /** Closer to the goal than this, a failed path means waiting instead of trying a way around. */
     private static final int DETOUR_DISTANCE = 8;
-    private static final int PATH_INTERVAL = 20;
     private static final int BACKOFF = 200;
     private static final int STROLL_RANGE = 10;
     private static final int VERTICAL_RANGE = 7;
@@ -50,6 +58,9 @@ public final class DutyGoal extends Goal {
     private static final int JAMMED_AREA_TICKS = 1200;
     /** Pause after giving up, so the guard does not turn on the spot. */
     private static final int GIVE_UP_PAUSE = 40;
+
+    /** Per level, server thread only: all levels tick on the server thread. */
+    private static final Map<ResourceKey<Level>, PathSchedule.Budget> BUDGETS = new HashMap<>();
 
     private enum Kind { STROLL, RETURN, SPOT, AREA, PATROL }
 
@@ -67,10 +78,15 @@ public final class DutyGoal extends Goal {
     private int failures;
     private long pauseUntil;
     private long backoffUntil;
-    private long nextPathAt;
+    /** When this guard may run its next path search. */
+    private final PathSchedule.Turn turn = new PathSchedule.Turn();
     /** Closest the guard has come to the current trip's goal, and when. */
     private double bestLeft;
     private long bestAt;
+    /** Path searches, failed paths and given-up trips of this goal; read by tests. */
+    private int searches;
+    private int fails;
+    private int giveUps;
 
     public DutyGoal(Guard guard) {
         this.guard = guard;
@@ -79,19 +95,27 @@ public final class DutyGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        return guard.getTarget() == null && !guard.interacting && DutyState.of(guard).activeZone(guard) != null;
+        return guard.getTarget() == null && !guard.interacting && !guard.isPassenger()
+                && DutyState.of(guard).activeZone(guard) != null;
+    }
+
+    @Override
+    public boolean canContinueToUse() {
+        return canUse();
     }
 
     @Override
     public void start() {
         guard.getNavigation().stop();
         trip = null;
+        turn.reset();
     }
 
     @Override
     public void stop() {
         guard.getNavigation().stop();
         trip = null;
+        turn.reset();
     }
 
     @Override
@@ -101,6 +125,8 @@ public final class DutyGoal extends Goal {
         BlockPos here = guard.blockPosition();
         if (!zone.sameAs(plan)) startPlan(zone, here);
         long now = guard.level().getGameTime();
+        // Standing in the zone counts as reaching it; a patrol guard only counts when it reaches a point.
+        if (zone.role() != GuardRole.PATROL && zone.contains(here)) DutyState.of(guard).targetReached();
         if (trip == null) {
             if (now < backoffUntil || now < pauseUntil && zone.contains(here)) return;
             trip = nextTrip(zone, here, now);
@@ -120,6 +146,7 @@ public final class DutyGoal extends Goal {
         failures = 0;
         pauseUntil = 0;
         backoffUntil = 0;
+        turn.reset();
         unreachableAreas.clear();
         patrolStep = 0;
         if (zone.role() == GuardRole.PATROL) {
@@ -175,6 +202,11 @@ public final class DutyGoal extends Goal {
     private void travel(Trip current, DutyZone zone, BlockPos here, long now) {
         if (arrived(current, zone, here)) {
             guard.getNavigation().stop();
+            if (current.kind() != Kind.STROLL) {
+                DutyState.of(guard).targetReached();
+                Spot spot = spot(current, zone);
+                if (spot != null) GarrisonData.get(guard.level().getServer()).clearBlocked(zone.territory().id(), spot.shape(), spot.point());
+            }
             if (current.kind() == Kind.PATROL) nextPatrolPoint(zone);
             trip = null;
             detour = false;
@@ -192,11 +224,31 @@ public final class DutyGoal extends Goal {
         }
         // Ground navigation refuses to plan in mid-air; that is not a failed path.
         boolean canPath = guard.onGround() || guard.isInLiquid() || guard.isPassenger();
-        if (!guard.getNavigation().isDone() || now < nextPathAt || !canPath) return;
-        nextPathAt = now + PATH_INTERVAL;
+        if (!guard.getNavigation().isDone() || !canPath || !searchDue(now)) return;
         double left = Math.sqrt(current.goal().distSqr(here));
         boolean noProgress = legStart >= 0 && left > legStart - 1;
         if (noProgress || !startLeg(current, here, left)) fail(current, zone, here, now);
+    }
+
+    /**
+     * Why: a path search is the costly part of duty movement. Spread over the interval by entity id and capped per
+     * tick, a crowd that sets out together does not plan all its paths in the same tick.
+     */
+    private boolean searchDue(long now) {
+        return turn.take(now, guard.getId(), budget(guard.level().dimension()), GarrisonConfig.MAX_PATH_SEARCHES_PER_TICK.get());
+    }
+
+    private static PathSchedule.Budget budget(ResourceKey<Level> dimension) {
+        return BUDGETS.computeIfAbsent(dimension, d -> new PathSchedule.Budget());
+    }
+
+    /** Most duty path searches seen in one tick in this level since the last reset; read by tests. */
+    public static int peakSearchesPerTick(ResourceKey<Level> dimension) {
+        return budget(dimension).peak();
+    }
+
+    public static void resetPeakSearches(ResourceKey<Level> dimension) {
+        budget(dimension).resetPeak();
     }
 
     private boolean startLeg(Trip current, BlockPos here, double left) {
@@ -214,6 +266,7 @@ public final class DutyGoal extends Goal {
         }
         if (step == null) step = left > DIRECT_DISTANCE ? towards(here, goal, LEG_LENGTH / left) : goal;
         PathNavigation navigation = guard.getNavigation();
+        searches++;
         Path path = navigation.createPath(step, current.kind() == Kind.SPOT ? 0 : 1);
         boolean slow = current.kind() == Kind.STROLL || current.kind() == Kind.PATROL;
         return path != null && navigation.moveTo(path, slow ? STROLL_SPEED : TRAVEL_SPEED);
@@ -225,6 +278,8 @@ public final class DutyGoal extends Goal {
     }
 
     private void fail(Trip failed, DutyZone zone, BlockPos here, long now) {
+        fails++;
+        reportFailure(failed, zone);
         guard.getNavigation().stop();
         trip = null;
         backoffUntil = now + BACKOFF;
@@ -244,9 +299,12 @@ public final class DutyGoal extends Goal {
     /**
      * Why: a path can stay alive without leading anywhere, for example two guards meeting in a doorway or a guard
      * wedged in a crowd. The navigation only frees a guard that stands still; this changes the destination instead.
-     * Posts and homes have only one destination, so those guards wait and try again.
+     * Posts and homes have only one destination, so those guards wait and try again, until they count as stuck
+     * (DutyState: after {@code stuckAfterFailures} failed attempts they hold where they are and retry rarely).
      */
     private void giveUp(Trip stuck, DutyZone zone, long now) {
+        giveUps++;
+        reportFailure(stuck, zone);
         guard.getNavigation().stop();
         trip = null;
         detour = false;
@@ -262,6 +320,77 @@ public final class DutyGoal extends Goal {
             }
             case RETURN, SPOT -> backoffUntil = now + BACKOFF;
         }
+    }
+
+    /** A post or one point of a route; see {@link BlockedSpot}. */
+    private record Spot(UUID shape, int point) {}
+
+    /**
+     * Counts a failed attempt towards stuck (strolls inside the zone do not count) and re-checks the floor of a post or
+     * patrol point the guard could not reach (Phase 1.3). Must run before the patrol step moves on.
+     */
+    private void reportFailure(Trip failed, DutyZone zone) {
+        if (failed.kind() == Kind.STROLL) return;
+        DutyState.of(guard).tripFailed(guard, target(failed, zone));
+        Spot spot = spot(failed, zone);
+        if (spot == null || !(guard.level() instanceof ServerLevel level) || !level.isLoaded(failed.goal())) return;
+        GarrisonData data = GarrisonData.get(level.getServer());
+        UUID territory = zone.territory().id();
+        Optional<String> refusal = Footing.check(level, failed.goal());
+        if (refusal.isPresent()) data.markBlocked(territory, new BlockedSpot(spot.shape(), spot.point(), failed.goal(), refusal.get()));
+        else data.clearBlocked(territory, spot.shape(), spot.point());
+    }
+
+    /** The post or patrol point a trip leads to; null for every other trip. */
+    private @Nullable Spot spot(Trip trip, DutyZone zone) {
+        if (zone.territory() == null) return null;
+        if (trip.kind() == Kind.PATROL && zone.route() != null) {
+            int[] cycle = zone.route().cycle();
+            int index = cycle[Math.min(patrolStep, cycle.length - 1)];
+            return new Spot(zone.route().id(), index);
+        }
+        if (trip.kind() == Kind.SPOT && zone.role() == GuardRole.POST) {
+            return zone.territory().posts().stream().filter(p -> p.pos().equals(trip.goal())).findFirst()
+                    .map(p -> new Spot(p.id(), BlockedSpot.POST)).orElse(null);
+        }
+        return null;
+    }
+
+    /** What a stuck guard is shown at on the map: its post, route or the area it tried to reach. */
+    private @Nullable UUID target(Trip trip, DutyZone zone) {
+        if (zone.territory() == null) return null;
+        return switch (zone.role()) {
+            case POST -> zone.territory().posts().stream().filter(p -> p.pos().equals(zone.anchor())).findFirst().map(Post::id).orElse(null);
+            case PATROL -> zone.route() == null ? null : zone.route().id();
+            case AREA -> trip.area() != null ? trip.area().id()
+                    : zone.territory().areas().isEmpty() ? null : zone.territory().areas().getFirst().id();
+            default -> null;
+        };
+    }
+
+    /** Duty path searches the guard ran so far; read by tests. */
+    public static int searches(Guard guard) {
+        DutyGoal goal = of(guard);
+        return goal == null ? 0 : goal.searches;
+    }
+
+    /** Failed paths (no progress or no path) so far; read by tests. */
+    public static int fails(Guard guard) {
+        DutyGoal goal = of(guard);
+        return goal == null ? 0 : goal.fails;
+    }
+
+    /** Trips given up for lack of progress so far; read by tests. */
+    public static int giveUps(Guard guard) {
+        DutyGoal goal = of(guard);
+        return goal == null ? 0 : goal.giveUps;
+    }
+
+    private static @Nullable DutyGoal of(Guard guard) {
+        for (var wrapped : guard.goalSelector.getAvailableGoals()) {
+            if (wrapped.getGoal() instanceof DutyGoal goal) return goal;
+        }
+        return null;
     }
 
     private BlockPos patrolPoint(DutyZone zone) {

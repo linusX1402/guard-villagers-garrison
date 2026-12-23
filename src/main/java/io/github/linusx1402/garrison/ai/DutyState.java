@@ -7,6 +7,7 @@ import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.Territory;
+import io.github.linusx1402.garrison.model.Tombstone;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.rules.LeashMath;
 import io.github.linusx1402.garrison.settlement.SettlementDetector;
@@ -14,6 +15,7 @@ import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.BowItem;
@@ -27,8 +29,9 @@ import tallestegg.guardvillagers.common.entities.Guard;
 import tallestegg.guardvillagers.configuration.GuardConfig;
 
 /**
- * Per-guard working state shared by the goals and events. Server only. The one thing saved is {@link #underway}:
- * without it a guard that was walking back from far away would look stranded after a reload.
+ * Per-guard working state shared by the goals and events. Server only. Saved are {@link #underway} (without it a guard
+ * that was walking back from far away would look stranded after a reload) and the stuck flag with its spot and next
+ * retry, so the flag survives a reload and the roster can show it later.
  */
 public final class DutyState {
     private static final int VALIDATE_INTERVAL = 20;
@@ -51,6 +54,21 @@ public final class DutyState {
     private boolean returning;
     /** An assigned guard that is not waiting anywhere: it is in its zone or walks there, however far that is. */
     private boolean underway;
+    /** Failed attempts to reach the duty target; stuck after {@code stuckAfterFailures} (Phase 1.2). Saved while stuck. */
+    private final StuckTracker stuck = new StuckTracker();
+    /** Where a stuck guard holds: where it gave up. */
+    private @Nullable BlockPos stuckSpot;
+    /** The post, route or area the stuck guard could not reach; null for a home. */
+    private @Nullable UUID stuckTarget;
+    /** The assignment the guard got stuck on; another one clears the flag. Null until the first tick after a load. */
+    private @Nullable GuardDuty stuckDuty;
+    /** True when the last {@link #activeZone} was the guard's own duty zone, not a hold, away or stuck spot. */
+    private boolean dutyZoneActive;
+    /** Last tick's lead and vehicle: losing either may leave the guard far from where it belongs (Phase 1.4). */
+    private boolean wasLeashed;
+    private boolean wasPassenger;
+    /** Ticks spent holding for a leader who is offline or in another dimension (Phase 1.5). Saved. */
+    private int holdTicks;
 
     public static DutyState of(Guard guard) {
         return guard.getData(ModAttachments.DUTY_STATE);
@@ -72,8 +90,50 @@ public final class DutyState {
         return returning;
     }
 
+    /** True for a guard that failed {@code stuckAfterFailures} times to reach its duty and holds where it gave up. */
+    public boolean isStuck() {
+        return stuck.stuck();
+    }
+
+    /** The post, route or area a stuck guard cannot reach; empty when it is not stuck or its target is a home. */
+    public Optional<UUID> stuckTarget() {
+        return stuck.stuck() ? Optional.ofNullable(stuckTarget) : Optional.empty();
+    }
+
+    /** A new order from a player (assign, home, stay, follow): the guard tries afresh. */
+    public void orderGiven() {
+        clearStuck();
+    }
+
+    /**
+     * One failed attempt to reach the duty target (DutyGoal's fail or give-up). Only counts while the guard works on
+     * its own duty, not while it holds for a leader, waits as away or holds as stuck.
+     */
+    void tripFailed(Guard guard, @Nullable UUID target) {
+        if (!dutyZoneActive) return;
+        long now = guard.level().getGameTime();
+        if (stuck.failed(now, GarrisonConfig.STUCK_AFTER_FAILURES.get(), GarrisonConfig.STUCK_RETRY_TICKS.get())) {
+            stuckSpot = guard.blockPosition();
+            stuckTarget = target;
+            stuckDuty = guard.getData(ModAttachments.GUARD_DUTY);
+        }
+    }
+
+    /** The guard reached its duty target or stands in its zone: the count starts again and the flag clears. */
+    void targetReached() {
+        if (dutyZoneActive && (stuck.stuck() || stuck.failures() > 0)) clearStuck();
+    }
+
+    private void clearStuck() {
+        stuck.clear();
+        stuckSpot = null;
+        stuckTarget = null;
+        stuckDuty = null;
+    }
+
     /** The zone the guard must keep to now; null while it follows someone, patrols for the base mod or has no duty. */
     public @Nullable DutyZone activeZone(Guard guard) {
+        dutyZoneActive = false;
         if (guard.isPatrolling() || !(guard.level() instanceof ServerLevel level)) return null;
         GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
         Follow follow = follow(guard, duty);
@@ -83,8 +143,12 @@ public final class DutyState {
             return DutyZone.spot(level.dimension(), holdSpot);
         }
         if (awaySpot != null) return DutyZone.spot(level.dimension(), awaySpot);
-        return DutyZone.of(duty, GarrisonData.get(level.getServer()))
-                .filter(zone -> zone.dimension().equals(level.dimension())).orElse(null);
+        // A stuck guard holds where it gave up, as a guard on a post there; at each retry it gets its own zone back.
+        if (stuckSpot != null && stuck.holds(level.getGameTime())) return DutyZone.spot(level.dimension(), stuckSpot);
+        DutyZone zone = DutyZone.of(duty, GarrisonData.get(level.getServer()))
+                .filter(z -> z.dimension().equals(level.dimension())).orElse(null);
+        dutyZoneActive = zone != null;
+        return zone;
     }
 
     boolean mayTarget(Guard guard, DutyZone zone, LivingEntity target) {
@@ -119,8 +183,30 @@ public final class DutyState {
             validated = duty;
         }
 
+        // A dropped lead or a dismount (boat, minecart, any vehicle) may have left the guard far away: check the away rule.
+        boolean leashed = guard.isLeashed();
+        boolean passenger = guard.isPassenger();
+        if (wasLeashed && !leashed || wasPassenger && !passenger) checkDistance = true;
+        wasLeashed = leashed;
+        wasPassenger = passenger;
+
         Follow follow = follow(guard, duty);
+        if (follow == Follow.HOLDING) {
+            // The leader is offline or elsewhere: hold for a while, then give the guard back to its duty.
+            if (++holdTicks >= GarrisonConfig.FOLLOW_HOLD_TIMEOUT_TICKS.get()) {
+                GuardOrders.endUntrustedFollow(guard);
+                holdTicks = 0;
+                follow = follow(guard, guard.getData(ModAttachments.GUARD_DUTY));
+            }
+        } else {
+            holdTicks = 0;
+        }
         if (follow != Follow.HOLDING) holdSpot = null;
+        if (stuck.stuck()) {
+            if (stuckDuty == null) stuckDuty = duty; // loaded from a save
+            // Following, or any other assignment (an order, a repair after a deletion), clears the flag.
+            if (follow != Follow.NONE || !sameTarget(duty, stuckDuty)) clearStuck();
+        }
         if (follow == Follow.NONE) {
             // Underway only counts for the assignment it was saved with: the territory may be gone since then.
             boolean walkingOn = underway && hasTerritoryRole(duty);
@@ -182,6 +268,14 @@ public final class DutyState {
         Optional<Territory> territory = duty.territoryId().flatMap(data::territory);
         if (hasTerritoryRole(duty)) {
             if (territory.isEmpty()) {
+                // Deleted while this guard was unloaded: the tombstone wins over any older home, as for loaded guards.
+                Optional<Tombstone> gone = duty.territoryId().flatMap(data::tombstone);
+                if (gone.isPresent()) {
+                    GlobalPos centre = data.settlement(gone.get().settlementId()).map(DutyState::centre)
+                            .orElse(gone.get().centre());
+                    return duty.withRole(GuardRole.HOME).withHome(Optional.of(centre)).withTerritoryId(Optional.empty())
+                            .withPostId(Optional.empty()).withRouteId(Optional.empty());
+                }
                 duty = duty.withRole(GuardRole.HOME).withTerritoryId(Optional.empty()).withPostId(Optional.empty())
                         .withRouteId(Optional.empty());
             } else if (role == GuardRole.POST
@@ -225,6 +319,7 @@ public final class DutyState {
             } else {
                 awaySpot = here;
                 awayDuty = duty;
+                clearStuck(); // waiting as away is a different state; it starts afresh when brought back
             }
         }
         checkDistance = false;
@@ -249,6 +344,10 @@ public final class DutyState {
                 && a.postId().equals(b.postId()) && a.home().equals(b.home());
     }
 
+    private static boolean sameTarget(GuardDuty a, GuardDuty b) {
+        return sameAssignment(a, b) && a.routeId().equals(b.routeId());
+    }
+
     private void updateReturning(Guard guard) {
         DutyZone zone = activeZone(guard);
         double distance = zone == null ? 0 : zone.distance(guard.blockPosition());
@@ -259,19 +358,37 @@ public final class DutyState {
         }
     }
 
-    /** Writes nothing for guards that are not underway, so a guard from an older save is checked as before. */
+    /**
+     * Writes nothing for guards that are neither underway nor stuck, so a guard from an older save is checked as
+     * before. Every field is optional: a state saved before the stuck flag existed loads as not stuck.
+     */
     public static final class Serializer implements IAttachmentSerializer<DutyState> {
         @Override
         public DutyState read(IAttachmentHolder holder, ValueInput input) {
             DutyState state = new DutyState();
             state.underway = input.getBooleanOr("underway", false);
+            state.holdTicks = Math.max(0, input.getIntOr("hold_ticks", 0));
+            Optional<BlockPos> spot = input.read("stuck_spot", BlockPos.CODEC);
+            if (input.getBooleanOr("stuck", false) && spot.isPresent()) {
+                state.stuck.restore(input.getLongOr("stuck_retry_at", 0L));
+                state.stuckSpot = spot.get();
+                state.stuckTarget = input.read("stuck_target", UUIDUtil.CODEC).orElse(null);
+            }
             return state;
         }
 
         @Override
         public boolean write(DutyState state, ValueOutput output) {
-            if (!state.underway) return false;
-            output.putBoolean("underway", true);
+            boolean stuck = state.stuck.stuck() && state.stuckSpot != null;
+            if (!state.underway && !stuck && state.holdTicks == 0) return false;
+            if (state.underway) output.putBoolean("underway", true);
+            if (state.holdTicks > 0) output.putInt("hold_ticks", state.holdTicks);
+            if (stuck) {
+                output.putBoolean("stuck", true);
+                output.putLong("stuck_retry_at", state.stuck.retryAt());
+                output.store("stuck_spot", BlockPos.CODEC, state.stuckSpot);
+                if (state.stuckTarget != null) output.store("stuck_target", UUIDUtil.CODEC, state.stuckTarget);
+            }
             return true;
         }
     }

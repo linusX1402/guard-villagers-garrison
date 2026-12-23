@@ -53,6 +53,21 @@ public final class ClientChecks {
         return Optional.empty();
     }
 
+
+    /** Patrol spacing for a point inserted between {@code previous} and {@code next} (either may be null). */
+    public static Optional<String> checkSpacing(net.minecraft.core.BlockPos point, net.minecraft.core.BlockPos previous,
+                                                net.minecraft.core.BlockPos next, int maxSpacing) {
+        return io.github.linusx1402.garrison.model.PatrolSpacing.violates(point, previous, next, maxSpacing)
+                ? Optional.of("patrol_spacing") : Optional.empty();
+    }
+
+    /** Patrol spacing of the closing link (last point to join point or point 0) of a route as it would be after the edit. */
+    public static Optional<String> checkClosing(java.util.List<net.minecraft.core.BlockPos> points,
+                                                Optional<Integer> join, int maxSpacing) {
+        return io.github.linusx1402.garrison.model.PatrolSpacing.closingTooFar(points, join, maxSpacing)
+                ? Optional.of("patrol_spacing") : Optional.empty();
+    }
+
     private static boolean inRange(long minX, long maxX, long minZ, long maxZ) {
         return Math.min(minX, minZ) >= -COORD_LIMIT && Math.max(maxX, maxZ) <= COORD_LIMIT;
     }

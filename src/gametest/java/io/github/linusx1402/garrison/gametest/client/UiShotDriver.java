@@ -86,6 +86,7 @@ public final class UiShotDriver {
     /** Window size (physical px), GUI scale: 320x240 and 426x240 GUI px. */
     private static final int[][] SIZES = {{640, 480, 2}, {1280, 720, 3}};
 
+    private static int[][] defaultSizes = SIZES;
     private static final Deque<Step> steps = new ArrayDeque<>();
     private static boolean started;
     private static boolean finished;
@@ -199,6 +200,13 @@ public final class UiShotDriver {
             case "m5" -> planM5(mc);
             case "sp3" -> planSp3(mc);
             case "sp4" -> planSp4(mc);
+            case "own1" -> planOwn1(mc);
+            case "own1config" -> {
+                ownNames = true;
+                defaultSizes = OWN1;
+                String gameplay = "guardvillagersgarrison.configuration.section.guardvillagersgarrison.synced.toml";
+                configScreen(mc, "own1_config_duty", new String[] {gameplay, "guardvillagersgarrison.configuration.duty"});
+            }
             case "m4small" -> {
                 mapPage(mc, "territories-map-small", "Northern Watch", null, 10, new int[][] {{1280, 540, 3}, {1280, 480, 3}});
             }
@@ -1715,6 +1723,248 @@ public final class UiShotDriver {
         add("close help", 10, () -> mc.gui.setScreen(null));
     }
 
+    // ---- own1: guard ownership M1 (stuck guards, blocked posts, nothing to guard, help, config screen) ------------
+
+    /** Window x height @ GUI scale; scale 0 is "auto" (1600x1000 resolves to 4). 640x480 @2 is the 320x240 GUI minimum. */
+    private static final int[][] OWN1 = {{640, 480, 2}, {1280, 720, 2}, {1280, 720, 3}, {1920, 1080, 4}, {1600, 1000, 0}};
+    private static boolean ownNames;
+
+    /** Marks a guard stuck on a shape the way DutyState does after enough failed trips (the state is private; dev only). */
+    private static void forceStuck(Guard g, UUID target) {
+        try {
+            var st = io.github.linusx1402.garrison.ai.DutyState.of(g);
+            var cls = io.github.linusx1402.garrison.ai.DutyState.class;
+            var tf = cls.getDeclaredField("stuck");
+            tf.setAccessible(true);
+            ((io.github.linusx1402.garrison.ai.StuckTracker) tf.get(st)).restore(g.level().getGameTime() + 10_000_000L);
+            var spot = cls.getDeclaredField("stuckSpot");
+            spot.setAccessible(true);
+            spot.set(st, g.blockPosition());
+            var tgt = cls.getDeclaredField("stuckTarget");
+            tgt.setAccessible(true);
+            tgt.set(st, target);
+            var duty = cls.getDeclaredField("stuckDuty");
+            duty.setAccessible(true);
+            duty.set(st, g.getData(ModAttachments.GUARD_DUTY));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("cannot force the stuck state", e);
+        }
+    }
+
+    /** Presses the widget (searched through lists and nested containers) whose message equals the translation of {@code key}. */
+    private static void clickDeep(Minecraft mc, String key) {
+        Screen screen = mc.gui.screen();
+        String wanted = Component.translatable(key).getString();
+        AbstractWidget target = findDeep(screen, wanted);
+        if (target == null) {
+            StringBuilder sb = new StringBuilder();
+            collect(screen, sb);
+            LOG.info(P + "dump deep: screen {} widgets {}", screen.getClass().getSimpleName(), sb);
+            throw new IllegalStateException("no widget '" + wanted + "' on " + screen.getClass().getSimpleName());
+        }
+        press(screen, target.getX() + target.getWidth() / 2.0, target.getY() + target.getHeight() / 2.0);
+        LOG.info(P + "clicked (deep) '{}'", wanted);
+    }
+
+    /** In a config section list a sub-section is a label "Name..." followed by its "Edit..." button: presses that button. */
+    private static void clickConfigSection(Minecraft mc, String key) {
+        Screen screen = mc.gui.screen();
+        String label = Component.translatable(key).getString() + "...";
+        List<AbstractWidget> flat = new ArrayList<>();
+        flatten(screen, flat);
+        for (int i = 0; i + 1 < flat.size(); i++) {
+            if (flat.get(i).getMessage().getString().equals(label)) {
+                AbstractWidget edit = flat.get(i + 1);
+                press(screen, edit.getX() + edit.getWidth() / 2.0, edit.getY() + edit.getHeight() / 2.0);
+                LOG.info(P + "clicked config section '{}'", label);
+                return;
+            }
+        }
+        throw new IllegalStateException("no config section '" + label + "'");
+    }
+
+    private static void flatten(net.minecraft.client.gui.components.events.ContainerEventHandler parent, List<AbstractWidget> out) {
+        for (GuiEventListener child : parent.children()) {
+            if (child instanceof AbstractWidget w) out.add(w);
+            if (child instanceof net.minecraft.client.gui.components.events.ContainerEventHandler c) flatten(c, out);
+        }
+    }
+
+    private static AbstractWidget findDeep(net.minecraft.client.gui.components.events.ContainerEventHandler parent, String wanted) {
+        for (GuiEventListener child : parent.children()) {
+            if (child instanceof AbstractWidget w && w.getMessage().getString().equals(wanted)) return w;
+            if (child instanceof net.minecraft.client.gui.components.events.ContainerEventHandler c) {
+                AbstractWidget found = findDeep(c, wanted);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static void collect(net.minecraft.client.gui.components.events.ContainerEventHandler parent, StringBuilder sb) {
+        for (GuiEventListener child : parent.children()) {
+            if (child instanceof AbstractWidget w) sb.append('[').append(w.getClass().getSimpleName()).append(": ").append(w.getMessage().getString()).append("] ");
+            if (child instanceof net.minecraft.client.gui.components.events.ContainerEventHandler c) collect(c, sb);
+        }
+    }
+
+    /** As {@link #scrollToMap} but a map that never fits (the smallest window) is only logged, so the shot is still taken. */
+    /** After the map came into view: scrolls back up one notch at a time while it stays whole, so the header above it shows too. */
+    private static void scrollBackWhileMapFits(Minecraft mc) {
+        Screen screen = mc.gui.screen();
+        for (int i = 0; i < 20; i++) {
+            screen.mouseScrolled(screen.width / 2.0, screen.height / 2.0, 0, 1);
+            screen = mc.gui.screen();
+            boolean shown = false;
+            for (AbstractWidget w : widgets(screen)) {
+                if (w.getClass().getSimpleName().equals("TerritoryMapWidget") && w.isVisible()) shown = true;
+            }
+            if (!shown) {
+                screen.mouseScrolled(screen.width / 2.0, screen.height / 2.0, 0, -1);
+                LOG.info(P + "map kept in view, scrolled back {} notches", i);
+                return;
+            }
+        }
+    }
+
+    /** Scrolls down until the heading with this text is visible, then {@code extra} notches more so it sits nearer the top. */
+    private static void scrollToHeading(Minecraft mc, String key, int extra) {
+        String wanted = Component.translatable(key).getString();
+        Screen screen = mc.gui.screen();
+        for (int i = 0; i < 40; i++) {
+            AbstractWidget w = find(screen, wanted);
+            if (w != null && w.isVisible()) break;
+            screen.mouseScrolled(screen.width / 2.0, screen.height / 2.0, 0, -1);
+            screen = mc.gui.screen();
+        }
+        scroll(mc, extra);
+    }
+
+    private static void scrollToMapIfFits(Minecraft mc) {
+        try {
+            scrollToMap(mc);
+            scrollBackWhileMapFits(mc);
+        } catch (IllegalStateException e) {
+            LOG.info(P + "map not shown at this size ({}); shooting the page as it is", e.getMessage());
+        }
+    }
+
+    private static void planOwn1(Minecraft mc) {
+        ownNames = true;
+        defaultSizes = OWN1;
+        add("scene", 0, () -> {
+            command(mc, "setblock " + xyz(board) + " guardvillagersgarrison:garrison_board");
+            command(mc, "kill @e[type=" + GUARD + "]");
+            command(mc, "kill @e[type=minecraft:villager]");
+        });
+        add("wait kill", 20, () -> {});
+        cmd(mc, "garrison commander grant @s", 20);
+        add("create territories", 0, () -> {
+            ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.CreateTerritory("Northern Watch")));
+            ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.CreateTerritory("Empty Camp")));
+        });
+        add("settle territories", 40, () -> {});
+        // Northern Watch: an area, two posts (the second floats in the air: blocked, no floor) and a route.
+        add("fill territory", 0, () -> onServer(mc, server -> {
+            GarrisonData data = GarrisonData.get(server);
+            var settlement = data.settlementAt(mc.level.dimension(), board).orElseThrow();
+            for (var t : data.territoriesOf(settlement.id())) {
+                if (!t.name().equals("Northern Watch")) continue;
+                Post good = new Post(UUID.randomUUID(), base.offset(0, 0, 6), "North Gate");
+                Post floating = new Post(UUID.randomUUID(), base.offset(7, 9, 6), "Watch Tower");
+                data.putTerritory(t.withAreas(List.of(
+                                new AreaEntry(UUID.randomUUID(), RectArea.of(base.getX() - 8, base.getY() - 2, base.getZ() - 8, base.getX() + 8, base.getY() + 8, base.getZ() + 8))))
+                        .withPosts(List.of(good, floating))
+                        .withRoutes(TestRoutes.of(List.of(base.offset(-6, 0, -6), base.offset(6, 0, -6), base.offset(6, 0, 6)))));
+                data.markBlocked(t.id(), new io.github.linusx1402.garrison.model.BlockedSpot(floating.id(), io.github.linusx1402.garrison.model.BlockedSpot.POST, floating.pos(), "no_floor"));
+                LOG.info(P + "territory {} filled, post {} blocked at {}", t.name(), floating.name(), floating.pos());
+            }
+        }));
+        add("settle fill", 20, () -> {});
+        add("summon guards", 0, () -> {
+            for (int i = 0; i < 3; i++) command(mc, "summon guardvillagers:guard " + (board.getX() + 1 + i) + " " + base.getY() + " " + (base.getZ() + 3) + " {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b}");
+        });
+        add("settle guards", 40, () -> {});
+        // Assignments set on the server, then one guard marked stuck.
+        add("assign + stuck", 0, () -> onServer(mc, server -> {
+            var sp = server.getPlayerList().getPlayer(mc.player.getUUID());
+            var data = GarrisonData.get(server);
+            var settlement = data.settlementAt(sp.level().dimension(), board).orElseThrow();
+            var watch = data.territoriesOf(settlement.id()).stream().filter(t -> t.name().equals("Northern Watch")).findFirst().orElseThrow();
+            List<Guard> found = new ArrayList<>(sp.level().getEntitiesOfClass(Guard.class, new AABB(board).inflate(12)));
+            found.sort(java.util.Comparator.comparingDouble(Guard::getX));
+            String[] names = {"Hanne", "Bruno", "Ida"};
+            for (int i = 0; i < found.size(); i++) {
+                Guard g = found.get(i);
+                g.setCustomName(Component.literal(names[i % names.length]));
+                var duty = g.getData(ModAttachments.GUARD_DUTY).withCommander(java.util.Optional.of(sp.getUUID()));
+                if (i == 0) {
+                    duty = duty.withRole(io.github.linusx1402.garrison.model.GuardRole.POST).withTerritoryId(java.util.Optional.of(watch.id()))
+                            .withPostId(java.util.Optional.of(watch.posts().get(0).id()));
+                } else if (i == 1) {
+                    duty = duty.withRole(io.github.linusx1402.garrison.model.GuardRole.AREA).withTerritoryId(java.util.Optional.of(watch.id()));
+                }
+                g.setData(ModAttachments.GUARD_DUTY, duty);
+                if (i == 0) forceStuck(g, watch.posts().get(0).id());
+                LOG.info(P + "guard {} role {} stuck {}", names[i % names.length], duty.role(), io.github.linusx1402.garrison.ai.DutyState.of(g).isStuck());
+            }
+        }));
+        add("settle assign", 40, () -> {});
+
+        // Board Guards: the list with a stuck guard, then that guard's detail.
+        page(mc, "own1_guards_list", "guards", null, null, 10);
+        page(mc, "own1_guards_detail_stuck", "guards", () -> clickRow(mc, "Stuck"), null, 10);
+        // Board Territories: list, the territory with the blocked post and the map (hover tooltips can't be shown), the empty one.
+        page(mc, "own1_territories_list", "territories", null, null, 10);
+        page(mc, "own1_territories_blocked_map", "territories", () -> clickRow(mc, "Northern Watch"), () -> scrollToMapIfFits(mc), 10);
+        page(mc, "own1_territories_nothing_to_guard", "territories", () -> clickRow(mc, "Empty Camp"), null, 10);
+        // Board Help.
+        // Opened from the last heading up, so the headings still to be clicked stay where they are.
+        String[] keys = {"about", "trust", "states", "roles", "orders", "rank"};
+        String[] heads = new String[keys.length];
+        for (int i = 0; i < keys.length; i++) heads[i] = io.github.linusx1402.garrison.client.screen.help.HelpKeys.LANG_PREFIX + "h." + keys[i];
+        page(mc, "own1_board_help_folded", "help", null, null, 10);
+        page(mc, "own1_board_help_open_top", "help", null, null, 10, heads);
+        page(mc, "own1_board_help_open_bottom", "help", null, () -> scroll(mc, 300), 10, heads);
+        // Guard roles and orders + "When a guard cannot do its duty" open, scrolled so the second heading shows.
+        String[] statesHeads = {heads[2], heads[3]};
+        String statesKey = heads[2];
+        page(mc, "own1_board_help_states", "help", null, () -> scrollToHeading(mc, statesKey, 3), 10, statesHeads);
+        // Standalone HelpScreen.
+        helpScreen(mc, "own1_help_screen_states", () -> scrollToHeading(mc, statesKey, 3), statesHeads);
+        helpScreen(mc, "own1_help_screen_folded", null, new String[0]);
+        helpScreen(mc, "own1_help_screen_open_top", null, heads);
+        helpScreen(mc, "own1_help_screen_open_bottom", () -> scroll(mc, 300), heads);
+        // This mod's config screen (NeoForge ConfigurationScreen): top level, the gameplay section list, one section.
+        String gameplay = "guardvillagersgarrison.configuration.section.guardvillagersgarrison.synced.toml";
+        // With one config file NeoForge's root screen is the section list itself (no separate type list), so this is the top level.
+        configScreen(mc, "own1_config_top", new String[0]);
+        configScreen(mc, "own1_config_duty", new String[] {gameplay, "guardvillagersgarrison.configuration.duty"});
+    }
+
+    private static void helpScreen(Minecraft mc, String shot, Runnable prep, String[] headings) {
+        add("open help screen", 10, () -> mc.gui.setScreen(new io.github.linusx1402.garrison.client.screen.HelpScreen(null)));
+        until("help screen", () -> screenIs(mc, "HelpScreen"), () -> {});
+        for (String h : headings) add("open " + h, 5, () -> click(mc, h));
+        shoot(mc, shot, prep, 10);
+        add("close help screen", 10, () -> mc.gui.setScreen(null));
+    }
+
+    private static void configScreen(Minecraft mc, String shot, String[] path) {
+        add("open config screen", 10, () -> {
+            var container = net.neoforged.fml.ModList.get().getModContainerById(GarrisonMod.MOD_ID).orElseThrow();
+            mc.gui.setScreen(new net.neoforged.neoforge.client.gui.ConfigurationScreen(container, null));
+        });
+        until("config screen", () -> mc.gui.screen() != null && mc.gui.screen().getClass().getName().contains("ConfigurationScreen"), () -> {});
+        add("config settle", 10, () -> {});
+        for (int i = 0; i < path.length; i++) {
+            String key = path[i];
+            add("config open " + key, 10, () -> { if (key.contains(".section.")) clickDeep(mc, key); else clickConfigSection(mc, key); });
+        }
+        shoot(mc, shot, null, 10);
+        add("close config screen", 10, () -> mc.gui.setScreen(null));
+    }
+
     // ---- building blocks -------------------------------------------------------------------------------------
 
     private static void cmd(Minecraft mc, String command, int delay) {
@@ -1756,7 +2006,7 @@ public final class UiShotDriver {
     }
 
     private static void shoot(Minecraft mc, String name, Runnable prep, int prepWait) {
-        shoot(mc, name, prep, prepWait, SIZES);
+        shoot(mc, name, prep, prepWait, defaultSizes);
     }
 
     /** As above, for the given sizes ({window width, window height, GUI scale}). */
@@ -1792,6 +2042,11 @@ public final class UiShotDriver {
             if (after2 != null) add("after2 " + name, prepWait, after2);
             add("grab " + name, 10, () -> {
                 String file = name + "-" + mc.getWindow().getWidth() + "x" + mc.getWindow().getHeight() + "-s" + mc.getWindow().getGuiScale() + ".png";
+                if (ownNames) {
+                    // own1_<scene>_<w>x<h>_s<scale>, or s<auto><resolved scale> when the GUI scale option is Auto
+                    String tag = (mc.options.guiScale().get() == 0 ? "auto" : "") + (int) mc.getWindow().getGuiScale();
+                    file = name + "_" + mc.getWindow().getWidth() + "x" + mc.getWindow().getHeight() + "_s" + tag + ".png";
+                }
                 LOG.info(P + "grab {} (gui {}x{}) screen={}", file, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight(),
                         mc.gui.screen() == null ? "none" : mc.gui.screen().getClass().getSimpleName());
                 Screenshot.grab(mc.gameDirectory, file, mc.gameRenderer.mainRenderTarget(), 1, msg -> LOG.info(P + "saved: {}", msg.getString()));

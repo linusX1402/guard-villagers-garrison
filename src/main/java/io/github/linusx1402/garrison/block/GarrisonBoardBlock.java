@@ -72,8 +72,12 @@ public class GarrisonBoardBlock extends HorizontalDirectionalBlock {
      * known settlement or registers a village not seen before, so a board inside a village never makes a second one.
      */
     public static Settlement resolveSettlement(ServerLevel level, BlockPos pos) {
-        return SettlementDetector.findOrRegister(level, pos)
-                .orElseGet(() -> GarrisonData.get(level.getServer()).registerSettlement(SettlementKind.BOARD, level.dimension(), pos));
+        return SettlementDetector.findOrRegisterFresh(level, pos)
+                .orElseGet(() -> {
+                    Settlement created = GarrisonData.get(level.getServer()).registerSettlement(SettlementKind.BOARD, level.dimension(), pos);
+                    SettlementDetector.invalidateNoVillage(level.dimension(), pos);
+                    return created;
+                });
     }
 
     @Override

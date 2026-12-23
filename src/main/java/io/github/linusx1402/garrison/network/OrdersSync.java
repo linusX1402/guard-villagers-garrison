@@ -4,6 +4,12 @@ import io.github.linusx1402.garrison.GarrisonMod;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import io.github.linusx1402.garrison.command.Authority;
+import io.github.linusx1402.garrison.data.GarrisonData;
+import io.github.linusx1402.garrison.rules.CommandKind;
+import net.minecraft.core.BlockPos;
+import org.jetbrains.annotations.Nullable;
+import tallestegg.guardvillagers.common.entities.Guard;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -35,6 +41,67 @@ public final class OrdersSync {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) sync(player);
     }
 
+    // ---- open views ------------------------------------------------------------------------------------------
+
+    /** The board screen asks again every 5 seconds; a viewer that stayed silent for this long has closed it. */
+    static final long BOARD_LEASE_TICKS = 250;
+    /** The guard orders screen never asks again, so the lease is longer; a stale push to a closed screen is ignored. */
+    static final long GUARD_LEASE_TICKS = 1200;
+
+    private record BoardView(BlockPos pos, UUID settlement, long seen) {}
+
+    private record GuardView(int guard, long seen) {}
+
+    private static final Map<UUID, BoardView> BOARDS = new HashMap<>();
+    private static final Map<UUID, GuardView> GUARDS = new HashMap<>();
+
+    /** Called whenever a board view goes to {@code player}: they have that settlement's board open. */
+    static void trackBoard(ServerPlayer player, BlockPos boardPos, UUID settlement) {
+        BOARDS.put(player.getUUID(), new BoardView(boardPos.immutable(), settlement, player.level().getGameTime()));
+    }
+
+    /** Called whenever a guard orders view goes to {@code player}. */
+    static void trackGuard(ServerPlayer player, Guard guard) {
+        GUARDS.put(player.getUUID(), new GuardView(guard.getId(), player.level().getGameTime()));
+    }
+
+    /**
+     * Pushes a fresh view to everyone who has {@code settlement}'s board open, and to everyone with the orders view of
+     * {@code guardId} open, except {@code sender} (who gets the answer to their own action). Nobody else is sent anything.
+     * Every viewer is checked again: online, same level as the board, within board reach, still allowed to command.
+     */
+    public static void pushViews(MinecraftServer server, @Nullable UUID settlement, int guardId, @Nullable ServerPlayer sender) {
+        if (settlement != null) {
+            for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
+                if (viewer == sender) continue;
+                BoardView view = BOARDS.get(viewer.getUUID());
+                if (view == null || !view.settlement().equals(settlement)) continue;
+                if (viewer.level().getGameTime() - view.seen() > BOARD_LEASE_TICKS) {
+                    BOARDS.remove(viewer.getUUID());
+                    continue;
+                }
+                BoardAccess access = BoardAccess.resolve(viewer, view.pos());
+                if (access.refusal() != null || !access.settlement().id().equals(settlement)) continue;
+                GarrisonNetwork.send(viewer, new BoardViewPayload(view.pos(), SnapshotFactory.board(viewer, access.level(), access.settlement()), false));
+            }
+        }
+        for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
+            if (viewer == sender) continue;
+            GuardView view = GUARDS.get(viewer.getUUID());
+            if (view == null) continue;
+            if (viewer.level().getGameTime() - view.seen() > GUARD_LEASE_TICKS) {
+                GUARDS.remove(viewer.getUUID());
+                continue;
+            }
+            if (!(viewer.level().getEntity(view.guard()) instanceof Guard guard) || !guard.isAlive()) continue;
+            boolean affected = view.guard() == guardId
+                    || settlement != null && GarrisonData.get(server).settlementAt(guard.level().dimension(), guard.blockPosition())
+                            .filter(s -> s.id().equals(settlement)).isPresent();
+            if (!affected || !Authority.mayCommand(viewer, guard, CommandKind.SIMPLE)) continue;
+            GarrisonNetwork.send(viewer, new GuardOrdersViewPayload(SnapshotFactory.orders(viewer, guard), false));
+        }
+    }
+
     @SubscribeEvent
     static void onTick(PlayerTickEvent.Post event) {
         if (event.getEntity() instanceof ServerPlayer player && player.tickCount % CHECK_INTERVAL == 0) sync(player);
@@ -56,6 +123,8 @@ public final class OrdersSync {
     @SubscribeEvent
     static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         LAST.remove(event.getEntity().getUUID());
+        BOARDS.remove(event.getEntity().getUUID());
+        GUARDS.remove(event.getEntity().getUUID());
         ServerHandlers.forget(event.getEntity().getUUID());
     }
 }

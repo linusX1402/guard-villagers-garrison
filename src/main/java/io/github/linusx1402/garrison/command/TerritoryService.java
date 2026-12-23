@@ -29,7 +29,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.entity.EntityTypeTest;
+import io.github.linusx1402.garrison.settlement.GuardScan;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -83,7 +83,7 @@ public final class TerritoryService {
     }
 
     /** Operator command path: no player authority, the caller has checked the command permission level. */
-    static boolean adminDelete(MinecraftServer server, UUID territoryId) {
+    public static boolean adminDelete(MinecraftServer server, UUID territoryId) {
         GarrisonData data = GarrisonData.get(server);
         Optional<Settlement> settlement = data.territory(territoryId).flatMap(t -> data.settlement(t.settlementId()));
         ServerLevel level = settlement.map(s -> server.getLevel(s.dimension())).orElse(null);
@@ -94,10 +94,13 @@ public final class TerritoryService {
 
     /** Deletes the territory and sends its guards home. {@code level} is the settlement's level. */
     private static void remove(ServerLevel level, Settlement settlement, UUID territoryId) {
-        GarrisonData.get(level.getServer()).removeTerritory(territoryId);
         GlobalPos centre = GlobalPos.of(settlement.dimension(), settlement.center());
+        GarrisonData data = GarrisonData.get(level.getServer());
+        data.removeTerritory(territoryId);
+        // Guards that are unloaded now are sent home by DutyState.repair when they load, using this record.
+        data.addTombstone(territoryId, settlement.id(), centre, level.getGameTime());
         // Loaded guards are repaired now; unloaded ones by the duty validation when they load.
-        forGuards(level, g -> {
+        forGuards(level, settlement, g -> {
             GuardDuty d = g.getData(ModAttachments.GUARD_DUTY);
             if (d.territoryId().filter(territoryId::equals).isEmpty()) return d;
             return d.withRole(GuardRole.HOME).withHome(Optional.of(centre))
@@ -164,7 +167,7 @@ public final class TerritoryService {
             if (!posts.removeIf(p -> p.id().equals(postId))) return refuse("unknown_post");
             GarrisonData.get(level.getServer()).putTerritory(territory.withPosts(posts));
             // Post guards keep the territory and fall back to its areas.
-            forGuards(level, g -> {
+            forGuards(level, settlement, g -> {
                 GuardDuty d = g.getData(ModAttachments.GUARD_DUTY);
                 if (d.postId().filter(postId::equals).isEmpty()) return d;
                 GuardDuty cleared = d.withPostId(Optional.empty());
@@ -207,12 +210,12 @@ public final class TerritoryService {
     }
 
     /** Drops the route; guards walking it fall back to the first route (like removed posts). */
-    private static GuardOrders.Result dropRoute(ServerLevel level, Territory territory, int index) {
+    private static GuardOrders.Result dropRoute(ServerLevel level, Settlement settlement, Territory territory, int index) {
         UUID routeId = territory.routes().get(index).id();
         List<PatrolRoute> routes = new ArrayList<>(territory.routes());
         routes.remove(index);
         GarrisonData.get(level.getServer()).putTerritory(territory.withRoutes(routes));
-        forGuards(level, g -> {
+        forGuards(level, settlement, g -> {
             GuardDuty d = g.getData(ModAttachments.GUARD_DUTY);
             return d.routeId().filter(routeId::equals).isEmpty() ? d : d.withRouteId(Optional.empty());
         });
@@ -246,9 +249,20 @@ public final class TerritoryService {
             if (stale(route, after, at)) return refuse("stale_patrol");
             if (route.points().size() >= Limits.PATROL_POINTS) return refuse("limit_patrol");
             if (route.points().contains(pos)) return refuse("duplicate_spot");
+            int max = io.github.linusx1402.garrison.GarrisonConfig.MAX_PATROL_SPACING.get();
+            BlockPos next = after + 1 < route.points().size() ? route.points().get(after + 1) : null;
+            if (io.github.linusx1402.garrison.model.PatrolSpacing.violates(pos, route.points().get(after), next, max)) {
+                return new GuardOrders.Result(Component.translatable("message.guardvillagersgarrison.territory.patrol_spacing", max));
+            }
+            PatrolRoute grown = route.insertAfter(after, pos.immutable());
+            // A new last point makes a new closing link (to the join point, else to point 0): that is limited too.
+            if (after == route.points().size() - 1
+                    && io.github.linusx1402.garrison.model.PatrolSpacing.closingTooFar(grown.points(), grown.join(), max)) {
+                return new GuardOrders.Result(Component.translatable("message.guardvillagersgarrison.territory.patrol_spacing", max));
+            }
             GuardOrders.Result spot = checkSpot(player, level, settlement, pos);
             if (!spot.success()) return spot;
-            return putRoute(level, territory, idx, route.insertAfter(after, pos.immutable()));
+            return putRoute(level, territory, idx, grown);
         });
     }
 
@@ -260,7 +274,7 @@ public final class TerritoryService {
             if (stale(route, index, at)) return refuse("stale_patrol");
             // The re-appended copy of a removed join point needs no new spot check: its block was valid already.
             PatrolRoute shrunk = route.removePoint(index);
-            if (shrunk.points().isEmpty()) return dropRoute(level, territory, idx);
+            if (shrunk.points().isEmpty()) return dropRoute(level, settlement, territory, idx);
             return putRoute(level, territory, idx, shrunk);
         });
     }
@@ -271,12 +285,17 @@ public final class TerritoryService {
             if (route.points().size() < 2) return refuse("patrol_too_short");
             if (index < 0 || index >= route.points().size()) return refuse("bad_index");
             if (stale(route, index, at)) return refuse("stale_patrol");
-            return putRoute(level, territory, idx, route.finish(index));
+            PatrolRoute finished = route.finish(index);
+            int max = io.github.linusx1402.garrison.GarrisonConfig.MAX_PATROL_SPACING.get();
+            if (io.github.linusx1402.garrison.model.PatrolSpacing.closingTooFar(finished.points(), finished.join(), max)) {
+                return new GuardOrders.Result(Component.translatable("message.guardvillagersgarrison.territory.patrol_spacing", max));
+            }
+            return putRoute(level, territory, idx, finished);
         });
     }
 
     public static GuardOrders.Result removeRoute(ServerPlayer player, UUID territoryId, UUID routeId) {
-        return editRoute(player, territoryId, routeId, (level, settlement, territory, route, idx) -> dropRoute(level, territory, idx));
+        return editRoute(player, territoryId, routeId, (level, settlement, territory, route, idx) -> dropRoute(level, settlement, territory, idx));
     }
 
     public static GuardOrders.Result renameRoute(ServerPlayer player, UUID territoryId, UUID routeId, String rawName) {
@@ -405,8 +424,13 @@ public final class TerritoryService {
         return GuardOrders.Result.OK;
     }
 
-    private static void forGuards(ServerLevel level, Function<Guard, GuardDuty> change) {
-        for (Guard guard : level.getEntities(EntityTypeTest.forClass(Guard.class), g -> g.isAlive())) {
+    /**
+     * Applies {@code change} to the loaded guards in and around the settlement: its radius plus the distance a guard may be
+     * from its post. Each change only touches guards of one territory, post or route, so scanning wide is safe. A guard
+     * outside even this box is fixed by DutyState.repair on its next tick (tombstone, missing post or route).
+     */
+    private static void forGuards(ServerLevel level, Settlement settlement, Function<Guard, GuardDuty> change) {
+        for (Guard guard : GuardScan.inWithReturnRange(level, settlement)) {
             GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
             GuardDuty after = change.apply(guard);
             if (!after.equals(before)) guard.setData(ModAttachments.GUARD_DUTY, after);

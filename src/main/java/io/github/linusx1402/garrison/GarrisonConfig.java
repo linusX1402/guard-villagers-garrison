@@ -2,8 +2,17 @@ package io.github.linusx1402.garrison;
 
 import net.neoforged.neoforge.common.ModConfigSpec;
 
-/** Server config. Values are read at use time with {@code .get()}; nothing is cached. */
+/**
+ * Gameplay config, registered as a SYNCED config (NeoForge's server config, sent to every client that joins). Values
+ * are read at use time with {@code .get()}; nothing is cached. Outside a running world the spec is not loaded and
+ * {@code .get()} throws, so help text reads values through {@link io.github.linusx1402.garrison.config.LiveConfig}.
+ * Every value and section has a translation key {@code guardvillagersgarrison.configuration.<section>[.<name>]} for
+ * NeoForge's config screen (Mods list, Config).
+ */
 public final class GarrisonConfig {
+    /** Prefix of every translation key of this config. */
+    public static final String LANG_PREFIX = "guardvillagersgarrison.configuration.";
+
     public static final ModConfigSpec SPEC;
 
     // Reputation and rank
@@ -44,6 +53,17 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue SETTLEMENT_RADIUS;
     public static final ModConfigSpec.IntValue MAX_RETURN_DISTANCE;
 
+    // Duty: stuck guards, followers without a leader, patrol spacing
+    public static final ModConfigSpec.IntValue STUCK_AFTER_FAILURES;
+    public static final ModConfigSpec.IntValue STUCK_RETRY_TICKS;
+    public static final ModConfigSpec.IntValue FOLLOW_HOLD_TIMEOUT_TICKS;
+    public static final ModConfigSpec.IntValue MAX_PATROL_SPACING;
+    public static final ModConfigSpec.IntValue MAX_PATH_SEARCHES_PER_TICK;
+
+    // Saved data and caches
+    public static final ModConfigSpec.IntValue TOMBSTONE_DAYS;
+    public static final ModConfigSpec.IntValue NO_VILLAGE_CACHE_TICKS;
+
     // Village buildings (read when a server starts)
     public static final ModConfigSpec.IntValue COUNT_0;
     public static final ModConfigSpec.IntValue COUNT_1;
@@ -58,32 +78,35 @@ public final class GarrisonConfig {
     // Guards placed by world generation
     public static final ModConfigSpec.IntValue VILLAGE_GUARDS;
 
+    /** Section being built; only used while the static initialiser runs. */
+    private static String section = "";
+
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
 
-        b.comment("Commander rank and reputation").push("reputation");
-        REPUTATION_THRESHOLD = b.comment("Reputation needed (together with service) to become a commander. The rank is permanent.")
+        enter(b, "reputation", "Commander rank and reputation");
+        REPUTATION_THRESHOLD = key(b, "threshold").comment("Reputation needed (together with service) to become a commander. The rank is permanent.")
                 .defineInRange("threshold", 100.0, 1.0, 1000.0);
-        REPUTATION_MIN = b.comment("Lowest possible reputation.")
+        REPUTATION_MIN = key(b, "min").comment("Lowest possible reputation.")
                 .defineInRange("min", -200.0, -10000.0, 0.0);
-        REPUTATION_MAX = b.comment("Highest possible reputation.")
+        REPUTATION_MAX = key(b, "max").comment("Highest possible reputation.")
                 .defineInRange("max", 1000.0, 1.0, 10000.0);
-        REWARD_TRADE = b.comment("Reputation for one villager trade.")
+        REWARD_TRADE = key(b, "rewardTrade").comment("Reputation for one villager trade.")
                 .defineInRange("rewardTrade", 2.0, 0.0, 100.0);
-        REWARD_HOSTILE_KILL = b.comment("Reputation for killing a hostile mob inside a settlement.")
+        REWARD_HOSTILE_KILL = key(b, "rewardHostileKill").comment("Reputation for killing a hostile mob inside a settlement.")
                 .defineInRange("rewardHostileKill", 2.0, 0.0, 100.0);
-        REWARD_CURE = b.comment("Reputation for curing a zombie villager.")
+        REWARD_CURE = key(b, "rewardCure").comment("Reputation for curing a zombie villager.")
                 .defineInRange("rewardCure", 15.0, 0.0, 500.0);
-        REWARD_RAID = b.comment("Reputation for winning a raid.")
+        REWARD_RAID = key(b, "rewardRaid").comment("Reputation for winning a raid.")
                 .defineInRange("rewardRaid", 60.0, 0.0, 1000.0);
-        PENALTY_HURT = b.comment("Reputation lost for hurting a villager or guard (stored as a positive number).")
+        PENALTY_HURT = key(b, "penaltyHurt").comment("Reputation lost for hurting a villager or guard (stored as a positive number).")
                 .defineInRange("penaltyHurt", 5.0, 0.0, 1000.0);
-        PENALTY_KILL = b.comment("Reputation lost for killing a villager or guard (stored as a positive number).")
+        PENALTY_KILL = key(b, "penaltyKill").comment("Reputation lost for killing a villager or guard (stored as a positive number).")
                 .defineInRange("penaltyKill", 25.0, 0.0, 1000.0);
         b.pop();
 
-        b.comment("Diminishing returns. 'decay' multiplies the reward weight after every action of that kind;",
-                "'recovery' is how much the repeat counter drops per in-game day.").push("repeats");
+        enter(b, "repeats", "Diminishing returns. 'decay' multiplies the reward weight after every action of that kind;",
+                "'recovery' is how much the repeat counter drops per in-game day.");
         DECAY_TRADE = decay(b, "decayTrade", 0.95);
         RECOVERY_TRADE = recovery(b, "recoveryTrade", 12.0);
         DECAY_KILL = decay(b, "decayKill", 0.93);
@@ -94,46 +117,70 @@ public final class GarrisonConfig {
         RECOVERY_RAID = recovery(b, "recoveryRaid", 0.1);
         DECAY_VILLAGE_HELP = decay(b, "decayVillageHelp", 0.99);
         RECOVERY_VILLAGE_HELP = recovery(b, "recoveryVillageHelp", 20.0);
-        DECAY_FLOOR = b.comment("Smallest reward weight; rewards never drop below this fraction.")
+        DECAY_FLOOR = key(b, "floor").comment("Smallest reward weight; rewards never drop below this fraction.")
                 .defineInRange("floor", 0.01, 0.0, 1.0);
         b.pop();
 
-        b.comment("Service requirement for the commander rank").push("service");
-        KILLS_FOR_SERVICE = b.comment("Hostile kills inside settlements that count as service (one raid win also counts).")
+        enter(b, "service", "Service requirement for the commander rank");
+        KILLS_FOR_SERVICE = key(b, "killsForService").comment("Hostile kills inside settlements that count as service (one raid win also counts).")
                 .defineInRange("killsForService", 25, 1, 10000);
         b.pop();
 
-        b.comment("How far beyond its territory a guard chases a target before dropping it").push("chase");
-        CHASE_AREA = chase(b, "area", 24);
-        CHASE_HOME = chase(b, "home", 24);
-        CHASE_POST = chase(b, "post", 8);
-        CHASE_PATROL = chase(b, "patrol", 24);
+        enter(b, "chase", "How far beyond its territory a guard chases a target before dropping it");
+        CHASE_AREA = chase(b, "area", "Blocks beyond its area that a guard on an area chases a target.", 24);
+        CHASE_HOME = chase(b, "home", "Blocks beyond its home radius that a home guard chases a target.", 24);
+        CHASE_POST = chase(b, "post", "Blocks from its post that a posted guard chases a target.", 8);
+        CHASE_PATROL = chase(b, "patrol", "Blocks from its route that a patrolling guard chases a target.", 24);
         b.pop();
 
-        b.comment("Distances in blocks").push("distances");
-        HOME_RADIUS = b.comment("Radius around the settlement centre in which home guards stay.")
+        enter(b, "distances", "Distances in blocks");
+        HOME_RADIUS = key(b, "homeRadius").comment("Radius around the settlement centre in which home guards stay.")
                 .defineInRange("homeRadius", 32, 4, 128);
-        SETTLEMENT_RADIUS = b.comment("Horizontal distance from a settlement centre that still belongs to the settlement.")
+        SETTLEMENT_RADIUS = key(b, "settlementRadius").comment("Horizontal distance from a settlement centre that still belongs to the settlement.")
                 .defineInRange("settlementRadius", 96, 16, 512);
-        MAX_RETURN_DISTANCE = b.comment("A dismissed guard farther than this from its home takes the spot as its new home (home guards) or waits there (assigned guards).")
+        MAX_RETURN_DISTANCE = key(b, "maxReturnDistance").comment("A dismissed guard farther than this from its home takes the spot as its new home (home guards) or waits there (assigned guards).")
                 .defineInRange("maxReturnDistance", 160, 16, 1024);
         b.pop();
 
-        b.comment("Garrison buildings in new villages (plains, desert, savanna, taiga, snowy; not zombie villages).",
+        enter(b, "duty", "Guards on duty: stuck guards, followers whose leader is gone, patrol routes, path searches");
+        STUCK_AFTER_FAILURES = key(b, "stuckAfterFailures").comment("Failed attempts to reach a post, home or area after which a guard stays where it is,",
+                        "defends itself and is shown as stuck.")
+                .defineInRange("stuckAfterFailures", 5, 1, 100);
+        STUCK_RETRY_TICKS = key(b, "stuckRetryTicks").comment("Ticks between two tries of a stuck guard to reach its duty (20 ticks = 1 second).")
+                .defineInRange("stuckRetryTicks", 2400, 100, 72000);
+        FOLLOW_HOLD_TIMEOUT_TICKS = key(b, "followHoldTimeoutTicks").comment("Ticks a following guard waits for a leader who went offline or to another dimension",
+                        "before it returns to its duty or home (6000 = 5 minutes).")
+                .defineInRange("followHoldTimeoutTicks", 6000, 200, 144000);
+        MAX_PATROL_SPACING = key(b, "maxPatrolSpacing").comment("Largest distance in blocks between two neighbouring points of a patrol route.")
+                .defineInRange("maxPatrolSpacing", 64, 8, 256);
+        MAX_PATH_SEARCHES_PER_TICK = key(b, "maxPathSearchesPerTick").comment("Path searches of guards on duty per dimension and tick. Guards over the limit try again on the next tick.",
+                        "Lower it if many guards slow the server down; they then take a little longer to set out.")
+                .defineInRange("maxPathSearchesPerTick", 6, 1, 64);
+        b.pop();
+
+        enter(b, "data", "Saved data and caches");
+        TOMBSTONE_DAYS = key(b, "tombstoneDays").comment("In-game days a deleted territory is remembered, so unloaded guards that were assigned to it",
+                        "go to the settlement centre when they load again.")
+                .defineInRange("tombstoneDays", 30, 1, 3650);
+        NO_VILLAGE_CACHE_TICKS = key(b, "noVillageCacheTicks").comment("Ticks a chunk where no village was found is not searched again (20 ticks = 1 second).")
+                .defineInRange("noVillageCacheTicks", 6000, 0, 72000);
+        b.pop();
+
+        enter(b, "villageBuildings", "Garrison buildings in new villages (plains, desert, savanna, taiga, snowy; not zombie villages).",
                 "They stand on their own garrison streets, in addition to the normal houses, and never take a house slot.",
                 "A village gets at most one barracks, one guard tower and one armoury.",
-                "Read when a world or server starts; only newly generated villages are affected.").push("villageBuildings");
-        COUNT_0 = b.comment("Chance that a village gets no garrison building, as a weight against count1 to count3 (the defaults add",
+                "Read when a world or server starts; only newly generated villages are affected.");
+        COUNT_0 = key(b, "count0").worldRestart().comment("Chance that a village gets no garrison building, as a weight against count1 to count3 (the defaults add",
                 "up to 100, so they read as percentages). A village can only get as many buildings as it has room for,",
                 "so the number actually reached can be slightly lower than rolled.")
                 .defineInRange("count0", 30, 0, 1000);
-        COUNT_1 = b.comment("Relative chance of exactly one garrison building.").defineInRange("count1", 55, 0, 1000);
-        COUNT_2 = b.comment("Relative chance of exactly two garrison buildings.").defineInRange("count2", 13, 0, 1000);
-        COUNT_3 = b.comment("Relative chance of all three garrison buildings.").defineInRange("count3", 2, 0, 1000);
-        GARRISON_STREET_WEIGHT = b.comment("Weight of each garrison street in the village street pool of a style.",
+        COUNT_1 = key(b, "count1").worldRestart().comment("Relative chance of exactly one garrison building.").defineInRange("count1", 55, 0, 1000);
+        COUNT_2 = key(b, "count2").worldRestart().comment("Relative chance of exactly two garrison buildings.").defineInRange("count2", 13, 0, 1000);
+        COUNT_3 = key(b, "count3").worldRestart().comment("Relative chance of all three garrison buildings.").defineInRange("count3", 2, 0, 1000);
+        GARRISON_STREET_WEIGHT = key(b, "garrisonStreetWeight").worldRestart().comment("Weight of each garrison street in the village street pool of a style.",
                         "Vanilla streets weigh 3 or 4 each. 0 removes the garrison streets, and with them every garrison building.")
                 .defineInRange("garrisonStreetWeight", 4, 0, 50);
-        GARRISON_STREET_PROMOTE = b.comment("Chance that a garrison street is tried first whenever the village has fewer garrison streets",
+        GARRISON_STREET_PROMOTE = key(b, "garrisonStreetPromote").worldRestart().comment("Chance that a garrison street is tried first whenever the village has fewer garrison streets",
                         "than it was rolled for. Higher puts the garrison closer to the village centre and makes it more likely",
                         "that the rolled number of buildings is reached.")
                 .defineInRange("garrisonStreetPromote", 0.3, 0.0, 1.0);
@@ -143,8 +190,8 @@ public final class GarrisonConfig {
         WEIGHT_ARMOURY = weight(b, "armoury", "Weight of the armoury in the garrison pool. 0 removes it.", null, 1);
         b.pop();
 
-        b.comment("Guards placed by world generation (only newly generated villages are affected).").push("worldgenGuards");
-        VILLAGE_GUARDS = b.comment("Guards that spawn around the town centre of every plains, desert, savanna, taiga and snowy village",
+        enter(b, "worldgenGuards", "Guards placed by world generation (only newly generated villages are affected).");
+        VILLAGE_GUARDS = key(b, "villageGuards").comment("Guards that spawn around the town centre of every plains, desert, savanna, taiga and snowy village",
                         "(not zombie villages). Replaces the base mod's own village guards, which it only placed in the first",
                         "village of each server run. 0 turns village guards off. Garrison buildings always add 2 guards each.")
                 .defineInRange("villageGuards", 6, 0, 32);
@@ -153,19 +200,36 @@ public final class GarrisonConfig {
         SPEC = b.build();
     }
 
+    /** Translation key of a section ({@code name} null) or of a value in a section. */
+    public static String translationKey(String sectionName, String name) {
+        return LANG_PREFIX + sectionName + (name == null ? "" : "." + name);
+    }
+
+    private static void enter(ModConfigSpec.Builder b, String name, String... comment) {
+        section = name;
+        b.comment(comment).translation(translationKey(name, null)).push(name);
+    }
+
+    private static ModConfigSpec.Builder key(ModConfigSpec.Builder b, String name) {
+        return b.translation(translationKey(section, name));
+    }
+
     private static ModConfigSpec.DoubleValue decay(ModConfigSpec.Builder b, String name, double def) {
-        return b.defineInRange(name, def, 0.0, 1.0);
+        return key(b, name).comment("Factor the reward weight is multiplied by after every action of this kind.")
+                .defineInRange(name, def, 0.0, 1.0);
     }
 
     private static ModConfigSpec.DoubleValue recovery(ModConfigSpec.Builder b, String name, double def) {
-        return b.defineInRange(name, def, 0.0, 1000.0);
+        return key(b, name).comment("How much the repeat counter of this kind drops per in-game day.")
+                .defineInRange(name, def, 0.0, 1000.0);
     }
 
-    private static ModConfigSpec.IntValue chase(ModConfigSpec.Builder b, String name, int def) {
-        return b.defineInRange(name, def, 0, 128);
+    private static ModConfigSpec.IntValue chase(ModConfigSpec.Builder b, String name, String comment, int def) {
+        return key(b, name).comment(comment).defineInRange(name, def, 0, 128);
     }
 
     private static ModConfigSpec.IntValue weight(ModConfigSpec.Builder b, String name, String comment, String more, int def) {
+        key(b, name).worldRestart();
         if (more != null) b.comment(comment, more); else b.comment(comment);
         return b.defineInRange(name, def, 0, 50);
     }
