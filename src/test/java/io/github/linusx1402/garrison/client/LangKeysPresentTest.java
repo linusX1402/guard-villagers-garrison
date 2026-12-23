@@ -32,8 +32,8 @@ class LangKeysPresentTest {
     private static final List<String> PREFIXES = List.of("screen.guardvillagersgarrison.", "message.guardvillagersgarrison.",
             "commands.guardvillagersgarrison.", "key.guardvillagersgarrison.", "garrison.");
     private static final Pattern CONSTANT = Pattern.compile("\\bString\\s+(\\w+)\\s*=\\s*([^;]+);");
-    private static final Pattern LITERAL = Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"");
-    private static final Pattern CONCAT = Pattern.compile("\\b([A-Za-z_][\\w.]*)\\s*\\+\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+    private static final Pattern LITERAL = Pattern.compile("\"((?:[^\"\\\\]++|\\\\.)*+)\"");
+    private static final Pattern CONCAT = Pattern.compile("\\b([A-Za-z_][\\w.]*)\\s*\\+\\s*\"((?:[^\"\\\\]++|\\\\.)*+)\"");
 
     /** The main source root, found by walking up from the compiled test classes (the working directory is not the project). */
     private static Path sources() {

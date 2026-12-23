@@ -13,7 +13,8 @@ Agreed on 2026-12-19. Where this file and `guard_villagers_expansion_design_v0.5
 | License | MIT |
 | Language | English only at first, all text translatable |
 | Textures | Original placeholders, listed in `TODO.md` with location, purpose and size. Never copy base mod assets (all rights reserved) |
-| Repository | Private on GitHub |
+| Repository | Private on GitHub for now, public later. `dev` is the integration branch, `main` is the released code and the default branch |
+| Releases | Release Please and Conventional Commits. Releases are named `<mc>-<modver>`, for example `26.4.1-0.1.0`. CurseForge upload runs in CI on GitHub-hosted runners |
 | Decision log | This file only, not the licosa wiki |
 | Toolchain | JDK 25 (Temurin), NeoForge 26.4.x |
 

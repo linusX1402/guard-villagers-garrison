@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/linusX1402/guard-villagers-garrison/discussions
+    about: Ask questions and share ideas in Discussions.
+  - name: Guard Villagers (base mod) issues
+    url: https://github.com/seymourimadeit/guardvillagers/issues
+    about: Problems that happen without this add-on belong to the base mod.

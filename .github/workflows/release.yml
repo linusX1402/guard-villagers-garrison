@@ -1,0 +1,181 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release-please:
+    # GitHub-hosted on purpose: public repo, fork PRs must not run on a self-hosted machine
+    # (explicit user decision, overrides the self-hosted default).
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.rp.outputs.release_created }}
+      tag_name: ${{ steps.rp.outputs.tag_name }}
+      version: ${{ steps.rp.outputs.version }}
+      major: ${{ steps.rp.outputs.major }}
+    steps:
+      # RELEASE_PLEASE_TOKEN (optional PAT) makes the release PR trigger CI; GITHUB_TOKEN PRs do not.
+      - uses: googleapis/release-please-action@v5
+        id: rp
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          target-branch: main
+
+  publish:
+    # GitHub-hosted on purpose: public repo, fork PRs must not run on a self-hosted machine
+    # (explicit user decision, overrides the self-hosted default).
+    runs-on: ubuntu-latest
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      CF_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Read versions
+        id: meta
+        env:
+          RP_VERSION: ${{ needs.release-please.outputs.version }}
+          RP_MAJOR: ${{ needs.release-please.outputs.major }}
+        run: |
+          mc=$(sed -n 's/^minecraft_version=//p' gradle.properties | tr -d '\r')
+          version=$(sed -n 's/^mod_version=//p' gradle.properties | tr -d '\r')
+          if [ -z "$mc" ] || [ -z "$version" ]; then
+            echo "::error::minecraft_version or mod_version missing in gradle.properties"
+            exit 1
+          fi
+          if [ "$version" != "$RP_VERSION" ]; then
+            echo "::error::gradle.properties mod_version ($version) does not match the release ($RP_VERSION)"
+            exit 1
+          fi
+          if [ "$RP_MAJOR" = "0" ]; then channel=beta; else channel=release; fi
+          {
+            echo "mc=$mc"
+            echo "version=$version"
+            echo "name=$mc-$version"
+            echo "jar=build/libs/guardvillagersgarrison-$mc-$version.jar"
+            echo "channel=$channel"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        run: ./gradlew build --no-daemon
+
+      - name: Check jar exists
+        env:
+          JAR: ${{ steps.meta.outputs.jar }}
+        run: test -f "$JAR"
+
+      - name: Attach jar to the GitHub release
+        env:
+          JAR: ${{ steps.meta.outputs.jar }}
+          NAME: ${{ steps.meta.outputs.name }}
+        run: |
+          gh release upload "$TAG" "$JAR" --clobber
+          gh release edit "$TAG" --title "$NAME"
+
+      # The token is only visible to this step; it just records whether the secret is set.
+      - name: Check CurseForge config
+        id: cf
+        env:
+          HAS_TOKEN: ${{ secrets.CURSEFORGE_TOKEN != '' }}
+        run: |
+          if [ "$HAS_TOKEN" = "true" ] && [ -n "$CF_PROJECT_ID" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Read release notes
+        id: notes
+        if: steps.cf.outputs.enabled == 'true'
+        run: |
+          {
+            echo "body<<RELEASE_NOTES_EOF"
+            gh release view "$TAG" --json body --jq .body
+            echo "RELEASE_NOTES_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Upload to CurseForge
+        if: steps.cf.outputs.enabled == 'true'
+        uses: Kir-Antipov/mc-publish@v3.3
+        with:
+          curseforge-id: ${{ env.CF_PROJECT_ID }}
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          files: ${{ steps.meta.outputs.jar }}
+          name: ${{ steps.meta.outputs.name }}
+          version: ${{ steps.meta.outputs.name }}
+          version-type: ${{ steps.meta.outputs.channel }}
+          changelog: ${{ steps.notes.outputs.body }}
+          loaders: neoforge
+          game-versions: ${{ steps.meta.outputs.mc }}
+          java: 25
+          dependencies: |
+            guard-villagers(required)
+
+      - name: CurseForge upload skipped
+        if: steps.cf.outputs.enabled != 'true'
+        run: 'echo "::notice::CurseForge upload skipped: set CURSEFORGE_PROJECT_ID variable and CURSEFORGE_TOKEN secret"'
+
+  back-merge:
+    # GitHub-hosted on purpose: public repo, fork PRs must not run on a self-hosted machine
+    # (explicit user decision, overrides the self-hosted default).
+    runs-on: ubuntu-latest
+    needs: [release-please, publish]
+    if: ${{ always() && needs.release-please.outputs.release_created == 'true' }}
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+    steps:
+      - name: Open main to dev back-merge PR
+        run: |
+          ahead=$(gh api "repos/$GH_REPO/compare/dev...main" --jq .ahead_by)
+          if [ "$ahead" = "0" ]; then
+            echo "::notice::dev already contains main, nothing to back-merge"
+            exit 0
+          fi
+          open=$(gh pr list --base dev --head main --state open --json number --jq length)
+          if [ "$open" != "0" ]; then
+            echo "::notice::A main to dev PR is already open"
+            exit 0
+          fi
+          gh pr create --base dev --head main \
+            --title "chore: back-merge $TAG into dev" \
+            --body "Created automatically after release $TAG so dev gets the version bump and CHANGELOG.
+
+          **Merge with a MERGE COMMIT, not squash**, or main and dev diverge."
