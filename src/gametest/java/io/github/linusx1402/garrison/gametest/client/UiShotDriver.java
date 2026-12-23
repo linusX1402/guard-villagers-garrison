@@ -177,6 +177,7 @@ public final class UiShotDriver {
             case "m2tail" -> planM2Tail(mc);
             case "m3" -> planM3(mc);
             case "m4" -> planM4(mc);
+            case "m5" -> planM5(mc);
             case "m4small" -> {
                 mapPage(mc, "territories-map-small", "Northern Watch", null, 10, new int[][] {{1280, 540, 3}, {1280, 480, 3}});
             }
@@ -463,6 +464,85 @@ public final class UiShotDriver {
         add("trust", 10, () -> ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.AddTrust("WWWWWWWWWWWWWWWW"))));
         add("settle trust", 20, () -> {});
         page(mc, "trust-long-name", "trust", null, null);
+    }
+
+    // ---- m5: the 3D guard preview -------------------------------------------------------------------------------
+
+    /** Guard Orders sizes of M5. */
+    private static final int[][] M5_ORDERS = {{640, 480, 2}, {1280, 720, 2}, {1280, 720, 3}};
+    /** The board detail shows the preview only from 300 GUI px height: also 1280x720 s2 and 1920x1080 s3; 640x480 s2 confirms the hidden layout. */
+    private static final int[][] M5_BOARD = {{640, 480, 2}, {1280, 720, 2}, {1280, 720, 3}, {1920, 1080, 3}};
+    private static final String[] M5_GEAR = {"head iron_helmet", "chest diamond_chestplate", "legs iron_leggings", "feet diamond_boots",
+            "weapon.mainhand iron_sword", "weapon.offhand shield"};
+    private static int farGuardId = -1;
+
+    /** Replaces all guards by one (no AI) 3 blocks south of the player: with the full kit, or with every gear slot emptied (a fresh guard spawns with a default leather kit). */
+    private static void m5Guard(Minecraft mc, boolean armed) {
+        add("kill guards", 0, () -> command(mc, "kill @e[type=" + GUARD + "]"));
+        add("settle kill", 20, () -> {});
+        add("summon guard", 0, () -> command(mc, "summon " + GUARD + " ~ ~ ~3 {NoAI:1b,Silent:1b,PersistenceRequired:1b}"));
+        add("settle guard", 30, () -> {});
+        String[] kit = armed ? M5_GEAR : new String[] {"head air", "chest air", "legs air", "feet air", "weapon.mainhand air", "weapon.offhand air"};
+        for (String g : kit) {
+            String[] p = g.split(" ");
+            String slot = p[0].contains(".") ? p[0] : "armor." + p[0];
+            add("equip " + p[0], 3, () -> command(mc, "item replace entity @e[type=" + GUARD + ",limit=1,sort=nearest] " + slot + " with minecraft:" + p[1]));
+        }
+        add("settle gear", 30, () -> {});
+    }
+
+    /** M5: the preview in Guard Orders and on the Board Guards page; armoured, bare, far away, idle motion. Needs a pristine world. */
+    private static void planM5(Minecraft mc) {
+        add("scene", 0, () -> {
+            command(mc, "setblock " + xyz(board) + " guardvillagersgarrison:garrison_board");
+            command(mc, "kill @e[type=minecraft:villager]");
+        });
+        add("settle scene", 20, () -> {});
+        cmd(mc, "garrison commander grant @s", 20);
+        add("territory", 0, () -> ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.CreateTerritory("Northern Watch"))));
+        add("settle territory", 30, () -> {});
+        // 1. Armoured guard: orders, board (selected, near).
+        m5Guard(mc, true);
+        orders(mc, "m5-orders-armoured", null, M5_ORDERS);
+        m5Board(mc, "m5-board-armoured-near", null);
+        // 2. Idle motion: the same orders screen shot twice, a while apart.
+        add("sneak motion", 15, () -> mc.options.keyShift.setDown(true));
+        add("interact motion", 0, () -> {
+            Entity g = nearest(mc, GUARD);
+            if (g == null) throw new IllegalStateException("no guard near the player");
+            mc.player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, g.getEyePosition());
+            mc.gameMode.interact(mc.player, g, new EntityHitResult(g), InteractionHand.MAIN_HAND);
+        });
+        until("orders screen motion", () -> screenIs(mc, "GuardOrdersScreen"), () -> mc.options.keyShift.setDown(false));
+        int[][] one = {{1280, 720, 2}};
+        shoot(mc, "m5-motion-a", () -> LOG.info(P + "motion a at game time {}", mc.level.getGameTime()), 10, one);
+        add("wait motion", 30, () -> {});
+        shoot(mc, "m5-motion-b", () -> LOG.info(P + "motion b at game time {}", mc.level.getGameTime()), 10, one);
+        add("close motion", 10, () -> mc.gui.setScreen(null));
+        // 3. Bare guard.
+        m5Guard(mc, false);
+        orders(mc, "m5-orders-bare", null, M5_ORDERS);
+        m5Board(mc, "m5-board-bare-near", null);
+        // 4. Far guard: armoured, selected on the board, then moved 50 blocks away (render distance 2): not loaded on the client.
+        m5Guard(mc, true);
+        m5Board(mc, "m5-board-far", () -> {
+            Entity g = nearest(mc, GUARD);
+            farGuardId = g == null ? -1 : g.getId();
+            mc.options.renderDistance().set(2);
+            command(mc, "tp @e[type=" + GUARD + ",limit=1,sort=nearest] ~50 ~ ~");
+        });
+        add("far check", 0, () -> LOG.info(P + "far: guard {} loaded on the client: {}", farGuardId, mc.level.getEntity(farGuardId) != null));
+    }
+
+    /** Board Guards page with the first guard selected; {@code afterSelect} runs once, then it waits 80 ticks (chunks unload). Shoots M5_BOARD. */
+    private static void m5Board(Minecraft mc, String shot, Runnable afterSelect) {
+        openBoard(mc);
+        add("go guards", 10, () -> click(mc, LANG + "board.menu.guards"));
+        until("rows of " + shot, () -> hasRow(mc), () -> {});
+        add("select in " + shot, 10, () -> clickList(mc));
+        if (afterSelect != null) add("after select " + shot, 80, afterSelect);
+        shoot(mc, shot, null, 10, M5_BOARD);
+        add("close", 10, () -> mc.gui.setScreen(null));
     }
 
     // ---- m4: the territory map ---------------------------------------------------------------------------------
