@@ -195,7 +195,7 @@ public final class ReleaseGameTests {
 
         private GuardAction assign(GuardRole role, int post) {
             Territory t = data().territory(territory).orElseThrow();
-            return new GuardAction.Assign(territory, role, post < 0 ? Optional.empty() : Optional.of(t.posts().get(post).id()));
+            return new GuardAction.Assign(territory, role, post < 0 ? Optional.empty() : Optional.of(t.posts().get(post).id()), Optional.empty());
         }
 
         // ---- the story ------------------------------------------------------------------------------------------
@@ -310,7 +310,7 @@ public final class ReleaseGameTests {
             check(orders(hero, new OrdersAction.AddArea(RectArea.of(at(10, 0).getX(), y, at(0, 10).getZ(), at(18, 0).getX(), y + 4, at(0, 18).getZ()))), "first area");
             check(orders(hero, new OrdersAction.AddArea(CircleArea.of(at(-30, 0).getX(), at(0, -20).getZ(), 5, y, y + 4))), "second, separate area");
             check(orders(hero, new OrdersAction.AddPost(at(-20, 10), "")), "a post");
-            List<BlockPos> route = patrol();
+            List<BlockPos> route = routePoints();
             check(orders(hero, new OrdersAction.StartRoute("", route.getFirst())), "start the patrol route");
             for (int i = 1; i < route.size(); i++) {
                 var r = data().territory(territory).orElseThrow().routes().getFirst();
@@ -321,10 +321,10 @@ public final class ReleaseGameTests {
             check(orders(hero, new OrdersAction.AddPost(at(REMOTE, 4), "")), "a post at the far end, standing near it");
             hero.setPos(at(2, 0).getX() + 0.5, y, at(2, 0).getZ() + 0.5);
             Territory t = data().territory(territory).orElseThrow();
-            check(t.areas().size() == 2 && t.posts().size() == 2 && t.patrol().equals(patrol()), "everything is stored: " + t);
+            check(t.areas().size() == 2 && t.posts().size() == 2 && t.routes().getFirst().points().equals(routePoints()), "everything is stored: " + t);
         }
 
-        private List<BlockPos> patrol() {
+        private List<BlockPos> routePoints() {
             return List.of(at(0, 20), at(12, 24), at(0, 30));
         }
 
@@ -364,7 +364,7 @@ public final class ReleaseGameTests {
                     .withTerritoryId(Optional.of(territory)).withPostId(Optional.of(data().territory(territory).orElseThrow().posts().get(1).id())));
             helper.onEachTick(() -> {
                 for (int i = 0; i < 3; i++) {
-                    if (flat(patrolGuard, patrol().get(i)) <= 1.5 && (visits.isEmpty() || visits.getLast() != i)) visits.add(i);
+                    if (flat(patrolGuard, routePoints().get(i)) <= 1.5 && (visits.isEmpty() || visits.getLast() != i)) visits.add(i);
                 }
             });
         }

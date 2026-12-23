@@ -431,7 +431,7 @@ final class GuardPanel {
                         ok && id.equals(state.route), () -> {
                             state.route = id;
                             host.rebuild();
-                        }, colour, Swatch.Shape.CIRCLE);
+                        }, colour, Swatch.Shape.ROUTE);
                 RowButton b = new RowButton(x, y, w, 16, row, font, btn -> row.onSelect().run());
                 if (!ok) {
                     b.active = false;

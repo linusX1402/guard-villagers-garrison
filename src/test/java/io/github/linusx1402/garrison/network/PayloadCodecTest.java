@@ -103,8 +103,8 @@ class PayloadCodecTest {
     @Test
     void guardActionsRoundTrip() {
         for (GuardAction a : List.of(new GuardAction.Follow(), new GuardAction.StopFollowing(), new GuardAction.Stay(),
-                new GuardAction.SetHome(), new GuardAction.Assign(A, GuardRole.POST, Optional.of(B)),
-                new GuardAction.Assign(A, GuardRole.AREA, Optional.empty()),
+                new GuardAction.SetHome(), new GuardAction.Assign(A, GuardRole.POST, Optional.of(B), Optional.empty()),
+                new GuardAction.Assign(A, GuardRole.AREA, Optional.empty(), Optional.empty()),
                 new GuardAction.Assign(A, GuardRole.PATROL, Optional.empty(), Optional.of(B)),
                 new GuardAction.Assign(A, GuardRole.PATROL, Optional.empty(), Optional.empty()), new GuardAction.Rename("Bob"), new GuardAction.Release())) {
             for (Optional<BlockPos> board : List.of(Optional.<BlockPos>empty(), Optional.of(new BlockPos(5, 6, 7)))) {

@@ -84,15 +84,6 @@ public record Territory(UUID id, String name, UUID settlementId, UUID ownerId,
         return Optional.empty();
     }
 
-    /**
-     * Points of the first route, or empty. Only for the board screens until they list every route; new code uses
-     * {@link #routes()}.
-     */
-    @Deprecated
-    public List<BlockPos> patrol() {
-        return routes.isEmpty() ? List.of() : routes.getFirst().points();
-    }
-
     public Territory withName(String name) {
         return new Territory(id, name, settlementId, ownerId, areas, posts, routes);
     }

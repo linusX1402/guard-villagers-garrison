@@ -558,7 +558,7 @@ public final class NetworkGameTests {
         a.check(duty(near).role() == GuardRole.STAY && duty(near).commander().equals(Optional.of(owner.getUUID())), "stay claims");
         accepted(a, box, "home", () -> guardAction(owner, near, noBoard, new GuardAction.SetHome()));
         a.check(duty(near).role() == GuardRole.HOME, "home");
-        accepted(a, box, "assign", () -> guardAction(owner, near, noBoard, new GuardAction.Assign(territory.id(), GuardRole.POST, Optional.of(postId))));
+        accepted(a, box, "assign", () -> guardAction(owner, near, noBoard, new GuardAction.Assign(territory.id(), GuardRole.POST, Optional.of(postId), Optional.empty())));
         a.check(duty(near).role() == GuardRole.POST && duty(near).postId().equals(Optional.of(postId)), "assigned to the post");
         accepted(a, box, "rename", () -> guardAction(owner, near, noBoard, new GuardAction.Rename("Rex")));
         a.check(near.getCustomName().getString().equals("Rex"), "renamed");
@@ -572,9 +572,9 @@ public final class NetworkGameTests {
         refused(a, ranklessBox, ORDER + "denied", "no rank, someone else's guard", () -> guardAction(rankless, mine, noBoard, new GuardAction.Stay()));
         refused(a, rivalBox, ORDER + "denied", "ranked but not trusted", () -> guardAction(rival, mine, noBoard, new GuardAction.Stay()));
         refused(a, ranklessBox, ORDER + "denied", "no rank, full order", () -> guardAction(rankless, mine, noBoard, new GuardAction.Release()));
-        refused(a, box, NET + "foreign_territory", "territory of another settlement", () -> guardAction(owner, mine, noBoard, new GuardAction.Assign(foreign.id(), GuardRole.AREA, Optional.empty())));
-        refused(a, box, NET + "unknown_territory", "unknown territory", () -> guardAction(owner, mine, noBoard, new GuardAction.Assign(UUID.randomUUID(), GuardRole.AREA, Optional.empty())));
-        refused(a, box, ORDER + "bad_post", "post of no territory", () -> guardAction(owner, mine, noBoard, new GuardAction.Assign(territory.id(), GuardRole.POST, Optional.of(UUID.randomUUID()))));
+        refused(a, box, NET + "foreign_territory", "territory of another settlement", () -> guardAction(owner, mine, noBoard, new GuardAction.Assign(foreign.id(), GuardRole.AREA, Optional.empty(), Optional.empty())));
+        refused(a, box, NET + "unknown_territory", "unknown territory", () -> guardAction(owner, mine, noBoard, new GuardAction.Assign(UUID.randomUUID(), GuardRole.AREA, Optional.empty(), Optional.empty())));
+        refused(a, box, ORDER + "bad_post", "post of no territory", () -> guardAction(owner, mine, noBoard, new GuardAction.Assign(territory.id(), GuardRole.POST, Optional.of(UUID.randomUUID()), Optional.empty())));
         refused(a, box, ORDER + "bad_name", "overlong guard name", () -> guardAction(owner, mine, noBoard, new GuardAction.Rename("g".repeat(40))));
         a.check(duty(mine).equals(before) && mine.getCustomName() == null, "refused orders changed nothing");
 
@@ -608,8 +608,8 @@ public final class NetworkGameTests {
         });
         refused(a, box, NET + "no_board", "board action with a position that holds no board", () -> guardAction(owner, listed, Optional.of(a.at(1, 1)), new GuardAction.Stay()));
         refused(a, box, NET + "foreign_territory", "board assign with a foreign territory", () -> guardAction(owner, listed, Optional.of(board),
-                new GuardAction.Assign(foreign.id(), GuardRole.AREA, Optional.empty())));
-        accepted(a, box, "board assign", () -> guardAction(owner, listed, Optional.of(board), new GuardAction.Assign(territory.id(), GuardRole.AREA, Optional.empty())));
+                new GuardAction.Assign(foreign.id(), GuardRole.AREA, Optional.empty(), Optional.empty())));
+        accepted(a, box, "board assign", () -> guardAction(owner, listed, Optional.of(board), new GuardAction.Assign(territory.id(), GuardRole.AREA, Optional.empty(), Optional.empty())));
         a.check(duty(listed).role() == GuardRole.AREA, "board assign");
         a.succeed();
     }
@@ -686,12 +686,12 @@ public final class NetworkGameTests {
                 new GuardAction.Assign(id, GuardRole.PATROL, Optional.empty(), Optional.of(r1))));
         a.check(duty(other).role() == GuardRole.PATROL && duty(other).routeId().equals(Optional.of(r1)), "guard walks route 1");
         accepted(a, box, "assign patrol without a route", () -> guardAction(owner, other, Optional.empty(),
-                new GuardAction.Assign(id, GuardRole.PATROL, Optional.empty())));
+                new GuardAction.Assign(id, GuardRole.PATROL, Optional.empty(), Optional.empty())));
         a.check(duty(other).routeId().isEmpty(), "no route chosen: the first one");
         accepted(a, box, "assign the route again", () -> guardAction(owner, other, Optional.empty(),
                 new GuardAction.Assign(id, GuardRole.PATROL, Optional.empty(), Optional.of(r1))));
         accepted(a, box, "an area order clears the route", () -> guardAction(owner, walker, Optional.empty(),
-                new GuardAction.Assign(id, GuardRole.AREA, Optional.empty())));
+                new GuardAction.Assign(id, GuardRole.AREA, Optional.empty(), Optional.empty())));
         a.check(duty(walker).routeId().isEmpty(), "area guard has no route");
         accepted(a, box, "assign route 2 again", () -> orders(owner, id, new OrdersAction.AssignRoute(walker.getUUID(), r2)));
 

@@ -18,11 +18,7 @@ public sealed interface GuardAction {
     record SetHome() implements GuardAction {}
 
     /** {@code route} is only valid with PATROL; empty means the territory's first route. */
-    record Assign(UUID territory, GuardRole role, Optional<UUID> post, Optional<UUID> route) implements GuardAction {
-        public Assign(UUID territory, GuardRole role, Optional<UUID> post) {
-            this(territory, role, post, Optional.empty());
-        }
-    }
+    record Assign(UUID territory, GuardRole role, Optional<UUID> post, Optional<UUID> route) implements GuardAction {}
 
     record Rename(String name) implements GuardAction {}
 

@@ -5,6 +5,8 @@ import io.github.linusx1402.garrison.client.screen.Theme;
 import io.github.linusx1402.garrison.client.screen.widget.Swatch;
 import io.github.linusx1402.garrison.model.AreaEntry;
 import io.github.linusx1402.garrison.model.CircleArea;
+import io.github.linusx1402.garrison.client.orders.DisplayNames;
+import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.RectArea;
 import io.github.linusx1402.garrison.network.TerritoryEntry;
@@ -216,7 +218,7 @@ public final class TerritoryMapWidget extends AbstractWidget {
             box.include(b[3], b[5]);
         }
         for (Post p : t.posts()) box.include(p.pos().getX(), p.pos().getZ());
-        for (BlockPos p : t.patrol()) box.include(p.getX(), p.getZ());
+        for (PatrolRoute r : t.routes()) for (BlockPos p : r.points()) box.include(p.getX(), p.getZ());
     }
 
     /**
@@ -255,24 +257,30 @@ public final class TerritoryMapWidget extends AbstractWidget {
         int routeDark = top ? TerritoryColours.OUTLINE : TerritoryColours.withAlpha(TerritoryColours.OUTLINE, DIM_ALPHA);
         float alpha = top ? 1.0F : DIM_ALPHA / 255.0F;
         for (AreaEntry entry : t.areas()) area(g, entry, fill, top ? colour : TerritoryColours.withAlpha(colour, 0xCC), dark);
-        List<BlockPos> patrol = t.patrol();
-        // Solid route drawn through masks, so a translucent (dim) route has the same alpha along its whole length.
+        // Solid routes drawn through masks, so a translucent (dim) route has the same alpha along its whole length.
         boolean[] core = new boolean[in * in];
         boolean[] edge = new boolean[in * in];
-        for (int i = 1; i < patrol.size(); i++) {
-            BlockPos a = patrol.get(i - 1);
-            BlockPos b = patrol.get(i);
-            int x0 = screenX(a.getX() + 0.5);
-            int z0 = screenZ(a.getZ() + 0.5);
-            int x1 = screenX(b.getX() + 0.5);
-            int z1 = screenZ(b.getZ() + 0.5);
-            route(core, in, ix, iy, x0, z0, x1, z1, top ? -1 : 0, top ? 2 : 2);
-            route(edge, in, ix, iy, x0, z0, x1, z1, top ? -2 : -1, top ? 3 : 3);
+        for (PatrolRoute r : t.routes()) {
+            List<BlockPos> pts = r.points();
+            for (int i = 1; i < pts.size(); i++) segment(core, edge, pts.get(i - 1), pts.get(i), top);
+            // The finish: the last point links back to the join point.
+            if (r.join().isPresent() && pts.size() >= 2) segment(core, edge, pts.getLast(), pts.get(r.join().get()), top);
         }
         paint(g, edge, core, in, ix, iy, routeDark);
         paint(g, core, null, in, ix, iy, top ? colour : TerritoryColours.withAlpha(colour, DIM_ALPHA));
-        for (BlockPos p : patrol) sprite(g, Theme.MAP_PATROL, p.getX() + 0.5, p.getZ() + 0.5, top ? 5 : 4, alpha);
+        for (PatrolRoute r : t.routes()) {
+            for (BlockPos p : r.points()) sprite(g, Theme.MAP_PATROL, p.getX() + 0.5, p.getZ() + 0.5, top ? 5 : 4, alpha);
+        }
         for (Post p : t.posts()) sprite(g, Theme.MAP_POST, p.pos().getX() + 0.5, p.pos().getZ() + 0.5, 7, alpha);
+    }
+
+    private void segment(boolean[] core, boolean[] edge, BlockPos a, BlockPos b, boolean top) {
+        int x0 = screenX(a.getX() + 0.5);
+        int z0 = screenZ(a.getZ() + 0.5);
+        int x1 = screenX(b.getX() + 0.5);
+        int z1 = screenZ(b.getZ() + 0.5);
+        route(core, in, ix, iy, x0, z0, x1, z1, top ? -1 : 0, 2);
+        route(edge, in, ix, iy, x0, z0, x1, z1, top ? -2 : -1, 3);
     }
 
     /**
@@ -420,13 +428,19 @@ public final class TerritoryMapWidget extends AbstractWidget {
         for (int i : order) {
             var t = territories.get(i).territory();
             Component name = Component.literal(t.name());
-            for (Post p : t.posts()) {
+            for (int n = 0; n < t.posts().size(); n++) {
+                Post p = t.posts().get(n);
                 if (near(mx, my, p.pos())) {
-                    return List.of(name, Component.translatable(K + "tip.post", p.pos().getX(), p.pos().getY(), p.pos().getZ()));
+                    return List.of(name, Component.translatable(K + "tip.post", DisplayNames.post(p.name(), n), p.pos().getX(), p.pos().getY(), p.pos().getZ()));
                 }
             }
-            for (int k = 0; k < t.patrol().size(); k++) {
-                if (near(mx, my, t.patrol().get(k))) return List.of(name, Component.translatable(K + "tip.patrol", k + 1, t.patrol().size()));
+            for (int n = 0; n < t.routes().size(); n++) {
+                PatrolRoute r = t.routes().get(n);
+                for (int k = 0; k < r.points().size(); k++) {
+                    if (near(mx, my, r.points().get(k))) {
+                        return List.of(name, Component.translatable(K + "tip.patrol", DisplayNames.route(r.name(), n), k + 1, r.points().size()));
+                    }
+                }
             }
         }
         int blockX = view.blockX((mx - ix) / (double) in);
