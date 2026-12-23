@@ -22,16 +22,104 @@ The id of a file is its path without `loot_table/` and `.json`, for example
 
 ## What is already wired
 
-`tools/structures/GenStructures.java` gives every chest of a building the loot table of its type (`CHEST_LOOT` near
-`write()`), unless the chest already has its own `LootTable` or items (from a hand build). Barrels stay empty
-decoration. Today: barracks 2 chests, guard tower 1 chest (ground floor), armoury 2 chests. The three starter tables
-above are deliberately modest (food, arrows, iron, a small chance of one piece of gear).
+### Chests and barrels: native loot tables
 
-To change the loot, edit the JSON and rebuild (or `/reload` in a running dev game after `./gradlew processResources`).
-No regeneration of the templates is needed, because the chest only stores the table's id.
+The importer (`tools/structures/GenStructures.java --import`, see [Changing the loot or a building](#changing-the-loot-or-a-building))
+strips every item from the chests and barrels of the saved buildings and gives each one a `LootTable` by rule (type,
+floor and style; the coordinates do not matter). "Upper floor" means template `y >= jigsawY + 3`.
 
-To give barrels loot as well, or a different table to one chest, change `assignLoot()` in the generator (for example
-match `minecraft:barrel` too, or look at the coordinates) and run `java tools/structures/GenStructures.java`.
+| Container | Table (`guardvillagersgarrison:` ...) |
+|---|---|
+| chest or trapped chest, any building | `chests/village/<style>/<type>` |
+| barrel, barracks, upper floor (loft) | `barrels/village/<style>/barracks_loft` |
+| barrel, barracks, ground floor | `barrels/village/<style>/barracks` (no template has one today) |
+| barrel, guard tower | `barrels/village/<style>/guard_tower` |
+| barrel, armoury | `barrels/village/<style>/armoury` |
+
+`<style>` is `plains`, `desert`, `savanna`, `taiga` or `snowy`; `<type>` is `barracks`, `guard_tower` or `armoury`.
+A container is filled the vanilla way when a player first opens it.
+
+**Wrappers, bases and addons.** The 35 per-style tables above are thin wrappers written by
+`tools/loot/GenLootTables.java` (`java tools/loot/GenLootTables.java` in the repository root; idempotent). Each wrapper
+has up to three pools:
+
+1. `loot_table` → the base table of the container kind: `chests/village/{barracks,guard_tower,armoury}.json`
+   (hand-written, kept so unopened chests of old worlds keep working) or
+   `barrels/village/{barracks_loft,barracks,guard_tower,armoury}.json` (generated);
+2. `loot_table` → `village/tipped_arrows/<style>`, against empty: chests 40%, guard tower and armoury barrels 20%,
+   barracks barrels 0% (`ARROW_CHANCE` in the generator);
+3. snowy only: `loot_table` → `village/snowy_extras` (ice balls, snowballs, ice), 35% (`SNOWY_EXTRAS_CHANCE`).
+
+To change what a kind of container holds, edit its base table or the addon. To change the arrow or snowy chances, edit
+the generator and run it again. In short: barracks chests hold food, arrows, wool and a little gear; guard tower chests
+arrows, bread, string and sometimes a bow, crossbow or spyglass; armoury chests iron, coal, leather, arrows and a chance
+of a weapon or chainmail piece. Barracks lofts hold the user's list (wheat, bread, string, potatoes, poisonous potatoes,
+carrots, leather, wool, a candle); tower barrels arrows, flint, feathers, sticks, string, bread, rarely a lantern or a
+spyglass; armoury barrels iron nuggets, coal, flint, sticks, leather, feathers, iron and copper ingots. The loot stays
+modest: these are village buildings, not dungeons.
+
+**Tipped arrows per style** (1 roll, 2 to 6 arrows): vanilla where a vanilla archer of that biome exists, proposals for
+the rest.
+
+| Style | Arrows (weights) | Source |
+|---|---|---|
+| snowy | Slowness | vanilla: the Stray shoots Slowness (`Stray.getArrow`) |
+| desert | Weakness | vanilla: the Parched, the desert skeleton, shoots Weakness (`Parched.getArrow`) |
+| taiga | Slowness 6, Poison 2 | proposal |
+| savanna | Weakness 6, Harming 2 | proposal |
+| plains | Slowness 4, Poison 4, Healing 1 | proposal |
+
+No vanilla mob shoots Freezing arrows in 26.4 (the Frostbite freezes in melee and throws ice balls), so snowy gets no
+Freezing arrows.
+
+**No torches** in any table of this mod. The GameTest `container_loot_no_torches` rolls every chest, barrel, addon,
+shelf and armour stand table 50 times and fails on a torch.
+
+### Shelves, chiseled bookshelves, armour stands and beds: the decor processor
+
+Shelves and chiseled bookshelves have no loot table support in 26.4, and armour stands and beds are no containers. So
+`worldgen/BuildingDecorProcessor` (structure processor `guardvillagersgarrison:building_decor`) decorates them while
+world generation places one of the 15 buildings. `SinglePoolElementSettingsMixin` appends it to the place settings of
+exactly these 15 templates (`guardvillagersgarrison:village/<style>/<type>`); streets and vanilla pieces never get it.
+The pure decisions (template match, seeds, bed colour, slots) are in `worldgen/BuildingDecor`.
+
+| What | Table or rule |
+|---|---|
+| `<wood>_shelf`, barracks | `shelves/village/barracks` (weapons, arrows, a shield); snowy barracks: `shelves/village/barracks_snowy` (cod, salmon, cooked fish) |
+| `<wood>_shelf`, armoury | `shelves/village/armoury` (swords, crossbows, rarely a healing, strength or swiftness potion) |
+| `<wood>_shelf`, guard tower | `shelves/village/guard_tower` (arrows, bread, lantern, map, spyglass; mostly empty) |
+| chiseled bookshelf | `shelves/village/chiseled_bookshelf`: 6 rolls of empty, book, writable book and level 1 enchanted books (Sharpness, Smite, Unbreaking, Protection, Quick Charge, Piercing, Lunge, Power, Projectile Protection) |
+| armour stand | `equipment/village/armour_stand`: one pool per slot (head, chest, legs, feet) of empty 10, leather 8, copper 5, golden 3, chainmail 3, iron 2 |
+| coloured bed | the bed palette below |
+
+- Shelves: up to 3 stacks in random distinct slots. Empty rolls leave slots empty, so some shelves stay empty.
+- Chiseled bookshelves: only items of `#minecraft:bookshelf_books`, one per slot; every `slot_N_occupied` block state
+  is set to exactly the filled slots.
+- Armour stands: only stands without their own gear; the result goes into the stand's `equipment` map. Some stay bare.
+- Every roll uses the `minecraft:chest` context with `ORIGIN` and is seeded from the world seed and the block's (or the
+  stand's) position, so a building looks the same in every chunk call that places a part of it.
+- Nothing here may break world generation: on any error the block or entity is left as it was and the log says
+  `Garrison building decor failed` or `Garrison armour stand decor failed`.
+
+**Bed palettes.** One roll per building, seeded from the world seed and the piece's origin, so both halves of a bed agree
+even when they land in different chunks. 50% keep the template's colours; otherwise every coloured bed of the building
+gets one colour from the style's palette that the template does not already use. `minecraft:straw_bed` never changes.
+
+| Style | Palette (read from the vanilla village houses of that style) |
+|---|---|
+| plains | white, yellow |
+| desert | lime, green, cyan |
+| savanna | orange, red |
+| taiga | purple, blue |
+| snowy | blue, white, red |
+
+### Changing the loot or a building
+
+- Loot only: edit the JSON (or the generator, then run it) and rebuild, or `/reload` in a running dev game after
+  `./gradlew processResources`. The templates only store the table ids, so no reimport is needed.
+- A building: edit it in the test world and reimport, see [Editing a building](test-world.md#editing-a-building).
+- In-game check of everything on this page: `/garrisondev lootcheck` with `LootCheckDriver`, see
+  [Checking the loot and decor](test-world.md#checking-the-loot-and-decor).
 
 ## The JSON format (26.x)
 
@@ -81,10 +169,9 @@ You can also reuse a vanilla table directly: set the chest's tag to `minecraft:c
   Do not open the chest afterwards before saving the structure, or it gets filled and loses the tag.
 - To check a table without a chest: `/loot give @s loot guardvillagersgarrison:chests/village/armoury`, or spawn a
   test chest: `/setblock ~ ~ ~ chest{LootTable:"guardvillagersgarrison:chests/village/armoury"}`.
-- In a hand build that you save with a structure block and copy to `tools/structures/hand_built/`, a chest that
-  already has a `LootTable` keeps it; the generator only fills in chests without one. A chest that was opened (and so
-  filled) is saved with its items, and the generator keeps those items; empty it before saving, then the generator
-  sets the loot table again.
+- Chests and barrels in a saved building need no table set by hand: the importer strips their items (opened or not)
+  and sets the table by rule (see above). Shelves and chiseled bookshelves are emptied on import; the decor processor
+  fills them at worldgen.
 
 ## Related: guard equipment tables
 
