@@ -19,6 +19,19 @@ public sealed interface Removal {
 
     record OfArea(AreaEntry entry) implements Removal {}
 
+    /** The whole route, when sneaking over one of its points in Remove mode. */
+    record OfRoute(UUID route) implements Removal {}
+
+    /** The route point the crosshair block means (the point's floor or the point's own block), or null. */
+    static @Nullable OfPatrolPoint findPoint(Territory territory, int x, int y, int z) {
+        for (PatrolRoute route : territory.routes()) {
+            for (int i = 0; i < route.points().size(); i++) {
+                if (aims(route.points().get(i), x, y, z)) return new OfPatrolPoint(route.id(), i, route.points().get(i));
+            }
+        }
+        return null;
+    }
+
     /** {@code block} is the block the crosshair hit; points stand on top of it, so one above also matches. */
     static @Nullable Removal find(Territory territory, int x, int y, int z) {
         for (Post post : territory.posts()) {

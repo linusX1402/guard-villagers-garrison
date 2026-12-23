@@ -5,6 +5,11 @@ import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.network.ClientHooks;
 import io.github.linusx1402.garrison.registry.ModItems;
 import java.util.List;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Player;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import tallestegg.guardvillagers.common.entities.Guard;
 import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -59,6 +64,19 @@ public final class OrdersEvents {
             event.setCanceled(true);
             event.setSwingHand(false);
         }
+    }
+
+    /**
+     * Right-click on a guard with the scroll in the main hand (the server still does its assignment): the client
+     * remembers the guard, so the next click on a route point sends it there. Runs before the server gesture handler.
+     */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    static void onGuardInteract(PlayerInteractEvent.EntityInteract event) {
+        if (!event.getLevel().isClientSide() || event.getHand() != InteractionHand.MAIN_HAND) return;
+        if (!(event.getTarget() instanceof Guard guard)) return;
+        Player player = event.getEntity();
+        if (player.isShiftKeyDown() || !player.getMainHandItem().is(ModItems.ORDERS_SCROLL.get())) return;
+        OrdersClient.INSTANCE.onGuardClicked(guard.getUUID());
     }
 
     /** Keeps the standable cache warm, only while a ready scroll is held; drops it when the scroll goes away. */

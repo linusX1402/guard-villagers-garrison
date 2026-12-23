@@ -163,4 +163,61 @@ class SelectionStateTest {
         assertTrue(s.cancel());
         assertFalse(s.cancel());
     }
+
+    @Test
+    void routePointSelectsAndDeselects() {
+        SelectionState s = new SelectionState();
+        UUID route = UUID.randomUUID();
+        assertFalse(s.hasRouteSelection());
+        s.selectPoint(route, 3, 64, -5);
+        assertTrue(s.hasRouteSelection());
+        assertTrue(s.isSelected(route, 3, 64, -5));
+        assertFalse(s.isSelected(route, 3, 64, -4));
+        assertFalse(s.isSelected(UUID.randomUUID(), 3, 64, -5));
+        assertTrue(s.clearRouteSelection());
+        assertFalse(s.clearRouteSelection());
+        assertNull(s.routeId());
+    }
+
+    @Test
+    void modeAndContextChangesClearRouteSelectionAndGuard() {
+        SelectionState s = new SelectionState();
+        s.updateContext(ctx(T1, "overworld", 0));
+        s.setMode(OrdersMode.PATROL);
+        s.selectPoint(UUID.randomUUID(), 1, 2, 3);
+        s.rememberGuard(UUID.randomUUID(), 0);
+        s.setMode(OrdersMode.PATROL);
+        assertTrue(s.hasRouteSelection());
+        assertNotNull(s.guard(1));
+        s.updateContext(ctx(T1, "overworld", 0));
+        assertTrue(s.hasRouteSelection());
+        s.updateContext(ctx(T1, "overworld", 1));
+        assertFalse(s.hasRouteSelection());
+        assertNull(s.guard(1));
+
+        s.selectPoint(UUID.randomUUID(), 1, 2, 3);
+        s.rememberGuard(UUID.randomUUID(), 0);
+        s.cycleMode(1);
+        assertFalse(s.hasRouteSelection());
+        assertNull(s.guard(1));
+
+        s.selectPoint(UUID.randomUUID(), 1, 2, 3);
+        s.updateContext(null);
+        assertFalse(s.hasRouteSelection());
+    }
+
+    @Test
+    void rememberedGuardExpiresAfter600Ticks() {
+        SelectionState s = new SelectionState();
+        UUID guard = UUID.randomUUID();
+        s.rememberGuard(guard, 100);
+        assertEquals(guard, s.guard(100));
+        assertEquals(guard, s.guard(699));
+        assertNull(s.guard(700));
+        assertNull(s.guard(701));
+        s.rememberGuard(guard, 1000);
+        assertTrue(s.forgetGuard());
+        assertFalse(s.forgetGuard());
+        assertNull(s.guard(1001));
+    }
 }

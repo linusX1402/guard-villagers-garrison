@@ -21,6 +21,8 @@ public final class PreviewBuilder {
     public static final int RED_FILL = 0x40FF4545;
     public static final int BLUE = 0xFF58A6FF;
     public static final int BLUE_FILL = 0x4058A6FF;
+    public static final int BRIGHT = 0xFFB8FFC2;
+    public static final int BRIGHT_FILL = 0x30B8FFC2;
     public static final int HIGHLIGHT = 0xFFFFFFFF;
     public static final int HIGHLIGHT_FILL = 0x50FFFFFF;
 
@@ -91,6 +93,13 @@ public final class PreviewBuilder {
         } else if (n >= 3) {
             leg(scene, pts.get(n - 1), pts.get(0), dim(line, 0.45));
         }
+    }
+
+    /** Insert preview: the new point's box, a leg from the selected point to it, and one on to the next point when there is one. */
+    public static void insertion(Scene scene, BlockPos from, BlockPos spot, @org.jetbrains.annotations.Nullable BlockPos next, int line, int fill) {
+        point(scene, spot, line, fill);
+        leg(scene, from, spot, line);
+        if (next != null) leg(scene, spot, next, line);
     }
 
     private static void leg(Scene scene, BlockPos p, BlockPos q, int argb) {

@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.client.orders;
 
 import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.model.AreaEntry;
+import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Territory;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
@@ -69,6 +70,20 @@ final class PreviewScenes {
         }
         add(out, active, true, used, gen, now, px, py, pz);
 
+        OrdersClient.SelectedPoint selected = OrdersClient.INSTANCE.selectedPoint(active);
+        if (selected != null) {
+            // The selected route over its normal look, brighter, with the selected point in blue.
+            Scene s = new Scene();
+            PreviewBuilder.route(s, selected.route(), PreviewBuilder.BRIGHT, PreviewBuilder.BRIGHT_FILL, px, py, pz);
+            PreviewBuilder.point(s, selected.pos(), PreviewBuilder.BLUE, PreviewBuilder.BLUE_FILL);
+            out.add(s);
+        }
+        if (OrdersClient.INSTANCE.guardPending() && eval.point() != null && state.mode() != OrdersMode.PATROL && state.mode() != OrdersMode.REMOVE) {
+            Scene s = new Scene();
+            PreviewBuilder.point(s, eval.point().pos(), PreviewBuilder.HIGHLIGHT, PreviewBuilder.HIGHLIGHT_FILL);
+            out.add(s);
+        }
+
         boolean bad = eval.invalid().isPresent();
         int line = bad ? PreviewBuilder.RED : PreviewBuilder.YELLOW;
         int fill = bad ? PreviewBuilder.RED_FILL : PreviewBuilder.YELLOW_FILL;
@@ -94,16 +109,32 @@ final class PreviewScenes {
                 }
             }
             case PATROL -> {
-                if (eval.spot() != null) {
-                    Scene s = new Scene();
-                    PreviewBuilder.point(s, eval.spot(), line, fill);
+                Scene s = new Scene();
+                if (eval.point() != null) {
+                    PreviewBuilder.point(s, eval.point().pos(), PreviewBuilder.HIGHLIGHT, PreviewBuilder.HIGHLIGHT_FILL);
+                    out.add(s);
+                } else if (eval.spot() != null) {
+                    OrdersClient.SelectedPoint sel = OrdersClient.INSTANCE.selectedPoint(active);
+                    if (sel == null) {
+                        PreviewBuilder.point(s, eval.spot(), line, fill);
+                    } else {
+                        var pts = sel.route().points();
+                        PreviewBuilder.insertion(s, sel.pos(), eval.spot(), sel.index() + 1 < pts.size() ? pts.get(sel.index() + 1) : null, line, fill);
+                    }
                     out.add(s);
                 }
             }
             case REMOVE -> {
                 Removal removal = eval.removal();
                 Scene s = new Scene();
-                if (removal instanceof Removal.OfArea a) {
+                if (removal instanceof Removal.OfRoute r) {
+                    for (PatrolRoute route : active.routes()) {
+                        if (route.id().equals(r.route())) {
+                            PreviewBuilder.route(s, route, PreviewBuilder.HIGHLIGHT, PreviewBuilder.HIGHLIGHT_FILL, px, py, pz);
+                        }
+                    }
+                    out.add(s);
+                } else if (removal instanceof Removal.OfArea a) {
                     out.add(hoverScene(a.entry().area(), gen));
                 } else if (removal instanceof Removal.OfPost p) {
                     PreviewBuilder.post(s, p.post().pos(), PreviewBuilder.HIGHLIGHT, PreviewBuilder.HIGHLIGHT_FILL);

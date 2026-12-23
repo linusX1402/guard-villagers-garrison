@@ -6,6 +6,9 @@ import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
 import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.model.CircleArea;
 import io.github.linusx1402.garrison.model.Limits;
+import io.github.linusx1402.garrison.model.Names;
+import io.github.linusx1402.garrison.model.PatrolRoute;
+import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.RectArea;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.network.ActionResultPayload;
@@ -63,10 +66,21 @@ public final class OrdersClient implements ClientListener {
     private long flashUntil;
     private long awaitingUntil;
     private boolean awaitingArea;
-    private int outstanding;
+    /** One entry per click sent and not yet answered, oldest first; the consumer runs when the server says it worked. */
+    private final java.util.ArrayDeque<java.util.function.Consumer<ActionResultPayload>> answers = new java.util.ArrayDeque<>();
     private @Nullable Area tickArea;
+    /** First point of a route we started and are waiting to see in the synced territory. */
+    private @Nullable BlockPos startAt;
+    private long startUntil;
+    /** A selection set from an answer may predate the territory sync that contains it. */
+    private long selectionGraceUntil;
 
     private OrdersClient() {}
+
+    /** A guard was right-clicked with the scroll and has not been sent anywhere yet. */
+    boolean guardPending() {
+        return state.guard(tick) != null;
+    }
 
     // ---- what the player holds ----------------------------------------------------------------------------
 
@@ -102,7 +116,28 @@ public final class OrdersClient implements ClientListener {
 
     /** The aimed-at block, the shape or point the mode would make there, and whether the client thinks it is fine. */
     public record Eval(Held held, @Nullable BlockHitResult hit, @Nullable Area area, @Nullable BlockPos spot,
-                       @Nullable Removal removal, Optional<String> invalid) {}
+                       @Nullable Removal removal, Optional<String> invalid, @Nullable Removal.OfPatrolPoint point) {}
+
+    /** The selected route and point resolved against the synced territory. */
+    public record SelectedPoint(PatrolRoute route, int index) {
+        public BlockPos pos() {
+            return route.points().get(index);
+        }
+    }
+
+    /** The selection looked up in the territory; null when nothing is selected or the route or block is gone. */
+    public @Nullable SelectedPoint selectedPoint(Territory territory) {
+        UUID id = state.routeId();
+        if (id == null) return null;
+        for (PatrolRoute route : territory.routes()) {
+            if (!route.id().equals(id)) continue;
+            for (int i = 0; i < route.points().size(); i++) {
+                BlockPos p = route.points().get(i);
+                if (p.getX() == state.pointX() && p.getY() == state.pointY() && p.getZ() == state.pointZ()) return new SelectedPoint(route, i);
+            }
+        }
+        return null;
+    }
 
     public @Nullable BlockHitResult pick(float partial) {
         LocalPlayer player = Minecraft.getInstance().player;
@@ -119,6 +154,7 @@ public final class OrdersClient implements ClientListener {
         ClientLevel level = mc.level;
         BlockPos at = mc.player.blockPosition();
         Territory territory = held.active();
+        Removal.OfPatrolPoint point = block == null ? null : Removal.findPoint(territory, block.getX(), block.getY(), block.getZ());
         switch (state.mode()) {
             case RECTANGLE, CIRCLE -> {
                 Area area = null;
@@ -129,26 +165,31 @@ public final class OrdersClient implements ClientListener {
                 }
                 Optional<String> invalid = area == null ? Optional.empty()
                         : ClientChecks.checkArea(area, territory.areas().size(), at.getX(), at.getY(), at.getZ(), level.getMinY(), level.getMaxY());
-                return new Eval(held, hit, area, null, null, invalid);
+                return new Eval(held, hit, area, null, null, invalid, point);
             }
             case POST, PATROL -> {
-                if (block == null) return new Eval(held, hit, null, null, null, Optional.empty());
+                if (block == null) return new Eval(held, hit, null, null, null, Optional.empty(), point);
                 BlockPos spot = block.above();
                 boolean post = state.mode() == OrdersMode.POST;
-                Optional<String> invalid = ClientChecks.checkSpot(spot.getX(), spot.getY(), spot.getZ(),
-                        post ? territory.posts().size() : territory.patrol().size(),
-                        post ? Limits.POSTS_PER_TERRITORY : Limits.PATROL_POINTS,
+                SelectedPoint selected = post ? null : selectedPoint(territory);
+                int count = post ? territory.posts().size() : selected != null ? selected.route().points().size() : territory.routes().size();
+                int limit = post ? Limits.POSTS_PER_TERRITORY : selected != null ? Limits.PATROL_POINTS : Limits.ROUTES_PER_TERRITORY;
+                Optional<String> invalid = ClientChecks.checkSpot(spot.getX(), spot.getY(), spot.getZ(), count, limit,
                         Math.sqrt(mc.player.distanceToSqr(spot.getX() + 0.5, spot.getY() + 0.5, spot.getZ() + 0.5)),
                         level.getMinY(), level.getMaxY());
                 if (invalid.isEmpty()) invalid = standingRoom(level, spot);
                 if (invalid.isEmpty() && post && territory.posts().stream().anyMatch(p -> p.pos().equals(spot))) {
                     invalid = Optional.of("duplicate_spot");
                 }
-                return new Eval(held, hit, null, spot, null, invalid);
+                if (invalid.isEmpty() && selected != null && selected.route().points().contains(spot)) {
+                    invalid = Optional.of("duplicate_spot");
+                }
+                return new Eval(held, hit, null, spot, null, invalid, point);
             }
             case REMOVE -> {
                 Removal removal = block == null ? null : Removal.find(territory, block.getX(), block.getY(), block.getZ());
-                return new Eval(held, hit, null, null, removal, Optional.empty());
+                if (mc.player.isShiftKeyDown() && removal instanceof Removal.OfPatrolPoint p) removal = new Removal.OfRoute(p.route());
+                return new Eval(held, hit, null, null, removal, Optional.empty(), point);
             }
         }
         return null;
@@ -176,7 +217,12 @@ public final class OrdersClient implements ClientListener {
         state.updateContext(context);
         if (tick > awaitingUntil) {
             awaitingArea = false;
-            outstanding = 0;
+            answers.clear();
+        }
+        if (held == null || !held.ready()) {
+            startAt = null;
+        } else {
+            followRoutes(held.active());
         }
 
         if (held == null) {
@@ -196,6 +242,31 @@ public final class OrdersClient implements ClientListener {
         }
     }
 
+    /**
+     * Keeps the route selection honest against the synced territory: a started route is selected once it shows up, and a
+     * selection whose route or block is gone is dropped (unless a start or insert answer is still on its way).
+     */
+    private void followRoutes(Territory territory) {
+        BlockPos start = startAt;
+        if (start != null) {
+            if (tick > startUntil) {
+                startAt = null;
+            } else {
+                for (PatrolRoute route : territory.routes()) {
+                    if (!route.points().isEmpty() && route.points().get(0).equals(start)) {
+                        state.selectPoint(route.id(), start.getX(), start.getY(), start.getZ());
+                        startAt = null;
+                        break;
+                    }
+                }
+            }
+        }
+        if (state.hasRouteSelection() && startAt == null && answers.isEmpty() && tick > selectionGraceUntil
+                && selectedPoint(territory) == null) {
+            state.clearRouteSelection();
+        }
+    }
+
     /** The shape the aimed-at click would make, as of the last tick; the scan cache scans it first. */
     @Nullable Area candidateArea() {
         return tickArea;
@@ -204,6 +275,10 @@ public final class OrdersClient implements ClientListener {
     private Component status(Held held, @Nullable Eval eval) {
         if (!held.ready()) return Component.translatable("message.guardvillagersgarrison.orders.hint");
         Component mode = Component.translatable(state.mode().translationKey());
+        if (state.guard(tick) != null) {
+            return Component.translatable("message.guardvillagersgarrison.orders.status", mode,
+                    Component.translatable("message.guardvillagersgarrison.orders.status.guard_pending"));
+        }
         if (eval != null && eval.invalid().isPresent()) {
             return Component.translatable("message.guardvillagersgarrison.orders.invalid", mode,
                     Component.translatable("message.guardvillagersgarrison.territory." + eval.invalid().get())).withStyle(ChatFormatting.RED);
@@ -219,8 +294,8 @@ public final class OrdersClient implements ClientListener {
             case CIRCLE -> state.pending() ? Component.translatable(base + "circle_second", state.radius())
                     : Component.translatable(base + "circle_first", state.radius());
             case POST -> Component.translatable(base + "post");
-            case PATROL -> Component.translatable(base + "patrol", held.active().patrol().size() + 1);
-            case REMOVE -> removalText(eval == null ? null : eval.removal());
+            case PATROL -> patrolText(held.active(), eval);
+            case REMOVE -> removalText(held.active(), eval == null ? null : eval.removal());
         };
         if (state.mode().drawsArea()) {
             Area a = eval == null ? null : eval.area();
@@ -236,14 +311,36 @@ public final class OrdersClient implements ClientListener {
         return Component.translatable("message.guardvillagersgarrison.orders.status", mode, instruction);
     }
 
-    private static Component removalText(@Nullable Removal removal) {
+    private static Component removalText(Territory territory, @Nullable Removal removal) {
         String base = "message.guardvillagersgarrison.orders.status.";
         return switch (removal) {
             case null -> Component.translatable(base + "remove_none");
             case Removal.OfPost p -> Component.translatable(base + "remove_post");
             case Removal.OfPatrolPoint p -> Component.translatable(base + "remove_patrol", p.index() + 1);
+            case Removal.OfRoute r -> Component.translatable(base + "remove_route", routeName(territory, r.route()));
             case Removal.OfArea a -> Component.translatable(base + "remove_area");
         };
+    }
+
+    private Component patrolText(Territory territory, @Nullable Eval eval) {
+        String base = "message.guardvillagersgarrison.orders.status.";
+        if (eval != null && eval.point() != null) {
+            Removal.OfPatrolPoint p = eval.point();
+            return Component.translatable(base + "patrol_on_point", routeName(territory, p.route()), p.index() + 1);
+        }
+        SelectedPoint selected = selectedPoint(territory);
+        if (selected != null) {
+            return Component.translatable(base + "patrol_selected", routeName(territory, selected.route().id()), selected.index() + 1);
+        }
+        return Component.translatable(base + "patrol_new");
+    }
+
+    /** The route's display name ("Route n" when it has none). */
+    static String routeName(Territory territory, UUID route) {
+        for (int i = 0; i < territory.routes().size(); i++) {
+            if (territory.routes().get(i).id().equals(route)) return DisplayNames.route(territory.routes().get(i).name(), i);
+        }
+        return "?";
     }
 
     // ---- input ---------------------------------------------------------------------------------------------
@@ -274,17 +371,71 @@ public final class OrdersClient implements ClientListener {
                 && mc.level.getBlockState(hit.getBlockPos()).getBlock() instanceof GarrisonBoardBlock) {
             return false;
         }
-        if (sneaking) {
-            state.cancel();
-            return true;
-        }
         Eval eval = evaluate(partial);
         if (eval == null) return true;
+        Territory active = held.active();
+        UUID territory = active.id();
+        UUID guard = state.guard(tick);
+        Removal.OfPatrolPoint point = eval.point();
+        SelectedPoint selected = selectedPoint(active);
+        boolean aimedSelected = point != null && state.isSelected(point.route(), point.pos().getX(), point.pos().getY(), point.pos().getZ());
+        PatrolClicks.Kind kind = PatrolClicks.decide(state.mode(), sneaking, point != null, aimedSelected,
+                state.hasRouteSelection(), guard != null, point == null && eval.spot() != null);
+        if (kind == PatrolClicks.Kind.INSERT && selected == null) {
+            // The selected point vanished since the last tick: start a route instead.
+            state.clearRouteSelection();
+            kind = PatrolClicks.Kind.START_ROUTE;
+        }
+        String lang = "message.guardvillagersgarrison.";
+        switch (kind) {
+            case CLEAR -> {
+                state.clearAll();
+                return true;
+            }
+            case ASSIGN -> {
+                sent(false, result -> flash(result.message().copy().withStyle(ChatFormatting.GREEN)));
+                ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.AssignRoute(guard, point.route())));
+                state.forgetGuard();
+                return true;
+            }
+            case SELECT -> {
+                state.selectPoint(point.route(), point.pos().getX(), point.pos().getY(), point.pos().getZ());
+                return true;
+            }
+            case DESELECT -> {
+                state.clearRouteSelection();
+                return true;
+            }
+            case FINISH -> {
+                int size = 0;
+                for (PatrolRoute r : active.routes()) if (r.id().equals(point.route())) size = r.points().size();
+                if (size < 2) {
+                    flash(Component.translatable(lang + "territory.patrol_too_short").withStyle(ChatFormatting.RED));
+                    return true;
+                }
+                String routeName = routeName(active, point.route());
+                int number = point.index() + 1;
+                sent(false, result -> flash(Component.translatable(lang + "orders.route_finished", routeName, number)));
+                ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.FinishRoute(point.route(), point.index(), point.pos())));
+                state.clearRouteSelection();
+                return true;
+            }
+            case REMOVE_POINT -> {
+                sent(false);
+                ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.RemoveRoutePoint(point.route(), point.index(), point.pos())));
+                return true;
+            }
+            case REMOVE_ROUTE -> {
+                sent(false);
+                ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.RemoveRoute(point.route())));
+                return true;
+            }
+            case OTHER, START_ROUTE, INSERT -> {}
+        }
         if (eval.invalid().isPresent()) {
-            flash(Component.translatable("message.guardvillagersgarrison.territory." + eval.invalid().get()).withStyle(ChatFormatting.RED));
+            flash(Component.translatable(lang + "territory." + eval.invalid().get()).withStyle(ChatFormatting.RED));
             return true;
         }
-        UUID territory = held.active().id();
         switch (state.mode()) {
             case RECTANGLE, CIRCLE -> {
                 if (hit == null && !(state.pending() && state.mode() == OrdersMode.CIRCLE)) {
@@ -301,8 +452,8 @@ public final class OrdersClient implements ClientListener {
                 else {
                     // The spot is the one clicked; it is not looked at again once the prompt closes.
                     BlockPos spot = eval.spot().immutable();
-                    int number = held.active().posts().size() + 1;
-                    mc.gui.setScreen(new NameScreen(Component.translatable("message.guardvillagersgarrison.orders.name_post"), "Post " + number, name -> {
+                    String initial = Names.lowestFree("Post", active.posts().stream().map(Post::name).toList());
+                    mc.gui.setScreen(new NameScreen(Component.translatable("message.guardvillagersgarrison.orders.name_post"), initial, name -> {
                         sent(false);
                         ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.AddPost(spot, name)));
                     }));
@@ -310,17 +461,34 @@ public final class OrdersClient implements ClientListener {
             }
             case PATROL -> {
                 if (eval.spot() == null) flash(Component.translatable("message.guardvillagersgarrison.orders.aim"));
-                else {
-                    sent(false);
-                    ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.StartRoute("", eval.spot())));
+                else if (kind == PatrolClicks.Kind.INSERT) {
+                    BlockPos spot = eval.spot().immutable();
+                    UUID route = selected.route().id();
+                    sent(false, result -> {
+                        state.selectPoint(route, spot.getX(), spot.getY(), spot.getZ());
+                        selectionGraceUntil = tick + AWAIT_TICKS;
+                    });
+                    ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory,
+                            new OrdersAction.InsertRoutePoint(route, selected.index(), selected.pos(), spot)));
+                } else {
+                    BlockPos spot = eval.spot().immutable();
+                    String initial = Names.lowestFree("Route", active.routes().stream().map(PatrolRoute::name).toList());
+                    mc.gui.setScreen(new NameScreen(Component.translatable("message.guardvillagersgarrison.orders.name_route"), initial, name -> {
+                        sent(false, result -> {
+                            startAt = spot;
+                            startUntil = tick + AWAIT_TICKS;
+                        });
+                        ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.StartRoute(name, spot)));
+                    }));
                 }
             }
             case REMOVE -> {
                 OrdersAction action = switch (eval.removal()) {
                     case null -> null;
                     case Removal.OfPost p -> new OrdersAction.RemovePost(p.post().id());
-                    case Removal.OfPatrolPoint p -> new OrdersAction.RemoveRoutePoint(p.route(), p.index(), p.pos());
                     case Removal.OfArea a -> new OrdersAction.RemoveArea(a.entry().id());
+                    case Removal.OfPatrolPoint p -> null;
+                    case Removal.OfRoute r -> null;
                 };
                 if (action == null) flash(Component.translatable("message.guardvillagersgarrison.orders.nothing_there"));
                 else {
@@ -330,6 +498,13 @@ public final class OrdersClient implements ClientListener {
             }
         }
         return true;
+    }
+
+    /** A guard was right-clicked with the scroll: it waits for a route point click. */
+    void onGuardClicked(UUID guard) {
+        Held held = held();
+        if (held == null || !held.ready()) return;
+        state.rememberGuard(guard, tick);
     }
 
     /** The rename key: the aimed post or route point of the active territory gets a name prompt. */
@@ -368,7 +543,11 @@ public final class OrdersClient implements ClientListener {
     }
 
     private void sent(boolean area) {
-        outstanding++;
+        sent(area, result -> {});
+    }
+
+    private void sent(boolean area, java.util.function.Consumer<ActionResultPayload> onSuccess) {
+        answers.add(onSuccess);
         awaitingArea = area;
         awaitingUntil = tick + AWAIT_TICKS;
     }
@@ -383,12 +562,13 @@ public final class OrdersClient implements ClientListener {
 
     @Override
     public void onActionResult(ActionResultPayload result) {
-        if (outstanding == 0) return; // not an answer to one of our clicks
-        outstanding--;
+        java.util.function.Consumer<ActionResultPayload> then = answers.poll();
+        if (then == null) return; // not an answer to one of our clicks
         boolean wasArea = awaitingArea;
         awaitingArea = false;
         if (result.success()) {
             if (wasArea) state.cancel();
+            then.accept(result);
         } else {
             // The selection stays, so the player can adjust and click again.
             MutableComponent message = result.message().copy().withStyle(ChatFormatting.RED);

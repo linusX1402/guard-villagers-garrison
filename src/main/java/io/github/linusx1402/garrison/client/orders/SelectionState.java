@@ -75,7 +75,7 @@ public final class SelectionState {
     }
 
     public void setMode(OrdersMode next) {
-        if (next != mode) cancel();
+        if (next != mode) clearAll();
         mode = next;
     }
 
@@ -116,7 +116,84 @@ public final class SelectionState {
     public boolean updateContext(@Nullable Context next) {
         boolean changed = next == null ? context != null : !next.equals(context);
         context = next;
-        return changed && cancel();
+        return changed && clearAll();
+    }
+
+    // ---- patrol route selection and the remembered guard ------------------------------------------------------
+
+    /** How long a right-clicked guard waits for a route point to be clicked. */
+    public static final int GUARD_TICKS = 600;
+
+    private @Nullable UUID routeId;
+    private int pointX;
+    private int pointY;
+    private int pointZ;
+    private @Nullable UUID guard;
+    private long guardUntil;
+
+    /** The selected route, or null. Together with {@link #pointX()}.. it names the selected point. */
+    public @Nullable UUID routeId() {
+        return routeId;
+    }
+
+    public int pointX() {
+        return pointX;
+    }
+
+    public int pointY() {
+        return pointY;
+    }
+
+    public int pointZ() {
+        return pointZ;
+    }
+
+    public boolean hasRouteSelection() {
+        return routeId != null;
+    }
+
+    public boolean isSelected(UUID route, int x, int y, int z) {
+        return route.equals(routeId) && x == pointX && y == pointY && z == pointZ;
+    }
+
+    public void selectPoint(UUID route, int x, int y, int z) {
+        routeId = route;
+        pointX = x;
+        pointY = y;
+        pointZ = z;
+    }
+
+    /** Drops the selected point; true when there was one. */
+    public boolean clearRouteSelection() {
+        boolean was = routeId != null;
+        routeId = null;
+        return was;
+    }
+
+    /** Remembers a guard for {@link #GUARD_TICKS} ticks counted from {@code now}. */
+    public void rememberGuard(UUID id, long now) {
+        guard = id;
+        guardUntil = now + GUARD_TICKS;
+    }
+
+    /** The remembered guard while it has not expired; an expired one is forgotten. */
+    public @Nullable UUID guard(long now) {
+        if (guard != null && now >= guardUntil) guard = null;
+        return guard;
+    }
+
+    public boolean forgetGuard() {
+        boolean was = guard != null;
+        guard = null;
+        return was;
+    }
+
+    /** Drops everything that belongs to the held scroll's context: a pending area, the route selection, the guard. */
+    public boolean clearAll() {
+        boolean a = cancel();
+        boolean b = clearRouteSelection();
+        boolean c = forgetGuard();
+        return a || b || c;
     }
 
     /** The shape the current mode would produce at the target block; a one-block cursor before the first click. */
