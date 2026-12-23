@@ -1,0 +1,468 @@
+package io.github.linusx1402.garrison.gametest;
+
+import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.worldgen.BuildingDecor;
+import io.github.linusx1402.garrison.worldgen.BuildingDecorProcessor;
+import io.github.linusx1402.garrison.worldgen.VillagePieces;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.Container;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.ChiseledBookShelfBlock;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.ShelfBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.pools.StructurePoolElement;
+import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
+import net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings;
+import net.minecraft.world.phys.AABB;
+import tallestegg.guardvillagers.common.entities.Guard;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.gametest.framework.TestData;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.LootTable;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.RegisterGameTestsEvent;
+
+/**
+ * The 15 shipped building templates (built by tools/structures/GenStructures.java from the hand builds) and the container
+ * loot tables the importer points them at.
+ */
+// Dedicated-server dist only: the integrated server of runClient would otherwise sync these tests to the client and fail the join.
+@EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
+public final class BuildingLootGameTests {
+    private static final List<String> STYLES = List.of("plains", "desert", "savanna", "taiga", "snowy");
+    private static final List<String> TYPES = List.of("barracks", "guard_tower", "armoury");
+    private static final String MARKER = GarrisonMod.MOD_ID + ":guard_spawn";
+    private static final String ENTRANCE = "minecraft:building_entrance";
+    private static final int ROLLS = 50;
+
+    private BuildingLootGameTests() {}
+
+    @SubscribeEvent
+    static void onRegisterGameTests(RegisterGameTestsEvent event) {
+        Identifier templates = Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "building_templates");
+        event.registerTest(templates, new GarrisonGameTests.LambdaTest(
+                new TestData<>(event.registerEnvironment(templates), Identifier.withDefaultNamespace("empty"), 100, 1, true),
+                BuildingLootGameTests::buildingTemplates));
+        Identifier tables = Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "container_loot_no_torches");
+        event.registerTest(tables, new GarrisonGameTests.LambdaTest(
+                new TestData<>(event.registerEnvironment(tables), Identifier.withDefaultNamespace("empty"), 200, 1, true),
+                BuildingLootGameTests::containerLootHasNoTorches));
+        register(event, "decor_bed_halves", BuildingLootGameTests::bedHalves);
+        register(event, "decor_bookshelf_states", BuildingLootGameTests::bookshelfStates);
+        register(event, "decor_deterministic", BuildingLootGameTests::deterministic);
+        register(event, "decor_shelf_contents", BuildingLootGameTests::shelfContents);
+        register(event, "decor_armour_stands", BuildingLootGameTests::armourStands);
+    }
+
+    private static void register(RegisterGameTestsEvent event, String name, Consumer<GameTestHelper> body) {
+        Identifier id = Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, name);
+        event.registerTest(id, new GarrisonGameTests.LambdaTest(
+                new TestData<>(event.registerEnvironment(id), Identifier.withDefaultNamespace("empty"), 400, 1, true), body));
+    }
+
+    private static ResourceKey<LootTable> key(String id) {
+        return ResourceKey.create(Registries.LOOT_TABLE, Identifier.parse(id));
+    }
+
+    // ------------------------------------------------------------------ templates
+
+    private static void buildingTemplates(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        var manager = helper.getLevel().getStructureTemplateManager();
+        List<String> problems = new ArrayList<>();
+        for (String style : STYLES) for (String type : TYPES) {
+            String name = style + "/" + type;
+            StructureTemplate template = manager.getOrEmpty(Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "village/" + name));
+            if (template.getSize().getX() == 0) { problems.add(name + ": template did not load"); continue; }
+            var settings = new StructurePlaceSettings();
+
+            var jigsaws = template.filterBlocks(BlockPos.ZERO, settings, Blocks.JIGSAW);
+            if (jigsaws.size() != 1) problems.add(name + ": " + jigsaws.size() + " jigsaws, needs 1");
+            for (var jigsaw : jigsaws) {
+                CompoundTag nbt = jigsaw.nbt();
+                if (nbt == null || !ENTRANCE.equals(nbt.getStringOr("name", "")) || !ENTRANCE.equals(nbt.getStringOr("target", "")))
+                    problems.add(name + ": the jigsaw is not " + ENTRANCE);
+                String finalState = nbt == null ? "" : nbt.getStringOr("final_state", "");
+                boolean snowyWithDoor = style.equals("snowy") && !type.equals("armoury");
+                if (snowyWithDoor && !finalState.equals("minecraft:spruce_planks"))
+                    problems.add(name + ": jigsaw final_state is " + finalState + ", needs minecraft:spruce_planks");
+            }
+
+            long markers = template.filterBlocks(BlockPos.ZERO, settings, Blocks.STRUCTURE_BLOCK).stream()
+                    .filter(b -> b.nbt() != null && MARKER.equals(b.nbt().getStringOr("metadata", ""))).count();
+            if (markers != 2) problems.add(name + ": " + markers + " guard markers, needs 2");
+
+            for (Tag e : template.save(new CompoundTag()).getListOrEmpty("entities")) {
+                String id = ((CompoundTag) e).getCompoundOrEmpty("nbt").getStringOr("id", "?");
+                if (id.equals("guardvillagers:guard") || id.equals("minecraft:item")) problems.add(name + ": saved entity " + id);
+            }
+
+            for (Block container : new Block[]{Blocks.CHEST, Blocks.TRAPPED_CHEST, Blocks.BARREL})
+                for (var info : template.filterBlocks(BlockPos.ZERO, settings, container)) {
+                    String at = name + " " + container.getDescriptionId() + " " + info.pos().toShortString();
+                    CompoundTag nbt = info.nbt();
+                    String table = nbt == null ? "" : nbt.getStringOr("LootTable", "");
+                    if (table.isEmpty()) { problems.add(at + ": no LootTable"); continue; }
+                    if (nbt.contains("Items")) problems.add(at + ": has Items");
+                    if (server.reloadableRegistries().getLootTable(key(table)) == LootTable.EMPTY)
+                        problems.add(at + ": LootTable " + table + " does not resolve");
+                }
+        }
+        helper.assertTrue(problems.isEmpty(), "building templates: " + String.join("; ", problems));
+        helper.succeed();
+    }
+
+    // ------------------------------------------------------------------ loot
+
+    /** Rolls every chest, barrel and decor table of the mod (bases, addons, wrappers, shelves, stands) and fails on a torch. */
+    private static void containerLootHasNoTorches(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        List<String> ids = new ArrayList<>();
+        server.getResourceManager().listResources("loot_table", id -> id.getNamespace().equals(GarrisonMod.MOD_ID) && id.getPath().endsWith(".json"))
+                .keySet().forEach(id -> {
+                    String path = id.getPath().substring("loot_table/".length(), id.getPath().length() - ".json".length());
+                    if (path.startsWith("chests/") || path.startsWith("barrels/") || path.startsWith("village/")
+                            || path.startsWith("shelves/") || path.startsWith("equipment/"))
+                        ids.add(GarrisonMod.MOD_ID + ":" + path);
+                });
+        helper.assertTrue(ids.size() >= 54, "expected at least 54 container and decor tables, found " + ids.size() + ": " + ids);
+        LootParams params = new LootParams.Builder(helper.getLevel()).withParameter(LootContextParams.ORIGIN, Vec3.ZERO)
+                .create(LootContextParamSets.CHEST);
+        List<String> problems = new ArrayList<>();
+        for (String id : ids) {
+            LootTable table = server.reloadableRegistries().getLootTable(key(id));
+            if (table == LootTable.EMPTY) { problems.add(id + " does not resolve"); continue; }
+            for (int i = 0; i < ROLLS; i++)
+                for (ItemStack stack : table.getRandomItems(params, RandomSource.create(i * 7919L + id.hashCode())))
+                    if (stack.is(Items.TORCH)) problems.add(id + " rolled a torch");
+        }
+        helper.assertTrue(problems.isEmpty(), "container loot: " + String.join("; ", problems));
+        helper.succeed();
+    }
+    // ------------------------------------------------------------------ worldgen decor (BuildingDecorProcessor)
+
+    /** A building placed like world generation places it, one {@code place()} call per part of its box. */
+    private record Placed(String name, String style, BoundingBox box, StructureTemplate template) {}
+
+    /**
+     * Places a building {@code y} blocks above the test, nudged by {@code n} so every placement has its own seed. Every
+     * placement goes to the same loaded spot and is removed again by {@link #remove} in the same tick.
+     */
+    private static Placed place(GameTestHelper helper, String style, String type, int n, int parts) {
+        ServerLevel level = helper.getLevel();
+        var templates = level.getStructureTemplateManager();
+        String location = GarrisonMod.MOD_ID + ":village/" + style + "/" + type;
+        var processors = level.registryAccess().lookupOrThrow(Registries.PROCESSOR_LIST)
+                .getOrThrow(ResourceKey.create(Registries.PROCESSOR_LIST, Identifier.parse(VillagePieces.processorsFor(style))));
+        StructurePoolElement element = StructurePoolElement.legacy(location, processors).apply(StructureTemplatePool.Projection.RIGID);
+        BlockPos origin = helper.absolutePos(new BlockPos(n % 7, 48 + (n / 7) % 5, (n / 35) % 7));
+        Rotation rotation = Rotation.values()[n % 4];
+        BoundingBox box = element.getBoundingBox(templates, origin, rotation);
+        for (BoundingBox part : split(box.inflatedBy(1), parts))
+            element.place(templates, level, level.structureManager(), level.getChunkSource().getGenerator(), origin, origin, rotation,
+                    part, RandomSource.create(origin.asLong()), LiquidSettings.APPLY_WATERLOGGING, false);
+        return new Placed(style + "/" + type + " #" + n, style, box, templates.getOrEmpty(Identifier.parse(location)));
+    }
+
+    /** Disjoint parts covering {@code box}: 1, 2 (split along x) or 4 (quadrants), like separate chunk boxes. */
+    private static List<BoundingBox> split(BoundingBox box, int parts) {
+        if (parts <= 1) return List.of(box);
+        int midX = (box.minX() + box.maxX()) / 2, midZ = (box.minZ() + box.maxZ()) / 2;
+        if (parts == 2) return List.of(
+                new BoundingBox(box.minX(), box.minY(), box.minZ(), midX, box.maxY(), box.maxZ()),
+                new BoundingBox(midX + 1, box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ()));
+        return List.of(
+                new BoundingBox(box.minX(), box.minY(), box.minZ(), midX, box.maxY(), midZ),
+                new BoundingBox(midX + 1, box.minY(), box.minZ(), box.maxX(), box.maxY(), midZ),
+                new BoundingBox(box.minX(), box.minY(), midZ + 1, midX, box.maxY(), box.maxZ()),
+                new BoundingBox(midX + 1, box.minY(), midZ + 1, box.maxX(), box.maxY(), box.maxZ()));
+    }
+
+    /** Removes the building, its guards, stands and any dropped item without drops or side effects. */
+    private static void remove(ServerLevel level, Placed placed) {
+        BoundingBox box = placed.box().inflatedBy(1);
+        for (Entity e : level.getEntities((Entity) null, AABB.of(box).inflate(2),
+                e -> e instanceof Guard || e instanceof ArmorStand || e instanceof ItemEntity)) e.discard();
+        int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS | Block.UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS;
+        for (BlockPos p : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ()))
+            if (!level.getBlockState(p).isAir()) level.setBlock(p, Blocks.AIR.defaultBlockState(), flags);
+    }
+
+    private static Iterable<BlockPos> blocks(Placed placed) {
+        BoundingBox b = placed.box();
+        return BlockPos.betweenClosed(b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ());
+    }
+
+    private static List<ArmorStand> stands(ServerLevel level, Placed placed) {
+        return level.getEntitiesOfClass(ArmorStand.class, AABB.of(placed.box()).inflate(1));
+    }
+
+    private static List<ItemStack> items(ServerLevel level, BlockPos pos) {
+        List<ItemStack> out = new ArrayList<>();
+        if (level.getBlockEntity(pos) instanceof Container c)
+            for (int i = 0; i < c.getContainerSize(); i++) out.add(c.getItem(i));
+        return out;
+    }
+
+    private static String describe(ItemStack stack) {
+        return stack.isEmpty() ? "-" : BuiltInRegistries.ITEM.getKey(stack.getItem()) + "x" + stack.getCount() + stack.getComponentsPatch();
+    }
+
+    /** Coloured beds: both halves alike, one colour per building, 50% recoloured out of the style palette. Guards: still 2. */
+    private static void bedHalves(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<String> problems = new ArrayList<>();
+        int recoloured = 0, kept = 0, n = 0;
+        for (String style : STYLES) for (String type : List.of("barracks", "guard_tower")) for (int k = 0; k < 4; k++) {
+            Placed p = place(helper, style, type, n++, k % 2 == 0 ? 4 : 2);
+            try {
+                Set<String> original = BuildingDecorProcessor.templateBeds(p.template());
+                int strawInTemplate = p.template().filterBlocks(BlockPos.ZERO, new StructurePlaceSettings(), Blocks.STRAW_BED).size();
+                Set<String> colours = new HashSet<>();
+                int straw = 0;
+                for (BlockPos pos : blocks(p)) {
+                    BlockState state = level.getBlockState(pos);
+                    if (state.is(Blocks.STRAW_BED)) { straw++; continue; }
+                    if (!(state.getBlock() instanceof BedBlock bed)) continue;
+                    colours.add(bed.getColor().getName());
+                    if (state.getValue(BedBlock.PART) == BedPart.FOOT) {
+                        BlockState head = level.getBlockState(pos.relative(state.getValue(BedBlock.FACING)));
+                        if (!head.is(state.getBlock()) || head.getValue(BedBlock.PART) != BedPart.HEAD)
+                            problems.add(p.name() + ": bed at " + pos.toShortString() + " has head " + head);
+                    }
+                }
+                if (straw != strawInTemplate) problems.add(p.name() + ": " + straw + " straw bed blocks, template has " + strawInTemplate);
+                if (original.isEmpty()) {
+                    if (!colours.isEmpty()) problems.add(p.name() + ": coloured beds " + colours + " but the template has none");
+                } else if (colours.size() != 1) {
+                    problems.add(p.name() + ": bed colours " + colours);
+                } else {
+                    String colour = colours.iterator().next();
+                    if (original.contains(colour)) kept++;
+                    else if (BuildingDecor.BED_PALETTE.get(style).contains(colour)) recoloured++;
+                    else problems.add(p.name() + ": bed colour " + colour + " is not in the " + style + " palette");
+                }
+                int guards = level.getEntitiesOfClass(Guard.class, AABB.of(p.box()).inflate(1)).size();
+                if (guards != 2) problems.add(p.name() + ": " + guards + " guards, needs 2");
+            } finally {
+                remove(level, p);
+            }
+        }
+        if (recoloured == 0 || kept == 0) problems.add("recoloured " + recoloured + ", kept " + kept + ": needs both");
+        helper.assertTrue(problems.isEmpty(), "bed decor: " + String.join("; ", problems));
+        helper.succeed();
+    }
+
+    /** Every chiseled bookshelf's slot_N_occupied equals its filled slots; only single books of #bookshelf_books. */
+    private static void bookshelfStates(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<String> problems = new ArrayList<>();
+        int shelves = 0, withBooks = 0, n = 0;
+        for (String building : List.of("plains/guard_tower", "savanna/guard_tower", "taiga/barracks")) for (int k = 0; k < 8; k++) {
+            String[] sp = building.split("/");
+            Placed p = place(helper, sp[0], sp[1], n++, 4);
+            try {
+                for (BlockPos pos : blocks(p)) {
+                    BlockState state = level.getBlockState(pos);
+                    if (!(state.getBlock() instanceof ChiseledBookShelfBlock)) continue;
+                    shelves++;
+                    List<ItemStack> items = items(level, pos);
+                    if (items.size() != 6) { problems.add(p.name() + " " + pos.toShortString() + ": " + items.size() + " slots"); continue; }
+                    boolean any = false;
+                    for (int i = 0; i < 6; i++) {
+                        ItemStack stack = items.get(i);
+                        boolean occupied = state.getValue(ChiseledBookShelfBlock.SLOT_OCCUPIED_PROPERTIES.get(i));
+                        if (occupied == stack.isEmpty())
+                            problems.add(p.name() + " " + pos.toShortString() + ": slot " + i + " occupied=" + occupied + " but holds " + describe(stack));
+                        if (!stack.isEmpty()) {
+                            any = true;
+                            if (!stack.is(ItemTags.BOOKSHELF_BOOKS) || stack.getCount() != 1)
+                                problems.add(p.name() + " " + pos.toShortString() + ": slot " + i + " holds " + describe(stack));
+                        }
+                    }
+                    if (any) withBooks++;
+                }
+            } finally {
+                remove(level, p);
+            }
+        }
+        if (shelves < 24) problems.add("only " + shelves + " chiseled bookshelves placed");
+        if (withBooks == 0) problems.add("no chiseled bookshelf got books");
+        helper.assertTrue(problems.isEmpty(), "bookshelf decor: " + String.join("; ", problems));
+        helper.succeed();
+    }
+
+    /** Beds, shelves, bookshelves and stand gear of one placement, as text. */
+    private static String snapshot(ServerLevel level, Placed p) {
+        StringBuilder out = new StringBuilder();
+        for (BlockPos pos : blocks(p)) {
+            BlockState state = level.getBlockState(pos);
+            Block block = state.getBlock();
+            if (!(block instanceof BedBlock || block instanceof ShelfBlock || block instanceof ChiseledBookShelfBlock)) continue;
+            out.append(pos.toShortString()).append(' ').append(state).append(' ');
+            for (ItemStack stack : items(level, pos)) out.append(describe(stack)).append(',');
+            out.append('\n');
+        }
+        List<String> stands = new ArrayList<>();
+        for (ArmorStand stand : stands(level, p)) {
+            StringBuilder s = new StringBuilder("stand " + stand.blockPosition().toShortString());
+            for (EquipmentSlot slot : EquipmentSlot.values()) s.append(' ').append(slot.getName()).append('=').append(describe(stand.getItemBySlot(slot)));
+            stands.add(s.toString());
+        }
+        stands.sort(null);
+        stands.forEach(s -> out.append(s).append('\n'));
+        return out.toString();
+    }
+
+    /** The same origin gives the same decor, however the piece is cut into chunk boxes. */
+    private static void deterministic(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<String> problems = new ArrayList<>();
+        int n = 0;
+        boolean anyItems = false;
+        for (String building : List.of("plains/armoury", "savanna/barracks", "plains/guard_tower", "snowy/barracks", "desert/armoury")) {
+            String[] sp = building.split("/");
+            for (int k = 0; k < 2; k++, n++) {
+                Placed first = place(helper, sp[0], sp[1], n, 4);
+                String a = snapshot(level, first);
+                remove(level, first);
+                Placed second = place(helper, sp[0], sp[1], n, 1);
+                String b = snapshot(level, second);
+                remove(level, second);
+                if (!a.equals(b)) problems.add(first.name() + " differs:\n" + a + "---\n" + b);
+                if (a.contains("minecraft:")) anyItems = true;
+            }
+        }
+        if (!anyItems) problems.add("no placement rolled any item");
+        helper.assertTrue(problems.isEmpty(), "decor determinism: " + String.join("; ", problems));
+        helper.succeed();
+    }
+
+    private static final Set<Item> FISH = Set.of(Items.COD, Items.SALMON, Items.COOKED_COD, Items.COOKED_SALMON);
+
+    /** Snowy barracks shelves hold fish only, armoury shelves no food; both in placed buildings and in 50 table rolls. */
+    private static void shelfContents(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<String> problems = new ArrayList<>();
+        int fishShelves = 0, emptySlots = 0, armouryItems = 0, n = 0;
+        for (int k = 0; k < 6; k++) {
+            Placed p = place(helper, "snowy", "barracks", n++, 4);
+            try {
+                for (BlockPos pos : blocks(p)) {
+                    if (!(level.getBlockState(pos).getBlock() instanceof ShelfBlock)) continue;
+                    boolean any = false;
+                    for (ItemStack stack : items(level, pos)) {
+                        if (stack.isEmpty()) { emptySlots++; continue; }
+                        any = true;
+                        if (!FISH.contains(stack.getItem())) problems.add(p.name() + " shelf " + pos.toShortString() + ": " + describe(stack));
+                    }
+                    if (any) fishShelves++;
+                }
+            } finally {
+                remove(level, p);
+            }
+        }
+        for (String style : STYLES) for (int k = 0; k < 2; k++) {
+            Placed p = place(helper, style, "armoury", n++, 2);
+            try {
+                for (BlockPos pos : blocks(p)) {
+                    if (!(level.getBlockState(pos).getBlock() instanceof ShelfBlock)) continue;
+                    for (ItemStack stack : items(level, pos)) {
+                        if (stack.isEmpty()) continue;
+                        armouryItems++;
+                        if (stack.has(DataComponents.FOOD) || stack.is(Items.TORCH))
+                            problems.add(p.name() + " shelf " + pos.toShortString() + ": " + describe(stack));
+                    }
+                }
+            } finally {
+                remove(level, p);
+            }
+        }
+        if (fishShelves == 0) problems.add("no snowy barracks shelf got fish");
+        if (emptySlots == 0) problems.add("no empty snowy barracks shelf slot");
+        if (armouryItems == 0) problems.add("no armoury shelf got anything");
+
+        MinecraftServer server = level.getServer();
+        LootParams params = new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.ZERO).create(LootContextParamSets.CHEST);
+        LootTable snowy = server.reloadableRegistries().getLootTable(BuildingDecorProcessor.shelfTable("snowy", "barracks"));
+        LootTable armoury = server.reloadableRegistries().getLootTable(BuildingDecorProcessor.shelfTable("plains", "armoury"));
+        for (int i = 0; i < ROLLS; i++) {
+            for (ItemStack stack : snowy.getRandomItems(params, RandomSource.create(i)))
+                if (!FISH.contains(stack.getItem())) problems.add("barracks_snowy rolled " + describe(stack));
+            for (ItemStack stack : armoury.getRandomItems(params, RandomSource.create(i)))
+                if (stack.has(DataComponents.FOOD)) problems.add("armoury rolled " + describe(stack));
+        }
+        helper.assertTrue(problems.isEmpty(), "shelf decor: " + String.join("; ", problems));
+        helper.succeed();
+    }
+
+    /** Plains armoury stands: 4 per building, each piece in its own slot, some with gear and some slots empty. */
+    private static void armourStands(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<String> problems = new ArrayList<>();
+        int withGear = 0, emptySlots = 0, n = 0;
+        EquipmentSlot[] armour = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+        for (int k = 0; k < 8; k++) {
+            Placed p = place(helper, "plains", "armoury", n++, 4);
+            try {
+                List<ArmorStand> stands = stands(level, p);
+                if (stands.size() != 4) problems.add(p.name() + ": " + stands.size() + " armour stands, needs 4");
+                for (ArmorStand stand : stands) {
+                    boolean any = false;
+                    for (EquipmentSlot slot : armour) {
+                        ItemStack stack = stand.getItemBySlot(slot);
+                        if (stack.isEmpty()) { emptySlots++; continue; }
+                        any = true;
+                        var equippable = stack.get(DataComponents.EQUIPPABLE);
+                        if (equippable == null || equippable.slot() != slot || stack.is(Items.TORCH))
+                            problems.add(p.name() + " stand " + stand.blockPosition().toShortString() + " " + slot.getName() + ": " + describe(stack));
+                    }
+                    if (any) withGear++;
+                }
+                int guards = level.getEntitiesOfClass(Guard.class, AABB.of(p.box()).inflate(1)).size();
+                if (guards != 2) problems.add(p.name() + ": " + guards + " guards, needs 2");
+            } finally {
+                remove(level, p);
+            }
+        }
+        if (withGear == 0) problems.add("no stand got gear");
+        if (emptySlots == 0) problems.add("no stand slot stayed empty");
+        helper.assertTrue(problems.isEmpty(), "armour stand decor: " + String.join("; ", problems));
+        helper.succeed();
+    }
+}

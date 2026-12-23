@@ -22,19 +22,55 @@ Columns: barracks (x 0), guard tower (x 18), armoury (x 35). A sign in front of 
 
 ## Editing a building
 
-1. Change the building in the edit grid. Keep the floor layer at its height, the jigsaw on the doorstep and exactly 2
-   guard spawn markers (data structure blocks with metadata `guardvillagersgarrison:guard_spawn`). If the building
-   grows, change the size in its Save structure block. Do not open the chests (that fills them from the loot table and
-   the saved chest then holds items instead of the loot table, see `docs/loot-tables.md`).
-2. Press Save on the structure block. The file goes to
-   `run/saves/Garrison Test Flat/generated/guardvillagersgarrison/structure/village/<biome>/<type>.nbt`.
-3. Copy it to `tools/structures/hand_built/<biome>_<type>.nbt` (for example `plains_armoury.nbt`).
-4. Run `java tools/structures/GenStructures.java` in the repository root. It uses the hand build as the base of that
-   piece and writes `src/main/resources/data/guardvillagersgarrison/structure/village/<biome>/<type>.nbt`. It stops
-   with an error if a piece does not have exactly 2 markers.
+The buildings you save in the test world are the source of truth for the layouts. The workflow ("reimport"):
 
-   Note: while a file for the piece exists under the world's `generated/` folder, the game loads that one instead of
-   the mod's file. Delete it from `generated/` after copying, or the grid keeps showing your saved version.
+1. Change the building in the edit grid and press **Save** on its structure block. Keep the jigsaw on the doorstep and
+   exactly 2 guard spawn markers (data structure blocks with metadata `guardvillagersgarrison:guard_spawn`). If the
+   building grows, change the size in its Save structure block. Opening chests or filling shelves does no harm: the
+   importer strips all container items. The file goes to
+   `run/saves/Garrison Test Flat/generated/guardvillagersgarrison/structure/village/<biome>/<type>.nbt`.
+2. Run `java tools/structures/GenStructures.java --import` in the repository root (JDK 25, no build needed). It copies
+   all 15 saves from that folder (another folder can follow `--import`) byte for byte to
+   `tools/structures/hand_built/<biome>_<type>.nbt` and builds the 15 templates in
+   `src/main/resources/data/guardvillagersgarrison/structure/village/<biome>/<type>.nbt`. Cleanup: saved guards,
+   dropped items, the save structure block and the dirt or grass ground at y=0 are dropped; container items are removed
+   and every chest and barrel gets its loot table by rule; shelves and chiseled bookshelves are emptied (the decor
+   processor fills them at worldgen); the snowy barracks and guard tower entrance becomes spruce planks. It stops with an
+   error if a building does not have exactly 1 entrance jigsaw and 2 markers, or points at a missing loot table. The
+   header of the script lists every rule; `--dump FILE` prints a template.
+3. Rebuild, or run `./gradlew processResources`, then `/reload` in a running game.
+4. Check the result in a **fresh world** (for example with the lootcheck below). While a file for a building exists
+   under a world's `generated/` folder, that world loads it instead of the mod's file, so the test world keeps showing
+   your raw save, not the imported template. Keep the files in the test world's `generated/` folder: they are what the
+   next `--import` reads. (Deleting one there makes the test world use the mod's file again, but the next import then
+   fails until you save that building again.)
+5. Commit `tools/structures/hand_built/` and the regenerated templates together.
+
+Loot and decor of the buildings: [loot-tables.md](loot-tables.md).
+
+## Checking the loot and decor
+
+`LootCheckDriver` (gametest source set) checks the shipped templates in a fresh world:
+
+1. Create `runs/clientBackground/lootcheck.txt` (any content).
+2. `./gradlew runClientBackground`. It stops by itself after a few minutes.
+3. Read the `[lootcheck]` lines in `runs/clientBackground/logs/latest.log` and the pictures in
+   `runs/clientBackground/screenshots/`.
+
+The driver deletes and recreates the superflat world `garrison lootcheck`, force-loads x 0..143, z 0..359 and runs
+`/garrisondev lootcheck`: each of the 15 buildings is placed 6 times (rotations none, 90, 180, 270, then none and 90
+again, at varied offsets), one `place()` call per chunk column like world generation. Per placement it logs the loot
+table of each chest and barrel (a missing one is a problem), filled and empty shelves, chiseled bookshelves whose
+`slot_N_occupied` states do not match their books, the armour stand gear, the bed colours (both halves, straw beds
+unchanged), the entrance block (spruce planks for the snowy barracks and tower), the guards (exactly 2) and item
+entities (none). Then it unpacks every container and logs one sample per table, three shelf, bookshelf and stand
+samples, a summary per building and `RESULT ... CLEAN` or the number of problems. Screenshots with the GUI hidden:
+`plains_armoury_interior`, `snowy_barracks_interior` (beds), `snowy_barracks_shelves`, `tower_bookshelf`, `lootcheck_overview`.
+
+Then it deletes and recreates the normal world `garrison lootcheck villages` and runs `/garrisondev lootvillages 20`: the
+same checks on the garrison buildings of naturally generated villages (the real world generation path through
+`WorldGenRegion`), plus the number of floor blocks with air under them. Screenshots: `natural_snowy_exterior`,
+`natural_armoury_interior`, `natural_barracks_interior`, `natural_tower_exterior`. Look for `Garrison building decor failed` in the log as well.
 
 ## Rebuilding the grids
 

@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        { "type": "minecraft:loot_table", "value": "guardvillagersgarrison:barrels/village/guard_tower" }
+      ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        { "type": "minecraft:loot_table", "value": "guardvillagersgarrison:village/tipped_arrows/taiga", "weight": 20 },
+        { "type": "minecraft:empty", "weight": 80 }
+      ]
+    }
+  ]
+}

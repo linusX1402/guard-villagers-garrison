@@ -21,6 +21,7 @@ public class GarrisonMod {
         ModAttachments.ATTACHMENT_TYPES.register(modBus);
         ModDataComponents.DATA_COMPONENTS.register(modBus);
         ModCreativeTabs.CREATIVE_TABS.register(modBus);
+        io.github.linusx1402.garrison.registry.ModStructureProcessors.PROCESSORS.register(modBus);
         container.registerConfig(ModConfig.Type.LOCAL, GarrisonConfig.SPEC);
         BaseGuardSpawns.listenToBaseConfig();
     }

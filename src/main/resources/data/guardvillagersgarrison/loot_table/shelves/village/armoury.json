@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 3,
+      "entries": [
+        { "type": "minecraft:empty", "weight": 24 },
+        { "type": "minecraft:item", "name": "minecraft:iron_sword", "weight": 18 },
+        { "type": "minecraft:item", "name": "minecraft:crossbow", "weight": 15 },
+        { "type": "minecraft:item", "name": "minecraft:stone_sword", "weight": 12 },
+        { "type": "minecraft:item", "name": "minecraft:copper_sword", "weight": 9 },
+        { "type": "minecraft:item", "name": "minecraft:potion", "weight": 1,
+          "modifier": { "type": "minecraft:set_potion", "id": "minecraft:healing" } },
+        { "type": "minecraft:item", "name": "minecraft:potion", "weight": 1,
+          "modifier": { "type": "minecraft:set_potion", "id": "minecraft:strength" } },
+        { "type": "minecraft:item", "name": "minecraft:potion", "weight": 1,
+          "modifier": { "type": "minecraft:set_potion", "id": "minecraft:swiftness" } }
+      ]
+    }
+  ]
+}
