@@ -19,7 +19,7 @@ public final class TerrainSampler {
     /** Half the side of the mapped square, in blocks. */
     public static final int HALF_SIZE = 96;
     public static final int BLOCKS_PER_PIXEL = 1;
-    /** The screen re-samples at most this often (ticks), or when its snapshot changes; never per frame. */
+    /** A finished scan is repeated at most this often (ticks), or at once when the centre or level changes. */
     public static final int REFRESH_TICKS = 40;
 
     private TerrainSampler() {}
@@ -33,35 +33,70 @@ public final class TerrainSampler {
 
     private static final Column UNLOADED = new Column(MapColor.NONE, 0, 0, false);
 
-    /** @return {@code size * size} ARGB pixels, row-major from the north-west corner. */
+    /** Rows sampled per {@link Job#step} call from the screen: keeps one frame's share of the scan small. */
+    public static final int ROWS_PER_STEP = 12;
+
+    /** Convenience: the whole image at once (tests, tools). The screen uses a {@link Job} instead. */
     public static int[] sample(ClientLevel level, MapProjection p) {
-        int size = p.size();
-        int[] argb = new int[size * size];
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        BlockPos.MutableBlockPos below = new BlockPos.MutableBlockPos();
-        int[] northHeights = new int[size];
-        boolean[] northKnown = new boolean[size];
-        for (int pz = 0; pz < size; pz++) {
-            for (int px = 0; px < size; px++) {
-                int wx = p.worldX(px);
-                int wz = p.worldZ(pz);
-                Column c = column(level, wx, wz, pos, below);
-                if (c.loaded()) {
-                    int north = northKnown[px] ? northHeights[px] : c.height();
-                    if (pz == 0) {
-                        Column n = column(level, wx, wz - 1, pos, below);
-                        north = n.loaded() ? n.height() : c.height();
-                    }
-                    MapShading.Shade shade = c.colour() == MapColor.WATER
-                        ? MapShading.water(c.waterDepth(), px, pz)
-                        : MapShading.land(c.height(), north, px, pz);
-                    argb[pz * size + px] = c.colour().calculateARGBColor(brightness(shade));
-                }
-                northHeights[px] = c.height();
-                northKnown[px] = c.loaded();
-            }
+        Job job = new Job(level, p);
+        while (!job.step(p.size())) { /* until done */ }
+        return job.pixels();
+    }
+
+    /**
+     * An incremental scan: each {@link #step} samples a bounded number of rows (north to south, carrying the
+     * previous row's heights for the shading) so no single frame does the whole 192x192 scan.
+     */
+    public static final class Job {
+        private final ClientLevel level;
+        private final MapProjection p;
+        private final int size;
+        private final int[] argb;
+        private final int[] northHeights;
+        private final boolean[] northKnown;
+        private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        private final BlockPos.MutableBlockPos below = new BlockPos.MutableBlockPos();
+        private int nextRow;
+
+        public Job(ClientLevel level, MapProjection p) {
+            this.level = level;
+            this.p = p;
+            this.size = p.size();
+            this.argb = new int[size * size];
+            this.northHeights = new int[size];
+            this.northKnown = new boolean[size];
         }
-        return argb;
+
+        public ClientLevel level() { return level; }
+        public MapProjection projection() { return p; }
+        public int[] pixels() { return argb; }
+
+        /** Samples up to {@code rows} more rows. @return true once the whole image is done. */
+        public boolean step(int rows) {
+            int end = Math.min(size, nextRow + rows);
+            for (int pz = nextRow; pz < end; pz++) {
+                for (int px = 0; px < size; px++) {
+                    int wx = p.worldX(px);
+                    int wz = p.worldZ(pz);
+                    Column c = column(level, wx, wz, pos, below);
+                    if (c.loaded()) {
+                        int north = northKnown[px] ? northHeights[px] : c.height();
+                        if (pz == 0) {
+                            Column n = column(level, wx, wz - 1, pos, below);
+                            north = n.loaded() ? n.height() : c.height();
+                        }
+                        MapShading.Shade shade = c.colour() == MapColor.WATER
+                            ? MapShading.water(c.waterDepth(), px, pz)
+                            : MapShading.land(c.height(), north, px, pz);
+                        argb[pz * size + px] = c.colour().calculateARGBColor(brightness(shade));
+                    }
+                    northHeights[px] = c.height();
+                    northKnown[px] = c.loaded();
+                }
+            }
+            nextRow = end;
+            return nextRow >= size;
+        }
     }
 
     private static MapColor.Brightness brightness(MapShading.Shade shade) {

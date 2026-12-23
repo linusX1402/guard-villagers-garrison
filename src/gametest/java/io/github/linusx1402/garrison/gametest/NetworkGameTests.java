@@ -357,6 +357,16 @@ public final class NetworkGameTests {
         a.check(eq.head() != armed.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD)
                 && eq.head().getCount() == 1, "the row carries copies, not the live stacks");
         a.check(eq.variant().equals(armed.getVariant()), "skin variant is carried");
+        ItemStack heavy = new ItemStack(Items.IRON_HELMET);
+        heavy.set(net.minecraft.core.component.DataComponents.DYED_COLOR, new net.minecraft.world.item.component.DyedItemColor(0xFF0000));
+        heavy.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("Heavy"));
+        heavy.set(net.minecraft.core.component.DataComponents.LORE, new net.minecraft.world.item.component.ItemLore(
+                java.util.List.of(net.minecraft.network.chat.Component.literal("x".repeat(500)))));
+        ItemStack light = GuardEquipment.previewOf(heavy);
+        a.check(light.is(Items.IRON_HELMET) && light.has(net.minecraft.core.component.DataComponents.DYED_COLOR)
+                && light.get(net.minecraft.core.component.DataComponents.LORE).lines().isEmpty()
+                && !light.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME),
+                "preview keeps render components (dye) and strips heavy ones (lore, name)");
         GuardEntry bareRow = view.snapshot().guards().stream().filter(g -> g.entityId() == bare.getId()).findFirst().orElseThrow();
         a.check(bareRow.equipment().head().isEmpty() && bareRow.equipment().mainHand().isEmpty()
                 && bareRow.equipment().offHand().isEmpty(), "bare guard has empty slots");

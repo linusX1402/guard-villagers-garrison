@@ -1,6 +1,8 @@
 package io.github.linusx1402.garrison.network;
 
 import java.util.List;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -37,8 +39,29 @@ public record GuardEquipment(String variant, ItemStack head, ItemStack chest, It
                 one(guard, EquipmentSlot.FEET), one(guard, EquipmentSlot.MAINHAND), one(guard, EquipmentSlot.OFFHAND));
     }
 
+    /** Components that change how an item looks on the guard; everything else (contents, books, lore...) is dropped. */
+    private static final List<DataComponentType<?>> RENDER_COMPONENTS = List.of(DataComponents.DYED_COLOR,
+            DataComponents.TRIM, DataComponents.ENCHANTMENT_GLINT_OVERRIDE, DataComponents.ITEM_MODEL,
+            DataComponents.EQUIPPABLE, DataComponents.CUSTOM_MODEL_DATA);
+
     private static ItemStack one(Guard guard, EquipmentSlot slot) {
-        return guard.getItemBySlot(slot).copyWithCount(1);
+        return previewOf(guard.getItemBySlot(slot));
+    }
+
+    /** A one-item copy carrying only what the preview renders: the item, the render components and a foil flag. */
+    public static ItemStack previewOf(ItemStack source) {
+        if (source.isEmpty()) return ItemStack.EMPTY;
+        ItemStack out = new ItemStack(source.getItem());
+        for (DataComponentType<?> type : RENDER_COMPONENTS) copy(source, out, type);
+        if (source.hasFoil() && !out.has(DataComponents.ENCHANTMENT_GLINT_OVERRIDE)) {
+            out.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+        }
+        return out;
+    }
+
+    private static <T> void copy(ItemStack from, ItemStack to, DataComponentType<T> type) {
+        T value = from.get(type);
+        if (value != null) to.set(type, value);
     }
 
     /** Slot order used by the client: head, chest, legs, feet, main hand, off hand. */
