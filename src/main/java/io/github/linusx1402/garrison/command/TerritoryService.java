@@ -126,11 +126,11 @@ public final class TerritoryService {
         });
     }
 
-    /** A blank name becomes the stored default "Post n"; the default is data, not a translation. */
+    /** A blank name becomes the stored default, the lowest "Post n" this territory does not use; the default is data, not a translation. */
     public static GuardOrders.Result addPost(ServerPlayer player, UUID territoryId, BlockPos pos, String rawName) {
         return edit(player, territoryId, (level, settlement, territory) -> {
             if (territory.posts().size() >= Limits.POSTS_PER_TERRITORY) return refuse("limit_posts");
-            String name = isBlank(rawName) ? "Post " + (territory.posts().size() + 1) : cleanName(rawName);
+            String name = isBlank(rawName) ? Names.lowestFree("Post", territory.posts().stream().map(Post::name).toList()) : cleanName(rawName);
             if (name == null) return refuse("bad_name");
             GuardOrders.Result spot = checkSpot(player, level, settlement, pos);
             if (!spot.success()) return spot;
@@ -181,10 +181,7 @@ public final class TerritoryService {
     /** Blank = the smallest "Route n" no other route of the territory uses; else the cleaned name, null when invalid. */
     private static @Nullable String routeName(Territory territory, @Nullable String raw) {
         if (!isBlank(raw)) return cleanName(raw);
-        for (int n = 1; ; n++) {
-            String candidate = "Route " + n;
-            if (territory.routes().stream().noneMatch(r -> r.name().equals(candidate))) return candidate;
-        }
+        return Names.lowestFree("Route", territory.routes().stream().map(PatrolRoute::name).toList());
     }
 
     private interface RouteEdit {

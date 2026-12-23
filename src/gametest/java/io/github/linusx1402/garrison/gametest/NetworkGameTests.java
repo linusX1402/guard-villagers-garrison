@@ -807,6 +807,18 @@ public final class NetworkGameTests {
         });
         owner2.setPos(ownerPos.x, ownerPos.y, ownerPos.z);
         a.check(duty(mine).routeId().isEmpty(), "refused assignments changed nothing");
+        // A route id that exists in another territory of the same owner is unknown here.
+        UUID id3 = a.territory(a.settlement, owner2, "Other").id();
+        refused(a, box2, TERRITORY + "unknown_route", "insert into another territory's route", () -> orders(owner2, id3, new OrdersAction.InsertRoutePoint(route, 0, spot, a.at(-2, 2))));
+        refused(a, box2, TERRITORY + "unknown_route", "remove another territory's route", () -> orders(owner2, id3, new OrdersAction.RemoveRoute(route)));
+        refused(a, box2, ORDER + "bad_route", "assign to another territory's route", () -> orders(owner2, id3, new OrdersAction.AssignRoute(mine.getUUID(), route)));
+        refused(a, box2, ORDER + "bad_route", "guard order with another territory's route", () -> guardAction(owner2, mine, Optional.empty(),
+                new GuardAction.Assign(id3, GuardRole.PATROL, Optional.empty(), Optional.of(route))));
+        a.check(a.data().territory(id2).orElseThrow().routes().getFirst().points().size() == 2, "the route is unchanged");
+        // Route and post edits go through the same authority check as areas.
+        refused(a, rivalBox, TERRITORY + "denied", "rival starts a route", () -> orders(rival, id2, new OrdersAction.StartRoute("", spot)));
+        refused(a, rivalBox, TERRITORY + "denied", "rival renames a post", () -> orders(rival, id2, new OrdersAction.RenamePost(UUID.randomUUID(), "x")));
+        refused(a, ranklessBox, TERRITORY + "denied", "rankless starts a route", () -> orders(rankless, id2, new OrdersAction.StartRoute("", spot)));
         refused(a, box, TERRITORY + "unknown_area", "unknown area", () -> orders(owner, id, new OrdersAction.RemoveArea(UUID.randomUUID())));
         refused(a, box, TERRITORY + "unknown_post", "unknown post", () -> orders(owner, id, new OrdersAction.RemovePost(UUID.randomUUID())));
 

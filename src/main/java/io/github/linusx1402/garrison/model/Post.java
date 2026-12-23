@@ -9,7 +9,7 @@ import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 
-/** A guard post; {@code name} is empty until the player names it (screens then show "Post n"). */
+/** A guard post; the server stores a name ("Post n" by default). Only posts saved before names existed have an empty one (screens show "Post n"). */
 public record Post(UUID id, BlockPos pos, String name) {
     public static final Codec<Post> CODEC = RecordCodecBuilder.create(i -> i.group(
             UUIDUtil.CODEC.fieldOf("id").forGetter(Post::id),

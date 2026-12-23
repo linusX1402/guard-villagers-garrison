@@ -184,6 +184,7 @@ public final class ServerHandlers {
         if (!(player.level().getEntity(guardId) instanceof Guard guard) || !guard.isAlive() || guard.isRemoved()) {
             return new GuardOrders.Result(reason("unknown_guard"));
         }
+        // ORDERS_REACH, not the 8-block guard reach: the player selects a guard, then clicks a far route point.
         if (player.distanceToSqr(guard) > NetLimits.ORDERS_REACH * NetLimits.ORDERS_REACH) {
             return new GuardOrders.Result(reason("too_far"));
         }

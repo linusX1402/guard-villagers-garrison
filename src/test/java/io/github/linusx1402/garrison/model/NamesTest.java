@@ -32,4 +32,12 @@ class NamesTest {
         assertEquals(Names.key("Gate"), Names.key("\uff27\uff41\uff54\uff45"));
         assertEquals(Names.key("Caf\u00e9"), Names.key("Cafe\u0301"));
     }
+
+    @Test
+    void defaultNumbersFillTheLowestGap() {
+        assertEquals("Post 1", Names.lowestFree("Post", java.util.List.of()));
+        assertEquals("Post 2", Names.lowestFree("Post", java.util.List.of("Post 1", "Gate")));
+        assertEquals("Post 1", Names.lowestFree("Post", java.util.List.of("Post 2", "Post 3")));
+        assertEquals("Route 3", Names.lowestFree("Route", java.util.List.of("Route 1", "Route 2", "Post 3")));
+    }
 }
