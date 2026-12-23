@@ -1,6 +1,9 @@
 package io.github.linusx1402.garrison.command;
 
 import io.github.linusx1402.garrison.data.GarrisonData;
+import io.github.linusx1402.garrison.model.RosterEntry;
+import io.github.linusx1402.garrison.settlement.Memberships;
+import io.github.linusx1402.garrison.settlement.RosterLookup;
 import io.github.linusx1402.garrison.model.Names;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.SettlementKind;
@@ -61,6 +64,8 @@ public final class SettlementService {
      * The one dissolve path (board button and operator command; the callers check who may). Territories go through
      * the territory removal, so every guard assigned to one goes home to the old centre (interim rule until M3c:
      * every guard of the settlement goes home; DECISIONS.md) and tombstones keep that centre for unloaded guards.
+     * Then the loaded members leave the settlement: owned ones become personal, unowned ones strays (interim until M3c-S3).
+     * Unloaded members leave when they load (DutyState.repair); the roster drops them with the settlement.
      * Then the settlement itself goes: record, name, board bindings, activity entries. Standings, trust and
      * tombstones stay. A dissolved village is marked so detection does not register it again on the next guard tick.
      * Open board screens of the settlement are closed; open guard screens get a fresh view.
@@ -71,6 +76,11 @@ public final class SettlementService {
         ServerLevel level = server.getLevel(settlement.dimension());
         List<Territory> territories = List.copyOf(data.territoriesOf(settlement.id()));
         for (Territory t : territories) TerritoryService.remove(server, level, settlement, t.id());
+        for (RosterEntry entry : List.copyOf(data.members(settlement.id()))) {
+            RosterLookup.loaded(server, entry)
+                    .filter(g -> Memberships.isMemberOf(g.getData(io.github.linusx1402.garrison.registry.ModAttachments.GUARD_DUTY), settlement.id()))
+                    .ifPresent(Memberships::leave);
+        }
         if (settlement.kind() == SettlementKind.VILLAGE) data.markDissolved(settlement.dimension(), settlement.center());
         OrdersSync.closeBoards(server, settlement.id(), Component.translatable(KEY + "dissolved", name));
         data.removeSettlement(settlement.id());

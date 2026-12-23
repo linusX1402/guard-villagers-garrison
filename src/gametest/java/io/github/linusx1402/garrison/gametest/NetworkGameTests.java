@@ -229,6 +229,11 @@ public final class NetworkGameTests {
         return guard.getData(ModAttachments.GUARD_DUTY);
     }
 
+    /** An unowned member of {@code settlement} (a village guard). */
+    private static GuardDuty memberOf(Settlement settlement) {
+        return GuardDuty.UNASSIGNED.withMembership(io.github.linusx1402.garrison.model.Membership.NONE.joined(settlement.id(), 1L));
+    }
+
     private static GuardDuty commandedBy(ServerPlayer player) {
         return GuardDuty.UNASSIGNED.withCommander(Optional.of(player.getUUID()));
     }
@@ -294,9 +299,10 @@ public final class NetworkGameTests {
         a.data().updateStanding(viewer.getUUID(), s -> s.withTrusted(friend.getUUID(), true).withLastKnownName("Viewer").withReputation(42));
         a.data().updateStanding(friend.getUUID(), s -> s.withTrusted(stranger.getUUID(), true).withReputation(321));
 
-        Guard free = a.guard(a.at(10, 0), GuardDuty.UNASSIGNED);
-        Guard own = a.guard(a.at(-10, 0), commandedBy(viewer).withRole(GuardRole.HOME));
-        Guard theirs = a.guard(a.at(0, 10), commandedBy(friend));
+        // Members of the board's settlement (M3a-S3: membership, not position, lists a guard on the board).
+        Guard free = a.guard(a.at(10, 0), memberOf(a.settlement));
+        Guard own = a.guard(a.at(-10, 0), commandedBy(viewer).withRole(GuardRole.HOME).withMembership(memberOf(a.settlement).membership()));
+        Guard theirs = a.guard(a.at(0, 10), commandedBy(friend).withMembership(memberOf(a.settlement).membership()));
         Guard faraway = a.guard(a.at(44, 0), GuardDuty.UNASSIGNED);
         Guard ownFaraway = a.guard(a.at(44, 2), commandedBy(viewer));
         Territory mine = a.territory(a.settlement, viewer, "Mine");
@@ -348,7 +354,7 @@ public final class NetworkGameTests {
         ServerPlayer viewer = a.player(true);
         Inbox inbox = listen(viewer);
         Guard armed = a.guard(a.at(6, 0), commandedBy(viewer));
-        Guard bare = a.guard(a.at(-6, 0), GuardDuty.UNASSIGNED);
+        Guard bare = a.guard(a.at(-6, 0), memberOf(a.settlement)); // a member: listed on the board (M3a-S3)
         armed.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
         armed.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
         armed.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
@@ -418,8 +424,8 @@ public final class NetworkGameTests {
         // Removing a post leaves its guard an area guard; deleting the territory sends guards home.
         UUID postId = UUID.randomUUID();
         a.data().putTerritory(a.data().territory(created.id()).orElseThrow().withPosts(List.of(new Post(postId, a.at(4, 4)))));
-        Guard area = a.guard(a.at(5, 0), commandedBy(owner).withRole(GuardRole.AREA).withTerritoryId(Optional.of(created.id())));
-        Guard post = a.guard(a.at(6, 0), commandedBy(owner).withRole(GuardRole.POST).withTerritoryId(Optional.of(created.id())).withPostId(Optional.of(postId)));
+        Guard area = a.guard(a.at(5, 0), commandedBy(owner).withRole(GuardRole.AREA).withTerritoryId(Optional.of(created.id())).withMembership(memberOf(a.settlement).membership()));
+        Guard post = a.guard(a.at(6, 0), commandedBy(owner).withRole(GuardRole.POST).withTerritoryId(Optional.of(created.id())).withPostId(Optional.of(postId)).withMembership(memberOf(a.settlement).membership()));
         owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.ORDERS_SCROLL.get()));
         a.check(TerritoryService.removePost(owner, created.id(), postId).success(), "post removed");
         a.check(duty(post).role() == GuardRole.AREA && duty(post).postId().isEmpty() && duty(post).territoryId().equals(Optional.of(created.id())),
@@ -575,7 +581,8 @@ public final class NetworkGameTests {
         a.check(near.getCustomName().getString().equals("Rex"), "renamed");
         a.check(box.last(GuardOrdersViewPayload.class) != null && !box.last(GuardOrdersViewPayload.class).open(), "an orders update follows");
         accepted(a, box, "release", () -> guardAction(owner, near, noBoard, new GuardAction.Release()));
-        a.check(duty(near).equals(GuardDuty.UNASSIGNED), "released");
+        a.check(duty(near).equals(GuardDuty.UNASSIGNED.withMembership(duty(near).membership())) && duty(near).membership().settlement().equals(Optional.of(a.settlement.id())),
+                "released: no owner, no duty, still a member of the settlement it joined by the assign (M3a-S3)");
 
         // Refusals leave the guard as it was.
         Guard mine = a.guard(a.at(4, -2), commandedBy(owner).withRole(GuardRole.HOME));
@@ -721,7 +728,7 @@ public final class NetworkGameTests {
         accepted(a, box, "remove area", () -> orders(owner, id, new OrdersAction.RemoveArea(areaId)));
         a.check(a.data().territory(id).orElseThrow().areas().size() == 1, "area removed");
         // Removing the post sends its post guards back to the area.
-        Guard postGuard = a.guard(a.at(1, 1), commandedBy(owner).withRole(GuardRole.POST).withTerritoryId(Optional.of(id)).withPostId(Optional.of(postId)));
+        Guard postGuard = a.guard(a.at(1, 1), commandedBy(owner).withRole(GuardRole.POST).withTerritoryId(Optional.of(id)).withPostId(Optional.of(postId)).withMembership(memberOf(a.settlement).membership()));
         accepted(a, box, "remove post", () -> orders(owner, id, new OrdersAction.RemovePost(postId)));
         a.check(a.data().territory(id).orElseThrow().posts().isEmpty() && duty(postGuard).role() == GuardRole.AREA && duty(postGuard).postId().isEmpty(),
                 "post removed, guard back on the area");
@@ -1104,23 +1111,33 @@ public final class NetworkGameTests {
         });
     }
 
+    /**
+     * M3a-S3: the board lists the settlement's members from the roster, wherever they stand, plus the viewer's own guards
+     * nearby. A guard standing in the settlement is not listed for that (this replaced the box scan of Phase 1.9).
+     */
     private static void boxScan(Arena a) {
         BlockPos far = a.at(300, 0);
         whenFarTicks(a, far, () -> {
             ServerPlayer owner = a.player(true);
             Guard inside = a.guard(a.at(10, 0), commandedBy(owner));
-            Guard edge = a.guard(a.at(44, 0), GuardDuty.UNASSIGNED);
+            Guard edge = a.guard(a.at(44, 0), memberOf(a.settlement));
+            Guard standing = a.guard(a.at(6, 0), GuardDuty.UNASSIGNED);
+            Guard farMember = a.guard(far.offset(0, 0, 2), memberOf(a.settlement));
             Guard outside = a.guard(far, GuardDuty.UNASSIGNED);
             Guard ownOutside = a.guard(far.offset(2, 0, 0), commandedBy(owner));
             Inbox box = listen(owner);
             board(owner, a.centre, new BoardAction.Refresh());
             List<Integer> listed = box.last(BoardViewPayload.class).snapshot().guards().stream().map(GuardEntry::entityId).toList();
-            a.check(listed.contains(inside.getId()), "a guard inside the settlement is listed");
-            a.check(listed.contains(edge.getId()), "a guard in the outer part of the settlement is listed");
-            a.check(!listed.contains(outside.getId()), "a guard outside the box is not listed");
-            a.check(!listed.contains(ownOutside.getId()), "nor is an own guard far from both the box and the player");
+            a.check(listed.contains(inside.getId()), "an own guard near the viewer is listed");
+            a.check(listed.contains(edge.getId()), "a member in the outer part of the settlement is listed");
+            a.check(listed.contains(farMember.getId()), "a member far outside the settlement is listed (roster, not a box)");
+            a.check(!listed.contains(standing.getId()), "an unowned non-member standing in the settlement is not listed");
+            a.check(!listed.contains(outside.getId()), "a non-member far away is not listed");
+            a.check(!listed.contains(ownOutside.getId()), "nor is an own non-member far from the player");
             inside.discard();
             edge.discard();
+            standing.discard();
+            farMember.discard();
             outside.discard();
             ownOutside.discard();
             a.forceChunks(far, false);
@@ -1129,8 +1146,8 @@ public final class NetworkGameTests {
     }
 
     /**
-     * Trust removal ends follows by box lookup: a follower within settlement radius + return distance of the remover's
-     * settlement is ended at once; one outside every box keeps following until the duty check (DutyState.repair) ends it.
+     * Trust removal ends follows through the roster (M3a-S3): every loaded guard the sender owns that the target leads is
+     * ended at once, however far away it is (this replaced the box lookups of Phase 1.9).
      */
     private static void trustRemovalBoxes(Arena a) {
         BlockPos mid = a.at(200, 0);
@@ -1152,16 +1169,11 @@ public final class NetworkGameTests {
                     farFollower.setFollowing(true);
                     a.check(io.github.linusx1402.garrison.command.TrustService.remove(sender, leader.getUUID()).success(), "trust removed");
                     a.check(!nearFollower.isFollowing(), "a follower next to the players is ended at once");
-                    a.check(!midFollower.isFollowing(), "a follower within settlement radius + return distance is ended at once");
-                    a.check(farFollower.isFollowing(), "a follower outside every box is left for the duty check");
-                    a.helper.startSequence()
-                            .thenWaitUntil(() -> a.check(!farFollower.isFollowing() && duty(farFollower).leader().isEmpty(),
-                                    "the duty check ends the far follower's follow"))
-                            .thenExecute(() -> {
-                                a.forceChunks(mid, false);
-                                a.forceChunks(far, false);
-                                a.succeed();
-                            });
+                    a.check(!midFollower.isFollowing(), "a follower 200 blocks away is ended at once");
+                    a.check(!farFollower.isFollowing() && duty(farFollower).leader().isEmpty(), "a follower 400 blocks away is ended at once too");
+                    a.forceChunks(mid, false);
+                    a.forceChunks(far, false);
+                    a.succeed();
                 }));
     }
 

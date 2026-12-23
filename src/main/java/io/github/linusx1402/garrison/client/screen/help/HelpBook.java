@@ -32,6 +32,7 @@ public final class HelpBook {
     static final List<HelpSection> SECTIONS = List.of(
             new HelpSection(HelpKeys.RANK, () -> new ItemStack(Items.BANNER.blue()), HelpBook::rank),
             new HelpSection(HelpKeys.SETTLEMENTS, () -> new ItemStack(Items.BELL), HelpBook::settlements),
+            new HelpSection(HelpKeys.GUARDS, () -> new ItemStack(Items.SHIELD), HelpBook::guards),
             new HelpSection(HelpKeys.ORDERS, () -> new ItemStack(ModItems.ORDERS_SCROLL.get()), HelpBook::orders),
             new HelpSection(HelpKeys.ROLES, () -> new ItemStack(Items.IRON_HELMET), HelpBook::roles),
             new HelpSection(HelpKeys.STATES, () -> new ItemStack(Items.COMPASS), HelpBook::states),
@@ -78,6 +79,13 @@ public final class HelpBook {
         return Ui.text(host, x, y, w, Component.translatable(K + (c.autoDetectVillages() ? "settlements.detect_on" : "settlements.detect_off")));
     }
 
+    private static int guards(Host host, HelpContext c, int x, int y, int w) {
+        y = Ui.text(host, x, y, w, Component.translatable(K + "guards.kinds"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "guards.join"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "guards.release"));
+        return Ui.text(host, x, y, w, Component.translatable(K + "guards.list", c.rosterStaleDays()));
+    }
+
     private static int orders(Host host, HelpContext c, int x, int y, int w) {
         y = Ui.text(host, x, y, w, Component.translatable(K + "orders.craft"));
         y = Ui.text(host, x, y, w, Component.translatable(K + "orders.select"));
@@ -113,7 +121,8 @@ public final class HelpBook {
         y = Ui.text(host, x, y, w, Component.translatable(K + "states.stuck", c.stuckAfter(), c.stuckRetryMinutes()));
         y = Ui.text(host, x, y, w, Component.translatable(K + "states.blocked"));
         y = Ui.text(host, x, y, w, Component.translatable(K + "states.hold", c.holdMinutes()));
-        return Ui.text(host, x, y, w, Component.translatable(K + "states.pulled", c.returnDistance()));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "states.pulled", c.returnDistance()));
+        return Ui.text(host, x, y, w, Component.translatable(K + "states.unloaded"));
     }
 
     private static int trust(Host host, HelpContext c, int x, int y, int w) {

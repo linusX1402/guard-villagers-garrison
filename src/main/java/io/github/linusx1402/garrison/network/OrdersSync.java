@@ -95,7 +95,7 @@ public final class OrdersSync {
             }
             if (!(viewer.level().getEntity(view.guard()) instanceof Guard guard) || !guard.isAlive()) continue;
             boolean affected = view.guard() == guardId
-                    || settlement != null && GarrisonData.get(server).settlementAt(guard.level().dimension(), guard.blockPosition())
+                    || settlement != null && io.github.linusx1402.garrison.settlement.Memberships.actingSettlement(GarrisonData.get(server), guard)
                             .filter(s -> s.id().equals(settlement)).isPresent();
             if (!affected || !Authority.mayCommand(viewer, guard, CommandKind.SIMPLE)) continue;
             GarrisonNetwork.send(viewer, new GuardOrdersViewPayload(SnapshotFactory.orders(viewer, guard), false));

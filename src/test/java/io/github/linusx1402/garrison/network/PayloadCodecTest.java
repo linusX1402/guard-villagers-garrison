@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import io.github.linusx1402.garrison.model.AreaEntry;
 import io.github.linusx1402.garrison.model.BlockedSpot;
 import io.github.linusx1402.garrison.model.CircleArea;
+import io.github.linusx1402.garrison.model.GuardKind;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.model.LogEntry;
@@ -22,6 +23,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.Bootstrap;
@@ -212,6 +217,13 @@ class PayloadCodecTest {
     void statusFieldsRoundTrip() {
         GuardStatus stuck = new GuardStatus(true);
         assertEquals(stuck, roundTrip(GuardStatus.STREAM_CODEC, stuck));
+        assertEquals(GuardKind.STRAY, stuck.kind(), "the one-argument constructor defaults to a stray");
+        for (GuardKind kind : GuardKind.values()) {
+            for (boolean isStuck : new boolean[] {false, true}) {
+                GuardStatus status = new GuardStatus(isStuck, kind);
+                assertEquals(status, roundTrip(GuardStatus.STREAM_CODEC, status));
+            }
+        }
         assertEquals(GuardStatus.NONE, roundTrip(GuardStatus.STREAM_CODEC, GuardStatus.NONE));
         TerritoryStatus status = status();
         assertEquals(status, roundTrip(TerritoryStatus.STREAM_CODEC, status));
@@ -224,6 +236,60 @@ class PayloadCodecTest {
         assertEquals("no_headroom", back.status().blockedAt(B, 3).reason());
         assertEquals(List.of("Bob"), back.status().stuckAt(A));
         assertNull(back.status().blockedAt(A, 0));
+    }
+
+    private static RosterRow row(int i, String name, String owner, GuardKind kind, ResourceKey<Level> dimension) {
+        return new RosterRow(new UUID(0L, i), name, owner, kind, GuardRole.POST, Optional.of(B),
+                GlobalPos.of(dimension, new BlockPos(-1234, 70, 99_999)), i % 2 == 0);
+    }
+
+    @Test
+    void unloadedMembersRoundTrip() {
+        String longest = "Äöü-ß".repeat(6) + "Ae"; // 32 characters with umlauts and ß
+        assertEquals(NetLimits.TEXT, longest.length());
+        RosterRow other = row(1, longest, "Jürgen-Weißenfels-Zweite-1234", GuardKind.SETTLEMENT_OWNED, Level.NETHER);
+        assertEquals(other, roundTrip(RosterRow.STREAM_CODEC, other));
+        for (GuardKind kind : GuardKind.values()) {
+            RosterRow r = row(2, "", kind.isOwned() ? "Alex" : "", kind, Level.OVERWORLD);
+            assertEquals(r, roundTrip(RosterRow.STREAM_CODEC, r));
+        }
+        RosterRow noTerritory = new RosterRow(A, "Bob", "", GuardKind.VILLAGE, GuardRole.HOME, Optional.empty(),
+                GlobalPos.of(Level.END, BlockPos.ZERO), false);
+        assertEquals(noTerritory, roundTrip(RosterRow.STREAM_CODEC, noTerritory));
+
+        assertEquals(MembersInfo.NONE, roundTrip(MembersInfo.STREAM_CODEC, MembersInfo.NONE));
+        List<RosterRow> atCap = new ArrayList<>();
+        for (int i = 0; i < NetLimits.LISTED_GUARDS; i++) atCap.add(row(i, "Wächter " + i, "Alex", GuardKind.PERSONAL, Level.OVERWORLD));
+        MembersInfo full = new MembersInfo(atCap, 300);
+        assertEquals(full, roundTrip(MembersInfo.STREAM_CODEC, full));
+
+        List<RosterRow> over = new ArrayList<>(atCap);
+        over.add(row(999, "one too many", "", GuardKind.STRAY, Level.OVERWORLD));
+        ByteBuf tooMany = Unpooled.buffer();
+        listBytes(RosterRow.STREAM_CODEC, over, tooMany);
+        ByteBufCodecs.VAR_INT.encode(tooMany, 5);
+        assertThrows(DecoderException.class, () -> MembersInfo.STREAM_CODEC.decode(tooMany));
+
+        ByteBuf longName = Unpooled.buffer();
+        UUIDUtil.STREAM_CODEC.encode(longName, A);
+        ByteBufCodecs.stringUtf8(NetLimits.TEXT + 1).encode(longName, "x".repeat(NetLimits.TEXT + 1));
+        assertThrows(DecoderException.class, () -> RosterRow.STREAM_CODEC.decode(longName), "an over-long name is refused");
+    }
+
+    @Test
+    void boardSnapshotWithMembersRoundTrips() {
+        BoardSnapshot plain = new BoardSnapshot(new RankProgress(1, 100, 0, 25, false, false, false), A, SettlementKind.VILLAGE,
+                BlockPos.ZERO, List.of(), false, Optional.empty(), List.of(), List.of(), List.of(), new SettlementInfo(128));
+        assertEquals(MembersInfo.NONE, plain.members(), "the old constructor has no unloaded members");
+        assertEquals(plain, roundTripReg(BoardSnapshot.STREAM_CODEC, plain));
+        MembersInfo members = new MembersInfo(List.of(row(1, "Bob", "Alex", GuardKind.SETTLEMENT_OWNED, Level.OVERWORLD),
+                row(2, "", "", GuardKind.VILLAGE, Level.NETHER)), 9);
+        BoardSnapshot with = new BoardSnapshot(plain.rank(), A, SettlementKind.BOARD, BlockPos.ZERO, List.of(), true, Optional.of(B),
+                List.of(), List.of(), List.of(), new SettlementInfo(192, "Hohenbrück", io.github.linusx1402.garrison.model.NameSource.CUSTOM), members);
+        BoardSnapshot back = roundTripReg(BoardSnapshot.STREAM_CODEC, with);
+        assertEquals(with, back);
+        assertEquals(9, back.members().members());
+        assertEquals(2, back.members().unloaded().size());
     }
 
     @Test

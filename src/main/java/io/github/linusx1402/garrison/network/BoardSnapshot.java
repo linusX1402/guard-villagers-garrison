@@ -22,11 +22,19 @@ import net.minecraft.network.codec.StreamCodec;
  * @param recent the viewer's own recent activity in this settlement, newest first, at most {@link Limits#ACTIVITY_LOG}
  * @param settlement facts about the settlement itself (shape reach)
  * @param guards loaded guards of the settlement plus the viewer's own nearby guards, at most {@link NetLimits#LISTED_GUARDS}
+ * @param members the members that are not loaded (greyed, read-only rows) and the member count; {@link MembersInfo#NONE} when unknown
  */
 public record BoardSnapshot(RankProgress rank, UUID settlementId, SettlementKind kind, BlockPos centre,
                             List<TerritoryEntry> territories, boolean hasOrders, Optional<UUID> activeTerritory,
                             List<GuardEntry> guards, List<TrustEntry> trusted, List<LogEntry> recent,
-                            SettlementInfo settlement) {
+                            SettlementInfo settlement, MembersInfo members) {
+    /** Without roster information: no unloaded rows, member count 0. */
+    public BoardSnapshot(RankProgress rank, UUID settlementId, SettlementKind kind, BlockPos centre,
+                         List<TerritoryEntry> territories, boolean hasOrders, Optional<UUID> activeTerritory,
+                         List<GuardEntry> guards, List<TrustEntry> trusted, List<LogEntry> recent, SettlementInfo settlement) {
+        this(rank, settlementId, kind, centre, territories, hasOrders, activeTerritory, guards, trusted, recent, settlement, MembersInfo.NONE);
+    }
+
     static final StreamCodec<ByteBuf, RankProgress> RANK_CODEC = StreamCodec.composite(
             ByteBufCodecs.DOUBLE, RankProgress::reputation,
             ByteBufCodecs.DOUBLE, RankProgress::threshold,
@@ -49,5 +57,6 @@ public record BoardSnapshot(RankProgress rank, UUID settlementId, SettlementKind
             TrustEntry.STREAM_CODEC.apply(ByteBufCodecs.list(NetLimits.TRUSTED_PLAYERS)), BoardSnapshot::trusted,
             LogEntry.STREAM_CODEC.apply(ByteBufCodecs.list(Limits.ACTIVITY_LOG)), BoardSnapshot::recent,
             SettlementInfo.STREAM_CODEC, BoardSnapshot::settlement,
+            MembersInfo.STREAM_CODEC, BoardSnapshot::members,
             BoardSnapshot::new);
 }

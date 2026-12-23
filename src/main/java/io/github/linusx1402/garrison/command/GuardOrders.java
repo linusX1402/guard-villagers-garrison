@@ -1,6 +1,9 @@
 package io.github.linusx1402.garrison.command;
 
 import io.github.linusx1402.garrison.ai.DutyState;
+import io.github.linusx1402.garrison.ai.GuardDuties;
+import io.github.linusx1402.garrison.ai.Rosters;
+import io.github.linusx1402.garrison.settlement.Memberships;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Coverage;
 import io.github.linusx1402.garrison.model.GuardDuty;
@@ -123,12 +126,20 @@ public final class GuardOrders {
         }
         // Nothing to guard for this role (after the argument checks above, so malformed orders keep their own message).
         if ((Coverage.missing(territory) & Coverage.bit(role)) != 0) return Result.refuse(Coverage.refusalKey(role));
+        // A member serves its own settlement only; a non-member joins the territory's settlement (interim until M3b-S3,
+        // which adds explicit move in/out and caps). Checked last, so every other refusal keeps its own message.
+        GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
+        Optional<Settlement> member = Memberships.settlementOf(data, before);
+        if (member.isPresent() && !member.get().id().equals(territory.settlementId())) return Result.refuse("other_settlement");
+        boolean joins = member.isEmpty();
+        long now = Rosters.now(player.level().getServer());
         DutyState.of(guard).orderGiven();
         Optional<UUID> claimant = claimant(player, guard);
         endFollowing(guard);
         update(guard, d -> {
             GuardDuty next = d.withRole(role).withTerritoryId(Optional.of(territoryId)).withPostId(postId)
                     .withRouteId(routeId).withLeader(Optional.empty());
+            if (joins) next = Memberships.joined(next, territory.settlementId(), now);
             return claimant.isPresent() ? next.withCommander(claimant) : next;
         });
         return Result.OK;
@@ -143,6 +154,7 @@ public final class GuardOrders {
         }
         // Literal on purpose: the text is never parsed as JSON, a selector or a translation key.
         guard.setCustomName(name.isEmpty() ? null : Component.literal(name));
+        io.github.linusx1402.garrison.ai.Rosters.update(guard); // the roster shows the name of unloaded guards
         endPatrolling(guard);
         return Result.OK;
     }
@@ -229,12 +241,16 @@ public final class GuardOrders {
         guard.setPatrolling(false);
     }
 
+    /**
+     * Clears owner, leader, role, territory and home; the membership stays. An owned member becomes a village guard of its
+     * settlement, a personal guard a stray. Interim until M3b-S2, which sends released guards to their origin village.
+     */
     private static void clearAll(Guard guard) {
         endFollowing(guard);
-        guard.setData(ModAttachments.GUARD_DUTY, GuardDuty.UNASSIGNED);
+        GuardDuties.set(guard, GuardDuty.UNASSIGNED.withMembership(guard.getData(ModAttachments.GUARD_DUTY).membership()));
     }
 
     private static void update(Guard guard, java.util.function.UnaryOperator<GuardDuty> change) {
-        guard.setData(ModAttachments.GUARD_DUTY, change.apply(guard.getData(ModAttachments.GUARD_DUTY)));
+        GuardDuties.set(guard, change.apply(guard.getData(ModAttachments.GUARD_DUTY)));
     }
 }

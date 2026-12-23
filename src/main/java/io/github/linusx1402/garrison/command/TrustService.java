@@ -2,18 +2,14 @@ package io.github.linusx1402.garrison.command;
 
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.network.NetLimits;
-import java.util.Collection;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import io.github.linusx1402.garrison.model.Settlement;
-import io.github.linusx1402.garrison.settlement.GuardScan;
+import io.github.linusx1402.garrison.model.RosterEntry;
+import io.github.linusx1402.garrison.settlement.RosterLookup;
 import tallestegg.guardvillagers.common.entities.Guard;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.registry.ModAttachments;
@@ -64,41 +60,19 @@ public final class TrustService {
         GarrisonData data = GarrisonData.get(sender.level().getServer());
         if (!data.standing(sender.getUUID()).trusts(target)) return refuse("not_trusted");
         data.updateStanding(sender.getUUID(), s -> s.withTrusted(target, false));
-        // A guard that target leads for this sender loses its leader at once; unloaded ones are caught by the duty check.
-        for (ServerLevel level : sender.level().getServer().getAllLevels()) {
-            for (Guard guard : followersToCheck(sender, target, level, data)) {
-                GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
-                if (guard.isFollowing() && duty.commander().equals(Optional.of(sender.getUUID()))
-                        && duty.leader().equals(Optional.of(target))) {
-                    GuardOrders.endUntrustedFollow(guard);
-                }
+        // A loaded guard of the sender that target leads loses its leader at once, found through the saved roster in every
+        // level (no box scan). Unloaded ones are caught by the duty check when they load (DutyState.endRevokedFollow).
+        MinecraftServer server = sender.level().getServer();
+        for (RosterEntry entry : List.copyOf(data.ownedGuards(sender.getUUID()))) {
+            Guard guard = RosterLookup.loaded(server, entry).orElse(null);
+            if (guard == null) continue;
+            GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
+            if (guard.isFollowing() && duty.commander().equals(Optional.of(sender.getUUID()))
+                    && duty.leader().equals(Optional.of(target))) {
+                GuardOrders.endUntrustedFollow(guard);
             }
         }
         return GuardOrders.Result.OK;
-    }
-
-    /**
-     * Loaded guards that could follow {@code target} for the sender, found by box instead of a full-level scan. A
-     * follower stays within the leash of its leader, so the boxes are the ones around the target (if online here), the
-     * sender, and the settlements where the sender owns a territory, each wide enough for a guard that is away from its
-     * post. A follower outside all of them is ended by the duty check on its next tick (DutyState.repair).
-     */
-    private static Collection<Guard> followersToCheck(ServerPlayer sender, UUID target, ServerLevel level, GarrisonData data) {
-        Map<Integer, Guard> found = new LinkedHashMap<>();
-        int reach = GuardScan.reach();
-        ServerPlayer leader = level.getServer().getPlayerList().getPlayer(target);
-        if (leader != null && leader.level() == level) {
-            GuardScan.around(level, leader.blockPosition(), reach).forEach(g -> found.putIfAbsent(g.getId(), g));
-        }
-        if (sender.level() == level) {
-            GuardScan.around(level, sender.blockPosition(), reach).forEach(g -> found.putIfAbsent(g.getId(), g));
-        }
-        for (Settlement s : data.settlements()) {
-            if (!s.dimension().equals(level.dimension())) continue;
-            if (data.territoriesOf(s.id()).stream().noneMatch(t -> t.ownerId().equals(sender.getUUID()))) continue;
-            GuardScan.inWithReturnRange(level, s).forEach(g -> found.putIfAbsent(g.getId(), g));
-        }
-        return found.values();
     }
 
     private static GuardOrders.Result refuse(String key) {

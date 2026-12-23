@@ -5,7 +5,9 @@ import io.github.linusx1402.garrison.client.screen.widget.MenuCard;
 import io.github.linusx1402.garrison.client.screen.widget.ProgressBar;
 import io.github.linusx1402.garrison.client.screen.widget.SpriteButton;
 import io.github.linusx1402.garrison.client.screen.widget.Swatch;
+import io.github.linusx1402.garrison.model.GuardKind;
 import io.github.linusx1402.garrison.model.GuardRole;
+import io.github.linusx1402.garrison.network.RosterRow;
 import io.github.linusx1402.garrison.client.orders.DisplayNames;
 import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.model.PatrolRoute;
@@ -86,8 +88,12 @@ final class GuardPanel {
     }
 
     static Component territoryName(GuardEntry guard, List<TerritoryEntry> territories) {
-        if (guard.territoryId().isEmpty()) return Component.translatable(K + "no_territory");
-        return territories.stream().filter(t -> t.territory().id().equals(guard.territoryId().get()))
+        return territoryName(guard.territoryId(), territories);
+    }
+
+    static Component territoryName(Optional<UUID> territoryId, List<TerritoryEntry> territories) {
+        if (territoryId.isEmpty()) return Component.translatable(K + "no_territory");
+        return territories.stream().filter(t -> t.territory().id().equals(territoryId.get()))
                 .findFirst().<Component>map(t -> Component.literal(t.territory().name()))
                 .orElse(Component.translatable(K + "unknown_territory"));
     }
@@ -97,10 +103,32 @@ final class GuardPanel {
                 : Component.translatable(K + (guard.relation() == GuardEntry.Relation.UNCLAIMED ? "unclaimed" : "unknown_commander"));
     }
 
-    /** The lines of a list row: name, territory, commander. Short, so the fixed words never get cut. */
+    /**
+     * The third line of a list row, from the kind: "Village guard", "Owner: %s", "Personal · %s" or "Stray". The fixed
+     * words come first, so only a long owner name is cut (the tooltip has it in full).
+     */
+    static Component kindLine(GuardKind kind, Component owner) {
+        return switch (kind) {
+            case VILLAGE -> Component.translatable(K + "row_kind.village");
+            case SETTLEMENT_OWNED -> Component.translatable(K + "row_kind.owned", owner);
+            case PERSONAL -> Component.translatable(K + "row_kind.personal", owner);
+            case STRAY -> Component.translatable(K + "row_kind.stray");
+        };
+    }
+
+    /** The kind as a header line: "Village guard", "Settlement guard", "Personal guard" or "Stray". */
+    static Component kindName(GuardKind kind) {
+        return Component.translatable(switch (kind) {
+            case VILLAGE -> K + "kind.village";
+            case SETTLEMENT_OWNED -> K + "kind.settlement";
+            case PERSONAL -> K + "kind.personal";
+            case STRAY -> K + "kind.stray";
+        });
+    }
+
+    /** The lines of a list row: name, territory, kind and owner. Short, so the fixed words never get cut. */
     static List<Component> rowLines(GuardEntry guard, List<TerritoryEntry> territories, int number) {
-        Component commander = guard.commanderName().isEmpty() && guard.relation() == GuardEntry.Relation.UNCLAIMED
-                ? Component.translatable(K + "no_commander") : commanderName(guard);
+        Component commander = kindLine(guard.status().kind(), commanderName(guard));
         Component territory = territoryName(guard, territories);
         // The fixed word goes first, so a long territory name is what gets cut.
         if (guard.status().stuck()) territory = Component.translatable(K + "row_stuck").withColor(Theme.WARNING).append(territory);
@@ -131,7 +159,7 @@ final class GuardPanel {
         Component territory = Component.translatable(K + "territory", territoryName(guard, territories));
         if (guard.away()) territory = Component.translatable(K + "territory_away", territory);
         List<Component> lines = new ArrayList<>(List.of(rowName(guard, number), Component.translatable(K + "role", roleText(guard)),
-                territory, Component.translatable(K + "commander", commanderName(guard))));
+                territory, Component.translatable(K + "kind", kindName(guard.status().kind())), Component.translatable(K + "owner", commanderName(guard))));
         if (guard.status().stuck()) lines.add(stuckText(guard).withColor(Theme.WARNING));
         return lines;
     }
@@ -144,6 +172,89 @@ final class GuardPanel {
             case PATROL -> K + "stuck_patrol";
             default -> K + "stuck_home";
         });
+    }
+
+    // ---- members that are not loaded ----------------------------------------------------------------------------
+
+    /** "Role · Territory" for a row of an unloaded member; the role alone when it has no territory. "none" when it has no duty. */
+    private static Component unloadedRole(RosterRow row, List<TerritoryEntry> territories) {
+        Component role = row.role() == GuardRole.UNASSIGNED || row.role() == GuardRole.HOME
+                ? Component.translatable(K + "unclaimed") : Ui.roleName(row.role());
+        if (row.territory().isEmpty()) return role;
+        return Component.translatable(K + "row_role_territory", role, territoryName(row.territory(), territories));
+    }
+
+    static Component unloadedName(RosterRow row, int number) {
+        return row.name().isEmpty() ? Component.translatable(K + "numbered", number) : Component.literal(row.name());
+    }
+
+    static Component ownerOf(RosterRow row) {
+        return row.ownerName().isEmpty() ? Component.translatable(K + "unknown_commander") : Component.literal(row.ownerName());
+    }
+
+    /**
+     * A readable dimension name: the vanilla ones from lang keys, any other from the id path in title case
+     * ("the_aether" becomes "The Aether").
+     */
+    static Component dimensionName(Identifier id) {
+        if (id.getNamespace().equals("minecraft")) {
+            switch (id.getPath()) {
+                case "overworld", "the_nether", "the_end" -> {
+                    return Component.translatable(K + "dimension." + id.getPath());
+                }
+                default -> { }
+            }
+        }
+        StringBuilder out = new StringBuilder();
+        for (String word : id.getPath().split("[_/\\s]+")) {
+            if (word.isEmpty()) continue;
+            if (out.length() > 0) out.append(' ');
+            out.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));
+        }
+        return Component.literal(out.length() == 0 ? id.toString() : out.toString());
+    }
+
+    /** "Last seen at x y z" on a line of its own (so the triple wraps as a whole), then "In <dimension>". */
+    static List<Component> lastSeen(RosterRow row) {
+        var pos = row.lastPos().pos();
+        return List.of(Component.translatable(K + "last_seen", pos.getX(), pos.getY(), pos.getZ()),
+                Component.translatable(K + "seen_dimension", dimensionName(row.lastPos().dimension().identifier())));
+    }
+
+    /** The three lines of an unloaded row: name, last known duty and territory, dimension and kind/owner. All muted by the row itself. */
+    static List<Component> unloadedRowLines(RosterRow row, List<TerritoryEntry> territories, int number) {
+        return List.of(unloadedName(row, number), Component.translatable(K + "row_last_duty", unloadedRole(row, territories)),
+                Component.translatable(K + "row_role_territory", dimensionName(row.lastPos().dimension().identifier()), kindLine(row.kind(), ownerOf(row))));
+    }
+
+    static List<Component> unloadedRowTooltip(RosterRow row, List<TerritoryEntry> territories, int number) {
+        List<Component> lines = new ArrayList<>();
+        lines.add(unloadedName(row, number));
+        lines.add(Component.translatable(K + "not_loaded"));
+        lines.add(Component.translatable(K + "kind", kindName(row.kind())));
+        lines.add(Component.translatable(K + "owner", row.kind().isOwned() ? ownerOf(row) : Component.translatable(K + "unclaimed")));
+        lines.add(Component.translatable(K + "last_duty", unloadedRole(row, territories)));
+        lines.addAll(lastSeen(row));
+        return lines;
+    }
+
+    /** Read-only detail of a member that is not loaded: no cards, no preview, only what the roster knows. */
+    static int buildUnloaded(Host host, int x, int y, int w, RosterRow row, List<TerritoryEntry> territories) {
+        Font font = host.font();
+        Component full = unloadedName(row, 0);
+        Component shown = full;
+        if (font.width(full) > w) shown = Component.literal(font.plainSubstrByWidth(full.getString(), w - font.width("\u2026")) + "\u2026");
+        InkText name = new InkText(font, x, y, w, shown.copy().withStyle(ChatFormatting.BOLD)).maxLines(1);
+        if (shown != full) name.setTooltip(Tooltip.create(full));
+        host.add(name);
+        y += name.getHeight() + 2;
+        y = Ui.text(host, x, y, w, kindName(row.kind()), Theme.MUTED);
+        y = Ui.text(host, x, y, w, Component.translatable(K + "owner", row.kind().isOwned() ? ownerOf(row) : Component.translatable(K + "unclaimed")));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "not_loaded"), Theme.MUTED);
+        y = Ui.text(host, x, y, w, Component.translatable(K + "last_duty", unloadedRole(row, territories)));
+        if (row.stuck()) y = Ui.text(host, x, y, w, Component.translatable(K + "stuck_when_seen"), Theme.WARNING);
+        for (Component line : lastSeen(row)) y = Ui.text(host, x, y, w, line);
+        return Ui.text(host, x, y + 2, w, Component.translatable(K + "unloaded_hint"), Theme.MUTED);
     }
 
     /** @return the y below the panel */
@@ -225,9 +336,10 @@ final class GuardPanel {
                 Component.translatable(K + "health_narration", Ui.number(guard.health()), Ui.number(guard.maxHealth()))));
         y += 13;
 
+        y = Ui.text(host, x, y, w, kindName(guard.status().kind()), Theme.MUTED);
         y = Ui.text(host, x, y, w, Component.translatable(K + "territory", territoryName(guard, territories))
                 .append(guard.away() ? Component.translatable(K + "away") : Component.empty()));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "commander", commanderName(guard)));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "owner", commanderName(guard)));
         if (guard.status().stuck()) y = Ui.text(host, x, y, w, stuckText(guard), Theme.WARNING);
         if (guard.role() == GuardRole.PATROL && guard.territoryId().isPresent()) {
             Component route = Component.translatable(K + "route_first");

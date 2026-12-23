@@ -48,14 +48,14 @@ Once everything is checked, a Confirm rank button appears there.
 
 To recruit a guard, right-click it while holding a sword. A guard converted this way is yours, and you can open its inventory right away.
 Without the rank you can still tell guards you recruited yourself to follow, stay or make a place their home.
-Ringing a village bell makes your nearby guards follow you; ringing it again sends them back to their duty. Guards of another commander ignore your bell.
-Guards without orders stay around their village.
+Ringing a village bell makes your nearby guards follow you; ringing it again sends them back to their duty. Guards that belong to another player ignore your bell.
+Guards without orders stay around the village they belong to. Guards that belong to no village and no player wander like Guard Villagers guards.
 
 ## Garrison Board
 
 Craft it from 6 planks, 2 paper and an iron sword (sword in the middle, paper beside it). Right-click it to open an overview with six cards:
 Standing (reputation, rank and the next step), Guards (the list, orders and assignments), Territories (areas, named posts and routes),
-Trust (players who may command your guards), Settlement (its name, centre and shape reach) and Help. The overview's title is the settlement's name. Each page has a back button. The Help page is an in-game guide: how to earn the rank, settlements and boards, the Garrison Orders scroll, guard roles and orders, what stuck or blocked guards mean, and trust. Place it in a village to manage that village, or anywhere else, such as a castle,
+Trust (players who may command your guards), Settlement (its name, centre and shape reach) and Help. The overview's title is the settlement's name. Each page has a back button. The Help page is an in-game guide: how to earn the rank, settlements and boards, the guard kinds and membership, the Garrison Orders scroll, guard roles and orders, what stuck or blocked guards mean, and trust. Place it in a village to manage that village, or anywhere else, such as a castle,
 to found a settlement of its own. A board placed outside every settlement but within twice the settlement radius (192 blocks by default, see `settlementRadius`) of one asks first: join that settlement (the board works as its board, the settlement does not grow) or found a new one here. Closing the question decides nothing; the board asks again the next time it is used. Breaking a board never deletes its settlement, territories or name, and a board placed again inside the settlement reconnects to it.
 
 Every settlement gets a name when it is registered, such as "Hohenbrück" or "Ober-Lindenau", made from original medieval word parts and never used twice in a world. With the [Waystones](https://www.curseforge.com/minecraft/mc-mods/waystones) mod installed, the name of the waystone nearest to the centre (within the settlement radius) is used instead; it is read again when a board of the settlement opens. Commanders can rename the settlement on the Settlement page; such a name always wins over a waystone, and an empty name goes back to the automatic one. Two settlements cannot have the same name. The Settlement page also has a Dissolve button (commanders only, with a confirmation): the settlement and its territories are deleted, their guards go home to the old centre, and the boards stay but no longer belong to anything; the next use of such a board asks again or founds a new settlement.
@@ -74,6 +74,28 @@ The Territories page also shows a map of the selected territory (all territories
 
 Players you trust may command all your guards and edit all your territories. They need the rank too.
 
+## Guard kinds and membership
+
+Every guard is one of four kinds. The Guards page shows the kind on each row, and the in-game help (Guard kinds) says the same.
+
+- **Village guard:** belongs to a settlement, has no owner.
+- **Settlement guard:** belongs to a settlement and has an owner, who keeps it.
+- **Personal guard:** has an owner, belongs to no settlement.
+- **Stray:** neither; it wanders like a Guard Villagers guard and gets no home.
+
+Membership is saved on the guard. Where a guard stands does not change it. Guards born in a village (from world generation) belong to that village. Any other guard joins a settlement when it is assigned to one of that settlement's territories, through the board or with the scroll while it stands in the settlement. Releasing a guard frees it from its owner: it stays in its settlement as a village guard, and a guard that belongs to no settlement becomes a stray. When a settlement is dissolved its members leave: owned guards stay with their owner as personal guards, the others become strays.
+
+The Guards page lists a settlement's members even when they are not loaded: greyed, read-only, with the place they were last seen. Orders need a loaded guard. A guard nobody has seen for 30 in-game days (default, `rosterStaleDays`) is forgotten; loaded guards never are.
+
+**Existing worlds.** Guards saved by an older version are sorted once, the first time they load:
+
+1. A guard that already has an owner keeps it.
+2. An owned guard assigned to a territory becomes a member of that territory's settlement; the assignment decides, not where the guard stands.
+3. Every other owned guard becomes a personal guard and keeps its role, home and follow.
+4. An unowned guard at home in a village becomes a village guard of it.
+5. An unowned guard assigned to a territory becomes a village guard of that territory's settlement.
+6. Every other unowned guard becomes a stray, including one at home in a board settlement. Guards Garrison never touched (they have no saved duty) are strays too.
+
 ## Settlements
 
 A settlement is a village or a place founded with a Garrison Board. It has a name (see Garrison Board), territories and guards. The numbers below are the defaults; the in-game help shows the values of the current world.
@@ -81,7 +103,7 @@ A settlement is a village or a place founded with a Garrison Board. It has a nam
 - **Shape reach:** areas, posts and patrol points must lie within 128 blocks of a village centre (`settlementRadius` 96 plus `villageShapeMargin` 32) or 192 blocks of the centre of a board settlement (`boardShapeReach`). Shapes that are already beyond the reach, from an older version or a changed config, keep working and are marked on the board, but a route with such a point cannot be extended.
 - **Placing a board:** inside a settlement (within `settlementRadius`, 96) it joins that settlement. In a village that is not registered yet it registers the village at its bell. Between 96 and 192 blocks (twice `settlementRadius`) from a settlement centre it asks whether to join that settlement or found a new one; farther away it founds a new one. A closed question founds nothing.
 - **Breaking and placing again:** breaking a board keeps the settlement, its territories and names. A board placed again within 96 blocks of the centre reconnects.
-- **Dissolving:** commanders can dissolve a settlement on its Settlement page; operators use `/garrison settlement list` and `dissolve`. Territories are deleted and their guards go home to the old centre.
+- **Dissolving:** commanders can dissolve a settlement on its Settlement page; operators use `/garrison settlement list` and `dissolve`. Territories are deleted and their guards go home to the old centre. Its guards leave the settlement: guards with an owner stay with their owner, the others become strays.
 - **Automatic detection:** `autoDetectVillages` (default on) registers villages when a guard or your reputation first meets them. When off, only known settlements count, but a board used in a village still registers it.
 
 ## Garrison Orders
@@ -127,9 +149,9 @@ All need operator permission (cheats in singleplayer).
   You, or the position, must be inside the settlement. When names look alike, use the ID shown in the list.
   Behind `/execute in <dimension> run`, names are not suggested, because the game only tells us where you stand.
 - `/garrison settlement list`: every settlement with name, kind, dimension, centre and number of territories. Click a command in the list to put it in the chat box.
-- `/garrison settlement dissolve [<position>]`: shows what dissolving that settlement does and a command ending in `confirm`; only that command dissolves it (territories deleted, their guards go home to the old centre, names and board bindings gone, standings and trust kept). This cannot be undone.
+- `/garrison settlement dissolve [<position>]`: shows what dissolving that settlement does and a command ending in `confirm`; only that command dissolves it (territories deleted, their guards go home to the old centre and leave the settlement: owned guards stay with their owner, the others become strays; names and board bindings gone, standings and trust kept). This cannot be undone.
 - `/garrison reputation get|set|add <player> ...`, `/garrison commander grant <player>`
-- `/garrison release <guards>`: free guards from their commander
+- `/garrison release <guards>`: free guards from their owner; they stay in their settlement as village guards, and guards without a settlement become strays
 
 ## Configuration
 
@@ -141,13 +163,13 @@ Values from the old `config/guardvillagersgarrison-local.toml` are moved over on
 
 ## Known limits
 
-- Only loaded guards are listed.
+- Orders only reach loaded guards. The board's Guards page also lists the settlement's members that are not loaded, greyed and read-only, with where they were last seen. Each row says whether the guard is a village guard, owned by a player, a personal guard of yours or a stray.
 - A village without a bell can be noticed up to 5 minutes late, because the search is cached (`noVillageCacheTicks`).
 - The territory map only shows terrain from chunks your client has loaded, within 96 blocks of the settlement centre in each direction (the map is 192 blocks wide). Shapes farther out, up to the shape reach of 128 or 192 blocks, are not on the map. Unloaded parts stay blank paper.
 - Guards never teleport home. One led away or dismounted more than 160 blocks from its assignment waits there until you fetch it or give it new orders.
 - Trust covers all your guards and territories; it cannot be limited to some.
 - Waystones names are read through reflection and were not tested against a real Waystones jar; if the mod's API differs, the generated name stays.
-- When a territory is deleted, its loaded guards go to the centre of the settlement. Unloaded ones go there too when they load: the deletion is remembered for 30 days (`tombstoneDays`); after that they fall back to the settlement found at their position.
+- When a territory is deleted, its loaded guards go to the centre of the settlement. Unloaded ones go there too when they load: the deletion is remembered for 30 days (`tombstoneDays`); after that they fall back to the centre of the settlement they belong to, else the centre of the settlement of their territory, else the settlement where they stand.
 
 ## Building
 

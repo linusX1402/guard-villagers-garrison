@@ -202,6 +202,7 @@ public final class UiShotDriver {
             case "sp4" -> planSp4(mc);
             case "own1" -> planOwn1(mc);
             case "own2" -> planOwn2(mc);
+            case "own3a" -> planOwn3a(mc);
             case "own1config" -> {
                 ownNames = true;
                 defaultSizes = OWN1;
@@ -1271,6 +1272,25 @@ public final class UiShotDriver {
         throw new IllegalStateException("no row '" + name + "'");
     }
 
+    /** As {@link #clickRow}, but scrolls the list (mouse over its rows) until the row is visible. */
+    private static void clickRowScrolling(Minecraft mc, String name) {
+        for (int i = 0; i < 20; i++) {
+            Screen screen = mc.gui.screen();
+            AbstractWidget any = null;
+            for (AbstractWidget w : widgets(screen)) {
+                if (!w.getClass().getSimpleName().equals("RowButton")) continue;
+                if (w.isVisible() && w.getMessage().getString().contains(name)) {
+                    clickRow(mc, name);
+                    return;
+                }
+                if (w.isVisible()) any = w;
+            }
+            if (any == null) break;
+            screen.mouseScrolled(any.getX() + any.getWidth() / 2.0, any.getY() + any.getHeight() / 2.0, 0, -1);
+        }
+        clickRow(mc, name);
+    }
+
     /** Moves the mouse onto a world column of the map (the widget reports where it drew it, whatever the zoom). */
     private static void hoverMap(Minecraft mc, int worldX, int worldZ) {
         Screen screen = mc.gui.screen();
@@ -1767,6 +1787,47 @@ public final class UiShotDriver {
         LOG.info(P + "clicked (deep) '{}'", wanted);
     }
 
+    /** Moves the game's idea of the mouse to the top-left corner, over no widget, so no tooltip or hover state shows. */
+    private static void mouseAway(Minecraft mc) {
+        try {
+            for (String name : new String[] {"xpos", "ypos"}) {
+                var f = mc.mouseHandler.getClass().getDeclaredField(name);
+                f.setAccessible(true);
+                f.setDouble(mc.mouseHandler, 0);
+            }
+            if (mc.gui.screen() != null) mc.gui.screen().mouseMoved(0, 0);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("cannot move the mouse", e);
+        }
+    }
+
+    /** Empties the chat, so the driver's own command feedback does not show behind a panel. */
+    private static void clearChat(Minecraft mc) {
+        mc.gui.hud.getChat().clearMessages(true);
+    }
+
+    /** Presses the "Edit..." button after the label of the config sub-section, scrolling the list one notch per call while the button is below the list. */
+    private static void scrollConfigSection(Minecraft mc, String key, boolean click) {
+        Screen screen = mc.gui.screen();
+        String label = Component.translatable(key).getString() + "...";
+        List<AbstractWidget> flat = new ArrayList<>();
+        flatten(screen, flat);
+        for (int i = 0; i + 1 < flat.size(); i++) {
+            if (!flat.get(i).getMessage().getString().equals(label)) continue;
+            AbstractWidget edit = flat.get(i + 1);
+            boolean inList = edit.getY() >= 32 && edit.getY() + edit.getHeight() <= screen.height - 36;
+            if (click) {
+                if (!inList) throw new IllegalStateException("config section '" + label + "' stays out of the list (y=" + edit.getY() + ", screen " + screen.height + ")");
+                press(screen, edit.getX() + edit.getWidth() / 2.0, edit.getY() + edit.getHeight() / 2.0);
+                LOG.info(P + "clicked config section '{}'", label);
+            } else if (!inList) {
+                screen.mouseScrolled(screen.width / 2.0, screen.height / 2.0, 0, -1);
+            }
+            return;
+        }
+        throw new IllegalStateException("no config section '" + label + "'");
+    }
+
     /** In a config section list a sub-section is a label "Name..." followed by its "Edit..." button: presses that button. */
     private static void clickConfigSection(Minecraft mc, String key) {
         Screen screen = mc.gui.screen();
@@ -2093,6 +2154,140 @@ public final class UiShotDriver {
         page(mc, "own2_territories_far_warning", "territories", () -> clickRow(mc, "Far Watch"), () -> scrollToWarning(mc), 10);
     }
 
+    // ---- own3a: guard ownership M3a (Guards page kinds/owners, unloaded roster rows, Guard kinds help, data config) ----
+
+    private static final String UNLOADED_NAME = "Gr\u00e4fin R\u00fcdiger von Wei\u00dfenfels-Ostmark";
+
+    /** The server-side guard with this custom name near the board. */
+    private static Guard guardNamed(net.minecraft.server.level.ServerPlayer sp, BlockPos around, String name) {
+        for (Guard g : sp.level().getEntitiesOfClass(Guard.class, new AABB(around).inflate(16))) {
+            if (g.hasCustomName() && g.getCustomName().getString().equals(name)) return g;
+        }
+        throw new IllegalStateException("no guard named " + name);
+    }
+
+    private static void planOwn3a(Minecraft mc) {
+        ownNames = true;
+        defaultSizes = OWN1;
+        UUID alexandra = UUID.nameUUIDFromBytes("uishots-alexandra".getBytes(StandardCharsets.UTF_8));
+        String villageLong = LONG_SETTLEMENT; // 32 characters with umlauts and sharp s
+        String lang = io.github.linusx1402.garrison.client.screen.help.HelpKeys.LANG_PREFIX;
+        add("scene", 0, () -> {
+            command(mc, "setblock " + xyz(board) + " guardvillagersgarrison:garrison_board");
+            command(mc, "kill @e[type=" + GUARD + "]");
+            command(mc, "kill @e[type=minecraft:villager]");
+        });
+        add("wait kill", 20, () -> {});
+        cmd(mc, "garrison commander grant @s", 20);
+        add("second player", 0, () -> onServer(mc, server -> GarrisonData.get(server).recordName(alexandra, "Alexandra")));
+        add("create territory", 0, () -> ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.CreateTerritory("Northern Watch"))));
+        add("settle territory", 40, () -> {});
+        add("fill territory", 0, () -> onServer(mc, server -> {
+            GarrisonData data = GarrisonData.get(server);
+            var settlement = data.settlementAt(mc.level.dimension(), board).orElseThrow();
+            for (var t : data.territoriesOf(settlement.id())) {
+                if (!t.name().equals("Northern Watch")) continue;
+                data.putTerritory(t.withAreas(List.of(new AreaEntry(UUID.randomUUID(),
+                                RectArea.of(base.getX() - 8, base.getY() - 2, base.getZ() - 8, base.getX() + 8, base.getY() + 8, base.getZ() + 8))))
+                        .withPosts(List.of(new Post(UUID.randomUUID(), base.offset(0, 0, 6), "North Gate"))));
+            }
+        }));
+        add("settle fill", 20, () -> {});
+        add("summon guards", 0, () -> {
+            for (int i = 0; i < 4; i++) command(mc, "summon guardvillagers:guard " + (board.getX() + 1 + i) + " " + base.getY() + " " + (base.getZ() + 3) + " {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b}");
+        });
+        add("settle guards", 40, () -> {});
+        add("set membership", 0, () -> onServer(mc, server -> {
+            var sp = server.getPlayerList().getPlayer(mc.player.getUUID());
+            var data = GarrisonData.get(server);
+            var settlement = data.settlementAt(sp.level().dimension(), board).orElseThrow();
+            var watch = data.territoriesOf(settlement.id()).stream().filter(t -> t.name().equals("Northern Watch")).findFirst().orElseThrow();
+            long now = io.github.linusx1402.garrison.ai.Rosters.now(server);
+            List<Guard> found = new ArrayList<>(sp.level().getEntitiesOfClass(Guard.class, new AABB(board).inflate(12)));
+            found.sort(java.util.Comparator.comparingDouble(Guard::getX));
+            if (found.size() != 4) throw new IllegalStateException("expected 4 guards, found " + found.size());
+            String[] names = {villageLong, "Hanne", "Bruno", "Ida"};
+            for (int i = 0; i < 4; i++) found.get(i).setCustomName(Component.literal(names[i]));
+            var member = io.github.linusx1402.garrison.model.Membership.NONE.joined(settlement.id(), now);
+            // two village guards: members without an owner
+            for (int i = 0; i < 2; i++) {
+                Guard g = found.get(i);
+                io.github.linusx1402.garrison.ai.GuardDuties.set(g, g.getData(ModAttachments.GUARD_DUTY).withCommander(java.util.Optional.empty()).withMembership(member));
+            }
+            // one owned member (owner Alexandra) on the area
+            Guard owned = found.get(2);
+            io.github.linusx1402.garrison.ai.GuardDuties.set(owned, owned.getData(ModAttachments.GUARD_DUTY)
+                    .withCommander(java.util.Optional.of(alexandra)).withMembership(member)
+                    .withRole(io.github.linusx1402.garrison.model.GuardRole.AREA).withTerritoryId(java.util.Optional.of(watch.id())));
+            // the viewer's personal guard: owned by the player, not a member
+            Guard mine = found.get(3);
+            io.github.linusx1402.garrison.ai.GuardDuties.set(mine, mine.getData(ModAttachments.GUARD_DUTY)
+                    .withCommander(java.util.Optional.of(sp.getUUID())).withMembership(io.github.linusx1402.garrison.model.Membership.NONE));
+            // two unloaded members put straight on the roster (bypasses the real unload path): fake UUIDs, no entity
+            var overworld = net.minecraft.core.GlobalPos.of(sp.level().dimension(), board.offset(120, 0, 40));
+            var nether = net.minecraft.core.GlobalPos.of(net.minecraft.world.level.Level.NETHER, new BlockPos(-64, 70, 32));
+            data.putRoster(new io.github.linusx1402.garrison.model.RosterEntry(UUID.nameUUIDFromBytes("uishots-unloaded-1".getBytes(StandardCharsets.UTF_8)),
+                    UNLOADED_NAME, java.util.Optional.of(alexandra), java.util.Optional.of(settlement.id()),
+                    io.github.linusx1402.garrison.model.GuardRole.AREA, java.util.Optional.of(watch.id()), overworld, now, now, false, false));
+            data.putRoster(new io.github.linusx1402.garrison.model.RosterEntry(UUID.nameUUIDFromBytes("uishots-unloaded-2".getBytes(StandardCharsets.UTF_8)),
+                    "Nethermann", java.util.Optional.empty(), java.util.Optional.of(settlement.id()),
+                    io.github.linusx1402.garrison.model.GuardRole.UNASSIGNED, java.util.Optional.empty(), nether, now, now, false, false));
+            LOG.info(P + "roster of {}: {} members, personal guards of the player: {}", settlement.id(), data.members(settlement.id()).size(), data.personalGuards(sp.getUUID()).size());
+        }));
+        add("settle membership", 40, () -> {});
+
+        page(mc, "own3a_guards_mixed", "guards", null, () -> mouseAway(mc), 10);
+        page(mc, "own3a_guards_unloaded_detail", "guards", () -> clickRowScrolling(mc, "Wei\u00dfenfels"), () -> mouseAway(mc), 10);
+        page(mc, "own3a_guards_unloaded_nether", "guards", () -> clickRowScrolling(mc, "Nethermann"), () -> mouseAway(mc), 10);
+        page(mc, "own3a_guards_village_detail", "guards", () -> clickRowScrolling(mc, "Gro\u00dfwei\u00dfen"), () -> mouseAway(mc), 10);
+        page(mc, "own3a_guards_owned_detail", "guards", () -> clickRowScrolling(mc, "Bruno"), () -> mouseAway(mc), 10);
+
+        // The Guard Orders screen of the personal guard, opened on the server like a sneak + right-click.
+        add("open orders", 10, () -> onServer(mc, server -> {
+            var sp = server.getPlayerList().getPlayer(mc.player.getUUID());
+            io.github.linusx1402.garrison.network.ServerHandlers.openOrders(sp, guardNamed(sp, board, "Ida"));
+        }));
+        until("orders screen", () -> screenIs(mc, "GuardOrdersScreen"), () -> {});
+        shoot(mc, "own3a_guard_orders_personal", null, 10);
+        add("close orders", 10, () -> mc.gui.setScreen(null));
+
+        // Help: the Guard kinds section, in the board and in the standalone screen.
+        String guardsHead = lang + "h.guards";
+        page(mc, "own3a_board_help_guards", "help", null, () -> scrollHeadingToTop(mc, guardsHead), 10, guardsHead);
+        page(mc, "own3a_board_help_guards_end", "help", null, () -> scrollBy(mc, 80, -1), 10, guardsHead);
+        helpScreen(mc, "own3a_help_screen_guards", () -> scrollHeadingToTop(mc, guardsHead), new String[] {guardsHead});
+        helpScreen(mc, "own3a_help_screen_guards_end", () -> scrollBy(mc, 80, -1), new String[] {guardsHead});
+        String gameplay = "guardvillagersgarrison.configuration.section.guardvillagersgarrison.synced.toml";
+        configScreen(mc, "own3a_config_data", new String[] {gameplay, "guardvillagersgarrison.configuration.data"});
+        // Does the NeoForge list scroll with the wheel? The rows below "Guards on duty" at the smallest size.
+        configScreen(mc, "own3a_config_gameplay_scrolled", new String[] {gameplay}, () -> scrollBy(mc, 40, -1));
+
+        // A second, fresh settlement 500 blocks away: no members, no own guard near.
+        BlockPos[] first = new BlockPos[1];
+        int[] far = new int[2];
+        add("far centre", 0, () -> {
+            first[0] = board;
+            far[0] = board.getX() + 500;
+            far[1] = board.getZ() + 500;
+        });
+        goTo(mc, "far village", () -> far[0], () -> far[1]);
+        goTo(mc, "far village again", () -> far[0], () -> far[1]); // the first platform can fail while the far chunks load
+        add("register village", 0, () -> onServer(mc, server ->
+                GarrisonData.get(server).registerSettlement(io.github.linusx1402.garrison.model.SettlementKind.VILLAGE, mc.level.dimension(),
+                        new BlockPos(far[0], base.getY(), far[1]))));
+        add("far board", 20, () -> {
+            board = new BlockPos(far[0] + 2, base.getY(), far[1]);
+            command(mc, "setblock " + xyz(board) + " guardvillagersgarrison:garrison_board");
+        });
+        add("settle far board", 20, () -> {});
+        page(mc, "own3a_guards_empty", "guards", null, () -> { clearChat(mc); mouseAway(mc); }, 10);
+        add("back", 0, () -> {
+            board = first[0];
+            command(mc, "tp @s " + first[0].getX() + " " + base.getY() + " " + (first[0].getZ() - 2));
+        });
+        add("settle back", 40, () -> {});
+    }
+
     private static void helpScreen(Minecraft mc, String shot, Runnable prep, String[] headings) {
         add("open help screen", 10, () -> mc.gui.setScreen(new io.github.linusx1402.garrison.client.screen.HelpScreen(null)));
         until("help screen", () -> screenIs(mc, "HelpScreen"), () -> {});
@@ -2102,6 +2297,11 @@ public final class UiShotDriver {
     }
 
     private static void configScreen(Minecraft mc, String shot, String[] path) {
+        configScreen(mc, shot, path, null);
+    }
+
+    /** {@code prep} runs at each size before the grab; the mouse is moved off every widget first (no tooltip in the shot). */
+    private static void configScreen(Minecraft mc, String shot, String[] path, Runnable prep) {
         add("open config screen", 10, () -> {
             var container = net.neoforged.fml.ModList.get().getModContainerById(GarrisonMod.MOD_ID).orElseThrow();
             mc.gui.setScreen(new net.neoforged.neoforge.client.gui.ConfigurationScreen(container, null));
@@ -2110,9 +2310,19 @@ public final class UiShotDriver {
         add("config settle", 10, () -> {});
         for (int i = 0; i < path.length; i++) {
             String key = path[i];
-            add("config open " + key, 10, () -> { if (key.contains(".section.")) clickDeep(mc, key); else clickConfigSection(mc, key); });
+            if (key.contains(".section.")) {
+                add("config open " + key, 10, () -> clickDeep(mc, key));
+            } else {
+                // The sub-section row can be below the list: scroll it into view (one notch per step, positions update per frame), then press Edit.
+                for (int n = 0; n < 12; n++) add("config scroll to " + key, 3, () -> scrollConfigSection(mc, key, false));
+                add("config open " + key, 10, () -> scrollConfigSection(mc, key, true));
+            }
         }
-        shoot(mc, shot, null, 10);
+        shoot(mc, shot, () -> {
+            mouseAway(mc);
+            if (prep != null) prep.run();
+            mouseAway(mc);
+        }, 10);
         add("close config screen", 10, () -> mc.gui.setScreen(null));
     }
 

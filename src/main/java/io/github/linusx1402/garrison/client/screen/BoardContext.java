@@ -17,6 +17,8 @@ final class BoardContext {
     private final BoardScreen screen;
     BoardViewPayload view;
     Integer selectedGuard;
+    /** A member that is not loaded, selected for its read-only detail. Only one of the two selections is set. */
+    UUID selectedUnloaded;
     UUID selectedTerritory;
     final GuardPanel.State guardState = new GuardPanel.State();
     String createName = "";

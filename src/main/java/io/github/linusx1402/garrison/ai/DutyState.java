@@ -10,7 +10,10 @@ import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.model.Tombstone;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.rules.LeashMath;
+import io.github.linusx1402.garrison.settlement.Memberships;
 import io.github.linusx1402.garrison.settlement.SettlementDetector;
+import com.mojang.logging.LogUtils;
+import org.slf4j.Logger;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -34,6 +37,7 @@ import tallestegg.guardvillagers.configuration.GuardConfig;
  * retry, so the flag survives a reload and the roster can show it later.
  */
 public final class DutyState {
+    private static final Logger LOGGER = LogUtils.getLogger();
     private static final int VALIDATE_INTERVAL = 20;
     private static final int SEARCH_INTERVAL = 600;
     private static final double BOW_REACH = 15;
@@ -69,6 +73,8 @@ public final class DutyState {
     private boolean wasPassenger;
     /** Ticks spent holding for a leader who is offline or in another dimension (Phase 1.5). Saved. */
     private int holdTicks;
+    /** The duty last written to the roster; another duty is written at once (catches writes that bypass GuardDuties). */
+    private @Nullable GuardDuty rosterDuty;
 
     public static DutyState of(Guard guard) {
         return guard.getData(ModAttachments.DUTY_STATE);
@@ -98,6 +104,11 @@ public final class DutyState {
     /** The post, route or area a stuck guard cannot reach; empty when it is not stuck or its target is a home. */
     public Optional<UUID> stuckTarget() {
         return stuck.stuck() ? Optional.ofNullable(stuckTarget) : Optional.empty();
+    }
+
+    /** Called by {@link Rosters#update}: this duty is now on the roster. */
+    void rosterWritten(GuardDuty duty) {
+        rosterDuty = duty;
     }
 
     /** A new order from a player (assign, home, stay, follow): the guard tries afresh. */
@@ -170,17 +181,24 @@ public final class DutyState {
         boolean first = !ticked;
         ticked = true;
 
-        if (due(guard, VALIDATE_INTERVAL)) endRevokedFollow(guard, data);
         GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
-        if (duty.role() == GuardRole.UNASSIGNED) {
-            if (first || due(guard, SEARCH_INTERVAL)) duty = adoptSettlement(guard, duty, level);
-        } else if (duty != validated || due(guard, VALIDATE_INTERVAL)) {
+        // Saved before the ownership model: migrated once, before anything else (the result has the current version).
+        if (duty.modelVersion() < GuardDuty.MODEL_VERSION) migrate(guard, duty, data);
+        if (due(guard, VALIDATE_INTERVAL)) endRevokedFollow(guard, data);
+        duty = guard.getData(ModAttachments.GUARD_DUTY);
+        if (duty.membership().pendingVillage() && (first || due(guard, SEARCH_INTERVAL))) {
+            duty = resolvePendingVillage(guard, duty, level);
+        }
+        if (duty != validated || due(guard, VALIDATE_INTERVAL)) {
             GuardDuty repaired = repair(duty, guard, level, data);
             if (!repaired.equals(duty)) {
                 duty = repaired;
-                guard.setData(ModAttachments.GUARD_DUTY, duty);
+                GuardDuties.set(guard, duty);
             }
             validated = duty;
+        }
+        if (duty.role() == GuardRole.UNASSIGNED && (first || due(guard, SEARCH_INTERVAL))) {
+            duty = adoptSettlement(guard, duty, level, data);
         }
 
         // A dropped lead or a dismount (boat, minecart, any vehicle) may have left the guard far away: check the away rule.
@@ -225,6 +243,8 @@ public final class DutyState {
         wasFollowing = follow != Follow.NONE;
         underway = follow == Follow.NONE && awaySpot == null && !checkDistance && hasTerritoryRole(duty);
         updateReturning(guard);
+        GuardDuty current = guard.getData(ModAttachments.GUARD_DUTY);
+        if (!current.equals(rosterDuty) || due(guard, GarrisonConfig.ROSTER_UPDATE_TICKS.get())) Rosters.update(guard);
     }
 
     /**
@@ -254,16 +274,55 @@ public final class DutyState {
         return GlobalPos.of(settlement.dimension(), settlement.center());
     }
 
-    private static GuardDuty adoptSettlement(Guard guard, GuardDuty duty, ServerLevel level) {
+    private static void migrate(Guard guard, GuardDuty duty, GarrisonData data) {
+        DutyMigration.Result result = DutyMigration.migrate(duty, DutyMigration.live(data), Rosters.now(guard.level().getServer()));
+        LOGGER.debug("Guard {} migrated to the ownership model by {}: {} -> {}", guard.getUUID(), result.rule(), duty, result.duty());
+        GuardDuties.set(guard, result.duty());
+    }
+
+    /**
+     * A worldgen village guard whose village was not registered when it spawned: once the village is found (the usual
+     * detection rules: autoDetectVillages, dissolved marks, the no-village cache) it joins it and, while it has no duty,
+     * gets a home at its centre. Until then it is a stray.
+     */
+    private static GuardDuty resolvePendingVillage(Guard guard, GuardDuty duty, ServerLevel level) {
         Optional<Settlement> found = SettlementDetector.findOrRegister(level, guard.blockPosition());
         if (found.isEmpty()) return duty;
+        GuardDuty next = Memberships.joined(duty, found.get().id(), Rosters.now(level.getServer()));
+        if (next.role() == GuardRole.UNASSIGNED) next = next.withRole(GuardRole.HOME).withHome(Optional.of(centre(found.get())));
+        GuardDuties.set(guard, next);
+        return next;
+    }
+
+    /**
+     * A guard without a duty settles: a member at its own settlement's centre (no position lookup), an owned non-member
+     * at the settlement it stands in (a place, not a membership: a converted villager settles at its village). A pending
+     * village guard waits for its village; a stray wanders like a base mod guard and adopts nothing.
+     */
+    private static GuardDuty adoptSettlement(Guard guard, GuardDuty duty, ServerLevel level, GarrisonData data) {
+        Optional<Settlement> found = Memberships.settlementOf(data, duty);
+        if (found.isEmpty()) {
+            if (duty.owner().isEmpty() || duty.membership().pendingVillage()) return duty;
+            found = SettlementDetector.findOrRegister(level, guard.blockPosition());
+        }
+        if (found.isEmpty()) return duty;
         GuardDuty home = duty.withRole(GuardRole.HOME).withHome(Optional.of(centre(found.get())));
-        guard.setData(ModAttachments.GUARD_DUTY, home);
+        GuardDuties.set(guard, home);
         return home;
     }
 
-    /** Drops references to deleted territories and posts and makes sure there is a home to fall back to. */
+    /**
+     * Drops references to deleted settlements, territories and posts, keeps invariant I1 (a guard with a territory role
+     * is a member of that territory's settlement) and makes sure an assigned guard has a home to fall back to.
+     */
     private static GuardDuty repair(GuardDuty duty, Guard guard, ServerLevel level, GarrisonData data) {
+        // The settlement is gone (dissolved while the guard was unloaded): an owned guard becomes personal, an unowned
+        // one a stray. A home at the old centre stays. Interim until M3c-S3.
+        if (duty.membership().isMember() && Memberships.settlementOf(data, duty).isEmpty()) {
+            LOGGER.debug("Guard {} leaves settlement {}, which is gone", guard.getUUID(), duty.membership().settlement().get());
+            duty = Memberships.left(duty);
+        }
+        if (duty.role() == GuardRole.UNASSIGNED) return duty;
         GuardRole role = duty.role();
         Optional<Territory> territory = duty.territoryId().flatMap(data::territory);
         if (hasTerritoryRole(duty)) {
@@ -286,10 +345,26 @@ public final class DutyState {
         if (duty.routeId().isPresent() && (territory.isEmpty() || territory.get().route(duty.routeId().get()).isEmpty())) {
             duty = duty.withRouteId(Optional.empty());
         }
+        Optional<Settlement> territorySettlement = territory.flatMap(t -> data.settlement(t.settlementId()));
+        if (hasTerritoryRole(duty) && territorySettlement.isPresent()) {
+            Settlement owner = territorySettlement.get();
+            Optional<Settlement> member = Memberships.settlementOf(data, duty);
+            if (member.isEmpty()) {
+                // I1: an assigned non-member (a legacy or test state) joins the territory's settlement.
+                LOGGER.debug("Guard {} with a territory role joins settlement {} (I1)", guard.getUUID(), owner.id());
+                duty = Memberships.joined(duty, owner.id(), Rosters.now(level.getServer()));
+            } else if (!member.get().id().equals(owner.id())) {
+                // I1: a member of another settlement cannot keep this assignment; it goes home to its own settlement.
+                LOGGER.debug("Guard {} of settlement {} loses its assignment in settlement {} (I1)", guard.getUUID(),
+                        member.get().id(), owner.id());
+                return duty.withRole(GuardRole.HOME).withHome(Optional.of(centre(member.get())))
+                        .withTerritoryId(Optional.empty()).withPostId(Optional.empty()).withRouteId(Optional.empty());
+            }
+        }
         if (duty.home().isPresent()) return duty;
         GlobalPos here = GlobalPos.of(level.dimension(), guard.blockPosition());
         if (duty.role() == GuardRole.STAY) return duty.withHome(Optional.of(here));
-        GlobalPos home = territory.flatMap(t -> data.settlement(t.settlementId()))
+        GlobalPos home = Memberships.settlementOf(data, duty).or(() -> territorySettlement)
                 .or(() -> SettlementDetector.findOrRegister(level, guard.blockPosition()))
                 .map(DutyState::centre).orElse(here);
         return duty.withHome(Optional.of(home));
@@ -315,7 +390,7 @@ public final class DutyState {
             // Only a guard that was just dismissed takes its new surroundings as home. One moved by someone else
             // (lead, boat, portal) keeps the commander's order and counts as away.
             if (duty.role() == GuardRole.HOME && dismissed) {
-                guard.setData(ModAttachments.GUARD_DUTY, duty.withHome(Optional.of(GlobalPos.of(level.dimension(), here))));
+                GuardDuties.set(guard, duty.withHome(Optional.of(GlobalPos.of(level.dimension(), here))));
             } else {
                 awaySpot = here;
                 awayDuty = duty;

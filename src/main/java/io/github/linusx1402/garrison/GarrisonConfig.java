@@ -66,6 +66,8 @@ public final class GarrisonConfig {
     // Saved data and caches
     public static final ModConfigSpec.IntValue TOMBSTONE_DAYS;
     public static final ModConfigSpec.IntValue NO_VILLAGE_CACHE_TICKS;
+    public static final ModConfigSpec.IntValue ROSTER_STALE_DAYS;
+    public static final ModConfigSpec.IntValue ROSTER_UPDATE_TICKS;
 
     // Village buildings (read when a server starts)
     public static final ModConfigSpec.IntValue COUNT_0;
@@ -178,6 +180,10 @@ public final class GarrisonConfig {
                 .defineInRange("tombstoneDays", 30, 1, 3650);
         NO_VILLAGE_CACHE_TICKS = key(b, "noVillageCacheTicks").comment("Ticks a chunk where no village was found is not searched again (20 ticks = 1 second).")
                 .defineInRange("noVillageCacheTicks", 6000, 0, 72000);
+        ROSTER_STALE_DAYS = key(b, "rosterStaleDays").comment("In-game days a guard listed on a roster may go unseen before it is forgotten; guards that are loaded are never forgotten.")
+                .defineInRange("rosterStaleDays", 30, 1, 3650);
+        ROSTER_UPDATE_TICKS = key(b, "rosterUpdateTicks").comment("Ticks between roster updates of a loaded guard (20 ticks = 1 second); changes to its orders are saved at once.")
+                .defineInRange("rosterUpdateTicks", 200, 20, 6000);
         b.pop();
 
         enter(b, "villageBuildings", "Garrison buildings in new villages (plains, desert, savanna, taiga, snowy; not zombie villages).",

@@ -8,6 +8,7 @@ import io.github.linusx1402.garrison.model.BlockedSpot;
 import io.github.linusx1402.garrison.model.LogEntry;
 import io.github.linusx1402.garrison.model.LogKind;
 import io.github.linusx1402.garrison.model.PlayerStanding;
+import io.github.linusx1402.garrison.model.RosterEntry;
 import io.github.linusx1402.garrison.model.Names;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.SettlementKind;
@@ -22,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
@@ -96,7 +98,8 @@ public final class GarrisonData extends SavedData {
                 d.bindings.forEach((pos, id) -> out.add(new BindingEntry(pos, id)));
                 return out;
             }),
-            DissolvedEntry.CODEC.listOf().lenientOptionalFieldOf("dissolved_villages", List.of()).forGetter(d -> List.copyOf(d.dissolved)))
+            DissolvedEntry.CODEC.listOf().lenientOptionalFieldOf("dissolved_villages", List.of()).forGetter(d -> List.copyOf(d.dissolved)),
+            RosterEntry.LENIENT_LIST.lenientOptionalFieldOf("roster", List.of()).forGetter(d -> List.copyOf(d.roster.all())))
             .apply(i, GarrisonData::new));
 
     public static final SavedDataType<GarrisonData> TYPE = new SavedDataType<>(
@@ -121,12 +124,16 @@ public final class GarrisonData extends SavedData {
      * again, and a restart is a fresh check (DECISIONS.md, Guard behaviour).
      */
     private final Map<UUID, List<BlockedSpot>> blocked = new LinkedHashMap<>();
+    /** Members per settlement and personal guards per player, also while unloaded (spec Phase 3, saved roster). */
+    private final Roster roster;
 
-    public GarrisonData() {}
+    public GarrisonData() {
+        roster = new Roster();
+    }
 
     private GarrisonData(List<Settlement> settlements, List<Territory> territories, List<StandingEntry> standings,
                          List<ActivityEntry> activityLog, List<Tombstone> tombstones, List<NameEntry> names,
-                         List<BindingEntry> bindings, List<DissolvedEntry> dissolved) {
+                         List<BindingEntry> bindings, List<DissolvedEntry> dissolved, List<RosterEntry> roster) {
         dissolved.stream().limit(MAX_DISSOLVED).forEach(this.dissolved::add);
         settlements.forEach(s -> {
             this.settlements.put(s.id(), s);
@@ -152,7 +159,13 @@ public final class GarrisonData extends SavedData {
                 named = true;
             }
         }
-        if (named) setDirty();
+        this.roster = new Roster(roster);
+        // Entries of a settlement that no longer exists are fixed as a dissolve would fix them.
+        boolean fixed = false;
+        for (UUID id : this.roster.settlements()) {
+            if (!this.settlements.containsKey(id)) fixed |= this.roster.removeSettlement(id);
+        }
+        if (named || fixed) setDirty();
     }
 
     public static GarrisonData get(MinecraftServer server) {
@@ -263,8 +276,46 @@ public final class GarrisonData extends SavedData {
         bindings.values().removeIf(id::equals);
         activity.keySet().removeIf(k -> k.settlement().equals(id));
         for (Territory t : territoriesOf(id)) removeTerritory(t.id());
+        roster.removeSettlement(id);
         setDirty();
         return true;
+    }
+
+    // ---- roster ----------------------------------------------------------------------------------------------
+
+    /** The settlement's members on the roster, loaded or not. */
+    public List<RosterEntry> members(UUID settlement) {
+        return roster.members(settlement);
+    }
+
+    /** The player's personal guards on the roster (owned, member of no settlement). */
+    public List<RosterEntry> personalGuards(UUID owner) {
+        return roster.personal(owner);
+    }
+
+    /** Everything the player owns on the roster: personal guards and owned members. */
+    public List<RosterEntry> ownedGuards(UUID owner) {
+        return roster.owned(owner);
+    }
+
+    public Optional<RosterEntry> rosterEntry(UUID guard) {
+        return roster.get(guard);
+    }
+
+    /** Adds or replaces the guard's entry; a stray entry takes the guard off the roster. */
+    public void putRoster(RosterEntry entry) {
+        if (roster.put(entry)) setDirty();
+    }
+
+    public void removeRoster(UUID guard) {
+        if (roster.remove(guard)) setDirty();
+    }
+
+    /** Forgets entries not seen for more than {@code staleTicks} whose guard is not loaded; returns how many went. */
+    public int pruneRoster(long now, long staleTicks, Predicate<UUID> loaded) {
+        int gone = roster.prune(now, staleTicks, loaded);
+        if (gone > 0) setDirty();
+        return gone;
     }
 
     /** Remembers that the village centred here was dissolved, so detection does not register it at once again. */

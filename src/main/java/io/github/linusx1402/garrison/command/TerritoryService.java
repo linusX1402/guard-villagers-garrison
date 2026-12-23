@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.command;
 
+import io.github.linusx1402.garrison.ai.GuardDuties;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.model.AreaEntry;
@@ -30,7 +31,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import io.github.linusx1402.garrison.settlement.GuardScan;
+import io.github.linusx1402.garrison.model.RosterEntry;
+import io.github.linusx1402.garrison.settlement.Memberships;
+import io.github.linusx1402.garrison.settlement.RosterLookup;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -440,15 +443,19 @@ public final class TerritoryService {
     }
 
     /**
-     * Applies {@code change} to the loaded guards in and around the settlement: its radius plus the distance a guard may be
-     * from its post. Each change only touches guards of one territory, post or route, so scanning wide is safe. A guard
-     * outside even this box is fixed by DutyState.repair on its next tick (tombstone, missing post or route).
+     * Applies {@code change} to the settlement's loaded members, found through the saved roster wherever they are (no box
+     * scan). Every guard with a territory role is a member of that territory's settlement (invariant I1, DutyState.repair),
+     * so no assigned guard is missed; an unloaded one is fixed by DutyState.repair when it loads (tombstone, missing post or
+     * route). Each change only touches guards of one territory, post or route.
      */
     private static void forGuards(ServerLevel level, Settlement settlement, Function<Guard, GuardDuty> change) {
-        for (Guard guard : GuardScan.inWithReturnRange(level, settlement)) {
+        GarrisonData data = GarrisonData.get(level.getServer());
+        for (RosterEntry entry : List.copyOf(data.members(settlement.id()))) {
+            Guard guard = RosterLookup.loaded(level.getServer(), entry).orElse(null);
+            if (guard == null || !Memberships.isMemberOf(guard.getData(ModAttachments.GUARD_DUTY), settlement.id())) continue;
             GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
             GuardDuty after = change.apply(guard);
-            if (!after.equals(before)) guard.setData(ModAttachments.GUARD_DUTY, after);
+            if (!after.equals(before)) GuardDuties.set(guard, after);
         }
     }
 

@@ -46,6 +46,7 @@ public final class BoardScreen extends GarrisonScreen {
         ctx.view = fresh;
         BoardSnapshot s = fresh.snapshot();
         if (ctx.selectedGuard != null && s.guards().stream().noneMatch(g -> g.entityId() == ctx.selectedGuard)) ctx.selectedGuard = null;
+        if (ctx.selectedUnloaded != null && s.members().unloaded().stream().noneMatch(r -> r.guard().equals(ctx.selectedUnloaded))) ctx.selectedUnloaded = null;
         if (ctx.selectedTerritory != null && s.territories().stream().noneMatch(t -> t.territory().id().equals(ctx.selectedTerritory))) {
             ctx.selectedTerritory = null;
             ctx.confirmDelete = false;

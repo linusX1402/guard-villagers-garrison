@@ -47,6 +47,12 @@ class GarrisonConfigTest {
     }
 
     @Test
+    void phaseThreeRosterDefaultsMatchSpec() {
+        assertEquals(30, GarrisonConfig.ROSTER_STALE_DAYS.getDefault());
+        assertEquals(200, GarrisonConfig.ROSTER_UPDATE_TICKS.getDefault());
+    }
+
+    @Test
     void villageBuildingDefaultsMatchDesign() {
         // 30 / 55 / 13 / 2 percent of villages get 0 / 1 / 2 / 3 garrison buildings
         assertEquals(30, GarrisonConfig.COUNT_0.getDefault());

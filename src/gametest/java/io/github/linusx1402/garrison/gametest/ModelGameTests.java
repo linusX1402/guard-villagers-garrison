@@ -37,6 +37,7 @@ public final class ModelGameTests {
     @SubscribeEvent
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         register(event, "duty_survives_save", ModelGameTests::dutySurvivesSave);
+        register(event, "duty_membership_survives_save", ModelGameTests::dutyMembershipSurvivesSave);
         register(event, "duty_malformed_falls_back", ModelGameTests::malformedDutyFallsBack);
         register(event, "garrison_data_roundtrip", ModelGameTests::dataRoundTrip);
     }
@@ -74,6 +75,46 @@ public final class ModelGameTests {
         helper.succeed();
     }
 
+    private static void dutyMembershipSurvivesSave(GameTestHelper helper) {
+        Guard guard = helper.spawn(GuardEntityType.GUARD.get(), BlockPos.ZERO);
+        Membership membership = Membership.NONE.withOrigin(Optional.of(UUID.randomUUID())).joined(UUID.randomUUID(), 4242L);
+        GuardDuty duty = GuardDuty.UNASSIGNED.withRole(GuardRole.HOME).withCommander(Optional.of(UUID.randomUUID()))
+                .withHome(Optional.of(GlobalPos.of(Level.OVERWORLD, new BlockPos(3, 4, 5))))
+                .withMembership(membership);
+        guard.setData(ModAttachments.GUARD_DUTY, duty);
+        CompoundTag tag = save(helper, guard);
+
+        Guard fresh = helper.spawn(GuardEntityType.GUARD.get(), new BlockPos(2, 0, 2));
+        load(helper, fresh, tag);
+        GuardDuty loaded = fresh.getData(ModAttachments.GUARD_DUTY);
+        helper.assertTrue(duty.equals(loaded), "duty after load was " + loaded);
+        helper.assertTrue(loaded.membership().equals(membership), "membership kept: " + loaded.membership());
+        helper.assertTrue(loaded.modelVersion() == GuardDuty.MODEL_VERSION, "version kept: " + loaded.modelVersion());
+
+        // Only membership differs from UNASSIGNED: still written.
+        Guard pending = helper.spawn(GuardEntityType.GUARD.get(), new BlockPos(1, 0, 1));
+        pending.setData(ModAttachments.GUARD_DUTY, GuardDuty.UNASSIGNED.withMembership(Membership.PENDING_VILLAGE));
+        Guard pendingFresh = helper.spawn(GuardEntityType.GUARD.get(), new BlockPos(3, 0, 3));
+        load(helper, pendingFresh, save(helper, pending));
+        helper.assertTrue(pendingFresh.getData(ModAttachments.GUARD_DUTY).membership().pendingVillage(),
+                "pending village flag kept: " + pendingFresh.getData(ModAttachments.GUARD_DUTY));
+
+        // Saved data without the new keys (as the M3a base wrote it) loads as LEGACY with no membership.
+        String key = GarrisonMod.MOD_ID + ":guard_duty";
+        CompoundTag legacy = tag.copy();
+        CompoundTag saved = legacy.getCompoundOrEmpty(AttachmentHolder.ATTACHMENTS_NBT_KEY).getCompoundOrEmpty(key);
+        helper.assertTrue(saved.contains("model_version") && saved.contains("settlement"), "new keys are saved: " + saved);
+        for (String k : List.of("settlement", "origin", "member_since", "pending_village", "model_version")) saved.remove(k);
+        Guard old = helper.spawn(GuardEntityType.GUARD.get(), new BlockPos(4, 0, 4));
+        load(helper, old, legacy);
+        GuardDuty oldDuty = old.getData(ModAttachments.GUARD_DUTY);
+        helper.assertTrue(oldDuty.modelVersion() == GuardDuty.LEGACY, "legacy version: " + oldDuty);
+        helper.assertTrue(oldDuty.membership().equals(Membership.NONE), "no membership: " + oldDuty);
+        helper.assertTrue(oldDuty.withMembership(membership).withModelVersion(GuardDuty.MODEL_VERSION).equals(duty),
+                "the rest of the legacy duty is kept: " + oldDuty);
+        helper.succeed();
+    }
+
     private static void malformedDutyFallsBack(GameTestHelper helper) {
         Guard guard = helper.spawn(GuardEntityType.GUARD.get(), BlockPos.ZERO);
         guard.setData(ModAttachments.GUARD_DUTY, GuardDuty.UNASSIGNED.withRole(GuardRole.POST));
@@ -87,7 +128,9 @@ public final class ModelGameTests {
             damaged.getCompoundOrEmpty(AttachmentHolder.ATTACHMENTS_NBT_KEY).put(key, broken);
             Guard fresh = helper.spawn(GuardEntityType.GUARD.get(), new BlockPos(2, 0, 2));
             load(helper, fresh, damaged);
-            helper.assertTrue(fresh.getData(ModAttachments.GUARD_DUTY).equals(GuardDuty.UNASSIGNED),
+            // A non-map tag reads as an empty map: an empty duty without model_version, so LEGACY. Its migration is a
+            // no-op (no commander, no home), so only the version may differ from UNASSIGNED.
+            helper.assertTrue(fresh.getData(ModAttachments.GUARD_DUTY).withModelVersion(GuardDuty.MODEL_VERSION).equals(GuardDuty.UNASSIGNED),
                     "malformed duty should fall back, got " + fresh.getData(ModAttachments.GUARD_DUTY));
             helper.assertTrue(fresh.isAlive(), "guard still loads");
         }

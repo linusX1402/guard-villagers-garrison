@@ -375,4 +375,111 @@ class GarrisonDataTest {
         assertFalse(data.isDissolved(Level.OVERWORLD, BlockPos.ZERO, 10), "the oldest went");
         assertTrue(data.isDissolved(Level.OVERWORLD, new BlockPos((GarrisonData.MAX_DISSOLVED + 4) * 1000, 64, 0), 10));
     }
+
+    private static RosterEntry rosterEntry(UUID guard, java.util.Optional<UUID> owner, java.util.Optional<UUID> settlement) {
+        return new RosterEntry(guard, "Hilde", owner, settlement, GuardRole.STAY, java.util.Optional.empty(),
+                GlobalPos.of(Level.OVERWORLD, new BlockPos(3, 64, 4)), 500L, settlement.isPresent() ? 400L : 0L, false, true);
+    }
+
+    @Test
+    void rosterRoundTripsAndOldDataLoads() {
+        GarrisonData data = new GarrisonData();
+        Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        UUID owner = UUID.randomUUID();
+        RosterEntry personal = rosterEntry(UUID.randomUUID(), java.util.Optional.of(owner), java.util.Optional.empty());
+        RosterEntry member = rosterEntry(UUID.randomUUID(), java.util.Optional.empty(), java.util.Optional.of(s.id()));
+        data.setDirty(false);
+        data.putRoster(personal);
+        assertTrue(data.isDirty());
+        data.putRoster(member);
+
+        var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow().getAsJsonObject();
+        assertTrue(json.has("roster"));
+        GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(List.of(personal), back.personalGuards(owner));
+        assertEquals(List.of(personal), back.ownedGuards(owner));
+        assertEquals(List.of(member), back.members(s.id()));
+        assertEquals(member, back.rosterEntry(member.guard()).orElseThrow());
+        var nbt = GarrisonData.CODEC.encodeStart(net.minecraft.nbt.NbtOps.INSTANCE, data).getOrThrow();
+        assertEquals(List.of(member), GarrisonData.CODEC.parse(net.minecraft.nbt.NbtOps.INSTANCE, nbt).getOrThrow().members(s.id()));
+
+        // An M3a-base save has no roster.
+        json.remove("roster");
+        GarrisonData old = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertTrue(old.personalGuards(owner).isEmpty() && old.members(s.id()).isEmpty());
+        assertEquals(1, old.settlements().size());
+
+        // Junk: not a list at all, or bad entries in the list. The rest of the data stays.
+        json.add("roster", new com.google.gson.JsonPrimitive("junk"));
+        GarrisonData junk = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(1, junk.settlements().size());
+        assertTrue(junk.members(s.id()).isEmpty());
+        var list = new com.google.gson.JsonArray();
+        list.add(new com.google.gson.JsonPrimitive(7));
+        list.add(new com.google.gson.JsonObject());
+        list.add(RosterEntry.CODEC.encodeStart(JsonOps.INSTANCE, member).getOrThrow());
+        json.add("roster", list);
+        GarrisonData partly = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(List.of(member), partly.members(s.id()), "bad entries are skipped one by one");
+        assertEquals(1, partly.settlements().size());
+
+        data.setDirty(false);
+        data.removeRoster(personal.guard());
+        assertTrue(data.isDirty());
+        assertTrue(data.personalGuards(owner).isEmpty());
+    }
+
+    @Test
+    void rosterEntriesOfMissingSettlementsAreFixedOnLoad() {
+        GarrisonData data = new GarrisonData();
+        UUID gone = UUID.randomUUID();
+        UUID owner = UUID.randomUUID();
+        RosterEntry ownedMember = rosterEntry(UUID.randomUUID(), java.util.Optional.of(owner), java.util.Optional.of(gone));
+        RosterEntry villageGuard = rosterEntry(UUID.randomUUID(), java.util.Optional.empty(), java.util.Optional.of(gone));
+        data.putRoster(ownedMember);
+        data.putRoster(villageGuard);
+
+        var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow();
+        GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertTrue(back.isDirty(), "fixed on load, so it is saved");
+        assertTrue(back.members(gone).isEmpty());
+        RosterEntry personal = back.rosterEntry(ownedMember.guard()).orElseThrow();
+        assertEquals(GuardKind.PERSONAL, personal.kind());
+        assertEquals(List.of(personal), back.personalGuards(owner));
+        assertTrue(back.rosterEntry(villageGuard.guard()).isEmpty());
+    }
+
+    @Test
+    void removeSettlementUpdatesTheRoster() {
+        GarrisonData data = new GarrisonData();
+        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(1000, 64, 0), RADIUS);
+        UUID owner = UUID.randomUUID();
+        RosterEntry ownedMember = rosterEntry(UUID.randomUUID(), java.util.Optional.of(owner), java.util.Optional.of(a.id()));
+        RosterEntry villageGuard = rosterEntry(UUID.randomUUID(), java.util.Optional.empty(), java.util.Optional.of(a.id()));
+        RosterEntry other = rosterEntry(UUID.randomUUID(), java.util.Optional.empty(), java.util.Optional.of(b.id()));
+        data.putRoster(ownedMember);
+        data.putRoster(villageGuard);
+        data.putRoster(other);
+
+        assertTrue(data.removeSettlement(a.id()));
+        assertTrue(data.members(a.id()).isEmpty());
+        assertEquals(1, data.personalGuards(owner).size());
+        assertTrue(data.rosterEntry(villageGuard.guard()).isEmpty());
+        assertEquals(List.of(other), data.members(b.id()));
+    }
+
+    @Test
+    void pruneRosterMarksDirty() {
+        GarrisonData data = new GarrisonData();
+        UUID owner = UUID.randomUUID();
+        RosterEntry e = rosterEntry(UUID.randomUUID(), java.util.Optional.of(owner), java.util.Optional.empty());
+        data.putRoster(e);
+        data.setDirty(false);
+        assertEquals(0, data.pruneRoster(600L, 1000L, id -> false));
+        assertFalse(data.isDirty());
+        assertEquals(1, data.pruneRoster(5000L, 1000L, id -> false));
+        assertTrue(data.isDirty());
+        assertTrue(data.personalGuards(owner).isEmpty());
+    }
 }

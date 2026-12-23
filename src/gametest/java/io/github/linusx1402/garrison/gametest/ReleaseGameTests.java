@@ -345,7 +345,9 @@ public final class ReleaseGameTests {
         private int rivalMay() {
             int allowed = 0;
             if (order(rival, areaGuard, false, new GuardAction.Stay())) allowed++;
-            if (order(rival, areaGuard, true, assign(GuardRole.AREA, -1))) allowed++;
+            // Without the board: since M3a-S3 the board lists only members and the viewer's own nearby guards, and the
+            // hero's personal recruit is neither for the rival. Standing in the settlement, it may still be assigned here.
+            if (order(rival, areaGuard, false, assign(GuardRole.AREA, -1))) allowed++;
             if (board(rival, new BoardAction.RenameTerritory(territory, "North Gate"))) allowed++;
             if (orders(rival, new OrdersAction.RemoveArea(UUID.randomUUID())) || rivalResults.getLast().message().getString().contains("area")) allowed++;
             return allowed;
@@ -354,6 +356,10 @@ public final class ReleaseGameTests {
         private void assignGuards() {
             postGuard = spawn(GuardEntityType.GUARD.get(), at(-5, 5));
             patrolGuard = spawn(GuardEntityType.GUARD.get(), at(5, 5));
+            // Village guards of this settlement (M3a-S3: the board lists members, not guards that merely stand there).
+            for (Guard g : List.of(postGuard, patrolGuard)) {
+                g.setData(ModAttachments.GUARD_DUTY, GuardDuty.UNASSIGNED.withMembership(io.github.linusx1402.garrison.model.Membership.NONE.joined(settlement.id(), 1L)));
+            }
             Guard remote = spawn(GuardEntityType.GUARD.get(), at(REMOTE, 0));
             remoteGuard = remote.getUUID();
             check(order(hero, areaGuard, true, assign(GuardRole.AREA, -1)), "area guard");

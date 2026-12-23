@@ -26,6 +26,7 @@ final class RowButton extends Button.Plain {
     private final boolean selected;
     private final Swatch.@Nullable Shape swatchShape;
     private final int swatchColour;
+    private final boolean dim;
 
     RowButton(int x, int y, int width, int height, ScrollList.Row row, Font font, OnPress onPress) {
         super(x, y, width, height, row.narration(), onPress, DEFAULT_NARRATION);
@@ -37,6 +38,7 @@ final class RowButton extends Button.Plain {
         this.selected = row.selected();
         this.swatchShape = row.swatchShape();
         this.swatchColour = row.swatch();
+        this.dim = row.dim();
         Component all = Component.empty();
         for (int i = 0; i < row.tooltip().size(); i++) {
             if (i > 0) all = all.copy().append("\n");
@@ -82,7 +84,7 @@ final class RowButton extends Button.Plain {
             firstRoom -= bw + 4;
         }
         for (int i = 0; i < lines.size(); i++) {
-            graphics.text(font, Ui.fit(lines.get(i), font, i == 0 ? firstRoom : full), left, (single ? textY() : getY() + 2) + i * 10, i == 0 && active ? Theme.TEXT : Theme.MUTED, false);
+            graphics.text(font, Ui.fit(lines.get(i), font, i == 0 ? firstRoom : full), left, (single ? textY() : getY() + 2) + i * 10, i == 0 && active && !dim ? Theme.TEXT : Theme.MUTED, false);
         }
     }
 }

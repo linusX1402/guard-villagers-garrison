@@ -10,6 +10,7 @@ import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.reputation.ReputationService;
+import io.github.linusx1402.garrison.settlement.Memberships;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -186,7 +187,7 @@ public final class ServerHandlers {
                 send(player, false, reason("too_far"));
                 return;
             }
-            settlement = GarrisonData.get(player.level().getServer()).settlementAt(guard.level().dimension(), guard.blockPosition());
+            settlement = Memberships.actingSettlement(GarrisonData.get(player.level().getServer()), guard);
         }
 
         GuardOrders.Result result = switch (payload.action()) {
@@ -214,7 +215,11 @@ public final class ServerHandlers {
         }
     }
 
-    /** Empty when the territory belongs to the settlement the action is tied to (the board's, or the guard's own). */
+    /**
+     * Empty when the territory belongs to the settlement the action is tied to: the board's, or the guard's acting
+     * settlement (its member settlement, else the one it stands in, where a non-member may join). A member of another
+     * settlement listed at a board is refused by {@link GuardOrders#assign} ({@code order.other_settlement}).
+     */
     private static Optional<GuardOrders.Result> inSettlement(ServerPlayer player, Optional<Settlement> settlement, UUID territoryId) {
         Optional<Territory> territory = GarrisonData.get(player.level().getServer()).territory(territoryId);
         if (territory.isEmpty()) return Optional.of(new GuardOrders.Result(reason("unknown_territory")));
@@ -255,7 +260,7 @@ public final class ServerHandlers {
         }
     }
 
-    /** Scroll click on a route point with a guard selected: the guard must be near the player and in the territory's settlement. */
+    /** Scroll click on a route point with a guard selected: the guard must be near the player and a member of the territory's settlement, or a non-member standing in it. */
     private static GuardOrders.Result assignRoute(ServerPlayer player, UUID territoryId, UUID guardId, UUID routeId) {
         if (!(player.level().getEntity(guardId) instanceof Guard guard) || !guard.isAlive() || guard.isRemoved()) {
             return new GuardOrders.Result(reason("unknown_guard"));
@@ -265,7 +270,7 @@ public final class ServerHandlers {
             return new GuardOrders.Result(reason("too_far"));
         }
         GarrisonData data = GarrisonData.get(player.level().getServer());
-        Optional<Settlement> settlement = data.settlementAt(guard.level().dimension(), guard.blockPosition());
+        Optional<Settlement> settlement = Memberships.actingSettlement(data, guard);
         GuardOrders.Result result = inSettlement(player, settlement, territoryId)
                 .orElseGet(() -> GuardOrders.assignRoute(player, guard, territoryId, routeId));
         if (result.success()) {
@@ -289,8 +294,7 @@ public final class ServerHandlers {
             tell(player, new GuardOrders.Result(reason("no_active_territory")));
             return;
         }
-        Optional<Settlement> settlement = GarrisonData.get(player.level().getServer())
-                .settlementAt(guard.level().dimension(), guard.blockPosition());
+        Optional<Settlement> settlement = Memberships.actingSettlement(GarrisonData.get(player.level().getServer()), guard);
         // Role: area, else patrol (a territory with routes but no area still works), else post; none = nothing to guard.
         GuardOrders.Result result = inSettlement(player, settlement, active).orElseGet(() -> {
             var territory = GarrisonData.get(player.level().getServer()).territory(active);

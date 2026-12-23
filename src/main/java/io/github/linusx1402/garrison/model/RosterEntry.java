@@ -1,0 +1,94 @@
+package io.github.linusx1402.garrison.model;
+
+import com.mojang.datafixers.util.Pair;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.DynamicOps;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.UUIDUtil;
+
+/**
+ * What the saved roster knows about one guard, so it can be listed and counted while it is not loaded (spec Phase 3,
+ * "Saved roster"). Built from the live guard; never the source of truth for a loaded one.
+ *
+ * @param guard       the guard's entity UUID
+ * @param name        its custom name, {@code ""} for the default name, at most {@link #MAX_NAME} characters
+ * @param owner       the owning player (the duty's stored commander)
+ * @param settlement  the settlement it is a member of
+ * @param role        its duty role
+ * @param territory   the territory of its assignment
+ * @param lastPos     where it was last seen
+ * @param lastSeen    overworld game time it was last seen
+ * @param memberSince overworld game time it joined its settlement, 0 when not a member
+ * @param stuck       it was stuck when last seen
+ * @param following   it was following someone when last seen
+ */
+public record RosterEntry(UUID guard, String name, Optional<UUID> owner, Optional<UUID> settlement, GuardRole role,
+                          Optional<UUID> territory, GlobalPos lastPos, long lastSeen, long memberSince,
+                          boolean stuck, boolean following) {
+    public static final int MAX_NAME = 32;
+
+    /** Only {@code guard} and {@code last_pos} are required; every other key falls back to its default. */
+    public static final Codec<RosterEntry> CODEC = RecordCodecBuilder.create(i -> i.group(
+            UUIDUtil.CODEC.fieldOf("guard").forGetter(RosterEntry::guard),
+            Codec.STRING.lenientOptionalFieldOf("name", "").forGetter(RosterEntry::name),
+            UUIDUtil.CODEC.lenientOptionalFieldOf("owner").forGetter(RosterEntry::owner),
+            UUIDUtil.CODEC.lenientOptionalFieldOf("settlement").forGetter(RosterEntry::settlement),
+            GuardRole.CODEC.lenientOptionalFieldOf("role", GuardRole.UNASSIGNED).forGetter(RosterEntry::role),
+            UUIDUtil.CODEC.lenientOptionalFieldOf("territory").forGetter(RosterEntry::territory),
+            GlobalPos.CODEC.fieldOf("last_pos").forGetter(RosterEntry::lastPos),
+            Codec.LONG.lenientOptionalFieldOf("last_seen", 0L).forGetter(RosterEntry::lastSeen),
+            Codec.LONG.lenientOptionalFieldOf("member_since", 0L).forGetter(RosterEntry::memberSince),
+            Codec.BOOL.lenientOptionalFieldOf("stuck", false).forGetter(RosterEntry::stuck),
+            Codec.BOOL.lenientOptionalFieldOf("following", false).forGetter(RosterEntry::following))
+            .apply(i, RosterEntry::new));
+
+    /** A list that skips entries it cannot read instead of failing as a whole. */
+    public static final Codec<List<RosterEntry>> LENIENT_LIST = skipBad(CODEC);
+
+    public RosterEntry {
+        name = clip(name == null ? "" : name);
+    }
+
+    public GuardKind kind() {
+        return GuardKind.of(owner.isPresent(), settlement.isPresent());
+    }
+
+    public RosterEntry withSeen(GlobalPos pos, long time) {
+        return new RosterEntry(guard, name, owner, settlement, role, territory, pos, time, memberSince, stuck, following);
+    }
+
+    /** Leaves its settlement (the settlement was dissolved): the member date goes, the rest stays. */
+    public RosterEntry withoutSettlement() {
+        return new RosterEntry(guard, name, owner, Optional.empty(), role, territory, lastPos, lastSeen, 0L, stuck, following);
+    }
+
+    private static String clip(String name) {
+        if (name.codePointCount(0, name.length()) <= MAX_NAME) return name;
+        return name.substring(0, name.offsetByCodePoints(0, MAX_NAME));
+    }
+
+    private static <E> Codec<List<E>> skipBad(Codec<E> element) {
+        Codec<List<E>> strict = element.listOf();
+        return new Codec<>() {
+            @Override
+            public <T> DataResult<Pair<List<E>, T>> decode(DynamicOps<T> ops, T input) {
+                return ops.getList(input).map(stream -> {
+                    List<E> out = new ArrayList<>();
+                    stream.accept(t -> element.parse(ops, t).result().ifPresent(out::add));
+                    return Pair.of(List.copyOf(out), ops.empty());
+                });
+            }
+
+            @Override
+            public <T> DataResult<T> encode(List<E> input, DynamicOps<T> ops, T prefix) {
+                return strict.encode(input, ops, prefix);
+            }
+        };
+    }
+}

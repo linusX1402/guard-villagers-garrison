@@ -1,12 +1,12 @@
 package io.github.linusx1402.garrison.network;
 
-import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.ai.DutyState;
 import io.github.linusx1402.garrison.command.Authority;
 import io.github.linusx1402.garrison.command.TerritoryService;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.BlockedSpot;
 import io.github.linusx1402.garrison.model.GuardDuty;
+import io.github.linusx1402.garrison.model.GuardKind;
 import io.github.linusx1402.garrison.model.PlayerStanding;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.ShapeReach;
@@ -14,6 +14,9 @@ import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.registry.ModDataComponents;
 import io.github.linusx1402.garrison.reputation.ReputationService;
+import io.github.linusx1402.garrison.model.RosterEntry;
+import io.github.linusx1402.garrison.settlement.Memberships;
+import io.github.linusx1402.garrison.settlement.RosterLookup;
 import io.github.linusx1402.garrison.rules.CommandKind;
 import io.github.linusx1402.garrison.rules.Footing;
 import java.util.Collection;
@@ -34,7 +37,7 @@ import tallestegg.guardvillagers.common.entities.Guard;
 
 /**
  * Builds what clients draw. Only the viewer's own rank progress and trust list go out, and only loaded guards
- * are listed: there is no saved guard index.
+ * are listed (members are found through the saved roster, M3a-S3; unloaded ones are not shown yet).
  */
 public final class SnapshotFactory {
     private SnapshotFactory() {}
@@ -47,17 +50,34 @@ public final class SnapshotFactory {
                 : Optional.ofNullable(orders.get(ModDataComponents.ACTIVE_TERRITORY.get()));
         List<Guard> listed = listedGuards(player, level, data, settlement);
         List<GuardEntry> guards = listed.stream().map(g -> entry(player, g, data)).toList();
+        MembersInfo members = members(server, level, data, settlement, listed.size());
         return new BoardSnapshot(ReputationService.progress(player), settlement.id(), settlement.kind(), settlement.center(),
                 territories(player, data, data.territoriesOf(settlement.id()), stuckMarks(listed)), !orders.isEmpty(), active,
                 guards, trusted(server, data, player.getUUID()),
                 data.recentActivity(player.getUUID(), settlement.id()), new SettlementInfo(ShapeReach.of(settlement),
-                data.name(settlement.id()), data.names(settlement.id()).source()));
+                data.name(settlement.id()), data.names(settlement.id()).source()), members);
+    }
+
+    /**
+     * The members the board cannot list as loaded guards: roster entries that {@link RosterLookup#loaded} does not find
+     * in the board's level (unloaded, or loaded in another dimension, where orders do not reach). Newest {@code lastSeen}
+     * first, then name; cut so that loaded plus unloaded rows stay within {@link NetLimits#LISTED_GUARDS}.
+     */
+    static MembersInfo members(MinecraftServer server, ServerLevel level, GarrisonData data, Settlement settlement, int loadedRows) {
+        List<RosterEntry> all = data.members(settlement.id());
+        List<RosterRow> unloaded = all.stream()
+                .filter(e -> RosterLookup.loaded(server, e).filter(g -> g.level() == level).isEmpty())
+                .sorted(Comparator.comparingLong(RosterEntry::lastSeen).reversed().thenComparing(RosterEntry::name).thenComparing(RosterEntry::guard))
+                .limit(Math.max(0, NetLimits.LISTED_GUARDS - loadedRows))
+                .map(e -> RosterRow.of(e, e.owner().map(o -> nameOf(server, data, o)).orElse("")))
+                .toList();
+        return new MembersInfo(unloaded, all.size());
     }
 
     public static GuardOrdersSnapshot orders(ServerPlayer player, Guard guard) {
         GarrisonData data = GarrisonData.get(guard.level().getServer());
-        List<TerritoryEntry> territories = data.settlementAt(guard.level().dimension(), guard.blockPosition())
-                .map(s -> territories(player, data, data.territoriesOf(s.id()), stuckMarks(settlementGuards((ServerLevel) guard.level(), data, s))))
+        List<TerritoryEntry> territories = Memberships.actingSettlement(data, guard)
+                .map(s -> territories(player, data, data.territoriesOf(s.id()), stuckMarks(settlementGuards(guard.level().getServer(), data, s))))
                 .orElse(List.of());
         return new GuardOrdersSnapshot(entry(player, guard, data), territories);
     }
@@ -83,19 +103,16 @@ public final class SnapshotFactory {
                 Optional.of(new OrdersFrame(settlement.get().center(), ShapeReach.of(settlement.get()))));
     }
 
-    /** A guard the board of {@code settlement} may act on: inside the settlement, or one of the viewer's own nearby. */
+    /**
+     * A guard the board of {@code settlement} may act on: a member of the settlement, wherever it stands, or one of the
+     * viewer's own guards nearby. Where a guard stands does not make it a member.
+     */
     public static boolean listedOnBoard(ServerPlayer player, Settlement settlement, Guard guard) {
-        GarrisonData data = GarrisonData.get(guard.level().getServer());
-        if (inSettlement(data, settlement, guard)) return true;
+        if (Memberships.isMemberOf(guard.getData(ModAttachments.GUARD_DUTY), settlement.id())) return true;
         return isOwn(player, guard) && player.distanceTo(guard) <= NetLimits.ORDERS_REACH;
     }
 
     // ---- parts ----------------------------------------------------------------------------------------------
-
-    private static boolean inSettlement(GarrisonData data, Settlement settlement, Guard guard) {
-        return data.settlementAt(guard.level().dimension(), guard.blockPosition())
-                .filter(s -> s.id().equals(settlement.id())).isPresent();
-    }
 
     private static boolean isOwn(ServerPlayer player, Guard guard) {
         return Authority.effectiveCommander(guard).filter(player.getUUID()::equals).isPresent();
@@ -141,20 +158,23 @@ public final class SnapshotFactory {
         return out;
     }
 
-    /** Loaded guards standing in the settlement, found by a box lookup (no full-level scan). */
-    private static List<Guard> settlementGuards(ServerLevel level, GarrisonData data, Settlement settlement) {
-        int r = GarrisonConfig.SETTLEMENT_RADIUS.get() + 1;
-        BlockPosBox box = new BlockPosBox(settlement, r, level);
+    /** Loaded members of the settlement in the settlement's level, from the saved roster (no box scan, no position test). */
+    private static List<Guard> settlementGuards(MinecraftServer server, GarrisonData data, Settlement settlement) {
         List<Guard> found = new ArrayList<>();
-        for (Guard g : level.getEntitiesOfClass(Guard.class, box.box(), Guard::isAlive)) {
-            if (box.contains(g) && inSettlement(data, settlement, g)) found.add(g);
+        for (RosterEntry entry : List.copyOf(data.members(settlement.id()))) {
+            RosterLookup.loaded(server, entry)
+                    .filter(g -> g.level().dimension().equals(settlement.dimension()))
+                    .filter(g -> Memberships.isMemberOf(g.getData(ModAttachments.GUARD_DUTY), settlement.id()))
+                    .ifPresent(found::add);
         }
         return found;
     }
 
     private static List<Guard> listedGuards(ServerPlayer player, ServerLevel level, GarrisonData data, Settlement settlement) {
         Map<Integer, Guard> found = new LinkedHashMap<>();
-        for (Guard g : settlementGuards(level, data, settlement)) found.put(g.getId(), g);
+        for (Guard g : settlementGuards(level.getServer(), data, settlement)) {
+            if (g.level() == level) found.put(g.getId(), g);
+        }
         AABB near = player.getBoundingBox().inflate(NetLimits.ORDERS_REACH);
         for (Guard g : level.getEntitiesOfClass(Guard.class, near, Guard::isAlive)) {
             if (isOwn(player, g)) found.putIfAbsent(g.getId(), g);
@@ -164,17 +184,6 @@ public final class SnapshotFactory {
                         .thenComparingDouble(g -> g.distanceToSqr(settlement.center().getX(), settlement.center().getY(), settlement.center().getZ())))
                 .limit(NetLimits.LISTED_GUARDS)
                 .toList();
-    }
-
-    private record BlockPosBox(AABB box) {
-        BlockPosBox(Settlement s, int r, ServerLevel level) {
-            this(new AABB(s.center().getX() - r, level.getMinY(), s.center().getZ() - r,
-                    s.center().getX() + r, level.getMaxY() + 1, s.center().getZ() + r));
-        }
-
-        boolean contains(Guard g) {
-            return box.contains(g.position());
-        }
     }
 
     static GuardEntry entry(ServerPlayer player, Guard guard, GarrisonData data) {
@@ -187,7 +196,7 @@ public final class SnapshotFactory {
                 commander.map(c -> nameOf(player.level().getServer(), data, c)).orElse(""),
                 guard.getHealth(), guard.getMaxHealth(), relation,
                 Authority.mayCommand(player, guard, CommandKind.SIMPLE), Authority.mayCommand(player, guard, CommandKind.FULL),
-                DutyState.of(guard).isAway(), GuardEquipment.of(guard), duty.routeId(), new GuardStatus(DutyState.of(guard).isStuck()));
+                DutyState.of(guard).isAway(), GuardEquipment.of(guard), duty.routeId(), new GuardStatus(DutyState.of(guard).isStuck(), GuardKind.of(duty)));
     }
 
     private static List<TrustEntry> trusted(MinecraftServer server, GarrisonData data, UUID owner) {

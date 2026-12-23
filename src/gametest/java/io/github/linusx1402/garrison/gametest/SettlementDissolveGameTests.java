@@ -22,7 +22,6 @@ import io.github.linusx1402.garrison.network.GarrisonNetwork;
 import io.github.linusx1402.garrison.network.ServerHandlers;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.registry.ModBlocks;
-import io.github.linusx1402.garrison.settlement.GuardScan;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -58,6 +57,8 @@ import tallestegg.guardvillagers.common.entities.Guard;
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
 public final class SettlementDissolveGameTests {
     private static int arenas;
+    /** Settlement radius + maximum return distance + 1: the box that territory edits scanned before the roster (M3a-S3). */
+    private static final int OLD_BOX_REACH = 96 + 160 + 1;
 
     private SettlementDissolveGameTests() {}
 
@@ -101,8 +102,17 @@ public final class SettlementDissolveGameTests {
             for (int x = -1; x <= 20; x++) for (int z = -1; z <= 1; z++) level.setChunkForced(cx + x, cz + z, forced);
         }
 
+        /** Every forced chunk: a guard added to a chunk that is not entity-ticking yet does not tick (M3a-S3: this made
+         *  dissolve_sends_guards_home flaky, its far guards stand 297 blocks out). */
         boolean ready() {
-            return level.isPositionEntityTicking(centre) && level.isPositionEntityTicking(at(310, 0));
+            int cx = centre.getX() >> 4;
+            int cz = centre.getZ() >> 4;
+            for (int x = -1; x <= 20; x++) {
+                for (int z = -1; z <= 1; z++) {
+                    if (!level.isPositionEntityTicking(new BlockPos(((cx + x) << 4) + 8, centre.getY(), ((cz + z) << 4) + 8))) return false;
+                }
+            }
+            return true;
         }
 
         BlockPos at(int x, int z) {
@@ -188,8 +198,10 @@ public final class SettlementDissolveGameTests {
         return guard.getData(ModAttachments.GUARD_DUTY);
     }
 
+    /** An assigned guard is a member of the territory's settlement (invariant I1, M3a-S3), as every assign makes it. */
     private static GuardDuty assigned(GuardRole role, Territory t) {
-        GuardDuty d = GuardDuty.UNASSIGNED.withRole(role).withTerritoryId(Optional.of(t.id()));
+        GuardDuty d = GuardDuty.UNASSIGNED.withRole(role).withTerritoryId(Optional.of(t.id()))
+                .withMembership(io.github.linusx1402.garrison.model.Membership.NONE.joined(t.settlementId(), 1L));
         return switch (role) {
             case POST -> d.withPostId(Optional.of(t.posts().get(0).id()));
             case PATROL -> d.withRouteId(Optional.of(t.routes().get(0).id()));
@@ -243,7 +255,7 @@ public final class SettlementDissolveGameTests {
         Guard stay = a.guard(a.at(3, 5), GuardDuty.UNASSIGNED.withRole(GuardRole.STAY).withHome(Optional.of(elsewhere)));
         Guard homeGuard = a.guard(a.at(4, 5), GuardDuty.UNASSIGNED.withRole(GuardRole.HOME).withHome(Optional.of(elsewhere)));
         // Outside the box that territory edits scan: only the duty validation can fix this one.
-        Guard far = a.guard(a.at(GuardScan.reach() + 40, 0), assigned(GuardRole.AREA, one));
+        Guard far = a.guard(a.at(OLD_BOX_REACH + 40, 0), assigned(GuardRole.AREA, one));
 
         SettlementService.Dissolved done = SettlementService.dissolve(a.level.getServer(), home);
         a.check(done.territories() == 2 && done.name().equals("Hohenbrück"), "reports name and count: " + done);
@@ -262,7 +274,7 @@ public final class SettlementDissolveGameTests {
         a.check(duty(homeGuard).role() == GuardRole.HOME && duty(homeGuard).home().equals(Optional.of(elsewhere)), "a HOME guard keeps its home");
 
         // An unloaded-style guard: it still carries a deleted territory and the settlement is gone. Its first tick repairs it.
-        Guard late = a.guard(a.at(GuardScan.reach() + 41, 4), assigned(GuardRole.POST, two));
+        Guard late = a.guard(a.at(OLD_BOX_REACH + 41, 4), assigned(GuardRole.POST, two));
         a.later(30, () -> {
             a.check(homeAt(far, a.globalCentre()), "the far guard is repaired through the tombstone: " + duty(far));
             a.check(homeAt(late, a.globalCentre()), "a guard that loads after the dissolve goes to the stored centre: " + duty(late));

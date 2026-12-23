@@ -146,6 +146,37 @@ class ScreenTextBudgetTest {
         }
         assertTrue(bad.isEmpty(), "guard card texts that do not fit: " + bad);
     }
+
+    /**
+     * Guard list rows (127 px column, 15 px icon gutter): the fixed words of a row line come first and must fit before
+     * the owner name starts; the unloaded row lines and the kind lines of the header fit one line, and the notes wrap.
+     */
+    @Test
+    void guardRowAndKindTextsFit() throws Exception {
+        final int rowText = LIST_COLUMN - 15 - 6;
+        List<String> bad = new ArrayList<>();
+        for (var e : lang().entrySet()) {
+            String key = e.getKey();
+            if (!key.matches(SCREEN + "guard\\.(row_kind\\.(village|owned|personal|stray)|not_loaded|row_last_duty|row_stuck)")) continue;
+            String text = e.getValue().getAsString();
+            String fixed = text.contains("%s") ? text.substring(0, text.indexOf("%s")) : text;
+            // The fixed words never get cut; only the owner name after them may be.
+            int need = width(fixed);
+            if (need > rowText) bad.add(key + " = " + text);
+        }
+        assertTrue(bad.isEmpty(), "row texts whose fixed words leave no room: " + bad);
+        for (String key : List.of("last_seen", "last_duty", "dimension.the_nether", "seen_dimension", "unloaded_hint", "stuck_when_seen", "owner", "kind", "kind.village", "kind.settlement", "kind.personal", "kind.stray")) {
+            for (String word : lang().get(SCREEN + "guard." + key).getAsString().split("\\s+")) {
+                assertTrue(width(word) <= DETAIL_COLUMN, "guard." + key + ": " + word);
+            }
+        }
+        for (String key : List.of("guards_unloaded", "no_guards_join", "no_guards", "no_guards_how")) {
+            for (String word : lang().get(SCREEN + "board." + key).getAsString().split("\\s+")) {
+                assertTrue(width(word) <= LIST_COLUMN, "board." + key + ": " + word);
+            }
+        }
+    }
+
     /** Activity labels are cut to one line in the narrowest list (about 97 px in the hub's left column): keep them short. */
     @Test
     void activityLabelsAreShort() throws Exception {

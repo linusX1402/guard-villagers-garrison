@@ -67,6 +67,11 @@ public record HelpContext(@Nullable RankProgress rank) {
         return Integer.toString(2 * LiveConfig.get(GarrisonConfig.SETTLEMENT_RADIUS));
     }
 
+    /** In-game days a roster guard may go unseen before it is forgotten. */
+    public String rosterStaleDays() {
+        return LiveConfig.number(GarrisonConfig.ROSTER_STALE_DAYS);
+    }
+
     /** Whether villages are registered automatically. */
     public boolean autoDetectVillages() {
         return LiveConfig.get(GarrisonConfig.AUTO_DETECT_VILLAGES);

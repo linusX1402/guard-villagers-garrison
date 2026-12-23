@@ -223,7 +223,8 @@ public final class TerritoryCommandGameTests {
                 1, "the operator deletes another player's territory"));
         expect(helper, !exists(helper, target) && exists(helper, other), "only that territory is gone");
         GuardDuty expected = GuardDuty.UNASSIGNED.withCommander(Optional.of(owner.getUUID())).withRole(GuardRole.HOME)
-                .withHome(Optional.of(GlobalPos.of(settlement.dimension(), settlement.center())));
+                .withHome(Optional.of(GlobalPos.of(settlement.dimension(), settlement.center())))
+                .withMembership(io.github.linusx1402.garrison.model.Membership.NONE.joined(settlement.id(), 1L));
         same(helper, guard.getData(ModAttachments.GUARD_DUTY), expected, "its guard goes home and keeps its commander");
         same(helper, bystander.getData(ModAttachments.GUARD_DUTY).territoryId(), Optional.of(other.id()), "other guards are untouched");
         expect(helper, sent.getLast() instanceof OrdersTerritoryPayload p && p.isEmpty(), "the owner's client is updated: " + sent.getLast());
@@ -243,8 +244,10 @@ public final class TerritoryCommandGameTests {
         Guard guard = GuardEntityType.GUARD.get().create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         guard.setPos(at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
         guard.setPersistenceRequired();
+        // A member of the territory's settlement, as every assigned guard is (invariant I1, M3a-S3).
         guard.setData(ModAttachments.GUARD_DUTY, GuardDuty.UNASSIGNED.withRole(GuardRole.AREA)
-                .withCommander(Optional.of(commander.getUUID())).withTerritoryId(Optional.of(territory.id())));
+                .withCommander(Optional.of(commander.getUUID())).withTerritoryId(Optional.of(territory.id()))
+                .withMembership(io.github.linusx1402.garrison.model.Membership.NONE.joined(settlement.id(), 1L)));
         level.addFreshEntity(guard);
         return guard;
     }
