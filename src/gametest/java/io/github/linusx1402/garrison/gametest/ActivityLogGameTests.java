@@ -22,6 +22,7 @@ import net.minecraft.world.level.GameType;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 
 /** The per-player recent activity log: merging, penalties, eligibility and snapshot privacy. */
@@ -34,7 +35,7 @@ public final class ActivityLogGameTests {
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         register(event, "log_trades_merge", ActivityLogGameTests::tradesMerge);
         register(event, "log_penalty_separate", ActivityLogGameTests::penaltySeparate);
-        register(event, "log_creative_nothing", ActivityLogGameTests::creativeNothing);
+        register(event, "log_creative_and_not_fake", ActivityLogGameTests::creativeAndNotFake);
         register(event, "log_snapshot_private", ActivityLogGameTests::snapshotPrivate);
     }
 
@@ -86,12 +87,15 @@ public final class ActivityLogGameTests {
         helper.succeed();
     }
 
-    private static void creativeNothing(GameTestHelper helper) {
+    private static void creativeAndNotFake(GameTestHelper helper) {
         Settlement s = settlementHere(helper);
-        ServerPlayer p = player(helper, GameType.CREATIVE);
-        ReputationService.reward(p, Activity.TRADE, Optional.of(s.id()));
-        ReputationService.penalize(p, 10, Optional.of(s.id()), LogKind.HURT_VILLAGER);
-        helper.assertTrue(log(helper, p, s).isEmpty(), "creative players log nothing");
+        ServerPlayer creative = player(helper, GameType.CREATIVE);
+        ReputationService.reward(creative, Activity.TRADE, Optional.of(s.id()));
+        helper.assertTrue(!log(helper, creative, s).isEmpty(), "a creative player's win is logged");
+        ServerPlayer fake = FakePlayerFactory.getMinecraft(helper.getLevel());
+        ReputationService.reward(fake, Activity.TRADE, Optional.of(s.id()));
+        ReputationService.penalize(fake, 10, Optional.of(s.id()), LogKind.HURT_VILLAGER);
+        helper.assertTrue(log(helper, fake, s).isEmpty(), "a fake player logs nothing");
         helper.succeed();
     }
 
