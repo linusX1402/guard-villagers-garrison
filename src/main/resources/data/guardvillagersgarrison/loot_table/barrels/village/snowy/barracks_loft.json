@@ -4,7 +4,7 @@
     {
       "rolls": 1,
       "entries": [
-        { "type": "minecraft:loot_table", "value": "guardvillagersgarrison:barrels/village/barracks_loft" }
+        { "type": "minecraft:loot_table", "value": "guardvillagersgarrison:barrels/village/barracks_loft_snowy" }
       ]
     },
     {

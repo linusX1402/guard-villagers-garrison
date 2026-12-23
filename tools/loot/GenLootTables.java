@@ -8,6 +8,7 @@
  * It writes into src/main/resources/data/guardvillagersgarrison/loot_table/ and is idempotent:
  *
  *   barrels/village/{barracks_loft,barracks,guard_tower,armoury}.json   base tables of the barrels
+ *   barrels/village/barracks_loft_snowy.json                            snowy loft barrel: fish instead of crops
  *   village/tipped_arrows/<style>.json                                  tipped arrows per village style
  *   village/snowy_extras.json                                           ice balls and snowballs for the snowy style
  *   chests/village/<style>/<type>.json                                  wrappers: base table + arrows (+ snowy extras)
@@ -48,11 +49,11 @@ public class GenLootTables {
     public static void main(String[] args) throws IOException {
         int n = 0;
         // ---- base tables of the barrels
-        write("barrels/village/barracks_loft", table(
-                pool(uniform(2, 5),
-                        item("wheat", 10, 2, 8), item("bread", 10, 1, 3), item("string", 8, 1, 4),
-                        item("potato", 6, 1, 4), item("poisonous_potato", 5, 1, 3), item("carrot", 4, 1, 3),
-                        item("leather", 3, 1, 2), item("white_wool", 3, 1, 2), item("candle", 1, 1, 1))));
+        write("barrels/village/barracks_loft", barracksLoft(
+                item("potato", 6, 1, 4), item("poisonous_potato", 5, 1, 3), item("carrot", 4, 1, 3)));
+        // snowy villages store fish instead of crops
+        write("barrels/village/barracks_loft_snowy", barracksLoft(
+                item("cod", 4, 1, 3), item("salmon", 3, 1, 3), item("cooked_cod", 5, 1, 3), item("cooked_salmon", 3, 1, 2)));
         write("barrels/village/barracks", table(
                 pool(uniform(1, 3),
                         item("bread", 6, 1, 3), item("coal", 5, 1, 4), item("leather", 4, 1, 2), item("arrow", 4, 2, 6),
@@ -67,7 +68,7 @@ public class GenLootTables {
                         item("iron_nugget", 8, 2, 6), item("coal", 6, 1, 4), item("flint", 4, 1, 3), item("stick", 4, 2, 6),
                         item("leather", 4, 1, 2), item("feather", 3, 1, 3), item("iron_ingot", 2, 1, 2),
                         item("copper_ingot", 3, 1, 3), empty(4))));
-        n += 4;
+        n += 5;
 
         // ---- tipped arrows per style: vanilla shooters where they exist (Stray: slowness, Parched: weakness), else proposals
         write("village/tipped_arrows/plains", arrows(arrow("slowness", 4), arrow("poison", 4), arrow("healing", 1)));
@@ -88,6 +89,7 @@ public class GenLootTables {
                 String kind = e.getKey().substring(e.getKey().indexOf('/') + 1);
                 boolean chest = e.getKey().startsWith("chests/");
                 String base = (chest ? "chests/village/" : "barrels/village/") + kind;
+                if (style.equals("snowy") && kind.equals("barracks_loft")) base += "_snowy";
                 List<String> pools = new ArrayList<>();
                 pools.add(pool("1", ref(NS + ":" + base, null)));
                 if (e.getValue() > 0)
@@ -102,6 +104,15 @@ public class GenLootTables {
     }
 
     // ------------------------------------------------------------------ building blocks
+
+    /** The barracks loft barrel: shared stock plus the food entries of its style. */
+    static String barracksLoft(String... food) {
+        List<String> entries = new ArrayList<>(List.of(
+                item("wheat", 10, 2, 8), item("bread", 10, 1, 3), item("string", 8, 1, 4)));
+        entries.addAll(List.of(food));
+        entries.addAll(List.of(item("leather", 3, 1, 2), item("white_wool", 3, 1, 2), item("candle", 1, 1, 1)));
+        return table(pool(uniform(2, 5), entries.toArray(String[]::new)));
+    }
 
     static String table(String... pools) {
         return "{\n  \"type\": \"minecraft:chest\",\n  \"pools\": [\n" + String.join(",\n", pools) + "\n  ]\n}\n";

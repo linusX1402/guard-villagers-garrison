@@ -45,7 +45,8 @@ has up to three pools:
 
 1. `loot_table` → the base table of the container kind: `chests/village/{barracks,guard_tower,armoury}.json`
    (hand-written, kept so unopened chests of old worlds keep working) or
-   `barrels/village/{barracks_loft,barracks,guard_tower,armoury}.json` (generated);
+   `barrels/village/{barracks_loft,barracks,guard_tower,armoury}.json` (generated; snowy loft barrels use
+   `barrels/village/barracks_loft_snowy.json` instead);
 2. `loot_table` → `village/tipped_arrows/<style>`, against empty: chests 40%, guard tower and armoury barrels 20%,
    barracks barrels 0% (`ARROW_CHANCE` in the generator);
 3. snowy only: `loot_table` → `village/snowy_extras` (ice balls, snowballs, ice), 35% (`SNOWY_EXTRAS_CHANCE`).
@@ -54,7 +55,7 @@ To change what a kind of container holds, edit its base table or the addon. To c
 the generator and run it again. In short: barracks chests hold food, arrows, wool and a little gear; guard tower chests
 arrows, bread, string and sometimes a bow, crossbow or spyglass; armoury chests iron, coal, leather, arrows and a chance
 of a weapon or chainmail piece. Barracks lofts hold the user's list (wheat, bread, string, potatoes, poisonous potatoes,
-carrots, leather, wool, a candle); tower barrels arrows, flint, feathers, sticks, string, bread, rarely a lantern or a
+carrots, leather, wool, a candle; in snowy villages raw and cooked cod and salmon replace the crops); tower barrels arrows, flint, feathers, sticks, string, bread, rarely a lantern or a
 spyglass; armoury barrels iron nuggets, coal, flint, sticks, leather, feathers, iron and copper ingots. The loot stays
 modest: these are village buildings, not dungeons.
 
