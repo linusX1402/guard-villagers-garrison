@@ -111,7 +111,7 @@ final class BoardTerritoriesPage {
             return Ui.text(host, x, top, w, Component.translatable(K + "map.too_small"), Theme.MUTED) + 2;
         }
         int mapX = x + (w - size) / 2;
-        var widget = new TerritoryMapWidget(host.font(), mapX, top, size, c.terrain, s.territories(), chosen == null ? -1 : s.territories().indexOf(chosen), s.centre());
+        var widget = new TerritoryMapWidget(host.font(), mapX, top, size, c.terrain, c.mapZoom, s.territories(), chosen == null ? -1 : s.territories().indexOf(chosen), s.centre());
         host.add(widget);
         return top + widget.getHeight() + 4;
     }

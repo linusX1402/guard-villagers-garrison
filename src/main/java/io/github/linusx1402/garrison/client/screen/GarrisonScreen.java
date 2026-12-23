@@ -222,6 +222,12 @@ abstract class GarrisonScreen extends Screen implements Host {
     @Override
     public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
         if (scrollY == 0) return super.mouseScrolled(x, y, scrollX, scrollY);
+        // The territory map zooms with the wheel; it takes the scroll before the content column does.
+        if (y >= contentTop && y < contentBottom && getChildAt(x, y)
+                .filter(c -> c instanceof io.github.linusx1402.garrison.client.screen.map.TerritoryMapWidget && c.mouseScrolled(x, y, scrollX, scrollY))
+                .isPresent()) {
+            return true;
+        }
         for (ScrollList list : fixedLists) {
             if (list.contains(x, y, 0)) {
                 list.scrollBy(scrollY > 0 ? -1 : 1, this);

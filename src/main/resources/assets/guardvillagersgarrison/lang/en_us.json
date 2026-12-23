@@ -247,6 +247,8 @@
   "screen.guardvillagersgarrison.board.map.tip.circle": "Circle area, radius %1$s, height %2$s",
   "screen.guardvillagersgarrison.board.map.tip.post": "Post at %1$s %2$s %3$s",
   "screen.guardvillagersgarrison.board.map.tip.patrol": "Patrol point %1$s of %2$s",
+  "screen.guardvillagersgarrison.board.map.tip.zoom": "Scroll to zoom, drag to move",
+  "screen.guardvillagersgarrison.board.map.tip.reset": "Double-click to reset",
   "screen.guardvillagersgarrison.board.remove_narration": "Remove %s",
   "screen.guardvillagersgarrison.board.trust_header": "Trusted players (%1$s/%2$s)",
   "screen.guardvillagersgarrison.board.trust_what": "Trusted players may command all your guards and edit your territories. You can trust up to %s players.",
