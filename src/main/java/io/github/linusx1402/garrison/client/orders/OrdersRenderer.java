@@ -41,6 +41,11 @@ public final class OrdersRenderer {
 
     private OrdersRenderer() {}
 
+    /** Label size factor: grows with distance so a name stays readable out to {@link #LABEL_RANGE} (1 up close, 3 far). */
+    static float labelScale(double dist) {
+        return (float) Math.min(3, Math.max(1, dist / 8));
+    }
+
     /** Names of the active territory's posts and routes (first point), within range of the player. */
     static List<Label> labels(Territory territory, double px, double py, double pz) {
         List<Label> out = new ArrayList<>();
@@ -92,7 +97,10 @@ public final class OrdersRenderer {
             // draws a dark background; seeThrough = false keeps normal depth testing.
             for (Label l : labels) {
                 poseStack.pushPose();
-                poseStack.translate(l.x() - cam.x, l.y() - 0.5 - cam.y, l.z() - cam.z);
+                double dx = l.x() - cam.x, dy = l.y() - cam.y, dz = l.z() - cam.z;
+                poseStack.translate(dx, dy - 0.5, dz);
+                float scale = labelScale(Math.sqrt(dx * dx + dy * dy + dz * dz));
+                poseStack.scale(scale, scale, scale);
                 event.getSubmitNodeCollector().submitNameTag(poseStack, Vec3.ZERO, 0, l.text(), false, LightCoordsUtil.FULL_BRIGHT,
                         event.getLevelRenderState().cameraRenderState);
                 poseStack.popPose();

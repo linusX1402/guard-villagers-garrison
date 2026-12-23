@@ -181,7 +181,7 @@ public final class OrdersClient implements ClientListener {
                 if (invalid.isEmpty() && post && territory.posts().stream().anyMatch(p -> p.pos().equals(spot))) {
                     invalid = Optional.of("duplicate_spot");
                 }
-                if (invalid.isEmpty() && selected != null && selected.route().points().contains(spot)) {
+                if (invalid.isEmpty() && selected != null && point == null && selected.route().points().contains(spot)) {
                     invalid = Optional.of("duplicate_spot");
                 }
                 return new Eval(held, hit, null, spot, null, invalid, point);
