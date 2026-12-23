@@ -46,6 +46,8 @@ public final class OrdersClient implements ClientListener {
             new KeyMapping.Category(Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "orders"));
     public static final KeyMapping HEIGHT_KEY =
             new KeyMapping("key." + GarrisonMod.MOD_ID + ".orders_height", InputConstants.KEY_LALT, CATEGORY);
+    public static final KeyMapping RENAME_KEY =
+            new KeyMapping("key." + GarrisonMod.MOD_ID + ".orders_rename", InputConstants.KEY_R, CATEGORY);
 
     /** How far along the crosshair a block can be picked. The server accepts shapes up to this far from the player. */
     private static final double PICK_RANGE = 64;
@@ -297,8 +299,13 @@ public final class OrdersClient implements ClientListener {
             case POST -> {
                 if (eval.spot() == null) flash(Component.translatable("message.guardvillagersgarrison.orders.aim"));
                 else {
-                    sent(false);
-                    ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.AddPost(eval.spot(), "")));
+                    // The spot is the one clicked; it is not looked at again once the prompt closes.
+                    BlockPos spot = eval.spot().immutable();
+                    int number = held.active().posts().size() + 1;
+                    mc.gui.setScreen(new NameScreen(Component.translatable("message.guardvillagersgarrison.orders.name_post"), "Post " + number, name -> {
+                        sent(false);
+                        ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.AddPost(spot, name)));
+                    }));
                 }
             }
             case PATROL -> {
@@ -323,6 +330,41 @@ public final class OrdersClient implements ClientListener {
             }
         }
         return true;
+    }
+
+    /** The rename key: the aimed post or route point of the active territory gets a name prompt. */
+    public void onRenameKey() {
+        Minecraft mc = Minecraft.getInstance();
+        Held held = held();
+        if (mc.player == null || mc.level == null || mc.gui.screen() != null || held == null || !held.ready()) return;
+        BlockHitResult hit = pick(1.0F);
+        Removal found = hit == null ? null : Removal.find(held.active(), hit.getBlockPos().getX(), hit.getBlockPos().getY(), hit.getBlockPos().getZ());
+        UUID territory = held.active().id();
+        if (found instanceof Removal.OfPost p) {
+            int index = held.active().posts().indexOf(p.post());
+            mc.gui.setScreen(new NameScreen(Component.translatable("message.guardvillagersgarrison.orders.rename_post"),
+                    DisplayNames.post(p.post().name(), index), name -> {
+                        sent(false);
+                        ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.RenamePost(p.post().id(), name)));
+                    }));
+        } else if (found instanceof Removal.OfPatrolPoint p) {
+            var routes = held.active().routes();
+            int index = 0;
+            String current = "";
+            for (int i = 0; i < routes.size(); i++) {
+                if (routes.get(i).id().equals(p.route())) {
+                    index = i;
+                    current = routes.get(i).name();
+                }
+            }
+            mc.gui.setScreen(new NameScreen(Component.translatable("message.guardvillagersgarrison.orders.rename_route"),
+                    DisplayNames.route(current, index), name -> {
+                        sent(false);
+                        ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.RenameRoute(p.route(), name)));
+                    }));
+        } else {
+            flash(Component.translatable("message.guardvillagersgarrison.orders.rename_nothing"));
+        }
     }
 
     private void sent(boolean area) {

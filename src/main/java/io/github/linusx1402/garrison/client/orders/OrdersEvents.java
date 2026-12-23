@@ -23,6 +23,7 @@ public final class OrdersEvents {
     static void registerKeys(RegisterKeyMappingsEvent event) {
         event.registerCategory(OrdersClient.CATEGORY);
         event.register(OrdersClient.HEIGHT_KEY);
+        event.register(OrdersClient.RENAME_KEY);
     }
 
     @SubscribeEvent
@@ -33,6 +34,7 @@ public final class OrdersEvents {
     @SubscribeEvent
     static void onTick(ClientTickEvent.Post event) {
         OrdersClient.INSTANCE.onClientTick();
+        while (OrdersClient.RENAME_KEY.consumeClick()) OrdersClient.INSTANCE.onRenameKey();
         scanTick();
     }
 
