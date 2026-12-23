@@ -39,7 +39,7 @@ All art is a placeholder. Replace a file by overwriting it with the same name an
 | `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/bar/fill.png` | Progress bar fill | 32x8 | Green. Nine-slice, border 2 |
 | `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/icon/check.png` | Requirement met | 9x9 | Green tick in a circle. Transparent corners. Stretch |
 | `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/icon/empty.png` | Requirement not met | 9x9 | Hollow circle. Transparent. Stretch |
-| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/map/post.png` | Map marker: guard post | 5x5 | Red and white flag dot. Stretch |
-| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/map/patrol.png` | Map marker: patrol waypoint | 3x3 | Small dark dot. Stretch |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/map/post.png` | Map marker: guard post | 5x5 | Red and white flag dot. Drawn on the territory map and its legend. Stretch |
+| `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/map/patrol.png` | Map marker: patrol waypoint | 3x3 | Small dark dot, drawn on the patrol line of the territory map. Stretch |
 | `src/main/resources/assets/guardvillagersgarrison/textures/gui/sprites/map/centre.png` | Map marker: settlement centre | 7x7 | Blue banner pin. Transparent. Stretch |
 | `src/main/resources/icon.png` | Mod icon | 128x128 | Shown in the mod list; set by `iconFile` in `neoforge.mods.toml` |

@@ -37,6 +37,8 @@ The overview and the Standing page list your recent activity in that settlement:
 
 Sneak + right-click a guard, or pick it on the Guards page, to open its orders as command cards: follow, stay, set home, assign, rename and release. Assign, Rename and Release open their own page with a back arrow. Without the rank you only get the simple cards (follow, stay, set home).
 
+The Territories page also shows a map of the selected territory (all territories when none is selected): areas, guard posts, patrol routes, the settlement centre and you, with tooltips and a legend. It is read-only; use the baton to change a territory. Scroll down to see it; it appears once it fits fully on screen.
+
 Players you trust may command all your guards and edit all your territories. They need the rank too.
 
 ## Commander's Baton
@@ -73,6 +75,7 @@ All need operator permission (cheats in singleplayer).
 ## Known limits
 
 - Only loaded guards are listed.
+- The territory map only shows terrain from chunks your client has loaded, within 192 blocks of the settlement centre. Unloaded parts stay blank paper.
 - Guards never teleport home. One left more than 160 blocks from its assignment waits there until you fetch it or give it new orders.
 - Trust covers all your guards and territories; it cannot be limited to some.
 - When a territory is deleted, its loaded guards go to the centre of the settlement. Unloaded ones go back to the home they had before.
