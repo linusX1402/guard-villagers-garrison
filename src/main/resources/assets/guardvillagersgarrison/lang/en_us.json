@@ -327,7 +327,6 @@
   "message.guardvillagersgarrison.orders.status.circle_first": "click the centre, radius %1$s (sneak + scroll: mode)",
   "message.guardvillagersgarrison.orders.status.circle_second": "scroll for radius %1$s, click to confirm",
   "message.guardvillagersgarrison.orders.status.post": "click a block to place a post (R: rename an aimed post or route)",
-  "message.guardvillagersgarrison.orders.status.patrol": "click a block to add patrol point %1$s",
   "message.guardvillagersgarrison.orders.status.remove_none": "aim at an area, post or patrol point",
   "message.guardvillagersgarrison.orders.status.remove_post": "click to remove this post",
   "message.guardvillagersgarrison.orders.status.remove_patrol": "click to remove patrol point %1$s",
