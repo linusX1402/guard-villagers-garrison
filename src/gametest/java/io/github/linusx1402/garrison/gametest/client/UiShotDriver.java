@@ -577,7 +577,7 @@ public final class UiShotDriver {
         add("go territories", 10, () -> click(mc, LANG + "board.menu.territories"));
         until("rows of " + shot, () -> hasRow(mc), () -> {});
         add("select " + territory, 10, () -> clickRow(mc, territory));
-        shoot(mc, shot, () -> scroll(mc, 3), prepWait, sizes, prep);
+        shoot(mc, shot, () -> scrollToMap(mc), prepWait, sizes, prep);
         add("close", 10, () -> mc.gui.setScreen(null));
     }
 
@@ -743,6 +743,24 @@ public final class UiShotDriver {
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("cannot move the mouse", e);
         }
+    }
+
+    /** Scrolls the content one notch at a time until the map widget is visible (it only shows when it fits whole), at most 20. */
+    private static void scrollToMap(Minecraft mc) {
+        Screen screen = mc.gui.screen();
+        for (int i = 0; i < 20; i++) {
+            boolean shown = false;
+            for (AbstractWidget w : widgets(screen)) {
+                if (w.getClass().getSimpleName().equals("TerritoryMapWidget") && w.isVisible()) shown = true;
+            }
+            if (shown) {
+                LOG.info(P + "map visible after {} notches", i);
+                return;
+            }
+            screen.mouseScrolled(screen.width / 2.0, screen.height / 2.0, 0, -1);
+            screen = mc.gui.screen();
+        }
+        throw new IllegalStateException("the map never became visible");
     }
 
     private static void scroll(Minecraft mc, int notches) {
