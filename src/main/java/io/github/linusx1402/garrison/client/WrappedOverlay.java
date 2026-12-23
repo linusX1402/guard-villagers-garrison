@@ -18,7 +18,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * The action-bar message, wrapped to the screen. The vanilla overlay message is one line and runs off both edges
- * at the smallest GUI width, so every overlay message (baton hints and server refusals) is drawn here instead:
+ * at the smallest GUI width, so every overlay message (orders hints and server refusals) is drawn here instead:
  * same place (above the hotbar, the last line where vanilla draws its one line), same backdrop and fade, but it
  * wraps with a margin and grows upwards, so it never covers the hotbar, health or the held item name.
  */
@@ -51,7 +51,7 @@ public final class WrappedOverlay {
     }
 
     /**
-     * The baton's periodic status. Does not wipe a foreign message that is still on the bar.
+     * The orders scroll's periodic status. Does not wipe a foreign message that is still on the bar.
      * @return false when it was held back, so the caller tries again next tick
      */
     public static boolean showStatus(Component text, boolean narrate) {

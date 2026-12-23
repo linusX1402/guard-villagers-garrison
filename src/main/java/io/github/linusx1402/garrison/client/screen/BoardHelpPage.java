@@ -1,7 +1,7 @@
 package io.github.linusx1402.garrison.client.screen;
 
 import io.github.linusx1402.garrison.GarrisonMod;
-import io.github.linusx1402.garrison.client.baton.BatonClient;
+import io.github.linusx1402.garrison.client.orders.OrdersClient;
 import io.github.linusx1402.garrison.client.screen.widget.RoleLine;
 import io.github.linusx1402.garrison.client.screen.widget.SectionHeader;
 import io.github.linusx1402.garrison.model.GuardRole;
@@ -14,7 +14,7 @@ import net.minecraft.world.item.Items;
 import net.neoforged.fml.ModList;
 
 /**
- * The in-game guide: rank, baton, guard roles and orders, trust, and what this mod is. Scrolls with the page. Each
+ * The in-game guide: rank, orders, guard roles and orders, trust, and what this mod is. Scrolls with the page. Each
  * section folds under its heading (all folded at first); which are open lives in {@link BoardContext#helpOpen}.
  */
 final class BoardHelpPage {
@@ -24,7 +24,7 @@ final class BoardHelpPage {
     private static final int FOLDED_GAP = 2;
 
     static final String RANK = "rank";
-    static final String BATON = "baton";
+    static final String ORDERS = "orders";
     static final String ROLES = "roles";
     static final String TRUST = "trust";
     static final String ABOUT = "about";
@@ -47,17 +47,17 @@ final class BoardHelpPage {
             y = Ui.text(host, x, y, w, Component.translatable(K + "rank.confirm"));
         }
 
-        y = header(c, gap(c, y, RANK), Items.GOLD_INGOT, BATON);
-        if (c.helpOpen.contains(BATON)) {
-            y = Ui.text(host, x, y, w, Component.translatable(K + "baton.craft"));
-            y = Ui.text(host, x, y, w, Component.translatable(K + "baton.select"));
-            y = Ui.text(host, x, y, w, Component.translatable(K + "baton.use"));
-            y = Ui.text(host, x, y, w, Component.translatable(K + "baton.modes"));
-            y = Ui.text(host, x, y, w, Component.translatable(K + "baton.height", BatonClient.HEIGHT_KEY.getTranslatedKeyMessage()));
-            y = Ui.text(host, x, y, w, Component.translatable(K + "baton.guard"));
+        y = header(c, gap(c, y, RANK), Items.GOLD_INGOT, ORDERS);
+        if (c.helpOpen.contains(ORDERS)) {
+            y = Ui.text(host, x, y, w, Component.translatable(K + "orders.craft"));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "orders.select"));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "orders.use"));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "orders.modes"));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "orders.height", OrdersClient.HEIGHT_KEY.getTranslatedKeyMessage()));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "orders.guard"));
         }
 
-        y = header(c, gap(c, y, BATON), Items.IRON_HELMET, ROLES);
+        y = header(c, gap(c, y, ORDERS), Items.IRON_HELMET, ROLES);
         if (c.helpOpen.contains(ROLES)) {
             y = Ui.text(host, x, y, w, Component.translatable(K + "roles.intro"));
             for (GuardRole role : new GuardRole[] {GuardRole.HOME, GuardRole.STAY, GuardRole.AREA, GuardRole.POST, GuardRole.PATROL}) {

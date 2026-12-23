@@ -12,8 +12,8 @@ import io.github.linusx1402.garrison.model.RectArea;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.network.ActionResultPayload;
-import io.github.linusx1402.garrison.network.BatonAction;
-import io.github.linusx1402.garrison.network.BatonActionPayload;
+import io.github.linusx1402.garrison.network.OrdersAction;
+import io.github.linusx1402.garrison.network.OrdersActionPayload;
 import io.github.linusx1402.garrison.network.BoardAction;
 import io.github.linusx1402.garrison.network.BoardActionPayload;
 import io.github.linusx1402.garrison.network.GarrisonNetwork;
@@ -183,8 +183,8 @@ public final class ReleaseGameTests {
             return last(player == hero ? heroResults : rivalResults);
         }
 
-        private boolean baton(ServerPlayer player, BatonAction action) {
-            ServerHandlers.onBatonAction(player, new BatonActionPayload(territory, action));
+        private boolean orders(ServerPlayer player, OrdersAction action) {
+            ServerHandlers.onOrdersAction(player, new OrdersActionPayload(territory, action));
             return last(player == hero ? heroResults : rivalResults);
         }
 
@@ -305,15 +305,15 @@ public final class ReleaseGameTests {
             territory = data().territoriesOf(settlement.id()).iterator().next().id();
             hero.getInventory().clearContent();
             hero.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.BATON.get()));
-            check(board(hero, new BoardAction.SelectTerritory(territory)), "put it on the baton");
+            check(board(hero, new BoardAction.SelectTerritory(territory)), "put it on the orders scroll");
             int y = centre.getY();
-            check(baton(hero, new BatonAction.AddArea(RectArea.of(at(10, 0).getX(), y, at(0, 10).getZ(), at(18, 0).getX(), y + 4, at(0, 18).getZ()))), "first area");
-            check(baton(hero, new BatonAction.AddArea(CircleArea.of(at(-30, 0).getX(), at(0, -20).getZ(), 5, y, y + 4))), "second, separate area");
-            check(baton(hero, new BatonAction.AddPost(at(-20, 10))), "a post");
-            for (BlockPos p : patrol()) check(baton(hero, new BatonAction.AddPatrolPoint(p)), "a patrol point");
-            check(!baton(hero, new BatonAction.AddPost(at(REMOTE, 4))), "a post out of reach is refused");
+            check(orders(hero, new OrdersAction.AddArea(RectArea.of(at(10, 0).getX(), y, at(0, 10).getZ(), at(18, 0).getX(), y + 4, at(0, 18).getZ()))), "first area");
+            check(orders(hero, new OrdersAction.AddArea(CircleArea.of(at(-30, 0).getX(), at(0, -20).getZ(), 5, y, y + 4))), "second, separate area");
+            check(orders(hero, new OrdersAction.AddPost(at(-20, 10))), "a post");
+            for (BlockPos p : patrol()) check(orders(hero, new OrdersAction.AddPatrolPoint(p)), "a patrol point");
+            check(!orders(hero, new OrdersAction.AddPost(at(REMOTE, 4))), "a post out of reach is refused");
             hero.setPos(at(REMOTE - 10, 0).getX(), y, at(REMOTE - 10, 0).getZ());
-            check(baton(hero, new BatonAction.AddPost(at(REMOTE, 4))), "a post at the far end, standing near it");
+            check(orders(hero, new OrdersAction.AddPost(at(REMOTE, 4))), "a post at the far end, standing near it");
             hero.setPos(at(2, 0).getX() + 0.5, y, at(2, 0).getZ() + 0.5);
             Territory t = data().territory(territory).orElseThrow();
             check(t.areas().size() == 2 && t.posts().size() == 2 && t.patrol().equals(patrol()), "everything is stored: " + t);
@@ -342,7 +342,7 @@ public final class ReleaseGameTests {
             if (order(rival, areaGuard, false, new GuardAction.Stay())) allowed++;
             if (order(rival, areaGuard, true, assign(GuardRole.AREA, -1))) allowed++;
             if (board(rival, new BoardAction.RenameTerritory(territory, "North Gate"))) allowed++;
-            if (baton(rival, new BatonAction.RemoveArea(UUID.randomUUID())) || rivalResults.getLast().message().getString().contains("area")) allowed++;
+            if (orders(rival, new OrdersAction.RemoveArea(UUID.randomUUID())) || rivalResults.getLast().message().getString().contains("area")) allowed++;
             return allowed;
         }
 

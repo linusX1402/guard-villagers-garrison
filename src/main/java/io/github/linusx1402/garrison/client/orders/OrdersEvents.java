@@ -1,4 +1,4 @@
-package io.github.linusx1402.garrison.client.baton;
+package io.github.linusx1402.garrison.client.orders;
 
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.network.ClientHooks;
@@ -12,25 +12,25 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 
-/** Wires the baton client into the game: key mapping, server listener, scroll and click interception, tick. */
+/** Wires the orders scroll client into the game: key mapping, server listener, scroll and click interception, tick. */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.CLIENT)
-public final class BatonEvents {
-    private BatonEvents() {}
+public final class OrdersEvents {
+    private OrdersEvents() {}
 
     @SubscribeEvent
     static void registerKeys(RegisterKeyMappingsEvent event) {
-        event.registerCategory(BatonClient.CATEGORY);
-        event.register(BatonClient.HEIGHT_KEY);
+        event.registerCategory(OrdersClient.CATEGORY);
+        event.register(OrdersClient.HEIGHT_KEY);
     }
 
     @SubscribeEvent
     static void setup(FMLClientSetupEvent event) {
-        event.enqueueWork(() -> ClientHooks.addListener(BatonClient.INSTANCE));
+        event.enqueueWork(() -> ClientHooks.addListener(OrdersClient.INSTANCE));
     }
 
     @SubscribeEvent
     static void onTick(ClientTickEvent.Post event) {
-        BatonClient.INSTANCE.onClientTick();
+        OrdersClient.INSTANCE.onClientTick();
     }
 
     /** Only fired without a screen open, so screens keep their scrolling. Only claims scrolls that mean something. */
@@ -39,7 +39,7 @@ public final class BatonEvents {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
         int wheel = event.getAccumulatedScrollY() == 0 ? -event.getAccumulatedScrollX() : event.getAccumulatedScrollY();
-        Runnable action = BatonClient.INSTANCE.scrollAction(wheel, mc.player.isShiftKeyDown(), BatonClient.HEIGHT_KEY.isDown());
+        Runnable action = OrdersClient.INSTANCE.scrollAction(wheel, mc.player.isShiftKeyDown(), OrdersClient.HEIGHT_KEY.isDown());
         if (action != null) {
             action.run();
             event.setCanceled(true);
@@ -50,7 +50,7 @@ public final class BatonEvents {
     static void onUse(InputEvent.InteractionKeyMappingTriggered event) {
         Minecraft mc = Minecraft.getInstance();
         if (!event.isUseItem() || mc.player == null || !mc.player.getItemInHand(event.getHand()).is(ModItems.BATON.get())) return;
-        if (BatonClient.INSTANCE.onUse(mc.getDeltaTracker().getGameTimeDeltaPartialTick(false))) {
+        if (OrdersClient.INSTANCE.onUse(mc.getDeltaTracker().getGameTimeDeltaPartialTick(false))) {
             event.setCanceled(true);
             event.setSwingHand(false);
         }

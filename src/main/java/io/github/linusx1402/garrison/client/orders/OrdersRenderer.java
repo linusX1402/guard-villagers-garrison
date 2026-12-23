@@ -1,4 +1,4 @@
-package io.github.linusx1402.garrison.client.baton;
+package io.github.linusx1402.garrison.client.orders;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import io.github.linusx1402.garrison.GarrisonMod;
@@ -20,30 +20,30 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Draws the preview through the 26.4 hooks: geometry is built in {@link ExtractLevelRenderStateEvent} and stored in
  * the level render state, then submitted in {@link SubmitCustomGeometryEvent} (translucent fills, then lines).
- * Nothing is built unless a ready baton is in hand.
+ * Nothing is built unless a ready orders scroll is in hand.
  */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.CLIENT)
-public final class BatonRenderer {
-    private static final ContextKey<Scene> SCENE = new ContextKey<>(Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "baton_preview"));
+public final class OrdersRenderer {
+    private static final ContextKey<Scene> SCENE = new ContextKey<>(Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "orders_preview"));
 
-    private BatonRenderer() {}
+    private OrdersRenderer() {}
 
     @SubscribeEvent
     static void extract(ExtractLevelRenderStateEvent event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
         float partial = event.getDeltaTracker().getGameTimeDeltaPartialTick(false);
-        BatonClient.Eval eval = BatonClient.INSTANCE.evaluate(partial);
+        OrdersClient.Eval eval = OrdersClient.INSTANCE.evaluate(partial);
         if (eval == null) return;
         Scene scene = build(eval, mc.player.position());
         if (!scene.isEmpty()) event.getRenderState().setRenderData(SCENE, scene);
     }
 
-    private static Scene build(BatonClient.Eval eval, Vec3 at) {
+    private static Scene build(OrdersClient.Eval eval, Vec3 at) {
         Scene scene = new Scene();
-        SelectionState state = BatonClient.INSTANCE.state;
+        SelectionState state = OrdersClient.INSTANCE.state;
         Territory active = eval.held().active();
-        for (Territory other : ClientCache.baton().territories()) {
+        for (Territory other : ClientCache.orders().territories()) {
             if (!other.id().equals(active.id())) {
                 PreviewBuilder.territory(scene, other, PreviewBuilder.DIM, PreviewBuilder.DIM_FILL, at.x, at.y, at.z);
             }
@@ -58,7 +58,7 @@ public final class BatonRenderer {
                 if (eval.area() != null) PreviewBuilder.area(scene, eval.area(), line, fill);
                 if (state.pending()) {
                     PreviewBuilder.marker(scene, state.anchorX(), state.anchorY(), state.anchorZ(), PreviewBuilder.BLUE, PreviewBuilder.BLUE_FILL);
-                } else if (state.mode() == BatonMode.CIRCLE && eval.hit() != null) {
+                } else if (state.mode() == OrdersMode.CIRCLE && eval.hit() != null) {
                     BlockPos b = eval.hit().getBlockPos();
                     PreviewBuilder.marker(scene, b.getX(), b.getY(), b.getZ(), PreviewBuilder.BLUE, PreviewBuilder.BLUE_FILL);
                 }

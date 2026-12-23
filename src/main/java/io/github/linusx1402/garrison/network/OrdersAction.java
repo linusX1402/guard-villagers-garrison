@@ -8,23 +8,23 @@ import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 
-/** An edit of one territory made with the baton. Shapes are validated against the limits on the server. */
-public sealed interface BatonAction {
-    record AddArea(Area area) implements BatonAction {}
+/** An edit of one territory made with the orders scroll. Shapes are validated against the limits on the server. */
+public sealed interface OrdersAction {
+    record AddArea(Area area) implements OrdersAction {}
 
-    record RemoveArea(UUID area) implements BatonAction {}
+    record RemoveArea(UUID area) implements OrdersAction {}
 
-    record AddPost(BlockPos pos) implements BatonAction {}
+    record AddPost(BlockPos pos) implements OrdersAction {}
 
-    record RemovePost(UUID post) implements BatonAction {}
+    record RemovePost(UUID post) implements OrdersAction {}
 
-    record AddPatrolPoint(BlockPos pos) implements BatonAction {}
+    record AddPatrolPoint(BlockPos pos) implements OrdersAction {}
 
-    record RemovePatrolPoint(int index) implements BatonAction {}
+    record RemovePatrolPoint(int index) implements OrdersAction {}
 
-    record ClearPatrol() implements BatonAction {}
+    record ClearPatrol() implements OrdersAction {}
 
-    StreamCodec<ByteBuf, BatonAction> STREAM_CODEC = ActionCodecs.byTag(
+    StreamCodec<ByteBuf, OrdersAction> STREAM_CODEC = ActionCodecs.byTag(
             a -> switch (a) {
                 case AddArea x -> 0;
                 case RemoveArea x -> 1;

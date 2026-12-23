@@ -1,4 +1,4 @@
-package io.github.linusx1402.garrison.client.baton;
+package io.github.linusx1402.garrison.client.orders;
 
 import static org.junit.jupiter.api.Assertions.*;
 

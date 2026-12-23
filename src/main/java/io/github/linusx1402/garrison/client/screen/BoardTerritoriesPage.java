@@ -10,8 +10,8 @@ import io.github.linusx1402.garrison.model.CircleArea;
 import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.RectArea;
-import io.github.linusx1402.garrison.network.BatonAction;
-import io.github.linusx1402.garrison.network.BatonActionPayload;
+import io.github.linusx1402.garrison.network.OrdersAction;
+import io.github.linusx1402.garrison.network.OrdersActionPayload;
 import io.github.linusx1402.garrison.network.BoardAction;
 import io.github.linusx1402.garrison.network.BoardSnapshot;
 import io.github.linusx1402.garrison.network.TerritoryEntry;
@@ -161,13 +161,13 @@ final class BoardTerritoriesPage {
         host.add(renameButton);
         y += Ui.ROW_PITCH + 2;
 
-        // Edit with baton, with its one-line description.
+        // Edit with orders, with its one-line description.
         boolean active = s.activeTerritory().filter(t.id()::equals).isPresent();
-        boolean mayBaton = s.hasBaton() && entry.mayEdit();
-        y = Ui.buttons(host, x, y, w, List.of(new Ui.Btn(Component.translatable(active ? K + "baton_active" : K + "baton"), mayBaton,
-                Component.translatable(s.hasBaton() ? K + "may_not_edit" : K + "need_baton"), b -> c.act(new BoardAction.SelectTerritory(t.id())))
+        boolean mayOrders = s.hasOrders() && entry.mayEdit();
+        y = Ui.buttons(host, x, y, w, List.of(new Ui.Btn(Component.translatable(active ? K + "orders_active" : K + "orders"), mayOrders,
+                Component.translatable(s.hasOrders() ? K + "may_not_edit" : K + "need_orders"), b -> c.act(new BoardAction.SelectTerritory(t.id())))
                 .variant(active ? SpriteButton.Variant.GREEN : SpriteButton.Variant.NORMAL)));
-        y = Ui.text(host, x, y - 2, w, Component.translatable(K + "baton_desc"), Theme.MUTED);
+        y = Ui.text(host, x, y - 2, w, Component.translatable(K + "orders_desc"), Theme.MUTED);
         y += 2;
 
         // Delete needs a second click; Cancel backs out.
@@ -190,7 +190,7 @@ final class BoardTerritoriesPage {
         }
         y = Ui.buttons(host, x, y, w, del);
 
-        // The map sits below the actions, so Rename / Edit with baton / Delete are in view without scrolling.
+        // The map sits below the actions, so Rename / Edit with orders / Delete are in view without scrolling.
         y = belowActions.applyAsInt(y);
 
         // Marked places.
@@ -198,15 +198,15 @@ final class BoardTerritoriesPage {
         if (t.areas().isEmpty() && t.posts().isEmpty()) {
             return Ui.text(host, x, y, w, Component.translatable(K + "nothing_marked"), Theme.MUTED);
         }
-        Component removeWhy = Component.translatable(s.hasBaton() ? K + "may_not_edit" : K + "need_baton");
+        Component removeWhy = Component.translatable(s.hasOrders() ? K + "may_not_edit" : K + "need_orders");
         for (AreaEntry a : t.areas()) {
             Component label = Component.translatable(K + "area." + a.area().type().name().toLowerCase(Locale.ROOT), areaArgs(a));
             Swatch.Shape shape = a.area() instanceof CircleArea ? Swatch.Shape.CIRCLE : Swatch.Shape.SQUARE;
-            y = entryRow(c, x, y, w, shape, colour, label, mayBaton, removeWhy, () -> removeFromTerritory(c, t.id(), new BatonAction.RemoveArea(a.id())));
+            y = entryRow(c, x, y, w, shape, colour, label, mayOrders, removeWhy, () -> removeFromTerritory(c, t.id(), new OrdersAction.RemoveArea(a.id())));
         }
         for (Post p : t.posts()) {
             Component label = Component.translatable(K + "post", p.pos().getX(), p.pos().getY(), p.pos().getZ());
-            y = entryRow(c, x, y, w, Swatch.Shape.FLAG, colour, label, mayBaton, removeWhy, () -> removeFromTerritory(c, t.id(), new BatonAction.RemovePost(p.id())));
+            y = entryRow(c, x, y, w, Swatch.Shape.FLAG, colour, label, mayOrders, removeWhy, () -> removeFromTerritory(c, t.id(), new OrdersAction.RemovePost(p.id())));
         }
         return y;
     }
@@ -234,9 +234,9 @@ final class BoardTerritoriesPage {
         };
     }
 
-    /** Baton edits answer with the baton state only, so ask for a fresh board view right after. */
-    private static void removeFromTerritory(BoardContext c, UUID territory, BatonAction action) {
-        c.send(new BatonActionPayload(territory, action));
+    /** Orders scroll edits answer with the orders scroll state only, so ask for a fresh board view right after. */
+    private static void removeFromTerritory(BoardContext c, UUID territory, OrdersAction action) {
+        c.send(new OrdersActionPayload(territory, action));
         c.act(new BoardAction.Refresh());
     }
 }

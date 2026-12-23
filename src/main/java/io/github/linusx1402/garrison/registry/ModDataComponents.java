@@ -12,7 +12,7 @@ public final class ModDataComponents {
     public static final DeferredRegister.DataComponents DATA_COMPONENTS =
             DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, GarrisonMod.MOD_ID);
 
-    /** Territory the baton currently draws into. */
+    /** Territory the orders scroll currently draws into. */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<UUID>> ACTIVE_TERRITORY =
             DATA_COMPONENTS.registerComponentType("active_territory",
                     b -> b.persistent(UUIDUtil.CODEC).networkSynchronized(UUIDUtil.STREAM_CODEC));

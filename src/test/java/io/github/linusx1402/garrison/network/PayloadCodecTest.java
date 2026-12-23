@@ -112,20 +112,20 @@ class PayloadCodecTest {
     }
 
     @Test
-    void batonActionsRoundTrip() {
-        for (BatonAction a : List.of(new BatonAction.AddArea(RectArea.of(0, 1, 2, 3, 4, 5)),
-                new BatonAction.AddArea(CircleArea.of(1, 2, 3, 4, 5)), new BatonAction.RemoveArea(A),
-                new BatonAction.AddPost(new BlockPos(1, 2, 3)), new BatonAction.RemovePost(B),
-                new BatonAction.AddPatrolPoint(new BlockPos(-1, 2, 3)), new BatonAction.RemovePatrolPoint(3),
-                new BatonAction.ClearPatrol())) {
-            BatonActionPayload p = new BatonActionPayload(A, a);
-            assertEquals(p, roundTrip(BatonActionPayload.STREAM_CODEC, p));
+    void ordersActionsRoundTrip() {
+        for (OrdersAction a : List.of(new OrdersAction.AddArea(RectArea.of(0, 1, 2, 3, 4, 5)),
+                new OrdersAction.AddArea(CircleArea.of(1, 2, 3, 4, 5)), new OrdersAction.RemoveArea(A),
+                new OrdersAction.AddPost(new BlockPos(1, 2, 3)), new OrdersAction.RemovePost(B),
+                new OrdersAction.AddPatrolPoint(new BlockPos(-1, 2, 3)), new OrdersAction.RemovePatrolPoint(3),
+                new OrdersAction.ClearPatrol())) {
+            OrdersActionPayload p = new OrdersActionPayload(A, a);
+            assertEquals(p, roundTrip(OrdersActionPayload.STREAM_CODEC, p));
         }
     }
 
     @Test
     void unknownTagsAndOverlongNamesFailToDecode() {
-        for (StreamCodec<ByteBuf, ?> codec : List.of(BoardAction.STREAM_CODEC, GuardAction.STREAM_CODEC, BatonAction.STREAM_CODEC)) {
+        for (StreamCodec<ByteBuf, ?> codec : List.of(BoardAction.STREAM_CODEC, GuardAction.STREAM_CODEC, OrdersAction.STREAM_CODEC)) {
             ByteBuf buf = Unpooled.buffer();
             buf.writeByte(99);
             assertThrows(DecoderException.class, () -> codec.decode(buf));
@@ -151,9 +151,9 @@ class PayloadCodecTest {
         assertEquals(view, roundTripReg(BoardViewPayload.STREAM_CODEC, view));
         GuardOrdersViewPayload orders = new GuardOrdersViewPayload(new GuardOrdersSnapshot(guard, List.of()), false);
         assertEquals(orders, roundTripReg(GuardOrdersViewPayload.STREAM_CODEC, orders));
-        BatonTerritoryPayload baton = new BatonTerritoryPayload(Optional.of(A), List.of(territory(1), territory(2)));
-        assertEquals(baton, roundTrip(BatonTerritoryPayload.STREAM_CODEC, baton));
-        assertEquals(BatonTerritoryPayload.EMPTY, roundTrip(BatonTerritoryPayload.STREAM_CODEC, BatonTerritoryPayload.EMPTY));
+        OrdersTerritoryPayload payload = new OrdersTerritoryPayload(Optional.of(A), List.of(territory(1), territory(2)));
+        assertEquals(payload, roundTrip(OrdersTerritoryPayload.STREAM_CODEC, payload));
+        assertEquals(OrdersTerritoryPayload.EMPTY, roundTrip(OrdersTerritoryPayload.STREAM_CODEC, OrdersTerritoryPayload.EMPTY));
     }
 
     @Test
@@ -172,10 +172,10 @@ class PayloadCodecTest {
     void overLimitListsFailToDecode() {
         List<Territory> tooMany = new ArrayList<>();
         for (int i = 0; i <= Limits.TERRITORIES_PER_SETTLEMENT; i++) tooMany.add(territory(i));
-        ByteBuf baton = Unpooled.buffer();
-        ActionCodecs.OPTIONAL_UUID.encode(baton, Optional.empty());
-        listBytes(Territory.STREAM_CODEC, tooMany, baton);
-        assertThrows(DecoderException.class, () -> BatonTerritoryPayload.STREAM_CODEC.decode(baton));
+        ByteBuf orders = Unpooled.buffer();
+        ActionCodecs.OPTIONAL_UUID.encode(orders, Optional.empty());
+        listBytes(Territory.STREAM_CODEC, tooMany, orders);
+        assertThrows(DecoderException.class, () -> OrdersTerritoryPayload.STREAM_CODEC.decode(orders));
 
         // The same for the lists inside a territory.
         List<BlockPos> patrol = new ArrayList<>();

@@ -16,7 +16,7 @@ import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Names;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.Territory;
-import io.github.linusx1402.garrison.network.BatonSync;
+import io.github.linusx1402.garrison.network.OrdersSync;
 import io.github.linusx1402.garrison.network.SnapshotFactory;
 import io.github.linusx1402.garrison.reputation.GarrisonCommand;
 import java.util.Collection;
@@ -129,7 +129,7 @@ public final class TerritoryCommand {
         Territory territory = matches.getFirst();
         Component owner = owner(source.getServer(), data, territory);
         if (!TerritoryService.adminDelete(source.getServer(), territory.id())) throw GONE.create();
-        BatonSync.refreshAll(source.getServer());
+        OrdersSync.refreshAll(source.getServer());
         source.sendSuccess(() -> Component.translatable(KEY + "deleted", shown(territory.name()), owner, centre(settlement)), true);
         return 1;
     }

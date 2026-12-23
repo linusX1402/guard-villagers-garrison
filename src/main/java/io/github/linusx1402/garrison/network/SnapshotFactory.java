@@ -38,11 +38,11 @@ public final class SnapshotFactory {
     public static BoardSnapshot board(ServerPlayer player, ServerLevel level, Settlement settlement) {
         MinecraftServer server = level.getServer();
         GarrisonData data = GarrisonData.get(server);
-        ItemStack baton = TerritoryService.findBaton(player);
-        Optional<UUID> active = baton.isEmpty() ? Optional.empty()
-                : Optional.ofNullable(baton.get(ModDataComponents.ACTIVE_TERRITORY.get()));
+        ItemStack orders = TerritoryService.findOrders(player);
+        Optional<UUID> active = orders.isEmpty() ? Optional.empty()
+                : Optional.ofNullable(orders.get(ModDataComponents.ACTIVE_TERRITORY.get()));
         return new BoardSnapshot(ReputationService.progress(player), settlement.id(), settlement.kind(), settlement.center(),
-                territories(player, data, data.territoriesOf(settlement.id())), !baton.isEmpty(), active,
+                territories(player, data, data.territoriesOf(settlement.id())), !orders.isEmpty(), active,
                 guards(player, level, data, settlement), trusted(server, data, player.getUUID()),
                 data.recentActivity(player.getUUID(), settlement.id()));
     }
@@ -54,12 +54,12 @@ public final class SnapshotFactory {
         return new GuardOrdersSnapshot(entry(player, guard, data), territories);
     }
 
-    /** What the baton renderer needs; {@link BatonTerritoryPayload#EMPTY} when it is not applicable. */
-    public static BatonTerritoryPayload baton(ServerPlayer player) {
-        if (!Authority.isActing(player) || !(player.level() instanceof ServerLevel level)) return BatonTerritoryPayload.EMPTY;
-        ItemStack stack = TerritoryService.heldBaton(player);
+    /** What the orders scroll renderer needs; {@link OrdersTerritoryPayload#EMPTY} when it is not applicable. */
+    public static OrdersTerritoryPayload orders(ServerPlayer player) {
+        if (!Authority.isActing(player) || !(player.level() instanceof ServerLevel level)) return OrdersTerritoryPayload.EMPTY;
+        ItemStack stack = TerritoryService.heldOrders(player);
         GarrisonData data = GarrisonData.get(level.getServer());
-        if (stack.isEmpty() || !data.standing(player.getUUID()).commander()) return BatonTerritoryPayload.EMPTY;
+        if (stack.isEmpty() || !data.standing(player.getUUID()).commander()) return OrdersTerritoryPayload.EMPTY;
 
         UUID activeId = stack.get(ModDataComponents.ACTIVE_TERRITORY.get());
         Optional<Settlement> settlement;
@@ -68,17 +68,17 @@ public final class SnapshotFactory {
         } else {
             settlement = data.territory(activeId).flatMap(t -> data.settlement(t.settlementId()))
                     .filter(s -> s.dimension().equals(level.dimension()));
-            if (settlement.isEmpty()) return BatonTerritoryPayload.EMPTY;
+            if (settlement.isEmpty()) return OrdersTerritoryPayload.EMPTY;
         }
-        if (settlement.isEmpty()) return BatonTerritoryPayload.EMPTY;
-        return new BatonTerritoryPayload(Optional.ofNullable(activeId), List.copyOf(data.territoriesOf(settlement.get().id())));
+        if (settlement.isEmpty()) return OrdersTerritoryPayload.EMPTY;
+        return new OrdersTerritoryPayload(Optional.ofNullable(activeId), List.copyOf(data.territoriesOf(settlement.get().id())));
     }
 
     /** A guard the board of {@code settlement} may act on: inside the settlement, or one of the viewer's own nearby. */
     public static boolean listedOnBoard(ServerPlayer player, Settlement settlement, Guard guard) {
         GarrisonData data = GarrisonData.get(guard.level().getServer());
         if (inSettlement(data, settlement, guard)) return true;
-        return isOwn(player, guard) && player.distanceTo(guard) <= NetLimits.BATON_REACH;
+        return isOwn(player, guard) && player.distanceTo(guard) <= NetLimits.ORDERS_REACH;
     }
 
     // ---- parts ----------------------------------------------------------------------------------------------
@@ -107,7 +107,7 @@ public final class SnapshotFactory {
         for (Guard g : level.getEntities(EntityTypeTest.forClass(Guard.class), g -> g.isAlive())) {
             if (box.contains(g) && inSettlement(data, settlement, g)) found.put(g.getId(), g);
         }
-        AABB near = player.getBoundingBox().inflate(NetLimits.BATON_REACH);
+        AABB near = player.getBoundingBox().inflate(NetLimits.ORDERS_REACH);
         for (Guard g : level.getEntitiesOfClass(Guard.class, near, Guard::isAlive)) {
             if (isOwn(player, g)) found.putIfAbsent(g.getId(), g);
         }

@@ -10,7 +10,7 @@ import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.SettlementKind;
 import io.github.linusx1402.garrison.model.Territory;
-import io.github.linusx1402.garrison.network.BatonTerritoryPayload;
+import io.github.linusx1402.garrison.network.OrdersTerritoryPayload;
 import io.github.linusx1402.garrison.network.GarrisonNetwork;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.registry.ModDataComponents;
@@ -195,14 +195,14 @@ public final class TerritoryCommandGameTests {
         Guard guard = guard(helper, owner, target);
         Guard bystander = guard(helper, owner, other);
 
-        // The owner's client draws the territory through the baton; it must hear about the deletion at once.
-        ItemStack baton = new ItemStack(ModItems.BATON.get());
-        baton.set(ModDataComponents.ACTIVE_TERRITORY.get(), target.id());
+        // The owner's client draws the territory through the orders; it must hear about the deletion at once.
+        ItemStack orders = new ItemStack(ModItems.BATON.get());
+        orders.set(ModDataComponents.ACTIVE_TERRITORY.get(), target.id());
         List<CustomPacketPayload> sent = new ArrayList<>();
         GarrisonNetwork.intercept(owner.getUUID(), sent::add);
-        owner.setItemInHand(InteractionHand.MAIN_HAND, baton);
-        io.github.linusx1402.garrison.network.BatonSync.sync(owner);
-        expect(helper, sent.getLast() instanceof BatonTerritoryPayload p && !p.isEmpty(), "the owner's client knows the territory");
+        owner.setItemInHand(InteractionHand.MAIN_HAND, orders);
+        io.github.linusx1402.garrison.network.OrdersSync.sync(owner);
+        expect(helper, sent.getLast() instanceof OrdersTerritoryPayload p && !p.isEmpty(), "the owner's client knows the territory");
 
         // A real operator account without rank or trust, not a raised permission on the source.
         ServerPlayer op = player(helper);
@@ -213,7 +213,7 @@ public final class TerritoryCommandGameTests {
                 .withHome(Optional.of(GlobalPos.of(settlement.dimension(), settlement.center())));
         same(helper, guard.getData(ModAttachments.GUARD_DUTY), expected, "its guard goes home and keeps its commander");
         same(helper, bystander.getData(ModAttachments.GUARD_DUTY).territoryId(), Optional.of(other.id()), "other guards are untouched");
-        expect(helper, sent.getLast() instanceof BatonTerritoryPayload p && p.isEmpty(), "the owner's client is updated: " + sent.getLast());
+        expect(helper, sent.getLast() instanceof OrdersTerritoryPayload p && p.isEmpty(), "the owner's client is updated: " + sent.getLast());
         helper.succeed();
     }
 

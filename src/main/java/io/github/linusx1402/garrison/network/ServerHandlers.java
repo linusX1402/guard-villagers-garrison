@@ -79,7 +79,7 @@ public final class ServerHandlers {
             case BoardAction.Refresh a -> GuardOrders.Result.OK;
         };
         if (!refresh) send(player, result);
-        if (result.success() && !refresh) BatonSync.refreshAll(level.getServer());
+        if (result.success() && !refresh) OrdersSync.refreshAll(level.getServer());
         GarrisonNetwork.send(player, new BoardViewPayload(payload.boardPos(), SnapshotFactory.board(player, level, settlement), false));
     }
 
@@ -152,38 +152,38 @@ public final class ServerHandlers {
         return Optional.empty();
     }
 
-    // ---- baton ----------------------------------------------------------------------------------------------
+    // ---- orders scroll ----------------------------------------------------------------------------------------------
 
-    public static void onBatonAction(Player sender, BatonActionPayload payload) {
+    public static void onOrdersAction(Player sender, OrdersActionPayload payload) {
         if (!(sender instanceof ServerPlayer player) || !admit(player)) return;
-        if (!TerritoryService.holdsBaton(player)) {
-            send(player, false, reason("no_baton"));
+        if (!TerritoryService.holdsOrders(player)) {
+            send(player, false, reason("no_orders"));
             return;
         }
         UUID id = payload.territoryId();
         GuardOrders.Result result = switch (payload.action()) {
-            case BatonAction.AddArea a -> TerritoryService.addArea(player, id, a.area());
-            case BatonAction.RemoveArea a -> TerritoryService.removeArea(player, id, a.area());
-            case BatonAction.AddPost a -> TerritoryService.addPost(player, id, a.pos());
-            case BatonAction.RemovePost a -> TerritoryService.removePost(player, id, a.post());
-            case BatonAction.AddPatrolPoint a -> TerritoryService.addPatrolPoint(player, id, a.pos());
-            case BatonAction.RemovePatrolPoint a -> TerritoryService.removePatrolPoint(player, id, a.index());
-            case BatonAction.ClearPatrol a -> TerritoryService.clearPatrol(player, id);
+            case OrdersAction.AddArea a -> TerritoryService.addArea(player, id, a.area());
+            case OrdersAction.RemoveArea a -> TerritoryService.removeArea(player, id, a.area());
+            case OrdersAction.AddPost a -> TerritoryService.addPost(player, id, a.pos());
+            case OrdersAction.RemovePost a -> TerritoryService.removePost(player, id, a.post());
+            case OrdersAction.AddPatrolPoint a -> TerritoryService.addPatrolPoint(player, id, a.pos());
+            case OrdersAction.RemovePatrolPoint a -> TerritoryService.removePatrolPoint(player, id, a.index());
+            case OrdersAction.ClearPatrol a -> TerritoryService.clearPatrol(player, id);
         };
         send(player, result);
-        if (result.success()) BatonSync.refreshAll(player.level().getServer());
+        if (result.success()) OrdersSync.refreshAll(player.level().getServer());
     }
 
     // ---- guard gestures ---------------------------------------------------------------------------------------
 
-    /** Baton right-click on a guard: assigns it to the baton's active territory as an area guard. */
-    public static void assignWithBaton(ServerPlayer player, Guard guard) {
+    /** Orders scroll right-click on a guard: assigns it to the orders scroll's active territory as an area guard. */
+    public static void assignWithOrders(ServerPlayer player, Guard guard) {
         if (!admit(player)) return;
         if (player.distanceToSqr(guard) > NetLimits.GUARD_REACH * NetLimits.GUARD_REACH) {
             tell(player, new GuardOrders.Result(reason("too_far")));
             return;
         }
-        UUID active = TerritoryService.heldBaton(player).get(io.github.linusx1402.garrison.registry.ModDataComponents.ACTIVE_TERRITORY.get());
+        UUID active = TerritoryService.heldOrders(player).get(io.github.linusx1402.garrison.registry.ModDataComponents.ACTIVE_TERRITORY.get());
         if (active == null) {
             tell(player, new GuardOrders.Result(reason("no_active_territory")));
             return;

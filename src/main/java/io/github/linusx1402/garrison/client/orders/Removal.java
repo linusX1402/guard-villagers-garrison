@@ -1,4 +1,4 @@
-package io.github.linusx1402.garrison.client.baton;
+package io.github.linusx1402.garrison.client.orders;
 
 import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.model.AreaEntry;

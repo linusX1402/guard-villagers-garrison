@@ -19,7 +19,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 
-/** S07: board placement joins settlements; baton component. */
+/** S07: board placement joins settlements; orders scroll component. */
 // Dedicated-server dist only: the integrated server of runClient would otherwise sync these tests to the client and fail the join.
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
 public final class BoardGameTests {
@@ -28,7 +28,7 @@ public final class BoardGameTests {
     @SubscribeEvent
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         register(event, "boards_join_or_split", BoardGameTests::boardsJoinOrSplit);
-        register(event, "baton_component", BoardGameTests::batonComponent);
+        register(event, "orders_component", BoardGameTests::ordersComponent);
     }
 
     private static void register(RegisterGameTestsEvent event, String name, Consumer<GameTestHelper> body) {
@@ -62,12 +62,12 @@ public final class BoardGameTests {
         helper.succeed();
     }
 
-    private static void batonComponent(GameTestHelper helper) {
-        ItemStack baton = new ItemStack(ModItems.BATON.get());
-        helper.assertTrue(baton.getMaxStackSize() == 1, "baton stacks to 1");
+    private static void ordersComponent(GameTestHelper helper) {
+        ItemStack orders = new ItemStack(ModItems.BATON.get());
+        helper.assertTrue(orders.getMaxStackSize() == 1, "orders scroll stacks to 1");
         UUID id = UUID.randomUUID();
-        baton.set(ModDataComponents.ACTIVE_TERRITORY.get(), id);
-        helper.assertTrue(id.equals(baton.get(ModDataComponents.ACTIVE_TERRITORY.get())), "active_territory stored");
+        orders.set(ModDataComponents.ACTIVE_TERRITORY.get(), id);
+        helper.assertTrue(id.equals(orders.get(ModDataComponents.ACTIVE_TERRITORY.get())), "active_territory stored");
         helper.succeed();
     }
 }

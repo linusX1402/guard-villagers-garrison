@@ -1,7 +1,7 @@
-package io.github.linusx1402.garrison.client.baton;
+package io.github.linusx1402.garrison.client.orders;
 
-/** What a baton click does. Lives on the client only; sneak + scroll cycles through the modes. */
-public enum BatonMode {
+/** What an orders scroll click does. Lives on the client only; sneak + scroll cycles through the modes. */
+public enum OrdersMode {
     RECTANGLE("rectangle"),
     CIRCLE("circle"),
     POST("post"),
@@ -10,12 +10,12 @@ public enum BatonMode {
 
     private final String id;
 
-    BatonMode(String id) {
+    OrdersMode(String id) {
         this.id = id;
     }
 
     public String translationKey() {
-        return "message.guardvillagersgarrison.baton.mode." + id;
+        return "message.guardvillagersgarrison.orders.mode." + id;
     }
 
     /** True for the modes that draw a shape and so have a height. */
@@ -23,8 +23,8 @@ public enum BatonMode {
         return this == RECTANGLE || this == CIRCLE;
     }
 
-    public BatonMode step(int steps) {
-        BatonMode[] all = values();
+    public OrdersMode step(int steps) {
+        OrdersMode[] all = values();
         return all[Math.floorMod(ordinal() + steps, all.length)];
     }
 }

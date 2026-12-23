@@ -39,7 +39,7 @@ import tallestegg.guardvillagers.common.entities.Guard;
  * a check still cannot change anything it should not. A refused call changes nothing.
  *
  * <p>Distances use the player's position: the nearest point of a shape, or the spot itself, must be within
- * {@link NetLimits#BATON_REACH} blocks. Every point of a shape must lie within
+ * {@link NetLimits#ORDERS_REACH} blocks. Every point of a shape must lie within
  * {@link Limits#SHAPE_DISTANCE_FROM_CENTRE} horizontal blocks of the settlement centre.
  */
 public final class TerritoryService {
@@ -183,18 +183,18 @@ public final class TerritoryService {
         });
     }
 
-    /** Writes the territory to the baton in the player's hands or inventory; refuses when there is none. */
+    /** Writes the territory to the orders scroll in the player's hands or inventory; refuses when there is none. */
     public static GuardOrders.Result select(ServerPlayer player, UUID territoryId) {
         return edit(player, territoryId, (level, settlement, territory) -> {
-            ItemStack baton = findBaton(player);
-            if (baton.isEmpty()) return refuse("no_baton");
-            baton.set(ModDataComponents.ACTIVE_TERRITORY.get(), territoryId);
+            ItemStack orders = findOrders(player);
+            if (orders.isEmpty()) return refuse("no_orders");
+            orders.set(ModDataComponents.ACTIVE_TERRITORY.get(), territoryId);
             return GuardOrders.Result.OK;
         });
     }
 
-    /** Main hand, then off hand, then the first baton anywhere in the inventory; empty when there is none. */
-    public static ItemStack findBaton(ServerPlayer player) {
+    /** Main hand, then off hand, then the first orders scroll anywhere in the inventory; empty when there is none. */
+    public static ItemStack findOrders(ServerPlayer player) {
         if (player.getMainHandItem().is(ModItems.BATON.get())) return player.getMainHandItem();
         if (player.getOffhandItem().is(ModItems.BATON.get())) return player.getOffhandItem();
         var inventory = player.getInventory();
@@ -205,14 +205,14 @@ public final class TerritoryService {
         return ItemStack.EMPTY;
     }
 
-    /** The baton in a hand (main first), else empty. */
-    public static ItemStack heldBaton(ServerPlayer player) {
+    /** The orders scroll in a hand (main first), else empty. */
+    public static ItemStack heldOrders(ServerPlayer player) {
         if (player.getMainHandItem().is(ModItems.BATON.get())) return player.getMainHandItem();
         return player.getOffhandItem().is(ModItems.BATON.get()) ? player.getOffhandItem() : ItemStack.EMPTY;
     }
 
-    /** A baton in either hand: what the baton actions require. */
-    public static boolean holdsBaton(ServerPlayer player) {
+    /** An orders scroll in either hand: what the orders scroll actions require. */
+    public static boolean holdsOrders(ServerPlayer player) {
         return player.getMainHandItem().is(ModItems.BATON.get()) || player.getOffhandItem().is(ModItems.BATON.get());
     }
 
@@ -279,7 +279,7 @@ public final class TerritoryService {
         if (minY < level.getMinY() || maxY > level.getMaxY()) return refuse("shape_bounds");
         if (farthest > Limits.SHAPE_DISTANCE_FROM_CENTRE) return refuse("shape_far_centre");
         BlockPos at = player.blockPosition();
-        if (area.distance(at.getX(), at.getY(), at.getZ()) > NetLimits.BATON_REACH) return refuse("shape_far_player");
+        if (area.distance(at.getX(), at.getY(), at.getZ()) > NetLimits.ORDERS_REACH) return refuse("shape_far_player");
         return GuardOrders.Result.OK;
     }
 
@@ -292,7 +292,7 @@ public final class TerritoryService {
         if (Math.abs(pos.getX()) > COORD_LIMIT || Math.abs(pos.getZ()) > COORD_LIMIT
                 || pos.getY() < level.getMinY() || pos.getY() > level.getMaxY()) return refuse("shape_bounds");
         if (settlement.horizontalDistance(pos) > Limits.SHAPE_DISTANCE_FROM_CENTRE) return refuse("shape_far_centre");
-        if (player.distanceToSqr(Vec3.atCenterOf(pos)) > NetLimits.BATON_REACH * NetLimits.BATON_REACH) return refuse("shape_far_player");
+        if (player.distanceToSqr(Vec3.atCenterOf(pos)) > NetLimits.ORDERS_REACH * NetLimits.ORDERS_REACH) return refuse("shape_far_player");
         // Checked before any block read: reading an unloaded chunk would load it.
         if (!level.isLoaded(pos)) return refuse("unloaded");
         BlockPos below = pos.below();

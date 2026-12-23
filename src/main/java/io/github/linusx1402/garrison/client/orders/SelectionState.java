@@ -1,4 +1,4 @@
-package io.github.linusx1402.garrison.client.baton;
+package io.github.linusx1402.garrison.client.orders;
 
 import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.model.CircleArea;
@@ -25,7 +25,7 @@ public final class SelectionState {
     /** What the selection belongs to; any change of it cancels a pending selection. */
     public record Context(@Nullable UUID territory, String dimension, int slot, boolean offHand) {}
 
-    private BatonMode mode = BatonMode.RECTANGLE;
+    private OrdersMode mode = OrdersMode.RECTANGLE;
     private boolean pending;
     private int anchorX;
     private int anchorY;
@@ -35,7 +35,7 @@ public final class SelectionState {
     private int above = DEFAULT_ABOVE;
     private @Nullable Context context;
 
-    public BatonMode mode() {
+    public OrdersMode mode() {
         return mode;
     }
 
@@ -74,7 +74,7 @@ public final class SelectionState {
         setMode(mode.step(steps));
     }
 
-    public void setMode(BatonMode next) {
+    public void setMode(OrdersMode next) {
         if (next != mode) cancel();
         mode = next;
     }
@@ -110,7 +110,7 @@ public final class SelectionState {
     }
 
     /**
-     * Tells the state what it currently belongs to. A null context (no baton in hand, no territory, no rank) or a
+     * Tells the state what it currently belongs to. A null context (no orders scroll in hand, no territory, no rank) or a
      * different one cancels a pending selection. Returns true when something was cancelled.
      */
     public boolean updateContext(@Nullable Context next) {

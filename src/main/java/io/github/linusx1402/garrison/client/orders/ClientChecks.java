@@ -1,4 +1,4 @@
-package io.github.linusx1402.garrison.client.baton;
+package io.github.linusx1402.garrison.client.orders;
 
 import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.model.CircleArea;
@@ -38,7 +38,7 @@ public final class ClientChecks {
             }
         }
         if (minY < worldMinY || maxY > worldMaxY) return Optional.of("shape_bounds");
-        if (area.distance(px, py, pz) > NetLimits.BATON_REACH) return Optional.of("shape_far_player");
+        if (area.distance(px, py, pz) > NetLimits.ORDERS_REACH) return Optional.of("shape_far_player");
         return Optional.empty();
     }
 
@@ -49,7 +49,7 @@ public final class ClientChecks {
         if (Math.abs((long) x) > COORD_LIMIT || Math.abs((long) z) > COORD_LIMIT || y < worldMinY || y > worldMaxY) {
             return Optional.of("shape_bounds");
         }
-        if (distanceToPlayer > NetLimits.BATON_REACH) return Optional.of("shape_far_player");
+        if (distanceToPlayer > NetLimits.ORDERS_REACH) return Optional.of("shape_far_player");
         return Optional.empty();
     }
 

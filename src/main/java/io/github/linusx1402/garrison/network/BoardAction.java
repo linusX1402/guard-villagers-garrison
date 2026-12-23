@@ -15,7 +15,7 @@ public sealed interface BoardAction {
 
     record DeleteTerritory(UUID territory) implements BoardAction {}
 
-    /** Writes the territory to the baton in the sender's inventory. */
+    /** Writes the territory to the orders scroll in the sender's inventory. */
     record SelectTerritory(UUID territory) implements BoardAction {}
 
     /** By name: online players and players already known to the mod only. */

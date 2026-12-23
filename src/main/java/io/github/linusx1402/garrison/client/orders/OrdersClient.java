@@ -1,4 +1,4 @@
-package io.github.linusx1402.garrison.client.baton;
+package io.github.linusx1402.garrison.client.orders;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.linusx1402.garrison.GarrisonMod;
@@ -9,9 +9,9 @@ import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.model.RectArea;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.network.ActionResultPayload;
-import io.github.linusx1402.garrison.network.BatonAction;
-import io.github.linusx1402.garrison.network.BatonActionPayload;
-import io.github.linusx1402.garrison.network.BatonTerritoryPayload;
+import io.github.linusx1402.garrison.network.OrdersAction;
+import io.github.linusx1402.garrison.network.OrdersActionPayload;
+import io.github.linusx1402.garrison.network.OrdersTerritoryPayload;
 import io.github.linusx1402.garrison.network.ClientCache;
 import io.github.linusx1402.garrison.network.ClientListener;
 import io.github.linusx1402.garrison.registry.ModDataComponents;
@@ -36,16 +36,16 @@ import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Client side of the baton: reads what the server synced, turns clicks into {@link BatonActionPayload}s and decides
+ * Client side of the orders scroll: reads what the server synced, turns clicks into {@link OrdersActionPayload}s and decides
  * what the preview and the action bar show. One instance of state, used from the client main thread only.
  */
-public final class BatonClient implements ClientListener {
-    public static final BatonClient INSTANCE = new BatonClient();
+public final class OrdersClient implements ClientListener {
+    public static final OrdersClient INSTANCE = new OrdersClient();
 
     public static final KeyMapping.Category CATEGORY =
-            new KeyMapping.Category(Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "baton"));
+            new KeyMapping.Category(Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "orders"));
     public static final KeyMapping HEIGHT_KEY =
-            new KeyMapping("key." + GarrisonMod.MOD_ID + ".baton_height", InputConstants.KEY_LALT, CATEGORY);
+            new KeyMapping("key." + GarrisonMod.MOD_ID + ".orders_height", InputConstants.KEY_LALT, CATEGORY);
 
     /** How far along the crosshair a block can be picked. The server accepts shapes up to this far from the player. */
     private static final double PICK_RANGE = 64;
@@ -63,18 +63,18 @@ public final class BatonClient implements ClientListener {
     private boolean awaitingArea;
     private int outstanding;
 
-    private BatonClient() {}
+    private OrdersClient() {}
 
     // ---- what the player holds ----------------------------------------------------------------------------
 
-    /** A baton in a hand, with the territory it draws into when that is known and drawable. */
+    /** An orders scroll in a hand, with the territory it draws into when that is known and drawable. */
     public record Held(InteractionHand hand, ItemStack stack, @Nullable Territory active, java.util.List<Territory> all) {
         public boolean ready() {
             return active != null;
         }
     }
 
-    /** The baton in the main hand, else the off hand; null when neither holds one. Missing active territory = not ready. */
+    /** The orders scroll in the main hand, else the off hand; null when neither holds one. Missing active territory = not ready. */
     public @Nullable Held held() {
         LocalPlayer player = Minecraft.getInstance().player;
         if (player == null) return null;
@@ -84,7 +84,7 @@ public final class BatonClient implements ClientListener {
         else return null;
         ItemStack stack = player.getItemInHand(hand);
         UUID id = stack.get(ModDataComponents.ACTIVE_TERRITORY.get());
-        BatonTerritoryPayload sync = ClientCache.baton();
+        OrdersTerritoryPayload sync = ClientCache.orders();
         Territory active = null;
         if (id != null) {
             // Deleted territories stay on the stack; the server's list is the truth, so a missing one is "none".
@@ -119,7 +119,7 @@ public final class BatonClient implements ClientListener {
         switch (state.mode()) {
             case RECTANGLE, CIRCLE -> {
                 Area area = null;
-                if (state.pending() && state.mode() == BatonMode.CIRCLE) {
+                if (state.pending() && state.mode() == OrdersMode.CIRCLE) {
                     area = state.areaAt(state.anchorX(), state.anchorY(), state.anchorZ());
                 } else if (block != null) {
                     area = state.areaAt(block.getX(), block.getY(), block.getZ());
@@ -131,7 +131,7 @@ public final class BatonClient implements ClientListener {
             case POST, PATROL -> {
                 if (block == null) return new Eval(held, hit, null, null, null, Optional.empty());
                 BlockPos spot = block.above();
-                boolean post = state.mode() == BatonMode.POST;
+                boolean post = state.mode() == OrdersMode.POST;
                 Optional<String> invalid = ClientChecks.checkSpot(spot.getX(), spot.getY(), spot.getZ(),
                         post ? territory.posts().size() : territory.patrol().size(),
                         post ? Limits.POSTS_PER_TERRITORY : Limits.PATROL_POINTS,
@@ -195,13 +195,13 @@ public final class BatonClient implements ClientListener {
     }
 
     private Component status(Held held, @Nullable Eval eval) {
-        if (!held.ready()) return Component.translatable("message.guardvillagersgarrison.baton.hint");
+        if (!held.ready()) return Component.translatable("message.guardvillagersgarrison.orders.hint");
         Component mode = Component.translatable(state.mode().translationKey());
         if (eval != null && eval.invalid().isPresent()) {
-            return Component.translatable("message.guardvillagersgarrison.baton.invalid", mode,
+            return Component.translatable("message.guardvillagersgarrison.orders.invalid", mode,
                     Component.translatable("message.guardvillagersgarrison.territory." + eval.invalid().get())).withStyle(ChatFormatting.RED);
         }
-        String base = "message.guardvillagersgarrison.baton.status.";
+        String base = "message.guardvillagersgarrison.orders.status.";
         Component instruction = switch (state.mode()) {
             case RECTANGLE -> {
                 if (!state.pending()) yield Component.translatable(base + "rect_first");
@@ -218,19 +218,19 @@ public final class BatonClient implements ClientListener {
         if (state.mode().drawsArea()) {
             Area a = eval == null ? null : eval.area();
             if (a instanceof RectArea r) {
-                return Component.translatable("message.guardvillagersgarrison.baton.status_height", mode, instruction,
+                return Component.translatable("message.guardvillagersgarrison.orders.status_height", mode, instruction,
                         r.minY(), r.maxY(), r.sizeY());
             }
             if (a instanceof CircleArea c) {
-                return Component.translatable("message.guardvillagersgarrison.baton.status_height", mode, instruction,
+                return Component.translatable("message.guardvillagersgarrison.orders.status_height", mode, instruction,
                         c.minY(), c.maxY(), c.maxY() - c.minY() + 1);
             }
         }
-        return Component.translatable("message.guardvillagersgarrison.baton.status", mode, instruction);
+        return Component.translatable("message.guardvillagersgarrison.orders.status", mode, instruction);
     }
 
     private static Component removalText(@Nullable Removal removal) {
-        String base = "message.guardvillagersgarrison.baton.status.";
+        String base = "message.guardvillagersgarrison.orders.status.";
         return switch (removal) {
             case null -> Component.translatable(base + "remove_none");
             case Removal.OfPost p -> Component.translatable(base + "remove_post");
@@ -245,15 +245,15 @@ public final class BatonClient implements ClientListener {
     public @Nullable Runnable scrollAction(int wheel, boolean sneaking, boolean heightKey) {
         Held held = held();
         if (held == null || !held.ready()) return null;
-        BatonMode mode = state.mode();
+        OrdersMode mode = state.mode();
         if (heightKey && mode.drawsArea()) return () -> state.adjustHeight(wheel > 0 ? 1 : -1, sneaking);
         if (sneaking) return () -> state.cycleMode(wheel > 0 ? -1 : 1);
-        if (mode == BatonMode.CIRCLE && state.pending()) return () -> state.adjustRadius(wheel > 0 ? 1 : -1);
+        if (mode == OrdersMode.CIRCLE && state.pending()) return () -> state.adjustRadius(wheel > 0 ? 1 : -1);
         return null;
     }
 
     /**
-     * A use-key click while a ready baton is held. Returns true when it was ours (the caller cancels the vanilla
+     * A use-key click while a ready orders scroll is held. Returns true when it was ours (the caller cancels the vanilla
      * action). Entities are left alone: clicks on guards are S08's gestures.
      */
     public boolean onUse(float partial) {
@@ -280,40 +280,40 @@ public final class BatonClient implements ClientListener {
         UUID territory = held.active().id();
         switch (state.mode()) {
             case RECTANGLE, CIRCLE -> {
-                if (hit == null && !(state.pending() && state.mode() == BatonMode.CIRCLE)) {
-                    flash(Component.translatable("message.guardvillagersgarrison.baton.aim"));
+                if (hit == null && !(state.pending() && state.mode() == OrdersMode.CIRCLE)) {
+                    flash(Component.translatable("message.guardvillagersgarrison.orders.aim"));
                 } else if (!state.pending()) {
                     state.begin(hit.getBlockPos().getX(), hit.getBlockPos().getY(), hit.getBlockPos().getZ());
                 } else if (!awaitingArea && eval.area() != null) {
                     sent(true);
-                    ClientPacketDistributor.sendToServer(new BatonActionPayload(territory, new BatonAction.AddArea(eval.area())));
+                    ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.AddArea(eval.area())));
                 }
             }
             case POST -> {
-                if (eval.spot() == null) flash(Component.translatable("message.guardvillagersgarrison.baton.aim"));
+                if (eval.spot() == null) flash(Component.translatable("message.guardvillagersgarrison.orders.aim"));
                 else {
                     sent(false);
-                    ClientPacketDistributor.sendToServer(new BatonActionPayload(territory, new BatonAction.AddPost(eval.spot())));
+                    ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.AddPost(eval.spot())));
                 }
             }
             case PATROL -> {
-                if (eval.spot() == null) flash(Component.translatable("message.guardvillagersgarrison.baton.aim"));
+                if (eval.spot() == null) flash(Component.translatable("message.guardvillagersgarrison.orders.aim"));
                 else {
                     sent(false);
-                    ClientPacketDistributor.sendToServer(new BatonActionPayload(territory, new BatonAction.AddPatrolPoint(eval.spot())));
+                    ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.AddPatrolPoint(eval.spot())));
                 }
             }
             case REMOVE -> {
-                BatonAction action = switch (eval.removal()) {
+                OrdersAction action = switch (eval.removal()) {
                     case null -> null;
-                    case Removal.OfPost p -> new BatonAction.RemovePost(p.post().id());
-                    case Removal.OfPatrolPoint p -> new BatonAction.RemovePatrolPoint(p.index());
-                    case Removal.OfArea a -> new BatonAction.RemoveArea(a.entry().id());
+                    case Removal.OfPost p -> new OrdersAction.RemovePost(p.post().id());
+                    case Removal.OfPatrolPoint p -> new OrdersAction.RemovePatrolPoint(p.index());
+                    case Removal.OfArea a -> new OrdersAction.RemoveArea(a.entry().id());
                 };
-                if (action == null) flash(Component.translatable("message.guardvillagersgarrison.baton.nothing_there"));
+                if (action == null) flash(Component.translatable("message.guardvillagersgarrison.orders.nothing_there"));
                 else {
                     sent(false);
-                    ClientPacketDistributor.sendToServer(new BatonActionPayload(territory, action));
+                    ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, action));
                 }
             }
         }
