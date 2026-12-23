@@ -157,7 +157,7 @@ class ScreenTextBudgetTest {
         assertTrue(bad.isEmpty(), "activity labels too long: " + bad);
     }
 
-    /** Guide headings are one line next to a 16 px icon; the narrowest content column is 284 px. */
+    /** Guide headings are one line between a 16 px icon and the fold chevron; the narrowest content column is 284 px. */
     @Test
     void helpHeadingsFitOneLineAndParagraphsHaveNoWideWord() throws Exception {
         List<String> bad = new ArrayList<>();
@@ -165,7 +165,7 @@ class ScreenTextBudgetTest {
         for (var e : lang().entrySet()) {
             if (!e.getKey().startsWith(prefix)) continue;
             String text = e.getValue().getAsString();
-            if (e.getKey().startsWith(prefix + "h.") && width(text) > 284 - 20) bad.add(e.getKey() + " is wider than one line");
+            if (e.getKey().startsWith(prefix + "h.") && width(text) > 284 - 20 - 10) bad.add(e.getKey() + " is wider than one line");
             // Role lines are 12 px sprite + 4 px gap narrower than the content.
             for (String word : text.split("\\s+")) if (width(word) > 284 - 16) bad.add(e.getKey() + ": " + word);
         }

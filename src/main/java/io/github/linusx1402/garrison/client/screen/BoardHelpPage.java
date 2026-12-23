@@ -13,10 +13,21 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.fml.ModList;
 
-/** The in-game guide: rank, baton, guard roles and orders, trust, and what this mod is. Scrolls with the page. */
+/**
+ * The in-game guide: rank, baton, guard roles and orders, trust, and what this mod is. Scrolls with the page. Each
+ * section folds under its heading (all folded at first); which are open lives in {@link BoardContext#helpOpen}.
+ */
 final class BoardHelpPage {
     private static final String K = BoardContext.K + "help.";
     private static final int SECTION_GAP = 6;
+    /** Gap below a folded heading, so the headings read as a list. */
+    private static final int FOLDED_GAP = 2;
+
+    static final String RANK = "rank";
+    static final String BATON = "baton";
+    static final String ROLES = "roles";
+    static final String TRUST = "trust";
+    static final String ABOUT = "about";
 
     private BoardHelpPage() {}
 
@@ -27,47 +38,62 @@ final class BoardHelpPage {
         RankProgress r = c.snap().rank();
         int y = c.top();
 
-        y = header(c, y, Items.BANNER.blue(), "rank");
-        y = Ui.text(host, x, y, w, Component.translatable(K + "rank.earn"));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "rank.repeat"));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "rank.penalty"));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "rank.service", Ui.whole(r.threshold()), r.requiredKills()));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "rank.confirm"));
-
-        y = header(c, y + SECTION_GAP, Items.GOLD_INGOT, "baton");
-        y = Ui.text(host, x, y, w, Component.translatable(K + "baton.craft"));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "baton.select"));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "baton.use"));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "baton.modes"));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "baton.height", BatonClient.HEIGHT_KEY.getTranslatedKeyMessage()));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "baton.guard"));
-
-        y = header(c, y + SECTION_GAP, Items.IRON_HELMET, "roles");
-        y = Ui.text(host, x, y, w, Component.translatable(K + "roles.intro"));
-        for (GuardRole role : new GuardRole[] {GuardRole.HOME, GuardRole.STAY, GuardRole.AREA, GuardRole.POST, GuardRole.PATROL}) {
-            RoleLine line = new RoleLine(host.font(), x, y, w, Ui.roleIcon(role), Ui.roleName(role),
-                    Component.translatable(K + "roles." + role.name().toLowerCase(java.util.Locale.ROOT)));
-            host.add(line);
-            y += line.getHeight() + 3;
+        y = header(c, y, Items.BANNER.blue(), RANK);
+        if (c.helpOpen.contains(RANK)) {
+            y = Ui.text(host, x, y, w, Component.translatable(K + "rank.earn"));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "rank.repeat"));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "rank.penalty"));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "rank.service", Ui.whole(r.threshold()), r.requiredKills()));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "rank.confirm"));
         }
-        y = Ui.text(host, x, y + 2, w, Component.translatable(K + "orders.recruit"));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.open"));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.simple"));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.full"));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.far"));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.bell"));
 
-        y = header(c, y + SECTION_GAP, Items.EMERALD, "trust");
-        y = Ui.text(host, x, y, w, Component.translatable(K + "trust.what"));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "trust.limit", NetLimits.TRUSTED_PLAYERS));
+        y = header(c, gap(c, y, RANK), Items.GOLD_INGOT, BATON);
+        if (c.helpOpen.contains(BATON)) {
+            y = Ui.text(host, x, y, w, Component.translatable(K + "baton.craft"));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "baton.select"));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "baton.use"));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "baton.modes"));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "baton.height", BatonClient.HEIGHT_KEY.getTranslatedKeyMessage()));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "baton.guard"));
+        }
 
-        y = header(c, y + SECTION_GAP, Items.BOOK, "about");
-        y = Ui.text(host, x, y, w, Component.translatable(K + "about.what"));
-        Component version = ModList.get().getModContainerById(GarrisonMod.MOD_ID)
-                .map(m -> Component.translatable(K + "about.version", m.getModInfo().getVersion().toString()))
-                .orElse(null);
-        if (version != null) y = Ui.text(host, x, y, w, version, Theme.MUTED);
-        Ui.text(host, x, y, w, Component.translatable(K + "about.requires"), Theme.MUTED);
+        y = header(c, gap(c, y, BATON), Items.IRON_HELMET, ROLES);
+        if (c.helpOpen.contains(ROLES)) {
+            y = Ui.text(host, x, y, w, Component.translatable(K + "roles.intro"));
+            for (GuardRole role : new GuardRole[] {GuardRole.HOME, GuardRole.STAY, GuardRole.AREA, GuardRole.POST, GuardRole.PATROL}) {
+                RoleLine line = new RoleLine(host.font(), x, y, w, Ui.roleIcon(role), Ui.roleName(role),
+                        Component.translatable(K + "roles." + role.name().toLowerCase(java.util.Locale.ROOT)));
+                host.add(line);
+                y += line.getHeight() + 3;
+            }
+            y = Ui.text(host, x, y + 2, w, Component.translatable(K + "orders.recruit"));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "orders.open"));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "orders.simple"));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "orders.full"));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "orders.far"));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "orders.bell"));
+        }
+
+        y = header(c, gap(c, y, ROLES), Items.EMERALD, TRUST);
+        if (c.helpOpen.contains(TRUST)) {
+            y = Ui.text(host, x, y, w, Component.translatable(K + "trust.what"));
+            y = Ui.text(host, x, y, w, Component.translatable(K + "trust.limit", NetLimits.TRUSTED_PLAYERS));
+        }
+
+        y = header(c, gap(c, y, TRUST), Items.BOOK, ABOUT);
+        if (c.helpOpen.contains(ABOUT)) {
+            y = Ui.text(host, x, y, w, Component.translatable(K + "about.what"));
+            Component version = ModList.get().getModContainerById(GarrisonMod.MOD_ID)
+                    .map(m -> Component.translatable(K + "about.version", m.getModInfo().getVersion().toString()))
+                    .orElse(null);
+            if (version != null) y = Ui.text(host, x, y, w, version, Theme.MUTED);
+            Ui.text(host, x, y, w, Component.translatable(K + "about.requires"), Theme.MUTED);
+        }
+    }
+
+    /** The space before the next heading: a full gap after an open section, a small one after a folded heading. */
+    private static int gap(BoardContext c, int y, String previous) {
+        return y + (c.helpOpen.contains(previous) ? SECTION_GAP : FOLDED_GAP);
     }
 
     private static int header(BoardContext c, int y, Item item, String key) {
@@ -75,7 +101,11 @@ final class BoardHelpPage {
     }
 
     private static int header(BoardContext c, int y, ItemStack icon, String key) {
-        SectionHeader header = new SectionHeader(c.host().font(), c.x(), y, c.w(), icon, Component.translatable(K + "h." + key));
+        boolean open = c.helpOpen.contains(key);
+        SectionHeader header = new SectionHeader(c.host().font(), c.x(), y, c.w(), icon, Component.translatable(K + "h." + key), open, b -> {
+            if (!c.helpOpen.remove(key)) c.helpOpen.add(key);
+            c.host().rebuild();
+        });
         c.host().add(header);
         return y + SectionHeader.HEIGHT + 3;
     }

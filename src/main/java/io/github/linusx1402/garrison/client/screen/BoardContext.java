@@ -23,6 +23,8 @@ final class BoardContext {
     String renameName = "";
     String trustName = "";
     boolean confirmDelete;
+    /** The help page's open sections, by key ({@code BoardHelpPage.RANK} ...). All folded at first. */
+    final java.util.Set<String> helpOpen = new java.util.HashSet<>();
     /** The territory map's terrain image: lives with the screen, closed in {@code removed()}. */
     final io.github.linusx1402.garrison.client.screen.map.MapTerrain terrain = new io.github.linusx1402.garrison.client.screen.map.MapTerrain();
     /** The territory map's zoom and pan: survives rebuilds, falls back to the fit when the selection changes. */
