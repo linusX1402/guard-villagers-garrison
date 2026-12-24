@@ -48,7 +48,7 @@ public final class PersonalMapModel {
             CampSummary c = view.camp().get();
             if (c.centre().dimension().equals(player.dimension())) {
                 here = Optional.of(c);
-                camp = Optional.of(new Territory(CAMP_ID, campName, CAMP_ID, CAMP_ID, List.of(new AreaEntry(CAMP_ID, c.area())), c.posts(), List.of()));
+                camp = Optional.of(new Territory(CAMP_ID, campName, CAMP_ID, CAMP_ID, List.of(new AreaEntry(CAMP_ID, c.area(), campName)), c.posts(), List.of()));
             } else {
                 elsewhere = Optional.of(c.centre());
             }

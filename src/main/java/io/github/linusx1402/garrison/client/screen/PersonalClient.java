@@ -12,7 +12,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
 /**
- * The client end of the Personal Guards screen (M4-S4): the key (G, rebindable, in the Garrison Orders category), the open
+ * The client end of the Personal Guards screen (M4-S4): the key (J, rebindable, in the Garrison Orders category), the open
  * request and the last view. No business logic: the server decides everything and builds every view.
  *
  * <p>Pressing the key sends {@code Refresh} and remembers that the player asked. The first view that arrives while the
@@ -20,7 +20,7 @@ import net.neoforged.neoforge.client.network.ClientPacketDistributor;
  * screen is open it asks again every {@link PersonalGuardsScreen#REFRESH_TICKS} ticks, so a closed screen stops refreshing.
  */
 public final class PersonalClient {
-    public static final KeyMapping OPEN_KEY = new KeyMapping("key." + GarrisonMod.MOD_ID + ".personal_screen", InputConstants.KEY_G,
+    public static final KeyMapping OPEN_KEY = new KeyMapping("key." + GarrisonMod.MOD_ID + ".personal_screen", InputConstants.KEY_J,
             OrdersClient.CATEGORY);
 
     /** How long an open request stays valid, in client ticks. */
