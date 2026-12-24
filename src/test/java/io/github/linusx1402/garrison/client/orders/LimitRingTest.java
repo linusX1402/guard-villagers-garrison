@@ -128,4 +128,40 @@ class LimitRingTest {
             }
         }
     }
+
+    @Test
+    void theFenceFollowsTheGroundAndJoinsAtEveryCorner() {
+        PreviewBuilder.Ground slope = (x, z) -> 60 + (x + z) / 4;
+        Scene s = new Scene();
+        PreviewBuilder.limitRing(s, 0, 0, 10, slope, 64, PreviewBuilder.LIMIT, 0, 0);
+        java.util.Map<List<Integer>, java.util.TreeSet<Double>> ends = new java.util.HashMap<>();
+        double lowest = Double.MAX_VALUE, highest = -Double.MAX_VALUE;
+        for (Scene.Line l : s.lines()) {
+            if (l.x1() == l.x2() && l.z1() == l.z2()) continue; // tick
+            lowest = Math.min(lowest, Math.min(l.y1(), l.y2()));
+            highest = Math.max(highest, Math.max(l.y1(), l.y2()));
+            ends.computeIfAbsent(List.of((int) l.x1(), (int) l.z1()), k -> new java.util.TreeSet<>()).add(l.y1());
+            ends.computeIfAbsent(List.of((int) l.x2(), (int) l.z2()), k -> new java.util.TreeSet<>()).add(l.y2());
+        }
+        assertTrue(highest - lowest > 3 + PreviewBuilder.FENCE_HEIGHT, "the fence rises and falls with the ground");
+        for (var e : ends.entrySet()) {
+            var heights = e.getValue();
+            // one base height per corner: its lower line and its upper line (a fence height higher)
+            assertEquals(2, heights.size(), "corner " + e.getKey() + " " + heights);
+            assertEquals(PreviewBuilder.FENCE_HEIGHT, heights.last() - heights.first(), 1e-9, "corner " + e.getKey());
+        }
+    }
+
+    @Test
+    void unknownGroundFallsBackAndTheEdgeBandIsSymmetric() {
+        Scene s = new Scene();
+        PreviewBuilder.limitRing(s, 0, 0, 5, (x, z) -> Double.NaN, 70, PreviewBuilder.LIMIT, 0, 0);
+        assertFalse(s.lines().isEmpty());
+        for (Scene.Line l : s.lines()) assertTrue(l.y1() >= 70.05 - 1e-9);
+        BlockPos centre = new BlockPos(0, 64, 0);
+        assertTrue(PreviewScenes.nearReachEdge(centre, 192, null, 200.5, 0.5), "8 outside the edge");
+        assertTrue(PreviewScenes.nearReachEdge(centre, 192, null, 184.5, 0.5), "8 inside the edge");
+        assertFalse(PreviewScenes.nearReachEdge(centre, 192, null, 100.5, 0.5), "far inside");
+        assertFalse(PreviewScenes.nearReachEdge(centre, 192, null, 250.5, 0.5), "far outside");
+    }
 }
