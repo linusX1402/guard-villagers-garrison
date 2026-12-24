@@ -70,7 +70,6 @@ public final class OrdersGameTests {
         register(event, "orders_assign_checks", OrdersGameTests::assignChecks);
         register(event, "orders_rename_literal", OrdersGameTests::renameLiteral);
         register(event, "orders_empty_territory_refused", OrdersGameTests::emptyTerritoryRefused);
-        register(event, "orders_scroll_role_for_territory", OrdersGameTests::scrollRole);
         register(event, "orders_patrol_spacing", OrdersGameTests::patrolSpacing);
         register(event, "orders_patrol_closing_spacing", OrdersGameTests::patrolClosingSpacing);
         register(event, "orders_release", OrdersGameTests::releaseClears);
@@ -340,19 +339,6 @@ public final class OrdersGameTests {
         expect(helper, GuardOrders.assign(owner, guard, full.id(), GuardRole.AREA, Optional.empty()).success(), "area assignment");
         expect(helper, GuardOrders.assign(owner, guard, full.id(), GuardRole.POST, Optional.of(post)).success(), "post assignment");
         expect(helper, GuardOrders.assignRoute(owner, guard, full.id(), route.id()).success(), "route assignment");
-        helper.succeed();
-    }
-
-    /** The scroll assign picks area, else patrol, else post, and refuses a territory with nothing. */
-    private static void scrollRole(GameTestHelper helper) {
-        var route = new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "R", List.of(BlockPos.ZERO, new BlockPos(5, 0, 0)));
-        UUID id = UUID.randomUUID();
-        Territory empty = Territory.create(id, "E", id, id);
-        expect(helper, io.github.linusx1402.garrison.model.Coverage.scrollRole(empty) == null, "empty: no role");
-        expect(helper, io.github.linusx1402.garrison.model.Coverage.scrollRole(empty.withRoutes(List.of(route))) == GuardRole.PATROL, "routes only: patrol");
-        expect(helper, io.github.linusx1402.garrison.model.Coverage.scrollRole(empty.withPosts(List.of(new Post(id, BlockPos.ZERO)))) == GuardRole.POST, "posts only: post");
-        expect(helper, io.github.linusx1402.garrison.model.Coverage.scrollRole(
-                new Territory(id, "E", id, id, List.of(area()), List.of(), List.of(route))) == GuardRole.AREA, "area first");
         helper.succeed();
     }
 

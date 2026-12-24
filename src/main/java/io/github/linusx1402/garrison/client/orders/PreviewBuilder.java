@@ -81,6 +81,22 @@ public final class PreviewBuilder {
         }
     }
 
+    /** How strong the home of a guard is drawn while its duty takes it elsewhere. */
+    public static final double SPARE = 0.4;
+
+    /**
+     * The home of the selected guard: its block with a thin pillar, and the circle it roams in ({@code radius} 0 = none).
+     * {@code spare} (only used when off duty) draws all of it dimmer.
+     */
+    public static void home(Scene scene, BlockPos pos, int radius, boolean spare) {
+        int line = spare ? dim(BLUE, SPARE) : BLUE;
+        int fill = spare ? dim(BLUE_FILL, SPARE) : BLUE_FILL;
+        double x = pos.getX(), y = pos.getY(), z = pos.getZ();
+        point(scene, pos, line, fill);
+        scene.box(x + 0.4, y + 1, z + 0.4, x + 0.6, y + 3, z + 0.6, line, fill);
+        if (radius > 0) CellOutline.ring(CellOutline.circleFootprint(pos.getX(), pos.getZ(), radius), scene, line, y + 0.05);
+    }
+
     /** A colour with its alpha scaled down. */
     public static int dim(int argb, double factor) {
         int a = (int) Math.round((argb >>> 24) * factor);

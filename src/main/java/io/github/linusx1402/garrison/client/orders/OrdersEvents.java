@@ -15,6 +15,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
@@ -69,8 +70,8 @@ public final class OrdersEvents {
     }
 
     /**
-     * Right-click on a guard with the scroll in the main hand (the server still does its assignment): the client
-     * remembers the guard, so the next click on a route point sends it there. Runs before the server gesture handler.
+     * Right-click on a guard with the scroll in the main hand: the client asks the server to select it. Runs before the
+     * common gesture handler, which consumes the click.
      */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     static void onGuardInteract(PlayerInteractEvent.EntityInteract event) {
@@ -78,7 +79,12 @@ public final class OrdersEvents {
         if (!(event.getTarget() instanceof Guard guard)) return;
         Player player = event.getEntity();
         if (player.isShiftKeyDown() || !player.getMainHandItem().is(ModItems.ORDERS_SCROLL.get())) return;
-        OrdersClient.INSTANCE.onGuardClicked(guard.getUUID());
+        OrdersClient.INSTANCE.guards.onGuardClicked(guard);
+    }
+
+    @SubscribeEvent
+    static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        OrdersClient.INSTANCE.onLogout();
     }
 
     /** Keeps the standable cache warm, only while a ready scroll is held; drops it when the scroll goes away. */

@@ -18,13 +18,11 @@ public final class PatrolClicks {
         DESELECT,
         /** {@code FinishRoute} at the aimed point. */
         FINISH,
-        /** {@code AssignRoute} of the remembered guard to the aimed point's route. */
-        ASSIGN,
         /** {@code RemoveRoutePoint}. */
         REMOVE_POINT,
         /** {@code RemoveRoute}. */
         REMOVE_ROUTE,
-        /** Sneak + click on something that is not a route point: forget the selection and the remembered guard. */
+        /** Sneak + click on something that is not a route point: forget the selection. */
         CLEAR
     }
 
@@ -32,12 +30,10 @@ public final class PatrolClicks {
      * @param aimedPoint     a route point of the active territory is aimed at
      * @param aimedSelected  that point is the selected one
      * @param hasSelection   a route point is selected
-     * @param guardPending   a guard is remembered and has not expired
      * @param aimedFreeSpot  a block is aimed at that is not a route point (the spot it means is the candidate)
      */
     public static Kind decide(OrdersMode mode, boolean sneaking, boolean aimedPoint, boolean aimedSelected,
-                              boolean hasSelection, boolean guardPending, boolean aimedFreeSpot) {
-        if (!sneaking && aimedPoint && guardPending) return Kind.ASSIGN;
+                              boolean hasSelection, boolean aimedFreeSpot) {
         switch (mode) {
             case PATROL -> {
                 if (sneaking) return aimedPoint ? Kind.FINISH : Kind.CLEAR;

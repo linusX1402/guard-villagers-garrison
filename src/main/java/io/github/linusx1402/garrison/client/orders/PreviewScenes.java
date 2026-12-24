@@ -76,17 +76,15 @@ public final class PreviewScenes {
             out.add(s);
         }
 
+        // A guard is aimed at or selected: nothing of the drawing mode (see GuardPreview).
+        if (OrdersClient.INSTANCE.guards.hidesMode()) return out;
+
         OrdersClient.SelectedPoint selected = OrdersClient.INSTANCE.selectedPoint(active);
         if (selected != null) {
             // The selected route over its normal look, brighter, with the selected point in blue.
             Scene s = new Scene();
             PreviewBuilder.route(s, selected.route(), PreviewBuilder.BRIGHT, PreviewBuilder.BRIGHT_FILL, px, py, pz);
             PreviewBuilder.point(s, selected.pos(), PreviewBuilder.BLUE, PreviewBuilder.BLUE_FILL);
-            out.add(s);
-        }
-        if (OrdersClient.INSTANCE.guardPending() && eval.point() != null && state.mode() != OrdersMode.PATROL && state.mode() != OrdersMode.REMOVE) {
-            Scene s = new Scene();
-            PreviewBuilder.point(s, eval.point().pos(), PreviewBuilder.HIGHLIGHT, PreviewBuilder.HIGHLIGHT_FILL);
             out.add(s);
         }
 
@@ -141,7 +139,7 @@ public final class PreviewScenes {
                     }
                     out.add(s);
                 } else if (removal instanceof Removal.OfArea a) {
-                    out.add(hoverScene(a.entry().area(), gen));
+                    out.add(hoverScene(List.of(a.entry().area()), gen));
                 } else if (removal instanceof Removal.OfPost p) {
                     PreviewBuilder.post(s, p.post().pos(), PreviewBuilder.HIGHLIGHT, PreviewBuilder.HIGHLIGHT_FILL);
                     out.add(s);
@@ -210,25 +208,28 @@ public final class PreviewScenes {
         Object key = List.of(area, bad);
         Layer c = candidate;
         if (c != null && c.generation == gen && Objects.equals(c.key, key)) return c.scene;
-        Scene scene = cellsScene(area, line, fill, 0);
+        Scene scene = cellsScene(List.of(area), line, fill, 0);
         candidate = new Layer(key, gen, scene);
         return scene;
     }
 
-    private Scene hoverScene(Area area, long gen) {
+    Scene hoverScene(List<Area> areas, long gen) {
         Layer h = hover;
-        if (h != null && h.generation == gen && Objects.equals(h.key, area)) return h.scene;
-        Scene scene = cellsScene(area, PreviewBuilder.HIGHLIGHT, PreviewBuilder.HIGHLIGHT_FILL, CellOutline.HOVER_LIFT);
-        hover = new Layer(area, gen, scene);
+        if (h != null && h.generation == gen && Objects.equals(h.key, areas)) return h.scene;
+        Scene scene = cellsScene(areas, PreviewBuilder.HIGHLIGHT, PreviewBuilder.HIGHLIGHT_FILL, CellOutline.HOVER_LIFT);
+        hover = new Layer(areas, gen, scene);
         return scene;
     }
 
-    private static Scene cellsScene(Area area, int line, int fill, double lift) {
+    private static Scene cellsScene(List<Area> areas, int line, int fill, double lift) {
         Scene scene = new Scene();
         LongOpenHashSet cells = new LongOpenHashSet();
-        StandableCache.Status status = StandableCache.INSTANCE.cells(area, cells, FRAME_CELLS);
-        if (status != StandableCache.Status.TOO_MANY) CellOutline.draw(cells, StandableCache.INSTANCE::liftOf, scene, line, fill, lift);
-        PreviewBuilder.outline(scene, area, line);
+        boolean tooMany = false;
+        for (Area area : areas) {
+            if (!tooMany) tooMany = StandableCache.INSTANCE.cells(area, cells, FRAME_CELLS) == StandableCache.Status.TOO_MANY;
+            PreviewBuilder.outline(scene, area, line);
+        }
+        if (!tooMany) CellOutline.draw(cells, StandableCache.INSTANCE::liftOf, scene, line, fill, lift);
         return scene;
     }
 }

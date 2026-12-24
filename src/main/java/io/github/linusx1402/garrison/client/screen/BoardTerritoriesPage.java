@@ -4,6 +4,13 @@ import io.github.linusx1402.garrison.client.screen.map.TerritoryMapWidget;
 import io.github.linusx1402.garrison.client.screen.widget.SpriteButton;
 import io.github.linusx1402.garrison.client.screen.widget.Swatch;
 import io.github.linusx1402.garrison.model.AreaEntry;
+import io.github.linusx1402.garrison.model.GuardNumber;
+import io.github.linusx1402.garrison.model.GuardRole;
+import io.github.linusx1402.garrison.model.Territory;
+import io.github.linusx1402.garrison.network.GuardAction;
+import io.github.linusx1402.garrison.network.GuardActionPayload;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import io.github.linusx1402.garrison.model.CircleArea;
 import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.client.orders.DisplayNames;
@@ -89,6 +96,7 @@ final class BoardTerritoriesPage {
                 c.confirmDelete = false;
                 c.renaming = null;
                 c.expandedPlace = null;
+                c.picker = null;
                 c.confirmRoute = null;
                 c.renameName = territory.name();
                 host.rebuildFromTop();
@@ -188,6 +196,11 @@ final class BoardTerritoriesPage {
         var t = entry.territory();
         int colour = TerritoryColours.of(s.territories().indexOf(entry));
         int y = top;
+        List<PlaceGuards.Member> members = PlaceGuards.members(s.guards(), s.members().unloaded(), s.settlement().name());
+        // State about a place that is gone (removed in the world, or another territory chosen) is dropped.
+        if (c.picker != null && !PlaceGuards.exists(t, c.picker)) c.picker = null;
+        if (c.expandedPlace != null && !placeExists(t, c.expandedPlace)) c.expandedPlace = null;
+        if (c.picker != null) return picker(c, entry, s, members, x, y, w, colour);
         // Header: swatch, bold name (clipped by wrapping), owner and counts.
         host.add(new Swatch(Swatch.Shape.SQUARE, x, y + 1, colour, Component.literal(t.name())));
         y = Ui.text(host, x + Swatch.SIZE + 4, y, w - Swatch.SIZE - 4, Component.literal(t.name()).withStyle(ChatFormatting.BOLD));
@@ -264,14 +277,17 @@ final class BoardTerritoriesPage {
             AreaEntry a = t.areas().get(n);
             Swatch.Shape shape = a.area() instanceof CircleArea ? Swatch.Shape.CIRCLE : Swatch.Shape.SQUARE;
             areas.add(new Place(a.id(), shape, DisplayNames.area(a.name(), n), areaSummary(a),
-                    v -> new OrdersAction.RenameArea(a.id(), v), new OrdersAction.RemoveArea(a.id())));
+                    v -> new OrdersAction.RenameArea(a.id(), v), new OrdersAction.RemoveArea(a.id()), Guards.NONE));
         }
         List<Place> posts = new ArrayList<>();
         for (int n = 0; n < t.posts().size(); n++) {
             Post p = t.posts().get(n);
-            posts.add(new Place(p.id(), Swatch.Shape.FLAG, DisplayNames.post(p.name(), n),
-                    Component.translatable(K + "post.at", p.pos().getX(), p.pos().getY(), p.pos().getZ()),
-                    v -> new OrdersAction.RenamePost(p.id(), v), new OrdersAction.RemovePost(p.id())));
+            Component at = Component.translatable(K + "post.at", p.pos().getX(), p.pos().getY(), p.pos().getZ());
+            Guards g = guards(entry, members, new PlaceGuards.Target(t.id(), PlaceGuards.Kind.POST, p.id()), null);
+            Component sum = g.count() == 0 ? at : (g.count() == 1 && !g.holder().isEmpty() ? Component.literal(g.holder()) : guardsText(g.count()))
+                    .copy().append(" · ").append(at);
+            posts.add(new Place(p.id(), Swatch.Shape.FLAG, DisplayNames.post(p.name(), n), sum,
+                    v -> new OrdersAction.RenamePost(p.id(), v), new OrdersAction.RemovePost(p.id()), g));
         }
         List<Place> routes = new ArrayList<>();
         for (int n = 0; n < t.routes().size(); n++) {
@@ -280,12 +296,22 @@ final class BoardTerritoriesPage {
             if (r.points().size() >= 2) {
                 sum = sum.copy().append(" · ").append(Component.translatable(K + (r.join().filter(j -> j > 0).isPresent() ? "route.back" : "route.loop"), r.join().orElse(0) + 1));
             }
-            routes.add(new Place(r.id(), Swatch.Shape.ROUTE, DisplayNames.route(r.name(), n), sum,
-                    v -> new OrdersAction.RenameRoute(r.id(), v), new OrdersAction.RemoveRoute(r.id())));
+            Guards g = guards(entry, members, new PlaceGuards.Target(t.id(), PlaceGuards.Kind.ROUTE, r.id()),
+                    r.points().size() < 2 ? Component.translatable(K + "place.route_short") : null);
+            routes.add(new Place(r.id(), Swatch.Shape.ROUTE, DisplayNames.route(r.name(), n), guardsText(g.count()).copy().append(" · ").append(sum),
+                    v -> new OrdersAction.RenameRoute(r.id(), v), new OrdersAction.RemoveRoute(r.id()), g));
         }
-        y = group(c, t.id(), x, y, w, colour, mayOrders, removeWhy, AREAS, new ItemStack(Items.FILLED_MAP), areas);
-        y = group(c, t.id(), x, y, w, colour, mayOrders, removeWhy, POSTS, new ItemStack(Items.BANNER.red()), posts);
-        return group(c, t.id(), x, y, w, colour, mayOrders, removeWhy, ROUTES, new ItemStack(Items.COMPASS), routes);
+        // The areas are guarded together: one row for the territory's area guards leads the group.
+        Place areaGuards = null;
+        Component areasExtra = null;
+        if (!areas.isEmpty()) {
+            Guards g = guards(entry, members, new PlaceGuards.Target(t.id(), PlaceGuards.Kind.AREAS, t.id()), null);
+            areaGuards = new Place(t.id(), Swatch.Shape.SQUARE, Component.translatable(K + "place.area_guards").getString(), guardsText(g.count()), null, null, g);
+            if (g.count() > 0) areasExtra = guardsText(g.count());
+        }
+        y = group(c, entry, s, x, y, w, colour, mayOrders, removeWhy, AREAS, new ItemStack(Items.FILLED_MAP), areas, areaGuards, areasExtra);
+        y = group(c, entry, s, x, y, w, colour, mayOrders, removeWhy, POSTS, new ItemStack(Items.BANNER.red()), posts, null, null);
+        return group(c, entry, s, x, y, w, colour, mayOrders, removeWhy, ROUTES, new ItemStack(Items.COMPASS), routes, null, null);
     }
 
     private static final String AREAS = "areas";
@@ -293,17 +319,57 @@ final class BoardTerritoriesPage {
     private static final String ROUTES = "routes";
     private static final int INDENT = 8;
 
-    /** One marked place: {@code name} is the shown name, {@code rename} builds the rename action, {@code remove} is the remove action. */
+    /**
+     * The guards at one place: who (loaded or not), how many the server counts (at least the listed ones), the holder named
+     * by the server for a post, and why Assign is blocked ({@code blocked}, null when it is not).
+     */
+    private record Guards(PlaceGuards.Target target, List<PlaceGuards.Member> here, int count, String holder, @Nullable Component blocked) {
+        static final Guards NONE = new Guards(null, List.of(), 0, "", null);
+    }
+
+    /**
+     * One marked place: {@code name} is the shown name, {@code rename} builds the rename action, {@code remove} is the remove
+     * action; both are null for the row of the area guards, which has no rename or remove.
+     */
     private record Place(UUID id, Swatch.Shape shape, String name, Component summary,
-                         Function<String, OrdersAction> rename, OrdersAction remove) {}
+                         @Nullable Function<String, OrdersAction> rename, @Nullable OrdersAction remove, Guards guards) {}
+
+    /** The guards of a place; a taken post (any guard there) blocks Assign, so does {@code shortReason}. */
+    private static Guards guards(TerritoryEntry entry, List<PlaceGuards.Member> members, PlaceGuards.Target target, @Nullable Component shortReason) {
+        List<PlaceGuards.Member> here = PlaceGuards.at(members, entry.territory(), target);
+        var assigned = entry.status().assignedAt(target.shape());
+        int count = Math.max(assigned.map(a -> a.count()).orElse(0), here.size());
+        String holder = assigned.map(a -> a.holder()).orElse("");
+        Component blocked = shortReason;
+        if (blocked == null && target.kind() == PlaceGuards.Kind.POST && count > 0) {
+            blocked = Component.translatable(K + "place.taken", holder.isEmpty() ? guardsText(count).getString() : holder);
+        }
+        return new Guards(target, here, count, holder, blocked);
+    }
+
+    /** "No guards", "1 guard" or "3 guards". */
+    static Component guardsText(int count) {
+        return Component.translatable(count == 0 ? K + "place.guards.none" : count == 1 ? K + "place.guards.one" : K + "place.guards.many", count);
+    }
+
+    /** The name of a guard on these pages: "Ulf #2", "Guard #3", or the plain name when it has no number. */
+    static String label(PlaceGuards.Member m) {
+        return GuardNumber.label(m.name().isEmpty() ? Component.translatable("entity.guardvillagers.guard").getString() : m.name(), m.number());
+    }
+
+    private static boolean placeExists(Territory t, UUID id) {
+        return id.equals(t.id()) && !t.areas().isEmpty() || t.posts().stream().anyMatch(p -> p.id().equals(id))
+                || t.routes().stream().anyMatch(r -> r.id().equals(id)) || t.areas().stream().anyMatch(a -> a.id().equals(id));
+    }
 
     /** A folding group of marked places: heading with the count, then the rows sorted A to Z. Empty groups are left out. */
-    private static int group(BoardContext c, UUID territory, int x, int y, int w, int colour, boolean enabled, Component why,
-                             String key, ItemStack icon, List<Place> places) {
+    private static int group(BoardContext c, TerritoryEntry entry, BoardSnapshot s, int x, int y, int w, int colour, boolean enabled, Component why,
+                             String key, ItemStack icon, List<Place> places, @Nullable Place lead, @Nullable Component extra) {
         if (places.isEmpty()) return y;
         Host host = c.host();
         boolean open = !c.markedClosed.contains(key);
         Component title = Component.translatable(K + "marked." + key, places.size());
+        if (extra != null) title = title.copy().append(" · ").append(extra);
         host.add(new SectionHeader(host.font(), x, y, w, icon, title, open, b -> {
             if (!c.markedClosed.remove(key)) c.markedClosed.add(key);
             host.rebuild();
@@ -312,13 +378,15 @@ final class BoardTerritoriesPage {
         if (!open) return y;
         List<Place> sorted = new ArrayList<>(places);
         sorted.sort(Comparator.comparing(Place::name, PlaceOrder.INSTANCE));
-        for (Place p : sorted) y = placeRow(c, territory, x, y, w, colour, enabled, why, p);
+        if (lead != null) y = placeRow(c, entry, s, x, y, w, colour, enabled, why, lead);
+        for (Place p : sorted) y = placeRow(c, entry, s, x, y, w, colour, enabled, why, p);
         return y + 2;
     }
 
-    /** The row (name and summary, click to expand) and, when expanded, Rename and Remove. Returns the y below. */
-    private static int placeRow(BoardContext c, UUID territory, int x, int y, int w, int colour, boolean enabled, Component why, Place p) {
+    /** The row (name and summary, click to expand) and, when expanded, its guards and Rename and Remove. Returns the y below. */
+    private static int placeRow(BoardContext c, TerritoryEntry entry, BoardSnapshot s, int x, int y, int w, int colour, boolean enabled, Component why, Place p) {
         Host host = c.host();
+        UUID territory = entry.territory().id();
         boolean expanded = p.id().equals(c.expandedPlace);
         Component name = Component.literal(p.name());
         ScrollList.Row data = new ScrollList.Row(List.of(name, p.summary()), List.of(name, p.summary()), p.shape(), colour, expanded, () -> {
@@ -335,6 +403,8 @@ final class BoardTerritoriesPage {
 
         int bx = x + INDENT;
         int bw = w - INDENT;
+        if (p.guards().target() != null) y = guardBlock(c, entry, s, p, bx, y, bw);
+        if (p.rename() == null) return y;
         if (p.id().equals(c.renaming)) {
             Component save = Component.translatable(K + "rename");
             int saveW = Ui.widthFor(host.font(), save);
@@ -372,6 +442,126 @@ final class BoardTerritoriesPage {
             }).variant(SpriteButton.Variant.GREY));
         }
         return Ui.afterButtons(Ui.buttons(host, bx, y, bw, buttons)) + 2;
+    }
+
+    private static final String G = "screen.guardvillagersgarrison.guard.";
+
+    /** The guards at an expanded place, each with Unassign, then Assign guard. Returns the y below. */
+    private static int guardBlock(BoardContext c, TerritoryEntry entry, BoardSnapshot s, Place p, int x, int y, int w) {
+        Host host = c.host();
+        Guards g = p.guards();
+        if (g.count() == 0) y = Ui.text(host, x, y, w, Component.translatable(K + "place.none_here"), Theme.MUTED);
+        Component unassign = Component.translatable(K + "place.unassign");
+        int unW = Ui.widthFor(host.font(), unassign);
+        for (PlaceGuards.Member m : g.here()) {
+            Component label = Component.literal(label(m));
+            List<Component> tip = new ArrayList<>(List.of(label, dutyText(m, s.territories())));
+            Runnable open = () -> {
+                if (m.loaded()) {
+                    c.selectedGuard = m.entityId();
+                    c.selectedUnloaded = null;
+                } else {
+                    c.selectedUnloaded = m.key();
+                    c.selectedGuard = null;
+                }
+                c.open(BoardScreen.Page.GUARDS);
+            };
+            if (!m.loaded()) tip.add(Component.translatable(K + "place.not_loaded"));
+            tip.add(Component.translatable(K + "place.guard_open").withStyle(ChatFormatting.GRAY));
+            ScrollList.Row data = m.loaded() ? new ScrollList.Row(List.of(label), tip, null, false, open) : ScrollList.Row.dimmed(List.of(label), tip, false, open);
+            RowButton row = new RowButton(x, y, w - unW - 2, 16, data, host.font(), b -> open.run());
+            SpriteButton off = new SpriteButton(host.font(), x + w - unW, y, unW, 16, unassign, SpriteButton.Variant.RED, b -> {
+                c.send(new GuardActionPayload(m.entityId(), Optional.of(c.view.boardPos()), new GuardAction.Unassign()));
+            });
+            boolean may = m.loaded() && m.mayAssign() && entry.mayEdit();
+            off.active = may;
+            if (!may) off.whyNot(Component.translatable(K + (!m.loaded() ? "place.not_loaded" : "place.unassign_denied")));
+            host.add(row);
+            host.add(off);
+            host.keepTogether(row, off);
+            y += 18;
+        }
+        boolean may = entry.mayEdit() && g.blocked() == null;
+        Component why = g.blocked() != null ? g.blocked() : Component.translatable(K + "may_not_edit");
+        PlaceGuards.Target target = g.target();
+        y = Ui.buttons(host, x, y + 2, w, List.of(new Ui.Btn(Component.translatable(K + "place.assign"), may, why, b -> {
+            c.picker = target;
+            c.expandedPlace = p.id();
+            host.rebuildFromTop();
+        }).variant(SpriteButton.Variant.GREEN)));
+        return y;
+    }
+
+    /** "Post · North" or "No duty": what a guard does now. */
+    private static Component dutyText(PlaceGuards.Member m, List<TerritoryEntry> territories) {
+        if (m.noDuty()) return Component.translatable(G + "no_duty");
+        Component role = Ui.roleName(m.role());
+        Component where = null;
+        for (TerritoryEntry t : territories) {
+            var tt = t.territory();
+            if (m.role() == GuardRole.POST) {
+                for (int i = 0; i < tt.posts().size() && where == null; i++) {
+                    if (m.post().filter(tt.posts().get(i).id()::equals).isPresent()) where = Component.literal(DisplayNames.post(tt.posts().get(i).name(), i));
+                }
+            } else if (m.role() == GuardRole.PATROL && m.territory().filter(tt.id()::equals).isPresent()) {
+                var walked = tt.walkedRoute(m.route());
+                if (walked.isPresent()) where = Component.literal(DisplayNames.route(walked.get().name(), tt.routes().indexOf(walked.get())));
+            }
+        }
+        if (where == null && m.territory().isPresent()) where = GuardPanel.territoryName(m.territory(), territories);
+        return where == null ? role : Component.translatable(G + "row_role_territory", role, where);
+    }
+
+    /** The picker: who may be sent to the place. Cancel and the list; picking sends the same Assign as the guard panel. */
+    private static int picker(BoardContext c, TerritoryEntry entry, BoardSnapshot s, List<PlaceGuards.Member> members, int x, int y, int w, int colour) {
+        Host host = c.host();
+        PlaceGuards.Target target = c.picker;
+        var t = entry.territory();
+        String place = switch (target.kind()) {
+            case POST -> DisplayNames.post(t.posts().stream().filter(p -> p.id().equals(target.shape())).findFirst().map(Post::name).orElse(""),
+                    indexOf(t.posts().stream().map(Post::id).toList(), target.shape()));
+            case ROUTE -> DisplayNames.route(t.routes().stream().filter(r -> r.id().equals(target.shape())).findFirst().map(PatrolRoute::name).orElse(""),
+                    indexOf(t.routes().stream().map(PatrolRoute::id).toList(), target.shape()));
+            case AREAS -> Component.translatable(K + "place.areas_all").getString();
+        };
+        y = Ui.text(host, x, y, w, Component.translatable(K + "picker.title", place).withStyle(ChatFormatting.BOLD));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "picker.hint"), Theme.MUTED);
+        y = Ui.buttons(host, x, y + 2, w, List.of(new Ui.Btn(Component.translatable(K + "cancel"), b -> {
+            c.picker = null;
+            host.rebuild();
+        }).variant(SpriteButton.Variant.GREY)));
+        List<PlaceGuards.Member> candidates = PlaceGuards.candidates(members, t, target);
+        if (candidates.isEmpty()) return Ui.text(host, x, y + 2, w, Component.translatable(K + "picker.none"), Theme.MUTED);
+        GuardRole role = switch (target.kind()) {
+            case POST -> GuardRole.POST;
+            case ROUTE -> GuardRole.PATROL;
+            case AREAS -> GuardRole.AREA;
+        };
+        Optional<UUID> post = target.kind() == PlaceGuards.Kind.POST ? Optional.of(target.shape()) : Optional.empty();
+        Optional<UUID> route = target.kind() == PlaceGuards.Kind.ROUTE ? Optional.of(target.shape()) : Optional.empty();
+        y += 2;
+        for (PlaceGuards.Member m : candidates) {
+            Component label = Component.literal(label(m));
+            Component duty = dutyText(m, s.territories());
+            List<Component> tip = m.loaded() ? List.of(label, duty) : List.of(label, duty, Component.translatable(K + "place.not_loaded"));
+            Runnable pick = () -> {
+                c.picker = null;
+                c.expandedPlace = target.kind() == PlaceGuards.Kind.AREAS ? t.id() : target.shape();
+                c.send(new GuardActionPayload(m.entityId(), Optional.of(c.view.boardPos()), new GuardAction.Assign(t.id(), role, post, route)));
+                host.rebuild();
+            };
+            ScrollList.Row data = m.loaded() ? new ScrollList.Row(List.of(label, duty), tip, Ui.roleIcon(m.role()), false, pick) : ScrollList.Row.dimmed(List.of(label, duty), tip, false, pick);
+            RowButton row = new RowButton(x, y, w, ROW_H, data, host.font(), b -> pick.run());
+            if (!m.loaded()) row.active = false;
+            host.add(row);
+            host.keepTogether(row);
+            y += ROW_H + 2;
+        }
+        return y;
+    }
+
+    private static int indexOf(List<UUID> ids, UUID id) {
+        return Math.max(0, ids.indexOf(id));
     }
 
     private static Component areaSummary(AreaEntry entry) {

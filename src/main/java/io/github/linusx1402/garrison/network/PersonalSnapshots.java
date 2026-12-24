@@ -74,7 +74,8 @@ public final class PersonalSnapshots {
             String place = e.territory().flatMap(data::territory).map(t -> t.name()).orElse("");
             String settlement = e.settlement().filter(id -> data.settlement(id).isPresent()).map(data::name).orElse("");
             return new PersonalRow(e.guard(), -1, e.name(), e.kind(), e.role(), place, e.lastPos(), false,
-                    distance(here, e.lastPos()), e.stuck(), FollowState.NONE, e.following(), false, false, settlement, false);
+                    distance(here, e.lastPos()), e.stuck(), FollowState.NONE, e.following(), false, false, settlement, false,
+                    new GuardAssignment(e.post(), e.route(), data.guardNumber(e.guard()), e.home()));
         }
         Guard g = live.get();
         GuardDuty duty = g.getData(ModAttachments.GUARD_DUTY);
@@ -89,7 +90,8 @@ public final class PersonalSnapshots {
         boolean moveOut = kind == GuardKind.SETTLEMENT_OWNED && MoveRules.moveOut(personalSlots, personalCap) == MoveRules.Reason.OK;
         return new PersonalRow(g.getUUID(), g.getId(), g.hasCustomName() ? g.getCustomName().getString() : "", kind, duty.role(), place,
                 at, true, distance(here, at), DutyState.of(g).isStuck(), FollowStates.of(g, player), g.isFollowing(),
-                (orders & CommandPolicy.SIMPLE_ORDERS) != 0, (orders & CommandPolicy.FULL_ORDERS) != 0, settlement, moveOut);
+                (orders & CommandPolicy.SIMPLE_ORDERS) != 0, (orders & CommandPolicy.FULL_ORDERS) != 0, settlement, moveOut,
+                new GuardAssignment(duty.postId(), duty.routeId(), data.guardNumber(g.getUUID()), duty.home()));
     }
 
     /** Horizontal blocks when both are in the same dimension, else -1. */
@@ -99,7 +101,7 @@ public final class PersonalSnapshots {
     }
 
     /**
-     * The nearest bound Garrison Board within {@link NetLimits#BOARD_REACH} of the player in the player's level. Only loaded
+     * The nearest bound Scribe's Desk within {@link NetLimits#BOARD_REACH} of the player in the player's level. Only loaded
      * blocks are read (the player stands there, so they are), and {@link BoardAccess} reads without founding anything.
      */
     static Optional<PersonalView.NearBoard> nearBoard(ServerPlayer player, GarrisonData data) {

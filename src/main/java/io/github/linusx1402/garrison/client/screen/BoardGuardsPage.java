@@ -43,22 +43,20 @@ final class BoardGuardsPage {
         List<ScrollList.Row> rows = new ArrayList<>();
         for (int i = 0; i < s.guards().size(); i++) {
             GuardEntry g = s.guards().get(i);
-            int number = i + 1;
             boolean selected = c.selectedGuard != null && c.selectedGuard == g.entityId();
             ItemStack item = GuardPanel.noDuty(g) ? new ItemStack(Items.IRON_SWORD) : null;
-            rows.add(new ScrollList.Row(GuardPanel.rowLines(g, s.territories(), number), GuardPanel.rowTooltip(g, s.territories(), number),
+            rows.add(new ScrollList.Row(GuardPanel.rowLines(g, s.territories()), GuardPanel.rowTooltip(g, s.territories()),
                     GuardPanel.noDuty(g) ? null : Ui.roleIcon(g.role()), item, GuardPanel.rowHealth(g), selected, () -> {
                         c.selectedGuard = g.entityId();
                         c.selectedUnloaded = null;
                         host.rebuildFromTop();
-                    }));
+                    }).following(GuardPanel.showsFollowIcon(g.status().follow().state())));
         }
         for (int i = 0; i < unloaded.size(); i++) {
             RosterRow r = unloaded.get(i);
-            int number = s.guards().size() + i + 1;
             boolean selected = r.guard().equals(c.selectedUnloaded);
-            rows.add(ScrollList.Row.dimmed(GuardPanel.unloadedRowLines(r, s.territories(), number),
-                    GuardPanel.unloadedRowTooltip(r, s.territories(), number), selected, () -> {
+            rows.add(ScrollList.Row.dimmed(GuardPanel.unloadedRowLines(r, s.territories()),
+                    GuardPanel.unloadedRowTooltip(r, s.territories()), selected, () -> {
                         c.selectedUnloaded = r.guard();
                         c.selectedGuard = null;
                         host.rebuildFromTop();

@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.network;
 import io.github.linusx1402.garrison.ai.DutyState;
 import io.github.linusx1402.garrison.command.Authority;
 import io.github.linusx1402.garrison.command.Moving;
+import io.github.linusx1402.garrison.command.PostHolders;
 import net.minecraft.core.BlockPos;
 import io.github.linusx1402.garrison.command.TerritoryService;
 import io.github.linusx1402.garrison.data.GarrisonData;
@@ -20,10 +21,12 @@ import io.github.linusx1402.garrison.model.RosterEntry;
 import io.github.linusx1402.garrison.settlement.Memberships;
 import io.github.linusx1402.garrison.settlement.RosterLookup;
 import io.github.linusx1402.garrison.rules.CommandPolicy;
+import io.github.linusx1402.garrison.rules.PostRules;
 import io.github.linusx1402.garrison.rules.SettlementCaps;
 import io.github.linusx1402.garrison.settlement.Caps;
 import io.github.linusx1402.garrison.rules.Footing;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -37,6 +40,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
+import org.jetbrains.annotations.Nullable;
 import tallestegg.guardvillagers.common.entities.Guard;
 
 /**
@@ -62,7 +66,7 @@ public final class SnapshotFactory {
         List<GuardEntry> guards = listed.stream().map(g -> entry(player, g, data, Moving.offer(player, g, level, boardPos, settlement))).toList();
         MembersInfo members = members(server, level, data, settlement, listed.size(), player.getUUID());
         return new BoardSnapshot(ReputationService.progress(player), settlement.id(), settlement.kind(), settlement.center(),
-                territories(player, data, data.territoriesOf(settlement.id()), stuckMarks(listed)), !orders.isEmpty(), active,
+                territories(player, data, settlement, stuckMarks(listed)), !orders.isEmpty(), active,
                 guards, trusted(server, data, player.getUUID()),
                 data.recentActivity(player.getUUID(), settlement.id()), new SettlementInfo(ShapeReach.of(settlement),
                 data.name(settlement.id()), data.names(settlement.id()).source()), members);
@@ -80,7 +84,8 @@ public final class SnapshotFactory {
                 .filter(e -> RosterLookup.loaded(server, e).filter(g -> g.level() == level).isEmpty())
                 .sorted(Comparator.comparingLong(RosterEntry::lastSeen).reversed().thenComparing(RosterEntry::name).thenComparing(RosterEntry::guard))
                 .limit(Math.max(0, NetLimits.LISTED_GUARDS - loadedRows))
-                .map(e -> RosterRow.of(e, e.owner().map(o -> nameOf(server, data, o)).orElse(""), e.owner().filter(viewer::equals).isPresent()))
+                .map(e -> RosterRow.of(e, e.owner().map(o -> nameOf(server, data, o)).orElse(""), e.owner().filter(viewer::equals).isPresent(),
+                        data.guardNumber(e.guard())))
                 .toList();
         return new MembersInfo(unloaded, all.size(), SettlementCaps.capFor(settlement),
                 new MembersInfo.Personal(Caps.personal(data, viewer), SettlementCaps.personalCap()));
@@ -89,7 +94,7 @@ public final class SnapshotFactory {
     public static GuardOrdersSnapshot orders(ServerPlayer player, Guard guard) {
         GarrisonData data = GarrisonData.get(guard.level().getServer());
         List<TerritoryEntry> territories = Memberships.actingSettlement(data, guard)
-                .map(s -> territories(player, data, data.territoriesOf(s.id()), stuckMarks(settlementGuards(guard.level().getServer(), data, s))))
+                .map(s -> territories(player, data, s, stuckMarks(settlementGuards(guard.level().getServer(), data, s))))
                 .orElse(List.of());
         return new GuardOrdersSnapshot(entry(player, guard, data), territories);
     }
@@ -105,7 +110,9 @@ public final class SnapshotFactory {
         if (stack.isEmpty()) return OrdersTerritoryPayload.EMPTY;
         GarrisonData data = GarrisonData.get(level.getServer());
         CampInfo camp = campInfo(data, player.getUUID(), stack);
-        OrdersTerritoryPayload campOnly = camp.camp().isEmpty() ? OrdersTerritoryPayload.EMPTY : OrdersTerritoryPayload.campOnly(camp);
+        List<Assigned> assigned = new ArrayList<>(camp.camp().map(c -> assigned(level.getServer(), data.ownedGuards(player.getUUID()),
+                List.of(c.view(player.getUUID())), c.id())).orElse(List.of()));
+        OrdersTerritoryPayload campOnly = camp.camp().isEmpty() ? OrdersTerritoryPayload.EMPTY : OrdersTerritoryPayload.campOnly(camp, assigned);
         if (camp.drawsCamp() || !data.standing(player.getUUID()).commander()) return campOnly;
 
         UUID activeId = stack.get(ModDataComponents.ACTIVE_TERRITORY.get());
@@ -118,8 +125,36 @@ public final class SnapshotFactory {
             if (settlement.isEmpty()) return campOnly;
         }
         if (settlement.isEmpty()) return campOnly;
-        return new OrdersTerritoryPayload(Optional.ofNullable(activeId), List.copyOf(data.territoriesOf(settlement.get().id())),
-                Optional.of(new OrdersFrame(settlement.get().center(), ShapeReach.of(settlement.get()))), camp);
+        List<Territory> territories = List.copyOf(data.territoriesOf(settlement.get().id()));
+        assigned.addAll(assigned(level.getServer(), data.members(settlement.get().id()), territories, null));
+        return new OrdersTerritoryPayload(Optional.ofNullable(activeId), territories,
+                Optional.of(new OrdersFrame(settlement.get().center(), ShapeReach.of(settlement.get()))), camp, assigned);
+    }
+
+    /**
+     * The guards of {@code roster} per shape of the territories (a camp comes as its territory view, with {@code campId}):
+     * live duties for loaded guards, the saved roster for the others. In the order of the territories, and with the
+     * lowest UUID as the named guard, so an unchanged state gives an equal list.
+     */
+    static List<Assigned> assigned(MinecraftServer server, List<RosterEntry> roster, Collection<Territory> territories, @Nullable UUID campId) {
+        List<Assigned> out = new ArrayList<>();
+        if (territories.isEmpty()) return out;
+        Map<UUID, List<UUID>> guards = PostRules.tally(PostHolders.claims(server, roster), campId);
+        for (Territory t : territories) {
+            for (UUID shape : shapes(t)) {
+                List<UUID> there = guards.getOrDefault(shape, List.of());
+                if (!there.isEmpty()) out.add(new Assigned(shape, there.size(), PostHolders.shownName(server, Collections.min(there))));
+            }
+        }
+        return out;
+    }
+
+    /** The territory's own id (its areas), then its posts and routes. */
+    private static List<UUID> shapes(Territory t) {
+        List<UUID> shapes = new ArrayList<>(List.of(t.id()));
+        t.posts().forEach(p -> shapes.add(p.id()));
+        t.routes().forEach(r -> shapes.add(r.id()));
+        return shapes;
     }
 
     /** The holder's own camp with the live limits; selected when {@code stack} carries the camp marker. */
@@ -158,13 +193,17 @@ public final class SnapshotFactory {
         return Authority.allowed(player, guard) != 0 || Authority.kindOf(data, guard.getData(ModAttachments.GUARD_DUTY)) == GuardKind.STRAY;
     }
 
-    private static List<TerritoryEntry> territories(ServerPlayer player, GarrisonData data, Collection<Territory> found,
+    private static List<TerritoryEntry> territories(ServerPlayer player, GarrisonData data, Settlement settlement,
                                                     Map<UUID, List<StuckMark>> stuck) {
         List<TerritoryEntry> out = new ArrayList<>();
+        Collection<Territory> found = data.territoriesOf(settlement.id());
+        List<Assigned> assigned = assigned(player.level().getServer(), data.members(settlement.id()), found, null);
         for (Territory t : found) {
+            List<UUID> shapes = shapes(t);
             TerritoryStatus status = new TerritoryStatus(blockedNow(player, data, t), stuck.getOrDefault(t.id(), List.of()),
                     io.github.linusx1402.garrison.model.Coverage.missing(t),
-                    data.settlement(t.settlementId()).map(s -> ShapeReach.beyond(t, s.center(), ShapeReach.of(s))).orElse(List.of()));
+                    data.settlement(t.settlementId()).map(s -> ShapeReach.beyond(t, s.center(), ShapeReach.of(s))).orElse(List.of()),
+                    assigned.stream().filter(a -> shapes.contains(a.shape())).toList());
             out.add(new TerritoryEntry(t, nameOf(player.level().getServer(), data, t.ownerId()), Authority.mayEditTerritory(player, t), status));
         }
         return out;
@@ -248,7 +287,8 @@ public final class SnapshotFactory {
                 new GuardStatus(DutyState.of(guard).isStuck(), Authority.kindOf(data, duty), orders,
                         io.github.linusx1402.garrison.command.Recruiting.offer(player, guard), move,
                         ownership(player, data, duty),
-                        new GuardStatus.Follow(io.github.linusx1402.garrison.ai.FollowStates.of(guard, player))));
+                        new GuardStatus.Follow(io.github.linusx1402.garrison.ai.FollowStates.of(guard, player)), guard.getUUID(),
+                        new GuardAssignment(duty.postId(), duty.routeId(), data.guardNumber(guard.getUUID()), duty.home())));
     }
 
     /** Owner (the stored one), member settlement and origin of a guard, for the viewer. Names only, never ids. */

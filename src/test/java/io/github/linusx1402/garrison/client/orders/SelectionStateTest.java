@@ -180,45 +180,25 @@ class SelectionStateTest {
     }
 
     @Test
-    void modeAndContextChangesClearRouteSelectionAndGuard() {
+    void modeAndContextChangesClearRouteSelection() {
         SelectionState s = new SelectionState();
         s.updateContext(ctx(T1, "overworld", 0));
         s.setMode(OrdersMode.PATROL);
         s.selectPoint(UUID.randomUUID(), 1, 2, 3);
-        s.rememberGuard(UUID.randomUUID(), 0);
         s.setMode(OrdersMode.PATROL);
         assertTrue(s.hasRouteSelection());
-        assertNotNull(s.guard(1));
         s.updateContext(ctx(T1, "overworld", 0));
         assertTrue(s.hasRouteSelection());
         s.updateContext(ctx(T1, "overworld", 1));
         assertFalse(s.hasRouteSelection());
-        assertNull(s.guard(1));
 
         s.selectPoint(UUID.randomUUID(), 1, 2, 3);
-        s.rememberGuard(UUID.randomUUID(), 0);
         s.cycleMode(1);
         assertFalse(s.hasRouteSelection());
-        assertNull(s.guard(1));
 
         s.selectPoint(UUID.randomUUID(), 1, 2, 3);
         s.updateContext(null);
         assertFalse(s.hasRouteSelection());
-    }
-
-    @Test
-    void rememberedGuardExpiresAfter600Ticks() {
-        SelectionState s = new SelectionState();
-        UUID guard = UUID.randomUUID();
-        s.rememberGuard(guard, 100);
-        assertEquals(guard, s.guard(100));
-        assertEquals(guard, s.guard(699));
-        assertNull(s.guard(700));
-        assertNull(s.guard(701));
-        s.rememberGuard(guard, 1000);
-        assertTrue(s.forgetGuard());
-        assertFalse(s.forgetGuard());
-        assertNull(s.guard(1001));
     }
 
     /** M4-S3: with the camp selected the mode cycle skips patrol both ways, and a patrol mode is left for the next one. */

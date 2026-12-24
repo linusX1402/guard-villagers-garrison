@@ -1,9 +1,11 @@
 package io.github.linusx1402.garrison.data;
 
 import io.github.linusx1402.garrison.model.GuardKind;
+import io.github.linusx1402.garrison.model.GuardNumber;
 import io.github.linusx1402.garrison.model.RosterEntry;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -15,17 +17,44 @@ import java.util.function.Predicate;
 
 /**
  * The saved roster: one entry per guard that is a member of a settlement or owned by a player (strays are on no
- * roster), with indexes by settlement and by owner kept in step. Pure: no server, unit-testable.
+ * roster), with indexes by settlement and by owner and the fixed {@link GuardNumbers} kept in step. Pure: no server,
+ * unit-testable.
  */
 public final class Roster {
     private final Map<UUID, RosterEntry> entries = new LinkedHashMap<>();
     private final Map<UUID, Set<UUID>> bySettlement = new LinkedHashMap<>();
     private final Map<UUID, Set<UUID>> byOwner = new LinkedHashMap<>();
+    private final GuardNumbers numbers = new GuardNumbers();
 
     public Roster() {}
 
     public Roster(Collection<RosterEntry> saved) {
+        this(saved, List.of());
+    }
+
+    /** Guards with a saved number get it back first; the others that need one are numbered in the saved order. */
+    public Roster(Collection<RosterEntry> saved, Collection<GuardNumber> savedNumbers) {
+        Map<UUID, Integer> known = new HashMap<>();
+        savedNumbers.forEach(n -> known.put(n.guard(), n.number()));
+        for (RosterEntry e : saved) {
+            Integer n = known.get(e.guard());
+            if (n != null && group(e) != null) numbers.restore(e.guard(), group(e), e.name(), n);
+        }
         saved.forEach(this::put);
+    }
+
+    /** The guard's fixed number among guards with the same name, 0 when it has none. */
+    public int number(UUID guard) {
+        return numbers.number(guard);
+    }
+
+    public List<GuardNumber> numbers() {
+        return numbers.saved();
+    }
+
+    /** The guards a number is unique among: the settlement of a member, else the owner's personal guards; null for a stray. */
+    private static UUID group(RosterEntry e) {
+        return e.settlement().or(e::owner).orElse(null);
     }
 
     public Optional<RosterEntry> get(UUID guard) {
@@ -80,6 +109,7 @@ public final class Roster {
         if (entry.equals(before)) return false;
         if (before != null) unindex(before);
         index(entry);
+        numbers.put(entry.guard(), group(entry), entry.name());
         return true;
     }
 
@@ -87,6 +117,7 @@ public final class Roster {
         RosterEntry before = entries.remove(guard);
         if (before == null) return false;
         unindex(before);
+        numbers.remove(guard);
         return true;
     }
 

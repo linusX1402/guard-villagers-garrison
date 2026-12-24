@@ -1,5 +1,7 @@
 package io.github.linusx1402.garrison.client.screen;
 
+import io.github.linusx1402.garrison.client.GarrisonClientConfig;
+import io.github.linusx1402.garrison.client.highlight.GuardHighlight;
 import io.github.linusx1402.garrison.client.screen.widget.InkText;
 import io.github.linusx1402.garrison.client.screen.widget.MenuCard;
 import io.github.linusx1402.garrison.client.screen.widget.ProgressBar;
@@ -11,7 +13,12 @@ import io.github.linusx1402.garrison.rules.CommandPolicy;
 import io.github.linusx1402.garrison.rules.CommandPolicy.Order;
 import io.github.linusx1402.garrison.network.RosterRow;
 import io.github.linusx1402.garrison.client.orders.DisplayNames;
+import io.github.linusx1402.garrison.model.GuardNumber;
 import io.github.linusx1402.garrison.model.Limits;
+import io.github.linusx1402.garrison.model.Territory;
+import io.github.linusx1402.garrison.network.Assigned;
+import io.github.linusx1402.garrison.network.GuardFocusPayload;
+import io.github.linusx1402.garrison.registry.ModItems;
 import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.network.FollowState;
@@ -39,7 +46,9 @@ import io.github.linusx1402.garrison.client.screen.widget.FocusEditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
@@ -116,8 +125,76 @@ final class GuardPanel {
 
     private GuardPanel() {}
 
+    /** The shown name of a guard with its fixed number: "Ulf #2", "Guard #3". No number (0) shows the plain name. */
+    static String label(String name, int number) {
+        return GuardNumber.label(name.isEmpty() ? Component.translatable("entity.guardvillagers.guard").getString() : name, number);
+    }
+
     static Component guardName(GuardEntry guard) {
-        return guard.name().isEmpty() ? Component.translatable("entity.guardvillagers.guard") : Component.literal(guard.name());
+        return Component.literal(label(guard.name(), guard.status().assignment().number()));
+    }
+
+    /** The guard has to be in the client's world for a highlight (it is outlined where it stands). */
+    static boolean nearClient(int entityId) {
+        Minecraft mc = Minecraft.getInstance();
+        return entityId >= 0 && mc.level != null && mc.level.getEntity(entityId) != null;
+    }
+
+    /** The orders scroll is in a hand (the server checks it again; a selection needs it). */
+    static boolean holdsScroll() {
+        Minecraft mc = Minecraft.getInstance();
+        return mc.player != null && (mc.player.getMainHandItem().is(ModItems.ORDERS_SCROLL.get())
+                || mc.player.getOffhandItem().is(ModItems.ORDERS_SCROLL.get()));
+    }
+
+    /** The follow icon goes in the rows of guards that follow (or hold for) the viewer, unless the player switched it off. */
+    static boolean showsFollowIcon(FollowState state) {
+        return state.unfollowOffered() && GarrisonClientConfig.FOLLOW_MARKER.get();
+    }
+
+    static void closeScreen() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.gui.screen() != null) mc.gui.screen().onClose();
+    }
+
+    static Optional<Territory> territoryOf(Optional<UUID> id, List<TerritoryEntry> territories) {
+        if (id.isEmpty()) return Optional.empty();
+        return territories.stream().map(TerritoryEntry::territory).filter(t -> t.id().equals(id.get())).findFirst();
+    }
+
+    // ---- duty text ----------------------------------------------------------------------------------------------
+
+    static DutyLabel.Label dutyOf(GuardEntry guard, List<TerritoryEntry> territories) {
+        Optional<UUID> route = guard.routeId().isPresent() ? guard.routeId() : guard.status().assignment().route();
+        return DutyLabel.of(guard.role(), guard.status().assignment().post(), route, territoryOf(guard.territoryId(), territories), List.of(), "");
+    }
+
+    /** "Post: Gate", "Route: Wall walk", "Area: Eastwatch", "Camp area", "Camp post: Gate"; the role's name when the name is unknown. */
+    static Component dutyText(DutyLabel.Label label, GuardRole role) {
+        return switch (label.kind()) {
+            case POST -> label.named() ? Component.translatable(K + "where.post", label.name()) : Ui.roleName(role);
+            case ROUTE -> label.named() ? Component.translatable(K + "where.route", label.name()) : Ui.roleName(role);
+            case AREA -> label.named() ? Component.translatable(K + "where.area", label.name()) : Ui.roleName(role);
+            case CAMP_AREA -> Component.translatable(K + "where.camp_area");
+            case CAMP_POST -> label.named() ? Component.translatable(K + "where.camp_post", label.name()) : Ui.roleName(role);
+            case NONE -> Ui.roleName(role);
+        };
+    }
+
+    /** The duty of a loaded guard as one text; "No duty" for home and no role. */
+    static Component dutyText(GuardEntry guard, List<TerritoryEntry> territories) {
+        if (noDuty(guard)) return Component.translatable(K + "no_duty");
+        return dutyText(dutyOf(guard, territories), guard.role());
+    }
+
+    /** "Home: x y z · 40 blocks" in the viewer's dimension, else "Home: The Nether". Empty when no home is stored. */
+    static Optional<Component> homeLine(Optional<GlobalPos> home) {
+        Minecraft mc = Minecraft.getInstance();
+        if (home.isEmpty() || mc.player == null || mc.level == null) return Optional.empty();
+        GlobalPos viewer = GlobalPos.of(mc.level.dimension(), mc.player.blockPosition());
+        return DutyLabel.Home.of(home, viewer).map(h -> h.distance() < 0
+                ? Component.translatable(K + "home_other", dimensionName(h.dimension()))
+                : Component.translatable(K + "home", h.pos().getX(), h.pos().getY(), h.pos().getZ(), h.distance()));
     }
 
     static Component territoryName(GuardEntry guard, List<TerritoryEntry> territories) {
@@ -160,13 +237,23 @@ final class GuardPanel {
     }
 
     /** The lines of a list row: name, territory, kind and owner. Short, so the fixed words never get cut. */
-    static List<Component> rowLines(GuardEntry guard, List<TerritoryEntry> territories, int number) {
+    static List<Component> rowLines(GuardEntry guard, List<TerritoryEntry> territories) {
         Component commander = kindLine(guard.status().kind(), commanderName(guard), guard.status().ownership().ownerIsViewer());
         // A stray or a personal guard has no territory to name: the second line says what it does instead.
-        Component territory = outsideTerritories(guard) ? roleText(guard) : territoryName(guard, territories);
+        Component territory = outsideTerritories(guard) ? dutyText(guard, territories) : rowPlace(guard, territories);
         // The fixed word goes first, so a long territory name is what gets cut.
         if (guard.status().stuck()) territory = Component.translatable(K + "row_stuck").withColor(Theme.WARNING).append(territory);
-        return List.of(rowName(guard, number), territory, commander);
+        return List.of(rowName(guard), territory, commander);
+    }
+
+    /** The second line of a row: the exact duty ("Post: Gate · Eastwatch"), else the territory. */
+    private static Component rowPlace(GuardEntry guard, List<TerritoryEntry> territories) {
+        Component territory = territoryName(guard, territories);
+        if (noDuty(guard)) return territory;
+        DutyLabel.Label duty = dutyOf(guard, territories);
+        if (duty.kind() == DutyLabel.Kind.NONE) return territory;
+        Component text = dutyText(duty, guard.role());
+        return duty.coversTerritory() || guard.territoryId().isEmpty() ? text : Component.translatable(K + "row_role_territory", text, territory);
     }
 
     /** A stray or a personal guard with no territory: "No territory" would only be noise, so the screens leave the line out. */
@@ -184,9 +271,9 @@ final class GuardPanel {
         return noDuty(guard) ? Component.translatable(K + "no_duty") : Ui.roleName(guard.role());
     }
 
-    /** The name of a row; unnamed guards are numbered so the rows can be told apart. */
-    static Component rowName(GuardEntry guard, int number) {
-        return guard.name().isEmpty() ? Component.translatable(K + "numbered", number) : Component.literal(guard.name());
+    /** The name of a row; guards with the same name carry their fixed number so the rows can be told apart. */
+    static Component rowName(GuardEntry guard) {
+        return guardName(guard);
     }
 
     /** Compact health for the right edge of a row, e.g. "18/20". */
@@ -195,12 +282,16 @@ final class GuardPanel {
     }
 
     /** The labelled version of a row, for its tooltip. */
-    static List<Component> rowTooltip(GuardEntry guard, List<TerritoryEntry> territories, int number) {
+    static List<Component> rowTooltip(GuardEntry guard, List<TerritoryEntry> territories) {
         Component territory = Component.translatable(K + "territory", territoryName(guard, territories));
         if (guard.away()) territory = Component.translatable(K + "territory_away", territory);
-        List<Component> lines = new ArrayList<>(List.of(rowName(guard, number), Component.translatable(K + "role", roleText(guard))));
+        // A guard with a duty: the exact post, route or area in place of the bare role.
+        Component role = noDuty(guard) ? Component.translatable(K + "role", roleText(guard)) : dutyText(guard, territories);
+        List<Component> lines = new ArrayList<>(List.of(rowName(guard), role));
         if (!outsideTerritories(guard)) lines.add(territory);
         lines.add(Component.translatable(K + "kind", kindName(guard.status().kind())));
+        if (guard.status().follow().state().unfollowOffered()) lines.add(Component.translatable(K + "following_you"));
+        homeLine(guard.status().assignment().home()).ifPresent(lines::add);
         if (!guard.status().ownership().settlementName().isEmpty()) lines.add(settlementLine(guard));
         lines.add(ownerLine(guard));
         if (hasOrigin(guard)) lines.add(originLine(guard));
@@ -222,14 +313,16 @@ final class GuardPanel {
 
     /** "Role · Territory" for a row of an unloaded member; the role alone when it has no territory. "none" when it has no duty. */
     private static Component unloadedRole(RosterRow row, List<TerritoryEntry> territories) {
-        Component role = row.role() == GuardRole.UNASSIGNED || row.role() == GuardRole.HOME
-                ? Component.translatable(K + "unclaimed") : Ui.roleName(row.role());
-        if (row.territory().isEmpty()) return role;
+        boolean none = row.role() == GuardRole.UNASSIGNED || row.role() == GuardRole.HOME;
+        DutyLabel.Label duty = DutyLabel.of(row.role(), row.assignment().post(), row.assignment().route(),
+                territoryOf(row.territory(), territories), List.of(), "");
+        Component role = none ? Component.translatable(K + "unclaimed") : dutyText(duty, row.role());
+        if (row.territory().isEmpty() || duty.coversTerritory()) return role;
         return Component.translatable(K + "row_role_territory", role, territoryName(row.territory(), territories));
     }
 
-    static Component unloadedName(RosterRow row, int number) {
-        return row.name().isEmpty() ? Component.translatable(K + "numbered", number) : Component.literal(row.name());
+    static Component unloadedName(RosterRow row) {
+        return Component.literal(label(row.name(), row.assignment().number()));
     }
 
     /** "Owner: you", "Owner: <name>", "Owner: none" (no owner) or "Owner: an unknown player". The stored owner only. */
@@ -291,27 +384,32 @@ final class GuardPanel {
     }
 
     /** The three lines of an unloaded row: name, kind/owner, last known duty. All muted by the row itself. */
-    static List<Component> unloadedRowLines(RosterRow row, List<TerritoryEntry> territories, int number) {
+    static List<Component> unloadedRowLines(RosterRow row, List<TerritoryEntry> territories) {
         // The dimension is in the detail pane; the owner comes first so only the duty text can be cut.
-        return List.of(unloadedName(row, number), kindLine(row.kind(), ownerOf(row), row.ownerIsViewer()),
+        return List.of(unloadedName(row), kindLine(row.kind(), ownerOf(row), row.ownerIsViewer()),
                 Component.translatable(K + "row_last_duty", unloadedRole(row, territories)));
     }
 
-    static List<Component> unloadedRowTooltip(RosterRow row, List<TerritoryEntry> territories, int number) {
+    static List<Component> unloadedRowTooltip(RosterRow row, List<TerritoryEntry> territories) {
         List<Component> lines = new ArrayList<>();
-        lines.add(unloadedName(row, number));
+        lines.add(unloadedName(row));
         lines.add(Component.translatable(K + "not_loaded"));
         lines.add(Component.translatable(K + "kind", kindName(row.kind())));
         lines.add(ownerLine(row));
         lines.add(Component.translatable(K + "last_duty", unloadedRole(row, territories)));
+        homeLine(row.assignment().home()).ifPresent(lines::add);
         lines.addAll(lastSeen(row));
         return lines;
     }
 
-    /** Read-only detail of a member that is not loaded: no cards, no preview, only what the roster knows. */
+    /**
+     * Detail of a member that is not loaded: what the roster knows, and the cards that work without the guard in the world.
+     * Highlight needs it near the client (greyed out with the reason); Select with scroll is offered for the viewer's own
+     * guards (the roster has no order bits for others; the server decides). Unassign needs a loaded guard, so it is not here.
+     */
     static int buildUnloaded(Host host, int x, int y, int w, RosterRow row, List<TerritoryEntry> territories) {
         Font font = host.font();
-        Component full = unloadedName(row, 0);
+        Component full = unloadedName(row);
         Component shown = full;
         if (font.width(full) > w) shown = Component.literal(font.plainSubstrByWidth(full.getString(), w - font.width("\u2026")) + "\u2026");
         InkText name = new InkText(font, x, y, w, shown.copy().withStyle(ChatFormatting.BOLD)).maxLines(1);
@@ -323,8 +421,14 @@ final class GuardPanel {
         y = Ui.text(host, x, y, w, Component.translatable(K + "not_loaded"), Theme.MUTED);
         y = Ui.text(host, x, y, w, Component.translatable(K + "last_duty", unloadedRole(row, territories)));
         if (row.stuck()) y = Ui.text(host, x, y, w, Component.translatable(K + "stuck_when_seen"), Theme.WARNING);
+        Optional<Component> home = homeLine(row.assignment().home());
+        if (home.isPresent()) y = Ui.text(host, x, y, w, home.get());
         for (Component line : lastSeen(row)) y = Ui.text(host, x, y, w, line);
-        return Ui.text(host, x, y + 2, w, Component.translatable(K + "unloaded_hint"), Theme.MUTED);
+        y = Ui.text(host, x, y + 2, w, Component.translatable(K + "unloaded_hint"), Theme.MUTED);
+        List<CardSpec> cards = new ArrayList<>();
+        cards.add(highlightCard(-1));
+        if (row.ownerIsViewer()) cards.add(selectCard(host, row.guard()));
+        return cards(host, x, y + 2, w, cards, 0);
     }
 
     /** @return the y below the panel */
@@ -445,17 +549,11 @@ final class GuardPanel {
                     .append(guard.away() ? Component.translatable(K + "away") : Component.empty()));
         }
         if (guard.status().stuck()) y = Ui.text(host, x, y, w, stuckText(guard), Theme.WARNING);
-        if (guard.role() == GuardRole.PATROL && guard.territoryId().isPresent()) {
-            Component route = Component.translatable(K + "route_first");
-            for (TerritoryEntry t : territories) {
-                if (!t.territory().id().equals(guard.territoryId().get())) continue;
-                List<PatrolRoute> routes = t.territory().routes();
-                for (int i = 0; i < routes.size() && guard.routeId().isPresent(); i++) {
-                    if (routes.get(i).id().equals(guard.routeId().get())) route = Component.literal(DisplayNames.route(routes.get(i).name(), i));
-                }
-            }
-            y = Ui.text(host, x, y, w, Component.translatable(K + "route", route));
-        }
+        // The exact post or route. An area guard's territory line says it all, and a camp area needs no second line.
+        DutyLabel.Label duty = dutyOf(guard, territories);
+        if (!noDuty(guard) && duty.named() && duty.kind() != DutyLabel.Kind.AREA) y = Ui.text(host, x, y, w, dutyText(duty, guard.role()), Theme.TEXT, 2);
+        Optional<Component> home = homeLine(guard.status().assignment().home());
+        if (home.isPresent()) y = Ui.text(host, x, y, w, home.get(), Theme.TEXT, 2);
         return y;
     }
 
@@ -556,6 +654,13 @@ final class GuardPanel {
         }
         // A personal guard has no settlement to serve (the server refuses with not_member): move it in first, no Assign card.
         if (Order.ASSIGN.in(orders) && guard.status().kind() != GuardKind.PERSONAL) cards.add(new CardSpec(new ItemStack(Items.FILLED_MAP), "assign", b -> go(host, state, Page.ASSIGN)));
+        // Off duty again: only for a guard that has one, and with the order that gave it (a camp duty needs the camp order).
+        boolean territoryDuty = guard.role() == GuardRole.AREA || guard.role() == GuardRole.POST || guard.role() == GuardRole.PATROL;
+        if (territoryDuty && Order.ASSIGN.in(orders) || guard.role().isCamp() && Order.CAMP.in(orders)) {
+            cards.add(new CardSpec(new ItemStack(Items.MAP), "unassign", b -> act(host, guard, boardPos, new GuardAction.Unassign())));
+        }
+        cards.add(highlightCard(guard.entityId()));
+        cards.add(selectCard(host, guard.status().guard()));
         if (Order.RENAME.in(orders)) cards.add(new CardSpec(new ItemStack(Items.NAME_TAG), "rename", b -> go(host, state, Page.RENAME)));
         if (Order.RELEASE.in(orders)) cards.add(new CardSpec(new ItemStack(Items.IRON_DOOR), "release", b -> go(host, state, Page.RELEASE)));
         // An owner without the rank gets a hint under the cards; the cards go compact early enough to leave it room.
@@ -570,6 +675,24 @@ final class GuardPanel {
             y = Ui.text(host, x, y + 2, w, Component.translatable(K + "simple_only"), Theme.MUTED);
         }
         return y;
+    }
+
+    /** Highlight: a client-side glow for a few seconds, no packet. Greyed out with the reason while the guard is not near. */
+    private static CardSpec highlightCard(int entityId) {
+        boolean near = nearClient(entityId);
+        return new CardSpec(new ItemStack(Items.SPECTRAL_ARROW), "highlight", b -> {
+            if (nearClient(entityId)) GuardHighlight.highlight(entityId);
+        }, Component.translatable(K + (near ? "card.highlight.desc" : "highlight.far")), near, !near);
+    }
+
+    /** Select with scroll: the server selects the guard for the orders scroll, and the screen closes. Needs the scroll in a hand. */
+    private static CardSpec selectCard(Host host, UUID guard) {
+        boolean known = !guard.equals(GuardStatus.NO_GUARD);
+        boolean scroll = holdsScroll();
+        return new CardSpec(new ItemStack(ModItems.ORDERS_SCROLL.get()), "select", b -> {
+            host.send(new GuardFocusPayload(Optional.of(guard)));
+            closeScreen();
+        }, Component.translatable(K + (scroll ? "card.select.desc" : "select.no_scroll")), known && scroll, !scroll);
     }
 
     private static void go(Host host, State state, Page page) {
@@ -669,7 +792,13 @@ final class GuardPanel {
         }
         boolean nothing = coverage.nothingToGuard();
         if (nothing) state.role = GuardRole.AREA;
-        if (state.role == GuardRole.POST && posts.stream().noneMatch(p -> p.id().equals(state.post))) state.post = posts.get(0).id();
+        // A post is never preselected, and a post another guard holds cannot be chosen (the guard's own stays free).
+        Optional<UUID> ownPost = guard.status().assignment().post();
+        String someone = Component.translatable(K + "someone").getString();
+        List<Assigned> assigned = coverage.assigned();
+        java.util.function.Function<Post, Optional<String>> holder = p -> PostSlots.holder(p.id(), ownPost, assigned, someone);
+        if (state.post != null && posts.stream().noneMatch(p -> p.id().equals(state.post) && holder.apply(p).isEmpty())) state.post = null;
+        boolean allTaken = !posts.isEmpty() && posts.stream().allMatch(p -> holder.apply(p).isPresent());
         if (state.role == GuardRole.PATROL && routes.stream().noneMatch(r -> r.id().equals(state.route) && r.points().size() >= 2)) {
             state.route = routes.stream().filter(r -> r.points().size() >= 2).map(PatrolRoute::id).findFirst().orElse(null);
         }
@@ -706,8 +835,11 @@ final class GuardPanel {
             }
             if (oneRow) fy += Ui.ROW_PITCH;
             fy = Ui.text(host, x, fy, w, Component.translatable(K + "duty." + key(state.role) + ".desc"), Theme.MUTED);
-            return withCancel(host, x, fy + 2, w, state, new Ui.Btn(Component.translatable(K + "apply"), !nothing,
-                    Component.translatable(K + "nothing_to_guard"), b -> {
+            // A post duty needs a free post picked: say why Apply is greyed out.
+            boolean noPost = post && postId.isEmpty();
+            Component why = Component.translatable(K + (nothing ? "nothing_to_guard" : allTaken ? "posts_taken" : "pick_post"));
+            return withCancel(host, x, fy + 2, w, state, new Ui.Btn(Component.translatable(K + "apply"), !nothing && !noPost,
+                    why, b -> {
                 state.page = Page.MAIN;
                 act(host, guard, boardPos, new GuardAction.Assign(territory, role, postId, routeId));
             }).variant(SpriteButton.Variant.GREEN));
@@ -735,6 +867,19 @@ final class GuardPanel {
                 Post p = posts.get(i);
                 Component label = Component.literal(DisplayNames.post(p.name(), i));
                 Component where = Component.translatable(K + "post_row", p.pos().getX(), p.pos().getY(), p.pos().getZ());
+                Optional<String> taken = holder.apply(p);
+                if (taken.isPresent()) {
+                    // Taken by another guard: greyed out with the holder's name, and not choosable.
+                    Component by = Component.literal(taken.get());
+                    Component why = Component.translatable(K + "post_taken", taken.get());
+                    ScrollList.Row row = new ScrollList.Row(List.of(label), List.of(label, where, why), null, null, by, false, () -> {}, colour,
+                            Swatch.Shape.FLAG, true);
+                    RowButton b = new RowButton(x, y, w, 16, row, font, btn -> {});
+                    b.active = false;
+                    host.add(b);
+                    y += 18;
+                    continue;
+                }
                 ScrollList.Row row = new ScrollList.Row(List.of(label), List.of(label, where), Swatch.Shape.FLAG, colour, p.id().equals(state.post), () -> {
                     state.post = p.id();
                     host.rebuild();
@@ -751,8 +896,12 @@ final class GuardPanel {
                 boolean ok = r.points().size() >= 2;
                 Component label = Component.literal(DisplayNames.route(r.name(), i));
                 Component count = Component.translatable(K + (r.points().size() == 1 ? "route_point" : "route_points"), r.points().size());
+                // Any number of guards may walk a route; the badge says how many do (and the points).
+                int walking = coverage.assignedAt(r.id()).map(Assigned::count).orElse(0);
+                Component guards = Component.translatable(K + (walking == 1 ? "route_guard" : "route_guards"), walking);
+                Component badge = Component.translatable(K + "route_badge", Component.translatable(K + "route_pts", r.points().size()), guards);
                 UUID id = r.id();
-                ScrollList.Row row = new ScrollList.Row(List.of(label), List.of(label, count), null, null, count,
+                ScrollList.Row row = new ScrollList.Row(List.of(label), List.of(label, count, guards), null, null, badge,
                         ok && id.equals(state.route), () -> {
                             state.route = id;
                             host.rebuild();

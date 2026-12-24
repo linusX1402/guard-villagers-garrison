@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.client.orders;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
+import io.github.linusx1402.garrison.client.highlight.FollowMarkers;
 import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.model.Camp;
 import io.github.linusx1402.garrison.model.CircleArea;
@@ -16,6 +17,7 @@ import io.github.linusx1402.garrison.network.ActionResultPayload;
 import io.github.linusx1402.garrison.network.CampAction;
 import io.github.linusx1402.garrison.network.CampActionPayload;
 import io.github.linusx1402.garrison.network.CampInfo;
+import io.github.linusx1402.garrison.network.GuardFocusViewPayload;
 import io.github.linusx1402.garrison.network.OrdersAction;
 import io.github.linusx1402.garrison.network.OrdersActionPayload;
 import io.github.linusx1402.garrison.network.OrdersFrame;
@@ -71,8 +73,11 @@ public final class OrdersClient implements ClientListener {
     private long flashUntil;
     private long awaitingUntil;
     private boolean awaitingArea;
+    /** A click sent; {@code select} is the guard it asks to select (answered by its view, or by a refusal), else null. */
+    private record Sent(@Nullable UUID select, java.util.function.Consumer<ActionResultPayload> onSuccess) {}
+
     /** One entry per click sent and not yet answered, oldest first; the consumer runs when the server says it worked. */
-    private final java.util.ArrayDeque<java.util.function.Consumer<ActionResultPayload>> answers = new java.util.ArrayDeque<>();
+    private final java.util.ArrayDeque<Sent> answers = new java.util.ArrayDeque<>();
     private @Nullable Area tickArea;
     /** First point of a route we started and are waiting to see in the synced territory. */
     private @Nullable BlockPos startAt;
@@ -80,11 +85,16 @@ public final class OrdersClient implements ClientListener {
     /** A selection set from an answer may predate the territory sync that contains it. */
     private long selectionGraceUntil;
 
+    /** Until then the status line stays off, so the server's success text can be read. */
+    private long quietUntil;
+    /** An Escape press ended the guard mode: its key repeats must not open the pause menu. */
+    private boolean escapeUsed;
+    public final GuardPick guards = new GuardPick(this);
+
     private OrdersClient() {}
 
-    /** A guard was right-clicked with the scroll and has not been sent anywhere yet. */
-    boolean guardPending() {
-        return state.guard(tick) != null;
+    long tick() {
+        return tick;
     }
 
     // ---- what the player holds ----------------------------------------------------------------------------
@@ -187,6 +197,8 @@ public final class OrdersClient implements ClientListener {
         Minecraft mc = Minecraft.getInstance();
         if (held == null || !held.ready() || mc.player == null || mc.level == null) return null;
         BlockHitResult hit = pick(partial);
+        // A guard is aimed at or selected: the mode has nothing to show or check.
+        if (guards.hidesMode()) return new Eval(held, hit, null, null, null, Optional.empty(), null);
         BlockPos block = hit == null ? null : hit.getBlockPos();
         ClientLevel level = mc.level;
         BlockPos at = mc.player.blockPosition();
@@ -335,6 +347,8 @@ public final class OrdersClient implements ClientListener {
 
     public void onClientTick() {
         tick++;
+        // Every tick: the markers forget their guards on a level change, which may come after the server's list.
+        FollowMarkers.setFollowers(ClientCache.followers());
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null) {
@@ -342,6 +356,7 @@ public final class OrdersClient implements ClientListener {
             return;
         }
         Held held = held();
+        guards.tick(held);
         SelectionState.Context context = held != null && held.ready()
                 ? new SelectionState.Context(held.active().id(), mc.level.dimension().identifier().toString(),
                         player.getInventory().getSelectedSlot(), held.hand() == InteractionHand.OFF_HAND)
@@ -365,7 +380,10 @@ public final class OrdersClient implements ClientListener {
         }
         Eval eval = held.ready() ? evaluate(1.0F) : null;
         tickArea = eval == null ? null : eval.area();
-        Component text = flash != null && tick < flashUntil ? flash : status(held, eval);
+        boolean flashing = flash != null && tick < flashUntil;
+        if (!flashing && tick < quietUntil) return;
+        Component guard = flashing ? null : guards.status();
+        Component text = flashing ? flash : guard != null ? guard : status(held, eval);
         if (!text.equals(lastStatus) || tick - lastStatusTick >= STATUS_REFRESH_TICKS) {
             // Held back while a foreign overlay message is on the bar; then we simply try again next tick.
             if (io.github.linusx1402.garrison.client.WrappedOverlay.showStatus(text, !text.equals(lastStatus))) {
@@ -416,10 +434,6 @@ public final class OrdersClient implements ClientListener {
         Component mode = Component.translatable(state.mode().translationKey());
         // M4-S3: the camp is named in front of the mode, so the line always says what the scroll draws into.
         if (held.drawsCamp()) mode = Component.translatable(base + "camp_mode", mode);
-        if (state.guard(tick) != null) {
-            return Component.translatable("message.guardvillagersgarrison.orders.status", mode,
-                    Component.translatable("message.guardvillagersgarrison.orders.status.guard_pending"));
-        }
         if (eval != null && eval.invalid().isPresent()) {
             return Component.translatable("message.guardvillagersgarrison.orders.invalid", mode,
                     refusal(eval.invalid().get())).withStyle(ChatFormatting.RED);
@@ -489,6 +503,7 @@ public final class OrdersClient implements ClientListener {
     /** What a scroll would mean right now, or null when the hotbar should keep it. */
     public @Nullable Runnable scrollAction(int wheel, boolean sneaking, boolean heightKey) {
         Held held = held();
+        if (held != null && sneaking && guards.focus() != null) return guards::leave;
         if (held == null || !held.ready()) return null;
         OrdersMode mode = state.mode();
         if (heightKey && mode.drawsArea()) return () -> state.adjustHeight(wheel > 0 ? 1 : -1, sneaking);
@@ -499,17 +514,20 @@ public final class OrdersClient implements ClientListener {
 
     /**
      * A use-key click while an orders scroll is held. Returns true when it was ours (the caller cancels the vanilla
-     * action). Entities are left alone: clicks on guards are S08's gestures. Sneak + click at the air (no block in reach)
+     * action). Entities are left alone: a click on a guard selects it ({@link GuardPick#onGuardClicked}) or opens its orders.
+     * With a guard selected the click is an order for it. Sneak + click at the air (no block in reach)
      * with nothing pending selects or deselects the holder's camp (M4-S3).
      */
     public boolean onUse(float partial) {
         Minecraft mc = Minecraft.getInstance();
         Held held = held();
         if (mc.player == null || held == null) return false;
+        if (guards.usedUp()) return true;
         if (mc.hitResult != null && mc.hitResult.getType() == HitResult.Type.ENTITY) return false;
+        if (guards.focus() != null) return guards.onUse(partial);
         BlockHitResult hit = pick(partial);
         boolean sneaking = mc.player.isShiftKeyDown();
-        if (sneaking && hit == null && held.hasCamp() && !state.busy(tick)) {
+        if (sneaking && hit == null && held.hasCamp() && !state.busy()) {
             sent(false, result -> flash(result.message().copy().withStyle(ChatFormatting.GREEN)));
             ClientPacketDistributor.sendToServer(new CampActionPayload(new CampAction.Select(!held.campSelected())));
             return true;
@@ -528,12 +546,11 @@ public final class OrdersClient implements ClientListener {
         if (held.drawsCamp()) return onCampUse(mc, held, eval, hit, sneaking);
         Territory active = held.active();
         UUID territory = active.id();
-        UUID guard = state.guard(tick);
         Removal.OfPatrolPoint point = eval.point();
         SelectedPoint selected = selectedPoint(active);
         boolean aimedSelected = point != null && state.isSelected(point.route(), point.pos().getX(), point.pos().getY(), point.pos().getZ());
         PatrolClicks.Kind kind = PatrolClicks.decide(state.mode(), sneaking, point != null, aimedSelected,
-                state.hasRouteSelection(), guard != null, point == null && eval.spot() != null);
+                state.hasRouteSelection(), point == null && eval.spot() != null);
         if (kind == PatrolClicks.Kind.INSERT && selected == null) {
             // The selected point vanished since the last tick: start a route instead.
             state.clearRouteSelection();
@@ -543,12 +560,6 @@ public final class OrdersClient implements ClientListener {
         switch (kind) {
             case CLEAR -> {
                 state.clearAll();
-                return true;
-            }
-            case ASSIGN -> {
-                sent(false, result -> flash(result.message().copy().withStyle(ChatFormatting.GREEN)));
-                ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.AssignRoute(guard, point.route())));
-                state.forgetGuard();
                 return true;
             }
             case SELECT -> {
@@ -711,11 +722,21 @@ public final class OrdersClient implements ClientListener {
         return true;
     }
 
-    /** A guard was right-clicked with the scroll: it waits for a route point click. */
-    void onGuardClicked(UUID guard) {
-        Held held = held();
-        if (held == null || !held.ready()) return;
-        state.rememberGuard(guard, tick);
+    /** Escape without a screen open; true when it ended the guard mode, so the pause menu stays closed. */
+    public boolean onEscape(boolean repeat) {
+        if (!repeat) escapeUsed = Minecraft.getInstance().gui.screen() == null && guards.leave();
+        return escapeUsed;
+    }
+
+    /** The connection ended: nothing of it may act in the next world. */
+    void onLogout() {
+        guards.reset();
+        state.updateContext(null);
+        answers.clear();
+        flash = null;
+        lastStatus = null;
+        quietUntil = 0;
+        escapeUsed = false;
     }
 
     /** The rename key: the aimed post or route point of the active territory gets a name prompt. */
@@ -767,13 +788,41 @@ public final class OrdersClient implements ClientListener {
         sent(area, result -> {});
     }
 
-    private void sent(boolean area, java.util.function.Consumer<ActionResultPayload> onSuccess) {
-        answers.add(onSuccess);
+    void sent(boolean area, java.util.function.Consumer<ActionResultPayload> onSuccess) {
+        await(new Sent(null, onSuccess), area);
+    }
+
+    void sentSelect(UUID guard) {
+        await(new Sent(guard, result -> {}), false);
+    }
+
+    private void await(Sent sent, boolean area) {
+        answers.add(sent);
         awaitingArea = area;
         awaitingUntil = tick + AWAIT_TICKS;
     }
 
-    private void flash(Component message) {
+    /** That guard was asked for and the server has not answered yet. */
+    boolean selecting(UUID guard) {
+        return answers.stream().anyMatch(s -> guard.equals(s.select()));
+    }
+
+    /** The success text of an order: from the answer, or already on the bar when the answer has none. */
+    void showDone(Component message) {
+        if (!message.getString().isEmpty()) {
+            flash(message.copy().withStyle(ChatFormatting.GREEN));
+            return;
+        }
+        quietUntil = tick + FLASH_TICKS;
+        lastStatus = null;
+    }
+
+    void clearFlash() {
+        flash = null;
+        quietUntil = 0;
+    }
+
+    void flash(Component message) {
         flash = message;
         flashUntil = tick + FLASH_TICKS;
         lastStatus = null;
@@ -782,14 +831,32 @@ public final class OrdersClient implements ClientListener {
     // ---- server answers ------------------------------------------------------------------------------------
 
     @Override
+    public void onGuardFocus(GuardFocusViewPayload view) {
+        // The view is the answer to a select click; refreshes of the same guard find no entry.
+        view.focus().ifPresent(f -> answers.removeIf(s -> f.guard().equals(s.select())));
+        if (guards.onView(view.focus())) {
+            // A half-drawn shape or a selected route point does not wait behind the guard mode.
+            state.clearAll();
+            clearFlash();
+        }
+    }
+
+    @Override
     public void onActionResult(ActionResultPayload result) {
-        java.util.function.Consumer<ActionResultPayload> then = answers.poll();
-        if (then == null) return; // not an answer to one of our clicks
+        Sent sent = answers.poll();
+        if (sent == null) {
+            // Not an answer to one of our clicks. A refusal of a screen that has closed since (a guard selected there) shows here.
+            if (!result.success() && Minecraft.getInstance().gui.screen() == null) {
+                flash(result.message().copy().withStyle(ChatFormatting.RED));
+                io.github.linusx1402.garrison.client.WrappedOverlay.show(flash, true);
+            }
+            return;
+        }
         boolean wasArea = awaitingArea;
         awaitingArea = false;
         if (result.success()) {
             if (wasArea) state.cancel();
-            then.accept(result);
+            sent.onSuccess().accept(result);
         } else {
             // The selection stays, so the player can adjust and click again.
             MutableComponent message = result.message().copy().withStyle(ChatFormatting.RED);

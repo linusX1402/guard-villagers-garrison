@@ -25,10 +25,19 @@ import net.minecraft.network.codec.StreamCodec;
  * @param mayFull         the viewer may give it full orders (rename, dismiss: the rank); false when unloaded
  * @param settlementName  the shown name of its settlement, empty for a personal guard
  * @param mayMoveOut      a settlement guard that can be moved out now (loaded, a free personal slot)
+ * @param assignment      its post, route, fixed number and home, also for unloaded guards
  */
 public record PersonalRow(UUID guard, int entityId, String name, GuardKind kind, GuardRole role, String place, GlobalPos lastPos,
                           boolean loaded, int distance, boolean stuck, FollowState follow, boolean savedFollowing,
-                          boolean maySimple, boolean mayFull, String settlementName, boolean mayMoveOut) {
+                          boolean maySimple, boolean mayFull, String settlementName, boolean mayMoveOut, GuardAssignment assignment) {
+    /** Without an assignment (old callers and tests). */
+    public PersonalRow(UUID guard, int entityId, String name, GuardKind kind, GuardRole role, String place, GlobalPos lastPos,
+                       boolean loaded, int distance, boolean stuck, FollowState follow, boolean savedFollowing,
+                       boolean maySimple, boolean mayFull, String settlementName, boolean mayMoveOut) {
+        this(guard, entityId, name, kind, role, place, lastPos, loaded, distance, stuck, follow, savedFollowing, maySimple, mayFull,
+                settlementName, mayMoveOut, GuardAssignment.NONE);
+    }
+
     public PersonalRow {
         name = cut(name);
         place = cut(place);
@@ -58,6 +67,7 @@ public record PersonalRow(UUID guard, int entityId, String name, GuardKind kind,
         buf.writeBoolean(r.mayFull);
         TEXT.encode(buf, r.settlementName);
         buf.writeBoolean(r.mayMoveOut);
+        GuardAssignment.STREAM_CODEC.encode(buf, r.assignment);
     }
 
     private static PersonalRow read(ByteBuf buf) {
@@ -78,7 +88,7 @@ public record PersonalRow(UUID guard, int entityId, String name, GuardKind kind,
         String settlement = TEXT.decode(buf);
         boolean mayMoveOut = buf.readBoolean();
         return new PersonalRow(guard, entityId, name, kind, role, place, pos, loaded, distance, stuck, follow, savedFollowing,
-                maySimple, mayFull, settlement, mayMoveOut);
+                maySimple, mayFull, settlement, mayMoveOut, GuardAssignment.STREAM_CODEC.decode(buf));
     }
 
     private static String cut(String text) {

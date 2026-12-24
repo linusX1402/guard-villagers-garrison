@@ -33,6 +33,8 @@ final class BoardContext {
     UUID renaming;
     /** The marked place whose row is expanded in the Territories details (one at a time). */
     UUID expandedPlace;
+    /** The place whose "Assign guard" picker shows in the Territories details; null when the details show. */
+    PlaceGuards.Target picker;
     /** Marked-place groups ("areas", "posts", "routes") the viewer folded; all open at first. */
     final java.util.Set<String> markedClosed = new java.util.HashSet<>();
     String renameEntry = "";
