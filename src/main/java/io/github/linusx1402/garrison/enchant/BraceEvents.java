@@ -43,7 +43,8 @@ public final class BraceEvents {
         if (target.level().isClientSide()) return;
         DamageSource src = e.getSource();
         if (!(src.getEntity() instanceof LivingEntity wielder) || src.getDirectEntity() != wielder) return;
-        ItemStack weapon = src.getWeaponItem();
+        // The damage source reports the main hand item; a charging spear is the item in use, which may be in the off hand.
+        ItemStack weapon = wielder.isUsingItem() && wielder.getUseItem().is(ItemTags.SPEARS) ? wielder.getUseItem() : src.getWeaponItem();
         if (weapon == null || !weapon.is(ItemTags.SPEARS)) return;
         int brace = ModEnchantments.level(target.level(), ModEnchantments.BRACE, weapon);
         if (brace <= 0) return;
