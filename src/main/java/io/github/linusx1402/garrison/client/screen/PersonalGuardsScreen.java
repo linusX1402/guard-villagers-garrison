@@ -48,6 +48,9 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     private static final String K = "screen.guardvillagersgarrison.personal.";
     private static final String G = "screen.guardvillagersgarrison.guard.";
     private static final int ROW_H = 33;
+    /** Two-line rows for small windows (name and state; the place is in the tooltip). */
+    private static final int ROW_H_COMPACT = 23;
+    private int rowH = ROW_H;
 
     enum Page { MAIN, RENAME, DISMISS, CAMP, BREAK, STANDING }
     private static final int MAP_SIZE = 64;
@@ -267,7 +270,8 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
                 Ui.text(this, x, y, w, Component.translatable(K + "empty"), Theme.MUTED);
                 return;
             }
-            list("personal", x, y, w, ROW_H, rows());
+            rowH = io.github.linusx1402.garrison.client.ListFit.rowHeight(contentBottom - y, ScrollList.HEADER_H, ROW_H, ROW_H_COMPACT, 2);
+            list("personal", x, y, w, rowH, rows());
         });
     }
 
@@ -332,12 +336,15 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         if (r.distance() >= 0) tooltip.add(Component.translatable(K + "distance_line", r.distance()));
         if (!r.loaded()) tooltip.add(Component.translatable(G + "not_loaded"));
         boolean noDuty = r.role() == GuardRole.UNASSIGNED || r.role() == GuardRole.HOME;
-        return new ScrollList.Row(List.of(name, state, where), tooltip, noDuty ? null : Ui.roleIcon(r.role()), null, badge,
+        return new ScrollList.Row(rowH < ROW_H ? List.of(name, state) : List.of(name, state, where), tooltip, noDuty ? null : Ui.roleIcon(r.role()), null, badge,
                 r.guard().equals(selected), () -> select(r), 0, null, !r.loaded());
     }
 
     private void select(PersonalRow r) {
         selected = r.guard();
+        int index = view.personal().indexOf(r) >= 0 ? view.personal().indexOf(r) + 1
+                : view.personal().size() + 2 + view.settlementOwned().indexOf(r);
+        scroll.put("personal", io.github.linusx1402.garrison.client.ListFit.offsetFor(index, scroll.getOrDefault("personal", 0), 2));
         page = Page.MAIN;
         followFor = null;
         rebuildFromTop();
