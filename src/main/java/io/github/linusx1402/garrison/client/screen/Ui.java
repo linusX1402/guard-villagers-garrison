@@ -26,6 +26,11 @@ final class Ui {
 
     private Ui() {}
 
+    /** The y at which content following a {@link #buttons} row starts, {@link Theme#GAP_AFTER_BUTTON} below its buttons. */
+    static int afterButtons(int yBelowButtons) {
+        return yBelowButtons - (ROW_PITCH - BUTTON_H) + Theme.GAP_AFTER_BUTTON;
+    }
+
     /** One button of a {@link #buttons} row; the variant picks its colour, the icon (an item) sits on its left. */
     record Btn(Component label, boolean enabled, @Nullable Component whyNot, Button.OnPress onPress,
                SpriteButton.Variant variant, @Nullable ItemStack icon) {
