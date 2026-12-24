@@ -36,6 +36,7 @@ public class GarrisonMod {
         container.registerConfig(ModConfig.Type.SYNCED, GarrisonConfig.SPEC, CONFIG_FILE);
         ModEnchantments.register(modBus);
         container.registerConfig(ModConfig.Type.LOCAL, EnchantConfig.SPEC, "guardvillagersgarrison-enchantments.toml");
+        container.registerConfig(ModConfig.Type.SYNCED, MountedConfig.SPEC, "guardvillagersgarrison-mounted.toml");
         BaseGuardSpawns.listenToBaseConfig();
     }
 
