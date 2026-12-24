@@ -55,6 +55,7 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue BOARD_SHAPE_REACH;
     public static final ModConfigSpec.BooleanValue AUTO_DETECT_VILLAGES;
     public static final ModConfigSpec.IntValue MAX_RETURN_DISTANCE;
+    public static final ModConfigSpec.IntValue SCROLL_ORDER_RANGE;
 
     // Duty: stuck guards, followers without a leader, patrol spacing
     public static final ModConfigSpec.IntValue STUCK_AFTER_FAILURES;
@@ -160,6 +161,9 @@ public final class GarrisonConfig {
                 .defineInRange("settlementRadius", 96, 16, 512);
         MAX_RETURN_DISTANCE = key(b, "maxReturnDistance").comment("A dismissed guard farther than this from its home takes the spot as its new home (home guards) or waits there (assigned guards).")
                 .defineInRange("maxReturnDistance", 160, 16, 1024);
+        SCROLL_ORDER_RANGE = key(b, "scrollOrderRange").comment("Farthest a guard may be from the player to get orders with the Garrison Orders scroll.",
+                        "Guards farther away get their orders at a Garrison Board or in their orders screen.")
+                .defineInRange("scrollOrderRange", 32, 4, 64);
         b.pop();
 
         enter(b, "settlements", "How far territory shapes may reach from a settlement centre, and how villages are found");

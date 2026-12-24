@@ -141,6 +141,15 @@ public record Territory(UUID id, String name, UUID settlementId, UUID ownerId,
         return Optional.empty();
     }
 
+    /**
+     * The route a patrol guard with {@code routeId} really walks: its own when that has at least two points, else the
+     * first such route; empty when there is none.
+     */
+    public Optional<PatrolRoute> walkedRoute(Optional<UUID> routeId) {
+        return routeId.flatMap(this::route).filter(r -> r.points().size() >= 2)
+                .or(() -> routes.stream().filter(r -> r.points().size() >= 2).findFirst());
+    }
+
     public Territory withName(String name) {
         return new Territory(id, name, settlementId, ownerId, areas, posts, routes);
     }

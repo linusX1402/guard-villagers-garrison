@@ -2,7 +2,7 @@ package io.github.linusx1402.garrison.model;
 
 /**
  * What a territory offers a guard of each role. A role is "missing" when an assignment to it would have nothing to
- * guard. Posts are not exclusive (several guards may share one), so "a free post" means "a post".
+ * guard. Whether a post is still free is not looked at here: {@code command.PostHolders} refuses a taken one.
  */
 public final class Coverage {
     public static final int AREA = 1;

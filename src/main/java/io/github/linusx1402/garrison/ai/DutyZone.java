@@ -87,12 +87,7 @@ public record DutyZone(GuardRole role, ResourceKey<Level> dimension, @Nullable B
 
     /** The guard's own route when it has at least two points, else the first such route; null when there is none. */
     static @Nullable PatrolRoute route(Territory territory, Optional<UUID> routeId) {
-        PatrolRoute own = routeId.flatMap(territory::route).orElse(null);
-        if (own != null && own.points().size() >= 2) return own;
-        for (PatrolRoute candidate : territory.routes()) {
-            if (candidate.points().size() >= 2) return candidate;
-        }
-        return null;
+        return territory.walkedRoute(routeId).orElse(null);
     }
 
     static Optional<Post> post(Territory territory, UUID id) {

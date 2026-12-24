@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.network;
 
+import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.block.BoardResolution;
 import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
 import io.github.linusx1402.garrison.command.Authority;
@@ -7,16 +8,21 @@ import io.github.linusx1402.garrison.command.CampService;
 import io.github.linusx1402.garrison.command.GuardOrders;
 import io.github.linusx1402.garrison.command.Moving;
 import io.github.linusx1402.garrison.command.PersonalService;
+import io.github.linusx1402.garrison.command.PostHolders;
 import io.github.linusx1402.garrison.command.Recruiting;
 import io.github.linusx1402.garrison.command.TerritoryService;
 import io.github.linusx1402.garrison.command.TrustService;
 import io.github.linusx1402.garrison.data.GarrisonData;
+import io.github.linusx1402.garrison.model.GuardRole;
+import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.reputation.ReputationService;
 import io.github.linusx1402.garrison.settlement.Memberships;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -207,7 +213,14 @@ public final class ServerHandlers {
         }
         Optional<Settlement> settlement;
         BoardAccess board = null;
-        if (payload.boardPos().isPresent()) {
+        if (payload.action() instanceof GuardAction.MoveHome) {
+            GuardOrders.Result scroll = scrollOrder(player, guard);
+            if (!scroll.success()) {
+                send(player, scroll);
+                return;
+            }
+            settlement = Memberships.actingSettlement(GarrisonData.get(player.level().getServer()), guard);
+        } else if (payload.boardPos().isPresent()) {
             board = BoardAccess.resolve(player, payload.boardPos().get(), false);
             if (board.refusal() != null) {
                 send(player, false, board.refusal());
@@ -241,6 +254,8 @@ public final class ServerHandlers {
                 paid = outcome.paid();
                 yield outcome.result();
             }
+            case GuardAction.Unassign a -> GuardOrders.unassign(player, guard);
+            case GuardAction.MoveHome a -> GuardOrders.moveHome(player, guard, a.pos());
         };
         if (result.success() && payload.action() instanceof GuardAction.Recruit) {
             send(player, true, reason("recruited", paid));
@@ -302,6 +317,8 @@ public final class ServerHandlers {
             case OrdersAction.RenameRoute a -> TerritoryService.renameRoute(player, id, a.route(), a.name());
             case OrdersAction.AssignRoute a -> assignRoute(player, id, a.guard(), a.route());
             case OrdersAction.RenameArea a -> TerritoryService.renameArea(player, id, a.area(), a.name());
+            case OrdersAction.AssignPost a -> assignPost(player, id, a.guard(), a.post());
+            case OrdersAction.AssignArea a -> assignArea(player, id, a.guard());
         };
         send(player, result);
         if (result.success()) OrdersSync.refreshAll(player.level().getServer());
@@ -311,24 +328,65 @@ public final class ServerHandlers {
         }
     }
 
-    /** Scroll click on a route point with a guard selected: the guard must be near the player and a member of the territory's settlement. */
-    private static GuardOrders.Result assignRoute(ServerPlayer player, UUID territoryId, UUID guardId, UUID routeId) {
+    /**
+     * What every order to a guard selected with the scroll needs: a scroll in a hand, and the guard within
+     * {@code scrollOrderRange} (not the 8-block guard reach: the player selects a guard, then clicks something far off).
+     */
+    private static GuardOrders.Result scrollOrder(ServerPlayer player, Guard guard) {
+        if (!TerritoryService.holdsOrders(player)) return new GuardOrders.Result(reason("no_scroll"));
+        int range = GarrisonConfig.SCROLL_ORDER_RANGE.get();
+        if (player.distanceToSqr(guard) > (double) range * range) return new GuardOrders.Result(reason("scroll_too_far", range));
+        return GuardOrders.Result.OK;
+    }
+
+    /** Gives a scroll order to the guard with this UUID in the player's level, once {@link #scrollOrder} allows it. */
+    private static GuardOrders.Result toScrollGuard(ServerPlayer player, UUID guardId, Function<Guard, GuardOrders.Result> order) {
         if (!(player.level().getEntity(guardId) instanceof Guard guard) || !guard.isAlive() || guard.isRemoved()) {
             return new GuardOrders.Result(reason("unknown_guard"));
         }
-        // ORDERS_REACH, not the 8-block guard reach: the player selects a guard, then clicks a far route point.
-        if (player.distanceToSqr(guard) > NetLimits.ORDERS_REACH * NetLimits.ORDERS_REACH) {
-            return new GuardOrders.Result(reason("too_far"));
-        }
-        GarrisonData data = GarrisonData.get(player.level().getServer());
-        Optional<Settlement> settlement = Memberships.actingSettlement(data, guard);
-        GuardOrders.Result result = inSettlement(player, settlement, territoryId)
-                .orElseGet(() -> GuardOrders.assignRoute(player, guard, territoryId, routeId));
-        if (result.success()) {
-            String name = data.territory(territoryId).flatMap(t -> t.route(routeId)).map(r -> r.name()).orElse("");
-            player.sendSystemMessage(Component.translatable("message.guardvillagersgarrison.net.route_assigned", name), true);
-        }
+        GuardOrders.Result scroll = scrollOrder(player, guard);
+        return scroll.success() ? order.apply(guard) : scroll;
+    }
+
+    /** Like {@link #toScrollGuard}, for a duty in a territory: that must belong to the guard's own settlement. */
+    private static GuardOrders.Result toScrollMember(ServerPlayer player, UUID territoryId, UUID guardId, Function<Guard, GuardOrders.Result> order) {
+        return toScrollGuard(player, guardId, guard -> inSettlement(player,
+                Memberships.actingSettlement(GarrisonData.get(player.level().getServer()), guard), territoryId).orElseGet(() -> order.apply(guard)));
+    }
+
+    /** Scroll click on a route point with a guard selected. */
+    private static GuardOrders.Result assignRoute(ServerPlayer player, UUID territoryId, UUID guardId, UUID routeId) {
+        GuardOrders.Result result = toScrollMember(player, territoryId, guardId, g -> GuardOrders.assignRoute(player, g, territoryId, routeId));
+        if (result.success()) assigned(player, "route_assigned", territoryId, t -> t.route(routeId).map(r -> r.name()).orElse(""));
         return result;
+    }
+
+    /** Scroll click on a post with a guard selected. */
+    private static GuardOrders.Result assignPost(ServerPlayer player, UUID territoryId, UUID guardId, UUID postId) {
+        GuardOrders.Result result = toScrollMember(player, territoryId, guardId,
+                g -> GuardOrders.assign(player, g, territoryId, GuardRole.POST, Optional.of(postId)));
+        if (result.success()) assigned(player, "post_assigned", territoryId, t -> postName(t.posts(), Territory.POST_PREFIX, postId));
+        return result;
+    }
+
+    /** Scroll click on an area with a guard selected: it guards all areas of the territory. */
+    private static GuardOrders.Result assignArea(ServerPlayer player, UUID territoryId, UUID guardId) {
+        GuardOrders.Result result = toScrollMember(player, territoryId, guardId,
+                g -> GuardOrders.assign(player, g, territoryId, GuardRole.AREA, Optional.empty()));
+        if (result.success()) assigned(player, "area_assigned", territoryId, Territory::name);
+        return result;
+    }
+
+    private static void assigned(ServerPlayer player, String key, UUID territoryId, Function<Territory, String> name) {
+        String shown = GarrisonData.get(player.level().getServer()).territory(territoryId).map(name).orElse("");
+        player.sendSystemMessage(reason(key, shown), true);
+    }
+
+    private static String postName(List<Post> posts, String prefix, UUID postId) {
+        for (int i = 0; i < posts.size(); i++) {
+            if (posts.get(i).id().equals(postId)) return Territory.shown(prefix, posts.get(i).name(), i);
+        }
+        return "";
     }
 
     // ---- camp -------------------------------------------------------------------------------------------------------
@@ -349,6 +407,7 @@ public final class ServerHandlers {
             case CampAction.RemovePost a -> CampService.removePost(player, a.post());
             case CampAction.Select a -> CampService.select(player, a.on());
             case CampAction.RenamePost a -> CampService.renamePost(player, a.post(), a.name());
+            case CampAction.AssignGuard a -> toScrollGuard(player, a.guard(), g -> CampService.assignOwn(player, g, a.post()));
         };
         if (!result.success()) {
             send(player, result);
@@ -362,8 +421,12 @@ public final class ServerHandlers {
             case CampAction.RemovePost a -> "post_removed";
             case CampAction.Select a -> a.on() ? "selected" : "deselected";
             case CampAction.RenamePost a -> "post_renamed";
+            case CampAction.AssignGuard a -> a.post().isPresent() ? "guard_on_post" : "guard_on_camp";
         };
         send(player, true, Component.translatable("message.guardvillagersgarrison.camp." + done));
+        if (action instanceof CampAction.AssignGuard a && player.level().getEntity(a.guard()) instanceof Guard guard) {
+            OrdersSync.pushViews(player.level().getServer(), null, guard.getId(), player);
+        }
         // Only the owner's scroll shows the camp; a break also clears its now stale selection.
         OrdersSync.sync(player);
     }
@@ -400,6 +463,7 @@ public final class ServerHandlers {
             case PersonalAction.Dismiss a -> PersonalService.dismiss(player, a.guard());
             case PersonalAction.Rename a -> PersonalService.rename(player, a.guard(), a.name());
             case PersonalAction.RecallAll a -> PersonalService.recallAll(player);
+            case PersonalAction.Unassign a -> PersonalService.unassign(player, a.guard());
         };
         if (done.success()) send(player, true, done.message());
         else send(player, done.result());
@@ -448,7 +512,7 @@ public final class ServerHandlers {
             var role = territory.map(io.github.linusx1402.garrison.model.Coverage::scrollRole).orElse(io.github.linusx1402.garrison.model.GuardRole.AREA);
             if (role == null) return GuardOrders.Result.refuse("nothing_guard");
             Optional<UUID> post = role == io.github.linusx1402.garrison.model.GuardRole.POST
-                    ? territory.map(t -> t.posts().get(0).id()) : Optional.empty();
+                    ? territory.map(t -> firstFreePost(player, t, guard)) : Optional.empty();
             return GuardOrders.assign(player, guard, active, role, post);
         });
         tell(player, result);
@@ -456,6 +520,14 @@ public final class ServerHandlers {
             player.sendSystemMessage(Component.translatable("message.guardvillagersgarrison.net.assigned"), true);
             OrdersSync.pushViews(player.level().getServer(), settlement.map(Settlement::id).orElse(null), guard.getId(), player);
         }
+    }
+
+    /** The first post no other guard holds; the first post when all are taken, so the order is refused with its holder. */
+    private static UUID firstFreePost(ServerPlayer player, Territory territory, Guard guard) {
+        for (Post p : territory.posts()) {
+            if (PostHolders.ofTerritory(player.level().getServer(), territory, p.id(), guard.getUUID()).isEmpty()) return p.id();
+        }
+        return territory.posts().getFirst().id();
     }
 
     /** Sneak + right-click: opens the orders view when the player may give at least one order or is offered to recruit the guard. */
