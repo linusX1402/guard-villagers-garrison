@@ -73,6 +73,7 @@
   "message.guardvillagersgarrison.territory.no_floor": "There is no ground to stand on there (full blocks, stairs, paths, soul sand…).",
   "message.guardvillagersgarrison.territory.no_headroom": "There is not enough room to stand there.",
   "message.guardvillagersgarrison.territory.duplicate_spot": "There is already a post or route point there.",
+  "message.guardvillagersgarrison.territory.duplicate_name": "That name is already used in this area.",
   "message.guardvillagersgarrison.trust.no_rank": "Only commanders have a trust list.",
   "message.guardvillagersgarrison.trust.bad_name": "That is not a valid player name.",
   "message.guardvillagersgarrison.trust.unknown_player": "No online or known player has that name.",
