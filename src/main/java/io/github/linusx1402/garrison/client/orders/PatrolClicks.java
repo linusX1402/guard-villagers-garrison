@@ -33,7 +33,7 @@ public final class PatrolClicks {
      * @param aimedSelected  that point is the selected one
      * @param hasSelection   a route point is selected
      * @param guardPending   a guard is remembered and has not expired
-     * @param aimedFreeSpot  a block is aimed at that is not a route point (the spot above it is the candidate)
+     * @param aimedFreeSpot  a block is aimed at that is not a route point (the spot it means is the candidate)
      */
     public static Kind decide(OrdersMode mode, boolean sneaking, boolean aimedPoint, boolean aimedSelected,
                               boolean hasSelection, boolean guardPending, boolean aimedFreeSpot) {
