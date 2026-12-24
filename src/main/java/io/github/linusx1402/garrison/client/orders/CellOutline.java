@@ -4,6 +4,7 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import java.util.Arrays;
 import java.util.TreeMap;
+import java.util.function.LongToIntFunction;
 import net.minecraft.core.BlockPos;
 
 /**
@@ -25,19 +26,30 @@ public final class CellOutline {
 
     /** Outer edges and merged fill of {@code cells} at {@code y + TOP + lift}. A colour of 0 skips that part. */
     public static void draw(LongSet cells, Scene scene, int lineArgb, int fillArgb, double lift) {
+        draw(cells, NO_LIFT, scene, lineArgb, fillArgb, lift);
+    }
+
+    /**
+     * Like {@link #draw(LongSet, Scene, int, int, double)}, with a per-cell height {@code sixteenths.applyAsInt(cell)}
+     * (0..15) added to the cell's face, for spots whose own block has a top (snow layers, carpet). An edge is also drawn
+     * where the same-height neighbour has a different lift, and the fill is grouped by (y, lift).
+     */
+    public static void draw(LongSet cells, LongToIntFunction sixteenths, Scene scene, int lineArgb, int fillArgb, double lift) {
         if (cells.isEmpty()) return;
         long[] sorted = cells.toLongArray();
         Arrays.sort(sorted);
-        if (lineArgb != 0) edges(sorted, cells, scene, lineArgb, lift, false);
-        if (fillArgb != 0) fill(sorted, scene, fillArgb, lift);
+        if (lineArgb != 0) edges(sorted, cells, sixteenths, scene, lineArgb, lift, false);
+        if (fillArgb != 0) fill(sorted, sixteenths, scene, fillArgb, lift);
     }
+
+    private static final LongToIntFunction NO_LIFT = c -> 0;
 
     /** Only the outer edges of a flat cell set, all at the absolute height {@code y} (cell heights are ignored). */
     public static void ring(LongSet cells, Scene scene, int lineArgb, double y) {
         if (cells.isEmpty() || lineArgb == 0) return;
         long[] sorted = cells.toLongArray();
         Arrays.sort(sorted);
-        edges(sorted, cells, scene, lineArgb, y, true);
+        edges(sorted, cells, NO_LIFT, scene, lineArgb, y, true);
     }
 
     /** The block columns of a circle: every offset within {@code radius} of the centre, boundary included, at height 0. */
@@ -52,26 +64,33 @@ public final class CellOutline {
         return out;
     }
 
-    private static void edges(long[] sorted, LongSet cells, Scene scene, int argb, double yValue, boolean absolute) {
+    private static void edges(long[] sorted, LongSet cells, LongToIntFunction lifts, Scene scene, int argb, double yValue, boolean absolute) {
         for (long c : sorted) {
             int x = BlockPos.getX(c);
             int y = BlockPos.getY(c);
             int z = BlockPos.getZ(c);
-            double h = absolute ? yValue : y + TOP + yValue;
-            if (!cells.contains(key(x - 1, y, z))) scene.line(x, h, z, x, h, z + 1, argb);
-            if (!cells.contains(key(x + 1, y, z))) scene.line(x + 1, h, z, x + 1, h, z + 1, argb);
-            if (!cells.contains(key(x, y, z - 1))) scene.line(x, h, z, x + 1, h, z, argb);
-            if (!cells.contains(key(x, y, z + 1))) scene.line(x, h, z + 1, x + 1, h, z + 1, argb);
+            int own = absolute ? 0 : lifts.applyAsInt(c);
+            double h = absolute ? yValue : y + own / 16.0 + TOP + yValue;
+            if (!same(cells, lifts, key(x - 1, y, z), own, absolute)) scene.line(x, h, z, x, h, z + 1, argb);
+            if (!same(cells, lifts, key(x + 1, y, z), own, absolute)) scene.line(x + 1, h, z, x + 1, h, z + 1, argb);
+            if (!same(cells, lifts, key(x, y, z - 1), own, absolute)) scene.line(x, h, z, x + 1, h, z, argb);
+            if (!same(cells, lifts, key(x, y, z + 1), own, absolute)) scene.line(x, h, z + 1, x + 1, h, z + 1, argb);
         }
     }
 
-    private static void fill(long[] sorted, Scene scene, int argb, double lift) {
-        TreeMap<Integer, LongOpenHashSet> levels = new TreeMap<>();
+    private static boolean same(LongSet cells, LongToIntFunction lifts, long neighbour, int ownLift, boolean absolute) {
+        return cells.contains(neighbour) && (absolute || lifts.applyAsInt(neighbour) == ownLift);
+    }
+
+    private static void fill(long[] sorted, LongToIntFunction lifts, Scene scene, int argb, double lift) {
+        // Level key: y * 16 + sixteenths, so levels sort by their drawn height.
+        TreeMap<Long, LongOpenHashSet> levels = new TreeMap<>();
         for (long c : sorted) {
-            levels.computeIfAbsent(BlockPos.getY(c), k -> new LongOpenHashSet()).add(columnKey(BlockPos.getX(c), BlockPos.getZ(c)));
+            long level = BlockPos.getY(c) * 16L + lifts.applyAsInt(c);
+            levels.computeIfAbsent(level, k -> new LongOpenHashSet()).add(columnKey(BlockPos.getX(c), BlockPos.getZ(c)));
         }
         for (var level : levels.entrySet()) {
-            double h = level.getKey() + TOP + lift;
+            double h = level.getKey() / 16.0 + TOP + lift;
             LongOpenHashSet free = level.getValue();
             long[] seeds = free.toLongArray();
             Arrays.sort(seeds);

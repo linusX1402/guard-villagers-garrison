@@ -15,6 +15,9 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.SnowLayerBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
@@ -43,6 +46,9 @@ public final class StandableCache {
 
     /** Value = (scan tick << 16) | mask; missing = -1. */
     private final Long2LongOpenHashMap map = new Long2LongOpenHashMap();
+    /** Per section column, 16 nibbles (spot i = bits 4i..4i+3): height of the spot block's own top in sixteenths. Missing = all 0. */
+    private final Long2LongOpenHashMap lifts = new Long2LongOpenHashMap();
+    private final long[] liftOut = new long[1];
     private final Map<Area, Long> passed = new HashMap<>();
     private @Nullable ClientLevel level;
     private long generation;
@@ -79,6 +85,7 @@ public final class StandableCache {
 
     public void clear() {
         map.clear();
+        lifts.clear();
         passed.clear();
         level = null;
         generation++;
@@ -93,6 +100,7 @@ public final class StandableCache {
     public void tick(ClientLevel lvl, double px, double pz, long now, List<Area> areas) {
         if (lvl != level) {
             map.clear();
+            lifts.clear();
             passed.clear();
             level = lvl;
             generation++;
@@ -111,9 +119,12 @@ public final class StandableCache {
                 long v = map.get(walk.key);
                 if (v >= 0 && now - (v >>> 16) < REFRESH_TICKS) continue;
                 if (columns >= MAX_COLUMNS_PER_TICK || System.nanoTime() - start > BUDGET_NANOS) break outer;
-                int mask = scanColumn(lvl, walk.x, walk.sy, walk.z);
+                liftOut[0] = 0L;
+                int mask = scanColumn(lvl, walk.x, walk.sy, walk.z, liftOut);
                 columns++;
-                if (v < 0 || (v & 0xFFFF) != mask) generation++;
+                if (v < 0 || (v & 0xFFFF) != mask || lifts.get(walk.key) != liftOut[0]) generation++;
+                if (liftOut[0] != 0L) lifts.put(walk.key, liftOut[0]);
+                else lifts.remove(walk.key);
                 map.put(walk.key, (now << 16) | mask);
             }
             passed.put(area, now);
@@ -130,12 +141,18 @@ public final class StandableCache {
     private void evict(long now) {
         map.long2LongEntrySet().removeIf(e -> now - (e.getLongValue() >>> 16) >= REFRESH_TICKS);
         if (map.size() > MAX_ENTRIES) map.clear();
+        lifts.keySet().removeIf(k -> !map.containsKey(k));
         passed.clear();
         generation++;
     }
 
     /** Mask of standable spots (bit i = spot at {@code sectionY * 16 + i}) in the section above column (x, z). */
     public static int scanColumn(LevelReader level, int x, int sy, int z) {
+        return scanColumn(level, x, sy, z, new long[1]);
+    }
+
+    /** As above; {@code liftOut[0]} receives the 16 lift nibbles of the standable spots (see {@link #lift}). */
+    public static int scanColumn(LevelReader level, int x, int sy, int z, long[] liftOut) {
         int baseY = sy << 4;
         ChunkAccess chunk = level.getChunk(x >> 4, z >> 4, ChunkStatus.FULL, false);
         if (chunk == null) return 0;
@@ -148,12 +165,39 @@ public final class StandableCache {
             // Only the bottom spot can have a floor, and only when the section below holds something.
             int belowIndex = index - 1;
             if (belowIndex < 0 || chunk.getSection(belowIndex).hasOnlyAir()) return 0;
-            return Footing.standable(level, pos.set(x, baseY, z)) ? 1 : 0;
+            if (!Footing.standable(level, pos.set(x, baseY, z))) return 0;
+            liftOut[0] = lift(level, pos);
+            return 1;
         }
         for (int i = 0; i < 16; i++) {
-            if (Footing.standable(level, pos.set(x, baseY + i, z))) mask |= 1 << i;
+            if (Footing.standable(level, pos.set(x, baseY + i, z))) {
+                mask |= 1 << i;
+                liftOut[0] |= (long) lift(level, pos) << (4 * i);
+            }
         }
         return mask;
+    }
+
+    /** Height of the top of the block at {@code pos} itself in sixteenths (0..15), e.g. 2 for one snow layer. */
+    public static int lift(LevelReader level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        if (state.isAir()) return 0;
+        if (state.getBlock() instanceof SnowLayerBlock) return liftSixteenths(true, state.getValue(SnowLayerBlock.LAYERS), 0);
+        VoxelShape shape = state.getCollisionShape(level, pos);
+        return liftSixteenths(false, 0, shape.isEmpty() ? 0 : shape.max(net.minecraft.core.Direction.Axis.Y));
+    }
+
+    /** Pure lift rule: snow is {@code layers * 2/16}; other blocks use the top of their collision shape (0 when none). */
+    public static int liftSixteenths(boolean snow, int layers, double collisionTop) {
+        int v = snow ? layers * 2 : (int) Math.round(collisionTop * 16);
+        return Math.max(0, Math.min(15, v));
+    }
+
+    /** Lift in sixteenths of the standable cell {@code cell} (a {@link CellOutline#key}), 0 when unknown. */
+    public int liftOf(long cell) {
+        int y = BlockPos.getY(cell);
+        long nibbles = lifts.get(BlockPos.asLong(BlockPos.getX(cell), y >> 4, BlockPos.getZ(cell)));
+        return (int) ((nibbles >>> (4 * (y & 15))) & 15L);
     }
 
     // ---- reading ---------------------------------------------------------------------------------------------
