@@ -126,6 +126,18 @@ public final class UiShotDriver {
                 String[] words = Files.readString(flag.toPath(), StandardCharsets.UTF_8).trim().split("\\s+");
                 set = words[0];
                 if (words.length > 1) world = words[1];
+                List<String> named = new ArrayList<>();
+                for (int i = 2; i < words.length; i++) {
+                    if (words[i].equals("sizes=fix")) {
+                        fixSizes = true;
+                    } else if (words[i].startsWith("base=")) {
+                        String[] xyz = words[i].substring(5).split(",");
+                        baseOverride = new BlockPos(Integer.parseInt(xyz[0]), Integer.parseInt(xyz[1]), Integer.parseInt(xyz[2]));
+                    } else {
+                        named.add(words[i]);
+                    }
+                }
+                parts = named.toArray(new String[0]);
             } catch (IOException e) {
                 LOG.error(P + "cannot read flag", e);
                 finish(mc);
@@ -191,7 +203,7 @@ public final class UiShotDriver {
 
     private static void plan(Minecraft mc, String set) {
         structures = set.equals("m4") || set.equals("u1") || set.equals("u42");
-        enterWorld(mc);
+        if (!set.equals("ownall")) enterWorld(mc);
         switch (set) {
             case "m1" -> planM1(mc);
             case "m2" -> planM2(mc);
@@ -207,6 +219,7 @@ public final class UiShotDriver {
             case "own2" -> planOwn2(mc);
             case "own3a" -> planOwn3a(mc);
             case "own3b" -> planOwn3b(mc);
+            case "ownall" -> planOwnAll(mc);
             case "own1config" -> {
                 ownNames = true;
                 defaultSizes = OWN1;
@@ -1389,7 +1402,7 @@ public final class UiShotDriver {
         openBoard(mc);
         add("go territories", 10, () -> click(mc, LANG + "board.menu.territories"));
         until("rows of " + shot, () -> hasRow(mc), () -> {});
-        add("select " + territory, 10, () -> clickRow(mc, territory));
+        add("select " + territory, 10, () -> clickRowScrolling(mc, territory));
         shoot(mc, shot, () -> scrollToMap(mc), prepWait, sizes, prep);
         add("close", 10, () -> mc.gui.setScreen(null));
     }
@@ -1524,7 +1537,13 @@ public final class UiShotDriver {
 
     private static void onServer(Minecraft mc, java.util.function.Consumer<net.minecraft.server.MinecraftServer> work) {
         var server = mc.getSingleplayerServer();
-        server.execute(() -> work.accept(server));
+        server.execute(() -> {
+            try {
+                work.accept(server);
+            } catch (Throwable t) {
+                LOG.error(P + "FAILED on the server thread", t);
+            }
+        });
     }
 
     /** Opens the board, goes to a page, optionally selects/clicks tabs, shoots, closes. */
@@ -1678,6 +1697,23 @@ public final class UiShotDriver {
             throw new IllegalStateException("cannot move the mouse", e);
         }
         mc.gui.screen().mouseMoved(gx, gy);
+    }
+
+    /** Rests the mouse on the button inside the config screen's option list whose label starts with {@code label}. */
+    private static void hoverInList(Minecraft mc, String label) {
+        for (var child : mc.gui.screen().children()) {
+            if (!(child instanceof net.minecraft.client.gui.components.ContainerObjectSelectionList<?> list)) continue;
+            for (var entry : list.children()) {
+                for (var part : entry.children()) {
+                    if (part instanceof AbstractWidget w && w.getMessage().getString().startsWith(label)) {
+                        setMouse(mc, w.getX() + w.getWidth() / 2.0, w.getY() + w.getHeight() / 2.0);
+                        LOG.info(P + "hover '{}'", w.getMessage().getString());
+                        return;
+                    }
+                }
+            }
+        }
+        throw new IllegalStateException("no button '" + label + "' in the option list");
     }
 
     private static void hoverW(Minecraft mc, java.util.function.Predicate<AbstractWidget> p, int index) {
@@ -1908,11 +1944,20 @@ public final class UiShotDriver {
         }
     }
 
+    /** As {@link #clickDeep}, but nothing when the screen does not list the button (the mod's own root screen already is the gameplay page). */
+    private static void clickDeepIfListed(Minecraft mc, String key) {
+        String wanted = Component.translatable(key).getString();
+        Screen screen = mc.gui.screen();
+        if (findDeep(screen, wanted) != null || findDeep(screen, wanted + "...") != null) clickDeep(mc, key);
+        else LOG.info(P + "no '{}' on {}: already on the page", wanted, screen.getClass().getSimpleName());
+    }
+
     /** Presses the widget (searched through lists and nested containers) whose message equals the translation of {@code key}. */
     private static void clickDeep(Minecraft mc, String key) {
         Screen screen = mc.gui.screen();
         String wanted = Component.translatable(key).getString();
         AbstractWidget target = findDeep(screen, wanted);
+        if (target == null) target = findDeep(screen, wanted + "...");
         if (target == null) {
             StringBuilder sb = new StringBuilder();
             collect(screen, sb);
@@ -2646,6 +2691,665 @@ public final class UiShotDriver {
         add("restore caps", 10, () -> onServer(mc, server -> restoreCaps()));
     }
 
+    // ---- ownall: the full sweep of M5 (every screen of the mod, all five sizes, in few client runs) ------------------
+
+    private static final String GAMEPLAY = "guardvillagersgarrison.configuration.section.guardvillagersgarrison.synced.toml";
+    private static final String CFG = "guardvillagersgarrison.configuration.";
+    private static final String[] CONFIG_SECTIONS = {"reputation", "repeats", "service", "chase", "distances", "settlements", "duty",
+            "data", "guards", "camp", "villageBuildings", "worldgenGuards"};
+    private static final String[] ALL_GUARDS = {VILLAGE_GUARD_LONG, "Hanne", "Ida", "Bruno", "Karl", "Mira", "Wanderer", "Greta", "Otto", "Fritz", "Linde"};
+    private static final String PK = "screen." + GarrisonMod.MOD_ID + ".personal.";
+    private static final UUID ALEXANDRA = UUID.nameUUIDFromBytes("uishots-alexandra".getBytes(StandardCharsets.UTF_8));
+    private static final String GISELA = "Gisela die Weitgereiste";
+    private static final String NETHERMANN = "Nethermann";
+    private static String[] parts = new String[0];
+    /** Flag word {@code sizes=fix}: the ownall sweep shoots only 640x480@2 and 1280x720@3 (a reshoot of fixed screens). */
+    private static boolean fixSizes;
+    private static final int[][] OWN_FIX = {{640, 480, 2}, {1280, 720, 3}};
+    /** {@code base=x,y,z} in the flag file: the world's fixed scene origin (where the first run stood), so a later run that starts elsewhere still finds the board and the guards. */
+    private static BlockPos baseOverride;
+
+    /** Parts of the sweep named after the world in the flag file (A, B, C, D); none named means all of them. */
+    private static boolean part(String p) {
+        if (parts.length == 0) return true;
+        for (String s : parts) if (s.equalsIgnoreCase(p) || s.equalsIgnoreCase(p.substring(0, 1))) return true;
+        return false;
+    }
+
+    private static void planOwnAll(Minecraft mc) {
+        ownNames = true;
+        defaultSizes = fixSizes ? OWN_FIX : OWN1;
+        if (part("T")) {
+            // The disabled "Gameplay settings" button with its tooltip (the mouse rests on it).
+            add("open config screen (tip)", 10, () -> mc.gui.setScreen(garrisonConfigScreen(net.neoforged.fml.ModList.get().getModContainerById(GarrisonMod.MOD_ID).orElseThrow())));
+            until("config screen (tip)", () -> mc.gui.screen() != null && mc.gui.screen().getClass().getName().contains("Config"), () -> {});
+            add("config settle (tip)", 10, () -> {});
+            shoot(mc, "ownall_config_title_gameplay_tip", () -> hoverInList(mc, "Gameplay settings"), 40);
+            add("close config screen (tip)", 10, () -> mc.gui.setScreen(null));
+        }
+        if (part("A")) {
+            // On the title screen: no world, so the synced config shows its defaults.
+            configScreen(mc, "ownall_config_title_top", new String[0]);
+            configScreen(mc, "ownall_config_title_gameplay", new String[] {GAMEPLAY});
+        }
+        enterWorld(mc);
+        if (baseOverride != null) {
+            add("to the base", 40, () -> {
+                base = baseOverride;
+                board = base.offset(2, 0, 0);
+                command(mc, String.format(java.util.Locale.ROOT, "tp @s %.1f %d %.1f", base.getX() + 0.5, base.getY(), base.getZ() + 0.5));
+            });
+            add("settle at the base", 160, () -> LOG.info(P + "base fixed at {}, board at {}", base, board));
+        }
+        if (part("A")) ownAllA(mc);
+        if (part("B1")) ownAllB1(mc);
+        if (part("B2")) ownAllB2(mc);
+        if (part("B3")) ownAllB3(mc, true);
+        if (part("B3A")) ownAllB3(mc, false);
+        if (part("B4")) ownAllB4(mc);
+        if (part("C")) ownAllC(mc);
+        if (part("D")) ownAllD(mc);
+        if (part("E")) ownAllE(mc);
+        if (part("F")) ownAllF(mc);
+        if (part("G")) ownAllG(mc);
+        add("restore", 10, () -> onServer(mc, server -> restoreCaps()));
+    }
+
+    private static void allGuards(Minecraft mc, String shot, String select, String... tabKeys) {
+        page(mc, "ownall_" + shot, "guards", select == null ? null : () -> clickRowScrolling(mc, select), () -> mouseAway(mc), 10, tabKeys);
+    }
+
+    /** The Guard Orders screen of the named guard (opened like a sneak + right-click); the cards are clicked in order before the shot. */
+    private static void allOrders(Minecraft mc, String shot, String guard, String... cardKeys) {
+        add("open orders " + guard, 10, () -> onServer(mc, server -> {
+            var sp = viewer(server, mc);
+            io.github.linusx1402.garrison.network.ServerHandlers.openOrders(sp, guardNamed(sp, board, guard));
+        }));
+        until("orders screen " + shot, () -> screenIs(mc, "GuardOrdersScreen"), () -> {});
+        for (String key : cardKeys) {
+            until("card " + key, () -> present(mc, key), () -> {});
+            add("click " + key, 10, () -> click(mc, key));
+        }
+        shoot(mc, "ownall_" + shot, () -> mouseAway(mc), 10);
+        add("close orders", 10, () -> mc.gui.setScreen(null));
+    }
+
+    /** The Personal Guards screen (key G): optionally a row selected and buttons clicked ({@code settle} ticks after the clicks), then the shot. */
+    private static void personalScene(Minecraft mc, String shot, String select, String[] clicks, int settle, Runnable prep) {
+        add("press G " + shot, 10, () -> KeyMapping.click(io.github.linusx1402.garrison.client.screen.PersonalClient.OPEN_KEY.getKey()));
+        until("personal screen " + shot, () -> screenIs(mc, "PersonalGuardsScreen"), () -> {});
+        add("personal settle " + shot, 10, () -> {});
+        if (select != null) {
+            until("personal rows " + shot, () -> hasRow(mc), () -> {});
+            add("select " + select, 10, () -> clickRowScrolling(mc, select));
+        }
+        for (String key : clicks) {
+            until("personal widget " + key, () -> present(mc, key), () -> {});
+            add("click " + key, 10, () -> click(mc, key));
+        }
+        if (settle > 0) add("settle " + shot, settle, () -> {});
+        shoot(mc, "ownall_" + shot, () -> {
+            mouseAway(mc);
+            if (prep != null) prep.run();
+        }, 10);
+        add("close personal", 10, () -> mc.gui.setScreen(null));
+    }
+
+    private static void personalScene(Minecraft mc, String shot, String select, String... clicks) {
+        personalScene(mc, shot, select, clicks, 0, null);
+    }
+
+    /** One territory on the Territories page: selected, optionally one of its places expanded, optionally more widgets clicked. */
+    private static void territoryScene(Minecraft mc, String shot, String territory, String place, boolean map, String... clicks) {
+        openBoard(mc);
+        add("go territories", 10, () -> click(mc, LANG + "board.menu.territories"));
+        until("rows of " + shot, () -> hasRow(mc), () -> {});
+        add("select " + territory, 10, () -> clickRowScrolling(mc, territory));
+        if (place != null) add("open place " + place, 10, () -> clickRowScrolling(mc, place));
+        for (String key : clicks) {
+            until("widget " + key, () -> present(mc, key), () -> {});
+            add("click " + key, 10, () -> click(mc, key));
+        }
+        shoot(mc, "ownall_" + shot, () -> {
+            if (map) scrollToMapIfFits(mc);
+            if (place != null) scrollToTopAt(mc, w -> w.getClass().getSimpleName().equals("RowButton") && w.getMessage().getString().contains(place));
+            mouseAway(mc);
+        }, 10);
+        add("close", 10, () -> mc.gui.setScreen(null));
+    }
+
+    /** A config section: the top of its page, then (when it can be longer than the window) the end of it. */
+    private static void configSection(Minecraft mc, String shot, String section) {
+        add("open config screen", 10, () -> {
+            var container = net.neoforged.fml.ModList.get().getModContainerById(GarrisonMod.MOD_ID).orElseThrow();
+            mc.gui.setScreen(garrisonConfigScreen(container));
+        });
+        until("config screen", () -> mc.gui.screen() != null && mc.gui.screen().getClass().getName().contains("Config"), () -> {});
+        add("config settle", 10, () -> {});
+        add("config open gameplay", 10, () -> clickDeepIfListed(mc, GAMEPLAY));
+        String key = CFG + section;
+        for (int n = 0; n < 14; n++) add("config scroll to " + key, 3, () -> scrollConfigSection(mc, key, false));
+        add("config open " + key, 10, () -> scrollConfigSection(mc, key, true));
+        shoot(mc, shot, () -> mouseAway(mc), 10);
+        shoot(mc, shot + "_end", () -> {
+            mouseAway(mc);
+            scrollBy(mc, 60, -1);
+            mouseAway(mc);
+        }, 10);
+        add("close config screen", 10, () -> mc.gui.setScreen(null));
+    }
+
+    private static void ownAllA(Minecraft mc) {
+        add("scene", 0, () -> {
+            command(mc, "setblock " + xyz(board) + " guardvillagersgarrison:garrison_board");
+            command(mc, "kill @e[type=" + GUARD + "]");
+            command(mc, "kill @e[type=minecraft:villager]");
+            command(mc, "gamemode survival");
+        });
+        add("wait kill", 30, () -> {});
+        // The standing page in its states, without the rank (the rank is permanent, so everything without it comes first).
+        page(mc, "ownall_hub_norank_empty", "home", null, () -> mouseAway(mc), 10);
+        standing(mc, 0, 0, false);
+        page(mc, "ownall_standing_nothing", "standing", null, () -> mouseAway(mc), 10);
+        standing(mc, 120, 0, false);
+        page(mc, "ownall_standing_reputation_only", "standing", null, () -> mouseAway(mc), 10);
+        standing(mc, 60, 25, false);
+        page(mc, "ownall_standing_service_only", "standing", null, () -> mouseAway(mc), 10);
+        standing(mc, 120, 25, false);
+        page(mc, "ownall_standing_ready", "standing", null, () -> mouseAway(mc), 10);
+        allGuards(mc, "guards_empty", null);
+        page(mc, "ownall_territories_empty_norank", "territories", null, () -> mouseAway(mc), 10);
+        page(mc, "ownall_trust_empty_norank", "trust", null, () -> mouseAway(mc), 10);
+        page(mc, "ownall_settlement_norank", "settlement", null, () -> mouseAway(mc), 10);
+        personalScene(mc, "personal_empty", null);
+
+        // The cast: one settlement (the board's), a far village T, Alexandra, a territory with named areas, and eleven guards.
+        add("settlements", 0, () -> onServer(mc, server -> {
+            var sp = viewer(server, mc);
+            GarrisonData data = GarrisonData.get(server);
+            data.recordName(ALEXANDRA, "Alexandra");
+            data.updateStanding(ALEXANDRA, s -> s.withTrusted(sp.getUUID(), true));
+            var home = data.settlementAt(sp.level().dimension(), board).orElseThrow();
+            var far = data.registerSettlement(io.github.linusx1402.garrison.model.SettlementKind.VILLAGE, sp.level().dimension(),
+                    new BlockPos(base.getX() + 600, base.getY(), base.getZ() + 600));
+            data.setCustomName(far.id(), "Eichenhain");
+            Post good = new Post(UUID.randomUUID(), base.offset(0, 0, 6), "North Gate");
+            Post floating = new Post(UUID.randomUUID(), base.offset(7, 9, 6), "Watch Tower");
+            var watch = io.github.linusx1402.garrison.model.Territory.create(UUID.randomUUID(), "Northern Watch", home.id(), sp.getUUID())
+                    .withAreas(List.of(
+                            new AreaEntry(UUID.randomUUID(), RectArea.of(base.getX() - 8, base.getY() - 2, base.getZ() - 8, base.getX() + 8, base.getY() + 8, base.getZ() + 8), "Gate Yard"),
+                            new AreaEntry(UUID.randomUUID(), RectArea.of(base.getX() + 12, base.getY() - 2, base.getZ() + 4, base.getX() + 20, base.getY() + 8, base.getZ() + 14), "Back Field")))
+                    .withPosts(List.of(good, floating))
+                    .withRoutes(TestRoutes.of(List.of(base.offset(-6, 0, -6), base.offset(6, 0, -6), base.offset(6, 0, 6))));
+            data.putTerritory(watch);
+            data.markBlocked(watch.id(), new io.github.linusx1402.garrison.model.BlockedSpot(floating.id(), io.github.linusx1402.garrison.model.BlockedSpot.POST, floating.pos(), "no_floor"));
+            var mill = io.github.linusx1402.garrison.model.Territory.create(UUID.randomUUID(), "Mill Quarter", home.id(), sp.getUUID())
+                    .withAreas(List.of(new AreaEntry(UUID.randomUUID(), RectArea.of(base.getX() - 20, base.getY() - 2, base.getZ() + 20, base.getX() - 10, base.getY() + 8, base.getZ() + 30))))
+                    .withPosts(List.of(new Post(UUID.randomUUID(), base.offset(-15, 0, 24), "Mill Door")));
+            data.putTerritory(mill);
+            data.putTerritory(io.github.linusx1402.garrison.model.Territory.create(UUID.randomUUID(), "Empty Camp", home.id(), sp.getUUID()));
+            LOG.info(P + "settlement {} ({}), far {} ({})", home.id(), data.name(home.id()), far.id(), data.name(far.id()));
+        }));
+        add("settle settlements", 20, () -> {});
+        add("summon guards", 0, () -> {
+            for (int i = 0; i < ALL_GUARDS.length; i++) command(mc, "summon guardvillagers:guard " + (board.getX() - 6 + i) + " " + base.getY() + " " + (base.getZ() + 3) + " {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b}");
+        });
+        add("settle guards", 40, () -> {});
+        add("set guards", 0, () -> onServer(mc, server -> {
+            var sp = viewer(server, mc);
+            GarrisonData data = GarrisonData.get(server);
+            var home = data.settlementAt(sp.level().dimension(), board).orElseThrow();
+            var far = data.settlementAt(sp.level().dimension(), new BlockPos(base.getX() + 600, base.getY(), base.getZ() + 600)).orElseThrow();
+            var watch = data.territoriesOf(home.id()).stream().filter(t -> t.name().equals("Northern Watch")).findFirst().orElseThrow();
+            long now = io.github.linusx1402.garrison.ai.Rosters.now(server);
+            List<Guard> found = new ArrayList<>(sp.level().getEntitiesOfClass(Guard.class, new AABB(board).inflate(14)));
+            found.sort(java.util.Comparator.comparingDouble(Guard::getX));
+            if (found.size() != ALL_GUARDS.length) throw new IllegalStateException("expected " + ALL_GUARDS.length + " guards, found " + found.size());
+            for (int i = 0; i < ALL_GUARDS.length; i++) found.get(i).setCustomName(Component.literal(ALL_GUARDS[i]));
+            var none = io.github.linusx1402.garrison.model.Membership.NONE;
+            var member = none.joined(home.id(), now);
+            var dim = sp.level().dimension();
+            for (int i = 0; i < 2; i++) { // village guards
+                Guard g = found.get(i);
+                io.github.linusx1402.garrison.ai.GuardDuties.set(g, g.getData(ModAttachments.GUARD_DUTY).withCommander(java.util.Optional.empty()).withMembership(member));
+            }
+            Guard ida = found.get(2); // a village guard on the post, stuck
+            io.github.linusx1402.garrison.ai.GuardDuties.set(ida, ida.getData(ModAttachments.GUARD_DUTY).withCommander(java.util.Optional.empty()).withMembership(member)
+                    .withRole(io.github.linusx1402.garrison.model.GuardRole.POST).withTerritoryId(java.util.Optional.of(watch.id()))
+                    .withPostId(java.util.Optional.of(watch.posts().get(0).id())));
+            Guard owned = found.get(3); // Bruno: owned member of S, recruited from T
+            io.github.linusx1402.garrison.ai.GuardDuties.set(owned, owned.getData(ModAttachments.GUARD_DUTY)
+                    .withCommander(java.util.Optional.of(sp.getUUID())).withMembership(member.withOrigin(java.util.Optional.of(far.id())))
+                    .withRole(io.github.linusx1402.garrison.model.GuardRole.AREA).withTerritoryId(java.util.Optional.of(watch.id())));
+            for (int i : new int[] {4, 7, 8, 9, 10}) { // Karl, Greta, Otto, Fritz, Linde: the viewer's personal guards
+                Guard g = found.get(i);
+                var duty = g.getData(ModAttachments.GUARD_DUTY).withCommander(java.util.Optional.of(sp.getUUID())).withMembership(none);
+                if (i == 8) duty = duty.withRole(io.github.linusx1402.garrison.model.GuardRole.STAY).withHome(java.util.Optional.of(net.minecraft.core.GlobalPos.of(dim, g.blockPosition())));
+                io.github.linusx1402.garrison.ai.GuardDuties.set(g, duty);
+            }
+            Guard hers = found.get(5); // Mira: Alexandra's personal guard
+            io.github.linusx1402.garrison.ai.GuardDuties.set(hers, hers.getData(ModAttachments.GUARD_DUTY).withCommander(java.util.Optional.of(ALEXANDRA)).withMembership(none));
+            Guard stray = found.get(6);
+            io.github.linusx1402.garrison.ai.GuardDuties.set(stray, stray.getData(ModAttachments.GUARD_DUTY).withCommander(java.util.Optional.empty()).withMembership(none));
+            // roster-only guards: an owned member that is not loaded, a personal guard far away, one in the Nether that was following
+            data.putRoster(new io.github.linusx1402.garrison.model.RosterEntry(UUID.nameUUIDFromBytes("uishots-unloaded-own".getBytes(StandardCharsets.UTF_8)),
+                    UNLOADED_OWN, java.util.Optional.of(sp.getUUID()), java.util.Optional.of(home.id()),
+                    io.github.linusx1402.garrison.model.GuardRole.AREA, java.util.Optional.of(watch.id()),
+                    net.minecraft.core.GlobalPos.of(dim, board.offset(120, 0, 40)), now, now, false, false, java.util.Optional.of(far.id())));
+            data.putRoster(new io.github.linusx1402.garrison.model.RosterEntry(UUID.nameUUIDFromBytes("uishots-gisela".getBytes(StandardCharsets.UTF_8)),
+                    GISELA, java.util.Optional.of(sp.getUUID()), java.util.Optional.empty(), io.github.linusx1402.garrison.model.GuardRole.UNASSIGNED,
+                    java.util.Optional.empty(), net.minecraft.core.GlobalPos.of(dim, board.offset(-150, 0, 90)), now, 0, false, false, java.util.Optional.empty()));
+            data.putRoster(new io.github.linusx1402.garrison.model.RosterEntry(UUID.nameUUIDFromBytes("uishots-nethermann".getBytes(StandardCharsets.UTF_8)),
+                    NETHERMANN, java.util.Optional.of(sp.getUUID()), java.util.Optional.empty(), io.github.linusx1402.garrison.model.GuardRole.UNASSIGNED,
+                    java.util.Optional.empty(), net.minecraft.core.GlobalPos.of(net.minecraft.world.level.Level.NETHER, new BlockPos(-64, 70, 32)), now, 0, false, true, java.util.Optional.empty()));
+            // Greta follows the viewer
+            var res = io.github.linusx1402.garrison.command.GuardOrders.follow(sp, found.get(7));
+            LOG.info(P + "members {}, personal guards {}, follow -> {}", data.members(home.id()).size(), data.personalGuards(sp.getUUID()).size(), res);
+        }));
+        add("settle membership", 40, () -> {});
+        // Stuck is forced only now, after the duties were validated: the first validation of a duty that was just set may repair it,
+        // and a changed target clears the flag (that is why the stuck scenes used to show nothing).
+        add("force stuck", 0, () -> onServer(mc, server -> {
+            var sp = viewer(server, mc);
+            Guard ida = guardNamed(sp, board, "Ida");
+            var home = GarrisonData.get(server).settlementAt(sp.level().dimension(), board).orElseThrow();
+            var watch = GarrisonData.get(server).territoriesOf(home.id()).stream().filter(t -> t.name().equals("Northern Watch")).findFirst().orElseThrow();
+            forceStuck(ida, watch.posts().get(0).id());
+            LOG.info(P + "Ida stuck {}", io.github.linusx1402.garrison.ai.DutyState.of(ida).isStuck());
+        }));
+        add("settle stuck", 20, () -> onServer(mc, server -> LOG.info(P + "Ida still stuck {}", io.github.linusx1402.garrison.ai.DutyState.of(guardNamed(viewer(server, mc), board, "Ida")).isStuck())));
+
+        // ---- no rank ----
+        own3bState(mc, "reputation 200, 20 emeralds", 200, 20);
+        page(mc, "ownall_hub_norank", "home", null, () -> mouseAway(mc), 10);
+        allOrders(mc, "guard_orders_village_norank", "Hanne");
+        allOrders(mc, "guard_orders_stray", "Wanderer");
+        own3bState(mc, "reputation 100", 100, 20);
+        allGuards(mc, "guards_village_recruit_norep", "Hanne");
+        own3bState(mc, "reputation 200", 200, 20);
+        allGuards(mc, "guards_list_norank", null);
+        allGuards(mc, "guards_village_detail_norank", "Hanne");
+        allGuards(mc, "guards_stuck_detail", "Ida");
+        allGuards(mc, "guards_stray_recruit_norank", "Wanderer");
+        allGuards(mc, "guards_personal_norank", "Karl");
+        allGuards(mc, "guards_unloaded_detail", "Ostmark");
+        page(mc, "ownall_territories_list_norank", "territories", null, () -> mouseAway(mc), 10);
+        territoryScene(mc, "territories_detail_norank", "Northern Watch", null, true);
+        page(mc, "ownall_settlement_garrison_norank", "settlement", null, () -> mouseAway(mc), 10);
+        // The follow toggle through the real card: Follow me, then Unfollow (Greta already follows).
+        allOrders(mc, "guard_orders_follow_card", "Karl");
+        allOrders(mc, "guard_orders_unfollow_card", "Karl", LANG + "guard.card.follow");
+        allOrders(mc, "guard_orders_unfollow_card_greta", "Greta");
+        allOrders(mc, "guard_orders_follow_restored", "Karl", LANG + "guard.card.unfollow");
+        // The Personal Guards screen without the rank: rows in their states, Rename and Dismiss greyed out.
+        personalScene(mc, "personal_list_norank", null);
+        personalScene(mc, "personal_sel_idle_norank", "Karl");
+        personalScene(mc, "personal_sel_unloaded", GISELA);
+        personalScene(mc, "personal_sel_settlement_guard", "Bruno");
+    }
+
+    private static void ownAllB1(Minecraft mc) {
+        add("grant the rank", 10, () -> onServer(mc, server -> io.github.linusx1402.garrison.reputation.ReputationService.grantCommander(viewer(server, mc))));
+        own3bState(mc, "reputation 200, 20 emeralds", 200, 20);
+        page(mc, "ownall_hub_commander", "home", null, () -> mouseAway(mc), 10);
+        page(mc, "ownall_standing_commander", "standing", null, () -> mouseAway(mc), 10);
+        // Territories as reworked by dev #17: named areas, folding groups, places with Rename and Remove.
+        add("create Empty Camp", 0, () -> ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.CreateTerritory("Empty Camp"))));
+        add("settle Empty Camp", 30, () -> {});
+        page(mc, "ownall_territories_list", "territories", null, () -> mouseAway(mc), 10);
+        territoryScene(mc, "territories_detail_map", "Northern Watch", null, true);
+        territoryScene(mc, "territories_detail_bottom", "Northern Watch", null, false);
+        territoryScene(mc, "territories_delete_confirm", "Mill Quarter", null, false, LANG + "board.delete");
+        territoryScene(mc, "territories_empty_camp", "Empty Camp", null, false);
+        // Trust, with a trusted player.
+        add("trust", 10, () -> ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.AddTrust("Alexandra"))));
+        add("settle trust", 20, () -> {});
+        page(mc, "ownall_trust_filled", "trust", null, () -> mouseAway(mc), 10);
+        // Guards: every card and reason.
+        allGuards(mc, "guards_list", null);
+        allGuards(mc, "guards_village_commander", "Hanne");
+        allGuards(mc, "guards_village_longname", "Gr\u00fc\u00dfgott");
+        allOrders(mc, "guard_orders_village_recruit", "Hanne");
+        allOrders(mc, "guard_orders_village_assign", "Hanne", LANG + "guard.card.assign");
+        own3bState(mc, "3 emeralds", 200, 3);
+        allGuards(mc, "guards_village_recruit_noemeralds", "Hanne");
+        allOrders(mc, "guard_orders_village_recruit_disabled", "Hanne");
+        own3bState(mc, "20 emeralds", 200, 20);
+        own3bCaps(mc, "personal cap = count", CAP_DEFAULT, CAP_COUNT);
+        allGuards(mc, "guards_village_recruit_noslot", "Hanne");
+        own3bCaps(mc, "caps default", CAP_DEFAULT, CAP_DEFAULT);
+        allGuards(mc, "guards_stray_recruit", "Wanderer");
+        own3bCaps(mc, "settlement cap 2", 2, CAP_DEFAULT);
+        allGuards(mc, "guards_overcap", null);
+        page(mc, "ownall_settlement_garrison_overcap", "settlement", null, () -> { scrollBy(mc, 80, -1); mouseAway(mc); }, 10);
+        own3bCaps(mc, "settlement cap = members", CAP_COUNT, CAP_DEFAULT);
+        allGuards(mc, "guards_personal_movein_full", "Karl");
+        page(mc, "ownall_settlement_garrison_full", "settlement", null, () -> { scrollBy(mc, 80, -1); mouseAway(mc); }, 10);
+        own3bCaps(mc, "caps default", CAP_DEFAULT, CAP_DEFAULT);
+        allGuards(mc, "guards_personal_movein", "Karl");
+        allGuards(mc, "guards_owned_moveout", "Bruno");
+        own3bCaps(mc, "personal cap = count", CAP_DEFAULT, CAP_COUNT);
+        allGuards(mc, "guards_owned_moveout_noslot", "Bruno");
+        own3bCaps(mc, "caps default", CAP_DEFAULT, CAP_DEFAULT);
+        allGuards(mc, "guards_trusted_personal", "Mira");
+        allGuards(mc, "guards_stray", "Wanderer");
+        allGuards(mc, "guards_stuck_detail_commander", "Ida");
+        allGuards(mc, "guards_unloaded_detail_commander", "Ostmark");
+        allGuards(mc, "guards_release_page", "Bruno", LANG + "guard.card.release");
+        allGuards(mc, "guards_rename_page", "Hanne", LANG + "guard.card.rename");
+        // A personal guard gets no Assign card (it has no settlement to serve): the detail must show the other cards only.
+        allGuards(mc, "guards_personal_no_assign", "Karl");
+        allOrders(mc, "guard_orders_personal_no_assign", "Karl");
+        allOrders(mc, "guard_orders_owned", "Bruno");
+        allOrders(mc, "guard_orders_release_page", "Bruno", LANG + "guard.card.release");
+        // Settlement page: the Garrison card, rename, dissolve (Phase 3 text), a long name for real.
+        String settlementField = Component.translatable(LANG + "board.settlement.rename_field").getString();
+        page(mc, "ownall_settlement_garrison", "settlement", null, () -> mouseAway(mc), 10);
+        page(mc, "ownall_settlement_garrison_end", "settlement", null, () -> { scrollBy(mc, 80, -1); mouseAway(mc); }, 10);
+        page(mc, "ownall_settlement_rename", "settlement", null, () -> typeFocused(mc, settlementField, "Ostwacht"), 10);
+        page(mc, "ownall_dissolve_confirm", "settlement", null, () -> scroll(mc, 30), 10, LANG + "board.settlement.dissolve");
+        openBoard(mc);
+        add("go settlement", 10, () -> click(mc, LANG + "board.menu.settlement"));
+        add("type long name", 10, () -> typeFocused(mc, settlementField, LONG_SETTLEMENT));
+        add("press rename", 20, () -> click(mc, LANG + "board.rename"));
+        add("settle rename", 30, () -> {});
+        add("close", 10, () -> mc.gui.setScreen(null));
+        page(mc, "ownall_hub_long_name", "home", null, () -> mouseAway(mc), 10);
+        page(mc, "ownall_settlement_page_long_name", "settlement", null, () -> mouseAway(mc), 10);
+
+    }
+
+    private static void ownAllB2(Minecraft mc) {
+        String lang = io.github.linusx1402.garrison.client.screen.help.HelpKeys.LANG_PREFIX;
+        List<String> order = io.github.linusx1402.garrison.client.screen.help.HelpKeys.ORDER;
+        String[] heads = new String[order.size()];
+        for (int i = 0; i < heads.length; i++) heads[heads.length - 1 - i] = lang + "h." + order.get(i); // bottom-up
+        page(mc, "ownall_board_help_folded", "help", null, () -> mouseAway(mc), 10);
+        page(mc, "ownall_board_help_open_top", "help", null, () -> mouseAway(mc), 10, heads);
+        page(mc, "ownall_board_help_open_bottom", "help", null, () -> { scroll(mc, 600); mouseAway(mc); }, 10, heads);
+        helpScreen(mc, "ownall_help_screen_folded", null, new String[0]);
+        helpScreen(mc, "ownall_help_screen_open_top", null, heads);
+        helpScreen(mc, "ownall_help_screen_open_bottom", () -> scroll(mc, 600), heads);
+        for (String key : order) {
+            String head = lang + "h." + key;
+            helpScreen(mc, "ownall_help_" + key, () -> scrollHeadingToTop(mc, head), new String[] {head});
+            helpScreen(mc, "ownall_help_" + key + "_end", () -> scrollBy(mc, 80, -1), new String[] {head});
+        }
+        page(mc, "ownall_board_help_personal", "help", null, () -> scrollHeadingToTop(mc, lang + "h.personal"), 10, lang + "h.personal");
+        page(mc, "ownall_board_help_guards", "help", null, () -> scrollHeadingToTop(mc, lang + "h.guards"), 10, lang + "h.guards");
+
+    }
+
+    private static void ownAllB3(Minecraft mc, boolean sections) {
+        configScreen(mc, "ownall_config_world_top", new String[0]);
+        configScreen(mc, "ownall_config_world_gameplay", new String[] {GAMEPLAY});
+        if (sections) for (String section : CONFIG_SECTIONS) configSection(mc, "ownall_config_" + section, section);
+        configScreen(mc, "ownall_config_base_entry", new String[] {GAMEPLAY}, () -> scrollBy(mc, 80, -1));
+        add("open config screen", 10, () -> {
+            var container = net.neoforged.fml.ModList.get().getModContainerById(GarrisonMod.MOD_ID).orElseThrow();
+            mc.gui.setScreen(garrisonConfigScreen(container));
+        });
+        until("config screen", () -> mc.gui.screen() != null && mc.gui.screen().getClass().getName().contains("Config"), () -> {});
+        add("config open gameplay", 10, () -> clickDeepIfListed(mc, GAMEPLAY));
+        add("config to the bottom", 10, () -> scrollBy(mc, 80, -1));
+        add("press the base mod button", 10, () -> clickDeep(mc, CFG + "base.button"));
+        add("base screen settle", 30, () -> {
+            Screen s = mc.gui.screen();
+            StringBuilder sb = new StringBuilder();
+            collect(s, sb);
+            LOG.info(P + "base mod screen {} widgets {}", s.getClass().getName(), sb);
+        });
+        shoot(mc, "ownall_config_base_mod_screen", () -> mouseAway(mc), 10);
+        add("close base screen", 10, () -> mc.gui.setScreen(null));
+
+    }
+
+    /** The board prompt: a board 1.5 x the settlement radius south of the first centre (outside every settlement, unless a village is there). */
+    private static void ownAllG(Minecraft mc) {
+        BlockPos[] first = new BlockPos[1];
+        add("remember first centre", 0, () -> first[0] = board);
+        java.util.function.IntSupplier ringX = () -> first[0].getX();
+        java.util.function.IntSupplier ringZ = () -> first[0].getZ() + io.github.linusx1402.garrison.GarrisonConfig.SETTLEMENT_RADIUS.get() * 3 / 2;
+        goTo(mc, "ring", ringX, ringZ);
+        goTo(mc, "ring again", ringX, ringZ); // the first platform can fail while the chunks load
+        add("board in the ring", 20, () -> {
+            board = new BlockPos(ringX.getAsInt() + 2, base.getY(), ringZ.getAsInt());
+            command(mc, "setblock " + xyz(board) + " guardvillagersgarrison:garrison_board");
+        });
+        add("use ring board", 0, () -> {
+            Vec3 at = Vec3.atCenterOf(board);
+            mc.player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, at);
+            LOG.info(P + "useItemOn -> {}", mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, new BlockHitResult(at, Direction.UP, board, false)));
+        });
+        untilScreenRetrying(mc, "prompt screen", "BoardPromptScreen");
+        shoot(mc, "ownall_prompt", () -> mouseAway(mc), 10);
+        add("close prompt", 10, () -> mc.gui.setScreen(null));
+        add("back", 0, () -> {
+            board = first[0];
+            command(mc, "tp @s " + first[0].getX() + " " + base.getY() + " " + (first[0].getZ() - 2));
+        });
+        add("settle back", 100, () -> {});
+    }
+
+    private static void ownAllB4(Minecraft mc) {
+        BlockPos[] first = new BlockPos[1];
+        add("remember first centre", 0, () -> first[0] = board);
+        int[] far = new int[2];
+        add("far centre", 0, () -> {
+            far[0] = first[0].getX() + 500;
+            far[1] = first[0].getZ() + 500;
+        });
+        goTo(mc, "far village", () -> far[0], () -> far[1]);
+        goTo(mc, "far village again", () -> far[0], () -> far[1]);
+        add("register village", 0, () -> onServer(mc, server ->
+                GarrisonData.get(server).registerSettlement(io.github.linusx1402.garrison.model.SettlementKind.VILLAGE, mc.level.dimension(),
+                        new BlockPos(far[0], base.getY(), far[1]))));
+        add("far board", 20, () -> {
+            board = new BlockPos(far[0] + 2, base.getY(), far[1]);
+            command(mc, "setblock " + xyz(board) + " guardvillagersgarrison:garrison_board");
+        });
+        add("create far territory", 20, () -> ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.CreateTerritory("Far Watch"))));
+        add("settle far territory", 30, () -> {});
+        add("fill far territory", 0, () -> onServer(mc, server -> {
+            GarrisonData data = GarrisonData.get(server);
+            var settlement = data.settlementAt(mc.level.dimension(), board).orElseThrow();
+            int y = base.getY();
+            for (var t : data.territoriesOf(settlement.id())) {
+                if (!t.name().equals("Far Watch")) continue;
+                data.putTerritory(t.withAreas(List.of(new AreaEntry(UUID.randomUUID(),
+                                RectArea.of(far[0] + 50, y - 2, far[1] + 50, far[0] + 110, y + 8, far[1] + 110), "Far Pasture")))
+                        .withPosts(List.of(new Post(UUID.randomUUID(), new BlockPos(far[0] + 150, y, far[1]), "Far Tower"))));
+            }
+        }));
+        add("settle far fill", 20, () -> {});
+        page(mc, "ownall_territories_far_warning", "territories", () -> clickRow(mc, "Far Watch"), () -> scrollToWarning(mc), 10);
+        // Back to the first board.
+        add("back", 0, () -> {
+            board = first[0];
+            command(mc, "tp @s " + first[0].getX() + " " + base.getY() + " " + (first[0].getZ() - 2));
+        });
+        add("settle back", 100, () -> {});
+    }
+
+    /** The orders scroll in the world: the personal camp (selected, ring, a post, a second dimension) and the Personal Guards screen around it. */
+    private static void ownAllC(Minecraft mc) {
+        add("hide chat", 0, () -> mc.options.chatVisibility().set(net.minecraft.world.entity.player.ChatVisiblity.HIDDEN));
+        add("to the base", 40, () -> command(mc, "tp @s " + base.getX() + " " + base.getY() + " " + (base.getZ() - 2)));
+        add("settle base", 30, () -> {});
+        for (int s = 0; s < 5; s++) { // a flat plateau north of the board (z - 90 .. z - 1), clear of the board and the guards
+            int slice = s;
+            add("terrain " + s, 25, () -> terrain(mc, slice));
+        }
+        add("to the camp spot", 25, () -> command(mc, String.format(java.util.Locale.ROOT, "tp @s %.2f %d %.2f", sc().getX() + 0.5, sc().getY(), sc().getZ() + 0.5)));
+        add("settle camp spot", 40, () -> {});
+        personalScene(mc, "personal_nocamp_map", "Karl");
+        personalScene(mc, "personal_camp_set_up", null, new String[] {PK + "camp_set_up"}, 40, null);
+        add("settle camp", 20, () -> {});
+        add("no screen", 5, () -> mc.gui.setScreen(null)); // a late personal view may have reopened the screen
+        add("the scroll", 15, () -> command(mc, "item replace entity @s weapon.mainhand with guardvillagersgarrison:orders_scroll"));
+        // 1. A scroll that draws nothing yet: the hint names the gesture.
+        cam(mc, 0, 1, 0, 26, 38);
+        shot(mc, "ownall_orders_camp_unselected", OWN1);
+        // 2. Sneak + right-click at the air selects the camp.
+        add("look up", 5, () -> mc.player.setXRot(-90f));
+        add("sneak on", 6, () -> mc.options.keyShift.setDown(true));
+        add("use at the air", 10, () -> KeyMapping.click(mc.options.keyUse.getKey()));
+        add("settle select", 30, () -> {});
+        add("sneak off", 6, () -> mc.options.keyShift.setDown(false));
+        logState(mc, "camp-selected");
+        cam(mc, 0, 1, 0, 26, 38);
+        shot(mc, "ownall_orders_camp_selected", OWN1);
+        cam(mc, 0, 1, 0, 52, 55);
+        shot(mc, "ownall_orders_camp_ring", OWN1);
+        cam(mc, 0, 1, 0, 14, 30);
+        shot(mc, "ownall_orders_camp_pillar", OWN1);
+        // 3. Posts: a candidate, two saved (the limit), a third refused.
+        mode(mc, OrdersMode.POST);
+        cam(mc, 0, 1, 0, 26, 38);
+        aimAt(mc, () -> gnd(-6, 5), 0.8, 10);
+        shot(mc, "ownall_orders_camp_post_candidate", OWN1);
+        clickAt(mc, () -> gnd(-6, 5), 0.8, false, 10);
+        nameScreen(mc, "ownall_orders_camp_post_prompt", "Camp Gate", true);
+        add("settle post 1", 25, () -> {});
+        clickAt(mc, () -> gnd(7, -4), 0.8, false, 10);
+        nameScreen(mc, null, null, true);
+        add("settle post 2", 25, () -> {});
+        cam(mc, 0, 1, 0, 26, 38);
+        shot(mc, "ownall_orders_camp_posts_saved", OWN1);
+        clickAt(mc, () -> gnd(0, 9), 0.8, false, 12);
+        shot(mc, "ownall_orders_camp_post_limit", OWN1);
+        mode(mc, OrdersMode.REMOVE);
+        aimAt(mc, () -> gnd(-6, 5), 0.8, 10);
+        shot(mc, "ownall_orders_camp_remove_hover", OWN1);
+        mode(mc, OrdersMode.RECTANGLE);
+        cam(mc, 0, 1, 0, 26, 38);
+        shot(mc, "ownall_orders_camp_rect_mode", OWN1);
+        // 4. The camp in another dimension: "My camp (Overworld)", and the Personal Guards screen there.
+        add("to the nether", 160, () -> command(mc, "execute in minecraft:the_nether run tp @s 0 140 0"));
+        add("settle nether", 60, () -> {});
+        shot(mc, "ownall_orders_camp_other_dimension", OWN1);
+        personalScene(mc, "personal_camp_other_dimension", null);
+        personalScene(mc, "personal_nether_following_unloaded", NETHERMANN);
+        add("back to the overworld", 160, () -> command(mc, String.format(java.util.Locale.ROOT, "execute in minecraft:overworld run tp @s %.2f %d %.2f", sc().getX() + 0.5, sc().getY(), sc().getZ() + 0.5)));
+        add("settle overworld", 80, () -> {});
+        // Deselect again (the same gesture): the scroll hint comes back.
+        cam(mc, 0, 1, 0, 26, 38);
+        add("look up", 5, () -> mc.player.setXRot(-90f));
+        add("sneak on", 6, () -> mc.options.keyShift.setDown(true));
+        add("deselect at the air", 10, () -> KeyMapping.click(mc.options.keyUse.getKey()));
+        add("settle deselect", 30, () -> {});
+        add("sneak off", 6, () -> mc.options.keyShift.setDown(false));
+        cam(mc, 0, 1, 0, 26, 38);
+        shot(mc, "ownall_orders_camp_deselected", OWN1);
+        add("select again", 0, () -> onServer(mc, server -> {
+            var r = io.github.linusx1402.garrison.command.CampService.select(viewer(server, mc), true);
+            LOG.info(P + "select again -> {}", r);
+        }));
+        add("settle select again", 20, () -> {});
+        add("show chat", 0, () -> mc.options.chatVisibility().set(net.minecraft.world.entity.player.ChatVisiblity.FULL));
+        add("to the camp spot", 25, () -> command(mc, String.format(java.util.Locale.ROOT, "tp @s %.2f %d %.2f", sc().getX() + 0.5, sc().getY(), sc().getZ() + 0.5)));
+        add("settle camp spot", 60, () -> {});
+    }
+
+    /** The base mod's own settings screens, reached through the entry at the bottom of our gameplay page: one shot per page it lists. */
+    private static void ownAllF(Minecraft mc) {
+        String[] pages = {"Local settings", "Client Settings", "Startup settings"};
+        String[] slugs = {"local", "client", "startup"};
+        for (int i = 0; i < pages.length; i++) {
+            String page = pages[i];
+            String slug = slugs[i];
+            add("open config screen", 10, () -> {
+                var container = net.neoforged.fml.ModList.get().getModContainerById(GarrisonMod.MOD_ID).orElseThrow();
+                mc.gui.setScreen(garrisonConfigScreen(container));
+            });
+            until("config screen", () -> mc.gui.screen() != null && mc.gui.screen().getClass().getName().contains("Config"), () -> {});
+            add("config open gameplay", 10, () -> clickDeepIfListed(mc, GAMEPLAY));
+            add("config to the bottom", 10, () -> scrollBy(mc, 80, -1));
+            add("press the base mod button", 10, () -> clickDeep(mc, CFG + "base.button"));
+            add("base screen settle", 20, () -> {});
+            add("open " + slug, 10, () -> clickDeep(mc, page));
+            add("page settle", 20, () -> {
+                Screen s = mc.gui.screen();
+                StringBuilder sb = new StringBuilder();
+                collect(s, sb);
+                LOG.info(P + "base mod page {} {} widgets {}", slug, s.getClass().getName(), sb);
+            });
+            shoot(mc, "ownall_config_base_" + slug, () -> mouseAway(mc), 10);
+            shoot(mc, "ownall_config_base_" + slug + "_end", () -> {
+                mouseAway(mc);
+                scrollBy(mc, 60, -1);
+                mouseAway(mc);
+            }, 10);
+            add("close base page", 10, () -> mc.gui.setScreen(null));
+        }
+    }
+
+    /** Reshoots of single scenes after a fix (run on a world where the other parts already ran). */
+    private static void ownAllE(Minecraft mc) {
+        add("to the board", 40, () -> command(mc, "tp @s " + (board.getX() - 2) + " " + base.getY() + " " + (board.getZ() - 2)));
+        add("settle at the board", 60, () -> {});
+        territoryScene(mc, "territories_place_expanded", "Northern Watch", "Gate Yard", false);
+        territoryScene(mc, "territories_place_remove_confirm", "Northern Watch", "Gate Yard", false, LANG + "board.remove");
+    }
+
+    /** The Personal Guards screen with a camp: every row state, the control grid, the pages, Help, Follow all, Break camp. */
+    private static void ownAllD(Minecraft mc) {
+        add("states", 0, () -> onServer(mc, server -> {
+            var sp = viewer(server, mc);
+            Guard fritz = guardNamed(sp, board, "Fritz");
+            forceStuck(fritz, UUID.randomUUID());
+            Guard linde = guardNamed(sp, board, "Linde");
+            var res = io.github.linusx1402.garrison.command.CampService.assign(sp, linde, java.util.Optional.empty());
+            LOG.info(P + "camp assign Linde -> {}", res);
+        }));
+        add("settle states", 40, () -> {});
+        personalScene(mc, "personal_list", null);
+        personalScene(mc, "personal_list_end", null, new String[0], 0, () -> scrollBy(mc, 60, -1));
+        personalScene(mc, "personal_sel_idle", "Karl");
+        personalScene(mc, "personal_sel_following", "Greta");
+        personalScene(mc, "personal_sel_waiting", "Otto");
+        personalScene(mc, "personal_sel_stuck", "Fritz");
+        personalScene(mc, "personal_sel_camp", "Linde");
+        personalScene(mc, "personal_sel_not_loaded", GISELA);
+        personalScene(mc, "personal_sel_following_unloaded", NETHERMANN);
+        personalScene(mc, "personal_sel_settlement_guard", "Bruno");
+        personalScene(mc, "personal_sel_settlement_unloaded", "Ostmark");
+        personalScene(mc, "personal_rename_page", "Karl", PK + "cmd.rename");
+        personalScene(mc, "personal_dismiss_page", "Karl", PK + "cmd.dismiss");
+        personalScene(mc, "personal_camp_pick_page", "Karl", PK + "cmd.camp");
+        personalScene(mc, "personal_map_with_camp", null);
+        // Help: the button opens the guide on the Personal section.
+        add("press G help", 10, () -> KeyMapping.click(io.github.linusx1402.garrison.client.screen.PersonalClient.OPEN_KEY.getKey()));
+        until("personal screen help", () -> screenIs(mc, "PersonalGuardsScreen"), () -> {});
+        add("personal settle help", 10, () -> {});
+        add("click help", 10, () -> click(mc, PK + "help"));
+        until("help screen", () -> screenIs(mc, "HelpScreen"), () -> {});
+        shoot(mc, "ownall_personal_help_result", () -> mouseAway(mc), 10);
+        add("back from help", 10, () -> mc.gui.screen().onClose());
+        until("personal screen again", () -> screenIs(mc, "PersonalGuardsScreen"), () -> {});
+        shoot(mc, "ownall_personal_after_help", () -> mouseAway(mc), 10);
+        add("close personal", 10, () -> mc.gui.setScreen(null));
+        personalScene(mc, "personal_follow_all", null, new String[] {PK + "follow_all"}, 15, null);
+        personalScene(mc, "personal_break_confirm", null, new String[] {PK + "camp_break"}, 5, null);
+        personalScene(mc, "personal_after_break", null, new String[] {PK + "camp_break", PK + "yes"}, 40, null);
+        personalScene(mc, "personal_nocamp_after_break_sel", "Linde");
+        // The Controls screen with the G binding in its category (scrolled to the end of the list).
+        add("open controls", 10, () -> mc.gui.setScreen(new net.minecraft.client.gui.screens.options.controls.KeyBindsScreen(null, mc.options)));
+        until("controls screen", () -> screenIs(mc, "KeyBindsScreen"), () -> {});
+        add("controls settle", 10, () -> {});
+        shoot(mc, "ownall_controls_garrison_category", () -> {
+            scrollBy(mc, 400, -1);
+            mouseAway(mc);
+        }, 10);
+        add("close controls", 10, () -> mc.gui.setScreen(null));
+    }
+
+    /** The config screen the Mods list opens: the screen of the mod's registered factory (with the base mod entry), else the plain one. */
+    private static Screen garrisonConfigScreen(net.neoforged.fml.ModContainer container) {
+        var factory = container.getCustomExtension(net.neoforged.neoforge.client.gui.IConfigScreenFactory.class);
+        return factory.isPresent() ? factory.get().createScreen(container, null) : new net.neoforged.neoforge.client.gui.ConfigurationScreen(container, null);
+    }
+
     private static void helpScreen(Minecraft mc, String shot, Runnable prep, String[] headings) {
         add("open help screen", 10, () -> mc.gui.setScreen(new io.github.linusx1402.garrison.client.screen.HelpScreen(null)));
         until("help screen", () -> screenIs(mc, "HelpScreen"), () -> {});
@@ -2662,14 +3366,14 @@ public final class UiShotDriver {
     private static void configScreen(Minecraft mc, String shot, String[] path, Runnable prep) {
         add("open config screen", 10, () -> {
             var container = net.neoforged.fml.ModList.get().getModContainerById(GarrisonMod.MOD_ID).orElseThrow();
-            mc.gui.setScreen(new net.neoforged.neoforge.client.gui.ConfigurationScreen(container, null));
+            mc.gui.setScreen(garrisonConfigScreen(container));
         });
-        until("config screen", () -> mc.gui.screen() != null && mc.gui.screen().getClass().getName().contains("ConfigurationScreen"), () -> {});
+        until("config screen", () -> mc.gui.screen() != null && mc.gui.screen().getClass().getName().contains("Config"), () -> {});
         add("config settle", 10, () -> {});
         for (int i = 0; i < path.length; i++) {
             String key = path[i];
             if (key.contains(".section.")) {
-                add("config open " + key, 10, () -> clickDeep(mc, key));
+                add("config open " + key, 10, () -> clickDeepIfListed(mc, key));
             } else {
                 // The sub-section row can be below the list: scroll it into view (one notch per step, positions update per frame), then press Edit.
                 for (int n = 0; n < 12; n++) add("config scroll to " + key, 3, () -> scrollConfigSection(mc, key, false));
@@ -2816,6 +3520,11 @@ public final class UiShotDriver {
         if (target == null) throw new IllegalStateException("no widget '" + wanted + "' on " + screen.getClass().getSimpleName());
         for (int i = 0; i < 12 && !target.isVisible(); i++) {
             screen.mouseScrolled(screen.width / 2.0, screen.height / 2.0, 0, -1);
+            screen = mc.gui.screen();
+            target = find(screen, wanted);
+        }
+        for (int i = 0; i < 80 && !target.isVisible(); i++) { // a heading above the view (opening headings bottom-up scrolled down)
+            screen.mouseScrolled(screen.width / 2.0, screen.height / 2.0, 0, 1);
             screen = mc.gui.screen();
             target = find(screen, wanted);
         }

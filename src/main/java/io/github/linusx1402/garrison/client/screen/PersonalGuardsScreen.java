@@ -34,7 +34,7 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 
 /**
- * The Personal Guards screen (M4-S4), opened with the key G: the player's own guards in two sections (personal guards,
+ * The Personal Guards screen (M4-S4), opened with the key J: the player's own guards in two sections (personal guards,
  * then owned settlement guards, which are read-only except Move out), the state of each from the saved roster, and the
  * controls of the selected guard pinned at the bottom. The server builds every view and decides every action; this class
  * only draws and sends. It asks for a fresh view every {@link #REFRESH_TICKS} ticks while it is open.
@@ -54,8 +54,12 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
 
     enum Page { MAIN, RENAME, DISMISS, CAMP, BREAK, STANDING }
     private static final int MAP_SIZE = 64;
-    /** The camp's palette index: blue, so it differs from the board's first territory (red). */
-    private static final int CAMP_COLOUR = 1;
+    /** The map shrinks to this before it makes way for the list; below it the map block is left out. */
+    private static final int MIN_MAP_SIZE = 40;
+    /** The list keeps at least this many rows (fewer when there are fewer guards) before the map block takes room. */
+    private static final int MIN_LIST_ROWS = 3;
+    /** The camp's palette index: the camp blue, which the Garrison Orders scroll draws too. */
+    private static final int CAMP_COLOUR = TerritoryColours.CAMP_INDEX;
 
     private PersonalView view;
     private UUID selected;
@@ -147,8 +151,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
      * The map of the player's dimension on the left (camp area and posts, the player, the loaded personal guards) and the
      * camp's state and the hint on its right. A guard marker selects that guard's row. Returns the y below it.
      */
-    int buildMapSlot(int x, int y, int w) {
-        int size = Math.min(MAP_SIZE, w / 3);
+    int buildMapSlot(int x, int y, int w, int size, boolean withHint) {
         var model = PersonalMapModel.of(view, Component.translatable(K + "map_camp_name").getString());
         List<TerritoryEntry> entries = model.camp().map(t -> List.of(new TerritoryEntry(t, "", false, TerritoryStatus.NONE))).orElse(List.of());
         List<TerritoryMapWidget.Marker> markers = new ArrayList<>();
@@ -178,7 +181,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         } else {
             ty = Ui.text(this, tx, ty, tw, Component.translatable(K + "map_no_camp"), Theme.TEXT, 1);
         }
-        ty = Ui.text(this, tx, ty, tw, Component.translatable(K + "camp_hint"), Theme.MUTED, 3);
+        if (withHint) ty = Ui.text(this, tx, ty, tw, Component.translatable(K + "camp_hint"), Theme.MUTED, 3);
         return Math.max(y + size, ty) + 2;
     }
 
@@ -203,7 +206,10 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         if (row != null) select(row);
     }
 
-    /** Help, Set up camp here and Break camp. The server decides; these only grey out what the view already says is refused. */
+    /**
+     * Help, Set up camp here and Break camp in one row (two when the labels do not fit). The server decides;
+     * these only grey out what the view already says is refused.
+     */
     int buildCampButtons(int x, int y, int w) {
         boolean hasCamp = view.camp().isPresent();
         boolean alive = minecraft != null && minecraft.player != null && minecraft.player.isAlive();
@@ -221,7 +227,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
             page = Page.BREAK;
             rebuildFromTop();
         }, SpriteButton.Variant.RED, Component.translatable(K + "camp_break_tip")));
-        return grid(x, y, w, cmds);
+        return grid(x, y, w, cmds, true);
     }
 
     /** The guide on its own screen, back to this one (its state stays in this object). An open question closes first. */
@@ -258,14 +264,19 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         footer(fy -> controls(cx, fy, cw, chosen));
         int x = cx;
         int w = cw;
+        boolean none = view.personal().isEmpty() && view.settlementOwned().isEmpty();
+        // A rename, dismiss or camp question replaces the camp block, so the list keeps its rows next to it.
+        boolean block = page == Page.MAIN;
         fixed(() -> {
             int y = contentTop;
-            y = topButtons(x, y, w);
-            // Small windows: the map gives way to one camp line, so the list keeps room for two guards.
-            boolean tight = contentBottom - y - (MAP_SIZE + 2) - 2 * Ui.ROW_PITCH < 2 * ROW_H + ScrollList.HEADER_H + 2;
-            y = tight ? campLine(x, y, w) : buildMapSlot(x, y, w);
-            y = buildCampButtons(x, y, w);
-            if (view.personal().isEmpty() && view.settlementOwned().isEmpty()) {
+            int count = view.personal().size() + view.settlementOwned().size();
+            // The list keeps a header and up to MIN_LIST_ROWS compact rows before the map block takes room.
+            int listMin = none ? 0 : ScrollList.HEADER_H + Math.min(count, MIN_LIST_ROWS) * ROW_H_COMPACT;
+            if (block) {
+                y = topButtons(x, y, w);
+                y = campBlock(x, y, w, listMin);
+            }
+            if (none) {
                 y = Ui.text(this, x, y + 2, w, header(), personalColour(), 2);
                 Ui.text(this, x, y, w, Component.translatable(K + "empty"), Theme.MUTED);
                 return;
@@ -279,8 +290,16 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         return Component.translatable(K + "header_personal", view.personalCount(), view.personalCap()).withStyle(ChatFormatting.BOLD);
     }
 
-    private int personalColour() {
-        return view.personalCount() > view.personalCap() ? Theme.NEGATIVE : Theme.TEXT;
+    /**
+     * The button row and, when the list keeps its {@code listMin} px, the map with the camp state. The map shrinks first
+     * (and loses its hint line), then gives way to one camp line; the buttons always stay. Returns the y below.
+     */
+    private int campBlock(int x, int y, int w, int listMin) {
+        y = buildCampButtons(x, y, w);
+        int room = contentBottom - y - listMin - 2;
+        int size = Math.min(Math.min(MAP_SIZE, w / 3), room);
+        if (size < MIN_MAP_SIZE) return campLine(x, y, w);
+        return buildMapSlot(x, y, w, size, size >= MAP_SIZE);
     }
 
     /**
@@ -299,6 +318,10 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
             page = Page.STANDING;
             rebuildFromTop();
         })));
+    }
+
+    private int personalColour() {
+        return view.personalCount() > view.personalCap() ? Theme.NEGATIVE : Theme.TEXT;
     }
 
     /** The Standing page: the shared panel without the activity log; the rank is confirmed at a board. Back returns to the list. */
@@ -342,9 +365,6 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
 
     private void select(PersonalRow r) {
         selected = r.guard();
-        int index = view.personal().indexOf(r) >= 0 ? view.personal().indexOf(r) + 1
-                : view.personal().size() + 2 + view.settlementOwned().indexOf(r);
-        scroll.put("personal", io.github.linusx1402.garrison.client.ListFit.offsetFor(index, scroll.getOrDefault("personal", 0), 2));
         page = Page.MAIN;
         followFor = null;
         rebuildFromTop();
@@ -465,8 +485,30 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         return grid(x, y, w, cmds);
     }
 
-    /** Buttons in 3 columns when the labels fit, else 2 or 1; each row is as high as a button. */
     private int grid(int x, int y, int w, List<Cmd> cmds) {
+        return grid(x, y, w, cmds, false);
+    }
+
+    /**
+     * Buttons in 3 columns when the labels fit, else 2 or 1; each row is as high as a button. With {@code flow}, buttons
+     * sized to their labels share one row when they all fit (spare width spread evenly), as {@link Ui#buttons} does.
+     */
+    private int grid(int x, int y, int w, List<Cmd> cmds, boolean flow) {
+        if (flow) {
+            int total = 2 * (cmds.size() - 1);
+            for (Cmd c : cmds) total += Ui.widthFor(font, c.label());
+            if (total <= w) {
+                int spare = (w - total) / cmds.size();
+                int bx = x;
+                for (int i = 0; i < cmds.size(); i++) {
+                    Cmd c = cmds.get(i);
+                    int width = i == cmds.size() - 1 ? x + w - bx : Ui.widthFor(font, c.label()) + spare;
+                    place(c, bx, y, width);
+                    bx += width + 2;
+                }
+                return y + Ui.ROW_PITCH;
+            }
+        }
         int widest = 0;
         for (Cmd c : cmds) widest = Math.max(widest, font.width(c.label()) + 12);
         int cols = Math.max(1, Math.min(3, Math.min(cmds.size(), (w + 2) / (widest + 2))));
@@ -475,14 +517,17 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
             Cmd c = cmds.get(i);
             int col = i % cols;
             int width = col == cols - 1 ? w - col * (bw + 2) : bw;
-            SpriteButton b = new SpriteButton(font, x + col * (bw + 2), y + (i / cols) * Ui.ROW_PITCH, width, Ui.BUTTON_H, c.label(),
-                    c.variant(), btn -> c.run().run());
-            b.active = c.enabled();
-            if (!c.enabled()) b.whyNot(c.why());
-            else if (c.tip() != null) b.setTooltip(Tooltip.create(c.tip()));
-            add(b);
+            place(c, x + col * (bw + 2), y + (i / cols) * Ui.ROW_PITCH, width);
         }
         return y + ((cmds.size() + cols - 1) / cols) * Ui.ROW_PITCH;
+    }
+
+    private void place(Cmd c, int bx, int by, int width) {
+        SpriteButton b = new SpriteButton(font, bx, by, width, Ui.BUTTON_H, c.label(), c.variant(), btn -> c.run().run());
+        b.active = c.enabled();
+        if (!c.enabled()) b.whyNot(c.why());
+        else if (c.tip() != null) b.setTooltip(Tooltip.create(c.tip()));
+        add(b);
     }
 
     private int rename(int x, int y, int w, PersonalRow sel) {

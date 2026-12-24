@@ -119,7 +119,7 @@ final class ScrollList {
         return Math.max(0, i);
     }
 
-    private int offset() {
+    int offset() {
         return Math.max(0, Math.min(maxOffset(), offsets.getOrDefault(key, 0)));
     }
 
@@ -135,7 +135,33 @@ final class ScrollList {
         else offsets.put(key, before);
     }
 
+    /**
+     * Scrolls the selected row into view when the selection is not the one the last build saw (a click on a map marker,
+     * a view that arrived with another guard chosen), and only then, so the player's own scrolling is left alone.
+     */
+    void revealSelection() {
+        int sel = -1;
+        for (int i = 0; i < rows.size(); i++) if (rows.get(i).selected()) sel = i;
+        String seen = key + "#selected";
+        int before = offsets.getOrDefault(seen, -1);
+        offsets.put(seen, sel);
+        if (sel < 0 || sel == before) return;
+        int off = offset();
+        if (sel < off) offsets.put(key, sel);
+        else if (sel >= off + visibleFrom(off)) {
+            // The first offset from which the selected row is the last one that fits (rows differ in height).
+            int used = rows.get(sel).height(rowH);
+            int first = sel;
+            while (first > 0 && used + rows.get(first - 1).height(rowH) <= h) {
+                used += rows.get(first - 1).height(rowH);
+                first--;
+            }
+            offsets.put(key, first);
+        }
+    }
+
     void build(Host host) {
+        revealSelection();
         int offset = offset();
         offsets.put(key, offset);
         boolean scrollable = maxOffset() > 0;

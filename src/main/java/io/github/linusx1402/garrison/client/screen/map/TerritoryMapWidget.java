@@ -665,7 +665,11 @@ public final class TerritoryMapWidget extends AbstractWidget {
                     case RectArea r -> Component.translatable(K + "tip.rect", r.sizeX(), r.sizeY(), r.sizeZ());
                     case CircleArea c -> Component.translatable(K + "tip.circle", c.radius(), c.maxY() - c.minY() + 1);
                 };
-                return withWarnings(List.of(Component.literal(t.name()), Component.literal(DisplayNames.area(entry.name(), n)), what),
+                // The camp's one area carries the camp label as its name: say it once, not twice.
+                String areaName = DisplayNames.area(entry.name(), n);
+                List<Component> lines = areaName.equals(t.name()) ? List.of(Component.literal(t.name()), what)
+                        : List.of(Component.literal(t.name()), Component.literal(areaName), what);
+                return withWarnings(lines,
                         null, territories.get(i).status().stuckAt(entry.id()), beyondLine(territories.get(i).status(), entry.id()));
             }
         }
