@@ -759,6 +759,7 @@
   "screen.guardvillagersgarrison.guard.title": "Guard",
   "screen.guardvillagersgarrison.guard.readonly": "You can look, but not change this guard's gear.",
   "screen.guardvillagersgarrison.guard.readonly_tip": "Only a personal guard's owner, and the owners and trusted players of a settlement, can change that guard's gear.",
+  "screen.guardvillagersgarrison.guard.readonly_short": "Read only",
   "guardvillagersgarrison.configuration.duty.guardRepairThreshold": "Guard repair below (fraction)",
   "guardvillagersgarrison.configuration.duty.guardRepairAmount": "Guard repair amount (fraction)",
   "guardvillagersgarrison.configuration.duty.guardRepairRange": "Grindstone search range",

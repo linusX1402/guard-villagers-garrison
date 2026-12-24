@@ -30,12 +30,23 @@ import net.neoforged.neoforge.client.network.ClientPacketDistributor;
  * this is only the look). The card column scrolls when its content is taller than the room.
  */
 public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implements Host {
-    private static final int LEFT = 178;
+    private static final int LEFT = 174;
+    private static final int FULL_W = 360;
+    private static final int WINDOW_MARGIN = 8;
     private static final int STRIP = 12;
     private static final int SCROLL_STEP = 18;
     private static final int STATUS_H = 20;
+    // Preview box, relative to the panel: armour column ends at x 24 (+1 frame), hand slots start at x 152 (-1 frame);
+    // y runs from the first gear slot (31) down; the note line sits under it, above the inventory label (y 106).
+    private static final int PREVIEW_W = 64;
+    private static final int PREVIEW_H = 54;
+    private static final int PREVIEW_X = 25 + (151 - 25 - PREVIEW_W) / 2;
+    private static final int PREVIEW_Y = GuardMenu.GEAR_Y;
     private static final int IMAGE_H = GuardMenu.INV_Y + 76 + 8;
 
+    /** Panel width: 360, or less in a narrow window; set in {@link #init()} (imageWidth is final). */
+    private int pw = FULL_W;
+    private boolean shownEditable;
     private GuardOrdersSnapshot snapshot;
     private final GuardPanel.State state = new GuardPanel.State();
     private Component status = Component.empty();
@@ -52,7 +63,7 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
     private final List<List<AbstractWidget>> groups = new ArrayList<>();
 
     public GuardScreen(GuardMenu menu, Inventory inventory, Component title) {
-        super(menu, inventory, title, 360, IMAGE_H);
+        super(menu, inventory, title, FULL_W, IMAGE_H);
         this.snapshot = menu.snapshot();
     }
 
@@ -83,12 +94,16 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
     @Override
     protected void init() {
         // imageWidth is final in the superclass; the panel is as wide as the window allows up to 360.
+        pw = Math.min(FULL_W, width - WINDOW_MARGIN);
         super.init();
+        leftPos = (width - pw) / 2;
+        updateSlotWidgets();
+        shownEditable = editable();
         content.clear();
         fixedWidgets.clear();
         footerPending.clear();
         groups.clear();
-        int px = leftPos, py = topPos, pw = imageWidth;
+        int px = leftPos, py = topPos;
         cardX = px + LEFT;
         cardW = pw - LEFT - 8 - STRIP;
         int closeSize = Theme.CLOSE_SIZE;
@@ -99,13 +114,17 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
         int titleX = px + Theme.BANNER_X + Theme.BANNER_W + 8;
         addRenderableWidget(new InkText(font, titleX, barY + (Theme.TITLE_BAR_H - 8) / 2 + 1, closeX - 4 - titleX, title, Theme.TITLE).shadow(true).maxLines(1));
 
-        // Left column: label for the inventory, and the read-only note between the armour and the hand slots.
+        // Left column: the 3D guard between the armour column and the hand slots, the read-only note under it, and the
+        // label for the inventory.
         addRenderableWidget(new InkText(font, px + GuardMenu.INV_X, py + GuardMenu.INV_Y - 11, 120,
                 Component.translatable("container.inventory"), Theme.TEXT).maxLines(1));
-        if (!editable()) {
-            InkText hint = new InkText(font, px + GuardMenu.GEAR_X + 26, py + GuardMenu.GEAR_Y, 112,
-                    Component.translatable("screen.guardvillagersgarrison.guard.readonly"), Theme.MUTED).maxLines(5);
-            hint.setTooltip(Tooltip.create(Component.translatable("screen.guardvillagersgarrison.guard.readonly_tip")));
+        int previewX = px + PREVIEW_X;
+        addRenderableWidget(new GuardPreviewWidget(previewX, py + PREVIEW_Y, PREVIEW_W, PREVIEW_H, snapshot.guard()));
+        if (!shownEditable) {
+            InkText hint = new InkText(font, previewX - 20, py + PREVIEW_Y + PREVIEW_H + 3, PREVIEW_W + 40,
+                    Component.translatable("screen.guardvillagersgarrison.guard.readonly_short"), Theme.MUTED).maxLines(1);
+            hint.setTooltip(Tooltip.create(Component.translatable("screen.guardvillagersgarrison.guard.readonly")
+                    .append("\n").append(Component.translatable("screen.guardvillagersgarrison.guard.readonly_tip"))));
             addRenderableWidget(hint);
         }
 
@@ -140,7 +159,7 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
         }
         if (max > 0) {
             int size = STRIP - 2;
-            int sx = leftPos + imageWidth - 8 - size;
+            int sx = leftPos + pw - 8 - size;
             IconButton up = new IconButton(IconButton.Kind.SCROLL_UP, sx, contentTop, size,
                     Component.translatable("screen.guardvillagersgarrison.scroll_up"), b -> scrollContent(-SCROLL_STEP));
             up.active = contentScroll > 0;
@@ -159,7 +178,7 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
 
     @Override
     public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
-        if (scrollY != 0 && x >= cardX && x < leftPos + imageWidth && y >= contentTop && y < contentBottom) {
+        if (scrollY != 0 && x >= cardX && x < leftPos + pw && y >= contentTop && y < contentBottom) {
             scrollContent(scrollY > 0 ? -SCROLL_STEP : SCROLL_STEP);
             return true;
         }
@@ -171,9 +190,9 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics) {
         super.extractBackground(graphics);
-        graphics.blitSprite(GuiPipeline.TEXTURED, Theme.PANEL, leftPos, topPos, imageWidth, imageHeight);
+        graphics.blitSprite(GuiPipeline.TEXTURED, Theme.PANEL, leftPos, topPos, pw, imageHeight);
         graphics.blitSprite(GuiPipeline.TEXTURED, Theme.TITLE_BAR, leftPos + Theme.PANEL_BORDER - 1, topPos + Theme.TITLE_BAR_Y,
-                imageWidth - 2 * (Theme.PANEL_BORDER - 1), Theme.TITLE_BAR_H);
+                pw - 2 * (Theme.PANEL_BORDER - 1), Theme.TITLE_BAR_H);
         graphics.blitSprite(GuiPipeline.TEXTURED, Theme.BANNER, leftPos + Theme.BANNER_X, topPos + Theme.BANNER_Y, Theme.BANNER_W, Theme.BANNER_H);
         for (Slot slot : menu.slots) {
             int sx = leftPos + slot.x, sy = topPos + slot.y;
@@ -190,13 +209,30 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
     @Override
     public void extractContents(GuiGraphicsExtractor graphics) {
         super.extractContents(graphics);
-        if (editable()) return;
+        if (shownEditable) return;
         for (int i = 0; i < GuardMenu.GEAR_SLOTS; i++) {
             Slot slot = menu.slots.get(i);
             int sx = leftPos + slot.x, sy = topPos + slot.y;
             graphics.fill(sx, sy, sx + 16, sy + 16, 0x90808080);
             graphics.blitSprite(GuiPipeline.TEXTURED, Theme.LOCK, sx + 8, sy + 8, 9, 9);
         }
+    }
+
+    @Override
+    protected boolean hasClickedOutside(double mx, double my) {
+        return mx < leftPos || my < topPos || mx >= leftPos + pw || my >= topPos + imageHeight;
+    }
+
+    /** Live edit access (S4): a recruit or a trust change while the screen is open unlocks or locks the slots. */
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        if (editable() != shownEditable) rebuild();
+    }
+
+    @Override
+    public boolean showsGuardPreview() {
+        return false; // this screen draws the 3D guard itself, in the left part
     }
 
     @Override

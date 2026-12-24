@@ -373,7 +373,7 @@ final class GuardPanel {
 
     private static int header(Host host, int x, int y, int w, GuardEntry guard, List<TerritoryEntry> territories) {
         boolean wide = w >= PREVIEW_MIN_COLUMN;
-        boolean preview = wide || w >= PREVIEW_NARROW_COLUMN && net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScaledHeight() >= PREVIEW_NARROW_GUI_H;
+        boolean preview = host.showsGuardPreview() && (wide || w >= PREVIEW_NARROW_COLUMN && net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScaledHeight() >= PREVIEW_NARROW_GUI_H);
         int pw = wide ? PREVIEW_W : PREVIEW_NARROW_W;
         int top = wide ? y : y + 2; // the narrow board preview gets a small gap under the header band
         int end = headerText(host, x, y, preview ? w - pw - PREVIEW_GAP : w, guard, territories);
