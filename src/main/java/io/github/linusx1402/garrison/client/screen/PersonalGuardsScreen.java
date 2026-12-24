@@ -52,7 +52,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     private static final int ROW_H_COMPACT = 23;
     private int rowH = ROW_H;
 
-    enum Page { MAIN, RENAME, DISMISS, CAMP, BREAK, STANDING }
+    enum Page { MAIN, RENAME, DISMISS, CAMP, BREAK, STANDING, MULTI_DISMISS }
     private static final int MAP_SIZE = 64;
     /** The map shrinks to this before it makes way for the list; below it the map block is left out. */
     private static final int MIN_MAP_SIZE = 40;
@@ -62,7 +62,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     private static final int CAMP_COLOUR = TerritoryColours.CAMP_INDEX;
 
     private PersonalView view;
-    private UUID selected;
+    private final GuardSelection selection = new GuardSelection();
     private Page page = Page.MAIN;
     private String name = "";
     /** Optimistic Follow/Unfollow swap: the row object that was showing when the card was clicked. */
@@ -89,11 +89,10 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     void refresh(PersonalView fresh) {
         if (fresh.equals(view)) return;
         view = fresh;
-        boolean lost = selected != null && selectedRow() == null;
-        if (lost) {
-            selected = null;
-            page = Page.MAIN;
-        }
+        boolean hadSelection = selection.focus() != null;
+        selection.retain(listedIds());
+        boolean lost = hadSelection && selection.focus() == null;
+        if (lost || (page == Page.MULTI_DISMISS && !selection.isMulti())) page = Page.MAIN;
         if (page == Page.BREAK && fresh.camp().isEmpty()) page = Page.MAIN;
         if (page == Page.RENAME && !lost) return;
         rebuild();
@@ -133,6 +132,11 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
             rebuildFromTop();
             return true;
         }
+        if (event.isEscape() && selection.isMulti()) {
+            selection.collapse();
+            rebuildFromTop();
+            return true;
+        }
         return super.keyPressed(event);
     }
 
@@ -158,7 +162,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         for (PersonalMapModel.GuardMarker m : model.guards()) {
             PersonalRow r = m.row();
             markers.add(new TerritoryMapWidget.Marker(m.guard(), m.x(), m.z(), List.of(displayName(r, m.number()), stateLine(r)),
-                    m.guard().equals(selected)));
+                    selection.contains(m.guard())));
         }
         add(new TerritoryMapWidget(font, x, y, size, terrain, mapZoom, entries, entries.isEmpty() ? -1 : 0,
                 new BlockPos(model.centreX(), 64, model.centreZ()))
@@ -360,11 +364,11 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         if (!r.loaded()) tooltip.add(Component.translatable(G + "not_loaded"));
         boolean noDuty = r.role() == GuardRole.UNASSIGNED || r.role() == GuardRole.HOME;
         return new ScrollList.Row(rowH < ROW_H ? List.of(name, state) : List.of(name, state, where), tooltip, noDuty ? null : Ui.roleIcon(r.role()), null, badge,
-                r.guard().equals(selected), () -> select(r), 0, null, !r.loaded());
+                selection.contains(r.guard()), () -> select(r), 0, null, !r.loaded());
     }
 
     private void select(PersonalRow r) {
-        selected = r.guard();
+        selection.click(r.guard(), minecraft != null && minecraft.hasShiftDown());
         page = Page.MAIN;
         followFor = null;
         rebuildFromTop();
@@ -391,16 +395,28 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     }
 
     private PersonalRow selectedRow() {
-        if (selected == null) return null;
-        for (PersonalRow r : view.personal()) if (r.guard().equals(selected)) return r;
-        for (PersonalRow r : view.settlementOwned()) if (r.guard().equals(selected)) return r;
+        return rowOf(selection.focus());
+    }
+
+    private PersonalRow rowOf(UUID id) {
+        if (id == null) return null;
+        for (PersonalRow r : view.personal()) if (r.guard().equals(id)) return r;
+        for (PersonalRow r : view.settlementOwned()) if (r.guard().equals(id)) return r;
         return null;
+    }
+
+    private java.util.Set<UUID> listedIds() {
+        java.util.Set<UUID> ids = new java.util.HashSet<>();
+        for (PersonalRow r : view.personal()) ids.add(r.guard());
+        for (PersonalRow r : view.settlementOwned()) ids.add(r.guard());
+        return ids;
     }
 
     // ---- the controls of the selected guard (pinned at the bottom) -------------------------------------------------
 
     private int controls(int x, int y, int w, PersonalRow sel) {
         if (page == Page.BREAK) return breakConfirm(x, y + 2, w);
+        if (selection.isMulti() && (page == Page.MAIN || page == Page.MULTI_DISMISS)) return multiControls(x, y + 2, w);
         if (sel == null) return Ui.text(this, x, y + 2, w, Component.translatable(K + "pick"), Theme.MUTED);
         y += 2;
         Component full = sel.name().isEmpty() ? Component.translatable("entity.guardvillagers.guard") : Component.literal(sel.name());
@@ -412,6 +428,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
             case CAMP -> camp(x, y, w, sel);
             case BREAK -> breakConfirm(x, y, w);
             case STANDING -> y; // drawn by buildContent without a selected guard
+            case MULTI_DISMISS -> y; // drawn by multiControls
         };
     }
 
@@ -489,11 +506,15 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         return grid(x, y, w, cmds, false);
     }
 
+    private int grid(int x, int y, int w, List<Cmd> cmds, boolean flow) {
+        return grid(x, y, w, cmds, flow, 3);
+    }
+
     /**
      * Buttons in 3 columns when the labels fit, else 2 or 1; each row is as high as a button. With {@code flow}, buttons
      * sized to their labels share one row when they all fit (spare width spread evenly), as {@link Ui#buttons} does.
      */
-    private int grid(int x, int y, int w, List<Cmd> cmds, boolean flow) {
+    private int grid(int x, int y, int w, List<Cmd> cmds, boolean flow, int maxCols) {
         if (flow) {
             int total = 2 * (cmds.size() - 1);
             for (Cmd c : cmds) total += Ui.widthFor(font, c.label());
@@ -511,7 +532,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         }
         int widest = 0;
         for (Cmd c : cmds) widest = Math.max(widest, font.width(c.label()) + 12);
-        int cols = Math.max(1, Math.min(3, Math.min(cmds.size(), (w + 2) / (widest + 2))));
+        int cols = Math.max(1, Math.min(maxCols, Math.min(cmds.size(), (w + 2) / (widest + 2))));
         int bw = (w - 2 * (cols - 1)) / cols;
         for (int i = 0; i < cmds.size(); i++) {
             Cmd c = cmds.get(i);
@@ -554,7 +575,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         return Ui.buttons(this, x, y, w, List.of(
                 new Ui.Btn(Component.translatable(K + "yes"), b -> {
                     page = Page.MAIN;
-                    selected = null;
+                    selection.clearAll();
                     act(new PersonalAction.Dismiss(sel.guard()));
                     rebuildFromTop();
                 }).variant(SpriteButton.Variant.RED),
@@ -586,6 +607,70 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         }
         cmds.add(new Cmd(Component.translatable(G + "cancel"), true, null, this::back, SpriteButton.Variant.GREY, null));
         return grid(x, y, w, cmds);
+    }
+
+
+    // ---- P6: combined orders for the shift-click selection ---------------------------------------------------------
+
+    private List<PersonalRow> selectedRows() {
+        List<PersonalRow> rows = new ArrayList<>();
+        for (UUID id : selection.ids()) {
+            PersonalRow r = rowOf(id);
+            if (r != null) rows.add(r);
+        }
+        return rows;
+    }
+
+    private void sendMulti(PersonalAction.MultiOrder order, Optional<BlockPos> board) {
+        act(new PersonalAction.Multi(new ArrayList<>(selection.ids()), order, board));
+    }
+
+    /**
+     * "n guards selected" and the orders that can apply to at least one of them; the server checks each guard. Move in needs the
+     * board at hand, Guard camp a camp, Dismiss asks first.
+     */
+    private int multiControls(int x, int y, int w) {
+        List<PersonalRow> rows = selectedRows();
+        if (page == Page.MULTI_DISMISS) {
+            y = Ui.text(this, x, y, w, Component.translatable(K + "multi_dismiss_confirm", rows.size()), Theme.NEGATIVE, 3);
+            return Ui.buttons(this, x, y, w, List.of(
+                    new Ui.Btn(Component.translatable(K + "yes"), b -> {
+                        page = Page.MAIN;
+                        sendMulti(PersonalAction.MultiOrder.DISMISS, Optional.empty());
+                        selection.clearAll();
+                        rebuildFromTop();
+                    }).variant(SpriteButton.Variant.RED),
+                    new Ui.Btn(Component.translatable(K + "no"), b -> back()).variant(SpriteButton.Variant.GREY)));
+        }
+        y = Ui.text(this, x, y, w, Component.translatable(K + "multi_selected", rows.size()).withStyle(ChatFormatting.BOLD), Theme.TEXT, 1);
+        boolean simple = rows.stream().anyMatch(r -> r.kind() == GuardKind.PERSONAL && r.loaded() && r.maySimple());
+        boolean full = rows.stream().anyMatch(r -> r.kind() == GuardKind.PERSONAL && r.loaded() && r.mayFull());
+        boolean followOk = rows.stream().anyMatch(r -> r.kind() == GuardKind.PERSONAL && r.loaded() && r.maySimple()
+                && (r.follow().unfollowOffered() || sameDimension(r)));
+        boolean unfollowOk = rows.stream().anyMatch(r -> r.kind() == GuardKind.PERSONAL && r.loaded() && r.maySimple());
+        boolean outOk = rows.stream().anyMatch(PersonalRow::mayMoveOut);
+        boolean anyLoadedPersonal = rows.stream().anyMatch(r -> r.kind() == GuardKind.PERSONAL && r.loaded());
+        var board = view.nearBoard();
+        boolean room = board.isPresent() && board.get().members() < board.get().cap();
+        Component noOrders = Component.translatable(K + "multi_none");
+        Component moveWhy = board.isEmpty() ? Component.translatable(K + "no_board")
+                : anyLoadedPersonal ? Component.translatable(K + "settlement_full", board.get().members(), board.get().cap()) : noOrders;
+        List<Cmd> cmds = new ArrayList<>();
+        cmds.add(new Cmd("follow", followOk, followOk ? null : Component.translatable(K + "other_dimension"),
+                () -> sendMulti(PersonalAction.MultiOrder.FOLLOW, Optional.empty())));
+        cmds.add(new Cmd("unfollow", unfollowOk, noOrders, () -> sendMulti(PersonalAction.MultiOrder.UNFOLLOW, Optional.empty())));
+        cmds.add(new Cmd("stay", simple, noOrders, () -> sendMulti(PersonalAction.MultiOrder.STAY, Optional.empty())));
+        cmds.add(new Cmd("set_home", simple, noOrders, () -> sendMulti(PersonalAction.MultiOrder.SET_HOME, Optional.empty())));
+        cmds.add(new Cmd("move_in", room && anyLoadedPersonal, moveWhy,
+                () -> sendMulti(PersonalAction.MultiOrder.MOVE_IN, board.map(PersonalView.NearBoard::pos))));
+        cmds.add(new Cmd("move_out", outOk, noOrders, () -> sendMulti(PersonalAction.MultiOrder.MOVE_OUT, Optional.empty())));
+        cmds.add(new Cmd("camp", simple && view.camp().isPresent(), Component.translatable(K + (view.camp().isEmpty() ? "no_camp" : "multi_none")),
+                () -> sendMulti(PersonalAction.MultiOrder.GUARD_CAMP, Optional.empty())));
+        cmds.add(new Cmd("dismiss", full, noOrders, () -> {
+            page = Page.MULTI_DISMISS;
+            rebuildFromTop();
+        }).red());
+        return grid(x, y, w, cmds, false, 4);
     }
 
     private void back() {

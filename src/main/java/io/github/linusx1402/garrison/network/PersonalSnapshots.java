@@ -10,6 +10,7 @@ import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Camp;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardKind;
+import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.RosterEntry;
 import io.github.linusx1402.garrison.model.Settlement;
@@ -85,6 +86,9 @@ public final class PersonalSnapshots {
         String place = duty.territoryId().flatMap(data::territory).map(t -> t.name()).orElse("");
         if (place.isEmpty() && duty.postId().isPresent() && duty.role().isCamp()) {
             place = camp.flatMap(c -> c.post(duty.postId().get())).map(Post::name).orElse("");
+        }
+        if (place.isEmpty() && duty.role() == GuardRole.CAMP_ROUTE) {
+            place = net.minecraft.network.chat.Component.translatable("screen.guardvillagersgarrison.role.camp_route").getString();
         }
         String settlement = Memberships.settlementOf(data, duty).map(s -> data.name(s.id())).orElse("");
         boolean moveOut = kind == GuardKind.SETTLEMENT_OWNED && MoveRules.moveOut(personalSlots, personalCap) == MoveRules.Reason.OK;

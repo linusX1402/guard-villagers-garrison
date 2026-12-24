@@ -523,13 +523,32 @@ class PayloadCodecTest {
                 n % 5 == 0 ? "Oakridge" : "", loaded && n % 5 == 0);
     }
 
-    /** Every personal action round-trips with its fixed tag (0-10); an unknown tag and an overlong name fail to decode. */
+
+    /** P6: the multi-guard order round-trips with and without a board, at the list cap; over the cap or an unknown order fails to decode. */
+    @Test
+    void multiActionRoundTripsAndIsCapped() {
+        PersonalAction.Multi withBoard = new PersonalAction.Multi(List.of(A, B), PersonalAction.MultiOrder.MOVE_IN, Optional.of(new BlockPos(3, 64, -9)));
+        assertEquals(withBoard, roundTrip(PersonalActionPayload.STREAM_CODEC, new PersonalActionPayload(withBoard)).action());
+        PersonalAction.Multi empty = new PersonalAction.Multi(List.of(), PersonalAction.MultiOrder.DISMISS, Optional.empty());
+        assertEquals(empty, roundTrip(PersonalActionPayload.STREAM_CODEC, new PersonalActionPayload(empty)).action());
+        List<UUID> atCap = new ArrayList<>();
+        for (int i = 0; i < NetLimits.MULTI_GUARDS; i++) atCap.add(new UUID(0L, i));
+        PersonalAction.Multi full = new PersonalAction.Multi(atCap, PersonalAction.MultiOrder.STAY, Optional.empty());
+        assertEquals(full, roundTrip(PersonalActionPayload.STREAM_CODEC, new PersonalActionPayload(full)).action());
+        ByteBuf tooMany = Unpooled.buffer();
+        tooMany.writeByte(11);
+        ByteBufCodecs.VAR_INT.encode(tooMany, NetLimits.MULTI_GUARDS + 1);
+        assertThrows(DecoderException.class, () -> PersonalAction.STREAM_CODEC.decode(tooMany));
+    }
+
+    /** Every personal action round-trips with its fixed tag (0-11); an unknown tag and an overlong name fail to decode. */
     @Test
     void personalActionsRoundTripWithTheirTags() {
         List<PersonalAction> actions = List.of(new PersonalAction.Refresh(), new PersonalAction.Follow(A), new PersonalAction.Unfollow(B),
                 new PersonalAction.Stay(A), new PersonalAction.GuardCamp(A, Optional.of(B)), new PersonalAction.MoveIn(B, new BlockPos(3, 64, -9)),
                 new PersonalAction.MoveOut(A), new PersonalAction.Dismiss(B), new PersonalAction.Rename(A, "Rex"), new PersonalAction.RecallAll(),
-                new PersonalAction.FollowAll(true));
+                new PersonalAction.FollowAll(true),
+                new PersonalAction.Multi(List.of(A, B), PersonalAction.MultiOrder.STAY, Optional.empty()));
         for (int tag = 0; tag < actions.size(); tag++) {
             PersonalActionPayload p = new PersonalActionPayload(actions.get(tag));
             assertEquals(p, roundTrip(PersonalActionPayload.STREAM_CODEC, p));
@@ -542,7 +561,7 @@ class PayloadCodecTest {
         PersonalActionPayload noPost = new PersonalActionPayload(new PersonalAction.GuardCamp(A, Optional.empty()));
         assertEquals(noPost, roundTrip(PersonalActionPayload.STREAM_CODEC, noPost));
         ByteBuf unknown = Unpooled.buffer();
-        unknown.writeByte(11);
+        unknown.writeByte(12);
         assertThrows(DecoderException.class, () -> PersonalAction.STREAM_CODEC.decode(unknown));
         ByteBuf longName = Unpooled.buffer();
         longName.writeByte(8);
