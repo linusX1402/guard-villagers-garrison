@@ -41,6 +41,11 @@ public final class NamingGameTests {
         Guard guard = GuardEntityType.GUARD.get().create(helper.getLevel(), EntitySpawnReason.COMMAND);
         helper.assertTrue(guard != null, "guard did not spawn");
         guard.snapTo(helper.absoluteVec(new Vec3(1.5, 2, 1.5)));
+        // No player is near the empty test spot, so its chunk would not tick entities; force it and release it afterwards.
+        int cx = guard.blockPosition().getX() >> 4;
+        int cz = guard.blockPosition().getZ() >> 4;
+        helper.getLevel().setChunkForced(cx, cz, true);
+        helper.runAfterDelay(WAIT + 10, () -> helper.getLevel().setChunkForced(cx, cz, false));
         return guard;
     }
 
