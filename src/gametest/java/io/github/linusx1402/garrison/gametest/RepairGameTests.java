@@ -95,6 +95,7 @@ public final class RepairGameTests {
         Zombie zombie = net.minecraft.world.entity.EntityTypes.ZOMBIE.create(a.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         zombie.setPos(guard.getX() + 12, guard.getY(), guard.getZ());
         zombie.setNoAi(true);
+        zombie.setPersistenceRequired();
         a.level.addFreshEntity(zombie);
         a.track(zombie);
         Goal repair = guard.goalSelector.getAvailableGoals().stream().map(g -> g.getGoal())

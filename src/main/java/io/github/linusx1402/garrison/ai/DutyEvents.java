@@ -27,8 +27,12 @@ public final class DutyEvents {
     @SubscribeEvent
     static void onJoin(EntityJoinLevelEvent event) {
         if (event.getLevel().isClientSide() || !(event.getEntity() instanceof Guard guard)) return;
+        // Saved while the base mod's screen was open and never closed (a crash): the guard would load frozen.
+        if (guard.interacting) guard.interacting = false;
         if (guard.goalSelector.getAvailableGoals().stream().anyMatch(g -> g.getGoal() instanceof DutyGoal)) return;
         guard.goalSelector.addGoal(0, new LeashGoal(guard));
+        // Above duty (3), repair (2) and drift (4); it only runs without a target, so combat is never held back.
+        guard.goalSelector.addGoal(1, new ViewerHoldGoal(guard));
         guard.goalSelector.addGoal(3, new DutyGoal(guard));
         // Above the duty mover so a worn-out guard can leave its post for a grindstone; it ends when a target appears.
         guard.goalSelector.addGoal(2, new GuardRepairGoal(guard));
