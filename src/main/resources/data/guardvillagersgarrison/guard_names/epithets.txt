@@ -1,0 +1,180 @@
+# Epithets for guards spawned by garrison buildings. One per line, '#' starts a comment.
+# "the X" lines read "First the X"; single words are bynames: "First Byname". Original list.
+the Grim
+the Lame
+the Younger
+the Elder
+the Quiet
+the Stout
+the Pale
+the Red
+the Black
+the Grey
+the Tall
+the Short
+the Lean
+the Unlucky
+the Patient
+the Wary
+the Hollow
+the Gaunt
+the Hoarse
+the Scarred
+the Wretched
+the Stubborn
+the Dour
+the Sour
+the Cold
+the Late
+the Sly
+the Bold
+the Blunt
+the Cautious
+the Hungry
+the Thin
+the Broad
+the Crooked
+the Mute
+the Loud
+the Steady
+the Sallow
+the Weathered
+the Humble
+the Broken
+the Tireless
+the Hardy
+the Drowned
+the Rook
+the Wolf
+the Hare
+the Fox
+the Heron
+the Stag
+the Badger
+the Boar
+the Hound
+the Hunter
+the Watchman
+the Warden
+the Bastard
+the Tanner
+the Ferryman
+the Miller
+the Smith
+the Thatcher
+the Carter
+the Cooper
+the Reeve
+the Deserter
+the Debtor
+the Penitent
+the Sworn
+the Unsworn
+the Unburied
+the Thrice-Wounded
+the Twice-Hanged
+the Flint
+the Cinder
+the Ash
+the Gall
+the Marsh
+the Moor
+the Fen
+the Ford
+the Hollowed
+the Bent
+the Faithful
+the Grudging
+the Fortunate
+the Footsore
+the Frostbitten
+the Weary
+Crowfoot
+Ironhand
+Ironside
+Redbeard
+Greybeard
+Blackthorn
+Oakenfist
+Stonehand
+Hollowmere
+Mudfoot
+Ashgrove
+Wolfsbane
+Ravenscar
+Fenwalker
+Hardknuckle
+Longstride
+Shortshanks
+Swiftfoot
+Heavyhand
+Whitelock
+Blacklock
+Coldiron
+Bitterwell
+Greyfen
+Dunmoor
+Thornback
+Cragwick
+Marshmoor
+Stagwick
+Harrowgate
+Crookshanks
+Skullcap
+Gallowmere
+Splitlip
+Torn-Ear
+Oneye
+Halfhand
+Nailfist
+Rustblade
+Bonebreaker
+Wolfsmile
+Hawkeye
+Grimshaw
+Coldharbour
+Ploughfoot
+Mireborn
+Fordham
+Barrowby
+Stormcrow
+Quillon
+Gravelthroat
+Saltwick
+Dreadmoor
+Brackenhurst
+Cinderfield
+Muddyford
+Hargrave
+Blackwell
+Ashdown
+Oldcastle
+Thistledown
+Lowmoor
+Crowhurst
+Sourbrook
+Windgall
+Hollowpike
+Spearwright
+Shieldbreaker
+Barleymow
+Saddlesore
+Candlewick
+Ratcatcher
+Kettleblack
+Tinderbox
+Bellringer
+Mossback
+Whetstone
+Gravedigger
+Rookwood
+Boneyard
+Pitchfork
+Bramblewick
+Hobnail
+Coldspring
+Greymantle
+Flintlock
+Wetherby
+Sallowfield
+Dunstable

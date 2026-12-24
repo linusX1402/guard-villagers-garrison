@@ -140,4 +140,45 @@ class CellOutlineTest {
             }
         }
     }
+
+    private static Scene drawLifted(LongSet cells, java.util.function.LongToIntFunction lifts) {
+        Scene scene = new Scene();
+        CellOutline.draw(cells, lifts, scene, 1, 2, 0);
+        return scene;
+    }
+
+    @Test
+    void liftedCellsDrawAboveTheirBlockTop() {
+        Scene s = drawLifted(cells(64, 3, 3), c -> 2);
+        assertEquals(4, s.lines().size());
+        for (Scene.Line l : s.lines()) assertEquals(64 + 2 / 16.0 + 0.02, l.y1(), 1e-9);
+        assertEquals(64 + 2 / 16.0 + 0.02, s.quads().get(0).c()[1], 1e-9);
+    }
+
+    @Test
+    void differentLiftsGetABorderBetweenThem() {
+        LongSet two = cells(64, 0, 0, 1, 0);
+        Scene s = drawLifted(two, c -> BlockPos.getX(c) == 0 ? 2 : 0);
+        assertEquals(8, s.lines().size());
+        assertEquals(2, s.quads().size());
+        Set<List<Double>> l = lines(s);
+        assertTrue(l.contains(List.of(1.0, 64 + 2 / 16.0 + 0.02, 0.0, 1.0, 64 + 2 / 16.0 + 0.02, 1.0)));
+        assertTrue(l.contains(List.of(1.0, 64.02, 0.0, 1.0, 64.02, 1.0)));
+    }
+
+    @Test
+    void equalLiftsMergeLikeBefore() {
+        Scene s = drawLifted(cells(64, 0, 0, 1, 0, 2, 0), c -> 4);
+        assertEquals(8, s.lines().size());
+        assertEquals(1, s.quads().size());
+    }
+
+    @Test
+    void liftRule() {
+        assertEquals(2, StandableCache.liftSixteenths(true, 1, 0));
+        assertEquals(14, StandableCache.liftSixteenths(true, 7, 0));
+        assertEquals(1, StandableCache.liftSixteenths(false, 0, 1 / 16.0));
+        assertEquals(0, StandableCache.liftSixteenths(false, 0, 0));
+        assertEquals(15, StandableCache.liftSixteenths(false, 0, 1.0));
+    }
 }

@@ -192,7 +192,7 @@ public final class PreviewScenes {
             cells.clear();
             full = light;
         } else {
-            CellOutline.draw(cells, full, line, fill, 0);
+            CellOutline.draw(cells, StandableCache.INSTANCE::liftOf, full, line, fill, 0);
             for (Area area : missing) PreviewBuilder.outline(full, area, line);
         }
         PreviewBuilder.postsAndRoutes(full, t, line, fill, px, py, pz);
@@ -221,7 +221,7 @@ public final class PreviewScenes {
         Scene scene = new Scene();
         LongOpenHashSet cells = new LongOpenHashSet();
         StandableCache.Status status = StandableCache.INSTANCE.cells(area, cells, FRAME_CELLS);
-        if (status != StandableCache.Status.TOO_MANY) CellOutline.draw(cells, scene, line, fill, lift);
+        if (status != StandableCache.Status.TOO_MANY) CellOutline.draw(cells, StandableCache.INSTANCE::liftOf, scene, line, fill, lift);
         PreviewBuilder.outline(scene, area, line);
         return scene;
     }

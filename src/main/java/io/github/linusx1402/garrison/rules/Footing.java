@@ -6,6 +6,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
@@ -14,6 +16,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  */
 public final class Footing {
     private static final double EPS = 1e-4;
+    private static final double THIN_TOP = 2.0 / 16.0;
     private static final double INSET = 1.0 / 16.0;
 
     private Footing() {}
@@ -40,10 +43,54 @@ public final class Footing {
                 shape.min(Direction.Axis.Z), shape.max(Direction.Axis.Z), shape.max(Direction.Axis.Y));
     }
 
+    /**
+     * The spot an aimed-at block means: the block itself when a guard can stand in it (snow layers, grass, flowers, ferns,
+     * carpets and other replaceable or very thin blocks; the lower half for double plants), else the block above it.
+     */
+    public static BlockPos spotFor(BlockGetter level, BlockPos aimed) {
+        BlockState state = level.getBlockState(aimed);
+        if (!isSpotBlock(level, aimed, state)) return aimed.above();
+        if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)
+                && state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER
+                && isSpotBlock(level, aimed.below(), level.getBlockState(aimed.below()))) {
+            return aimed.below();
+        }
+        return aimed;
+    }
+
+    /** The aimed block with the upper half of a double plant replaced by its lower half; used to find existing spots. */
+    public static BlockPos lowerHalf(BlockGetter level, BlockPos aimed) {
+        BlockState state = level.getBlockState(aimed);
+        return state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)
+                && state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER
+                && level.getBlockState(aimed.below()).is(state.getBlock()) ? aimed.below() : aimed;
+    }
+
     public static boolean hasHeadroom(BlockGetter level, BlockPos spot) {
+        BlockState state = level.getBlockState(spot);
+        if (!isSpotBlock(level, spot, state)) return false;
         BlockPos above = spot.above();
-        return level.getBlockState(spot).getCollisionShape(level, spot).isEmpty()
-                && level.getBlockState(above).getCollisionShape(level, above).isEmpty();
+        if (!level.getBlockState(above).getCollisionShape(level, above).isEmpty()) return false;
+        // Standing on a snow layer or carpet lifts the guard, so the block two above must be free as well.
+        if (collisionTop(level, spot, state) > EPS) {
+            BlockPos two = spot.above(2);
+            return level.getBlockState(two).getCollisionShape(level, two).isEmpty();
+        }
+        return true;
+    }
+
+    /** A block a guard may stand in: no collision, or a replaceable (snow, grass...) or very thin (carpet) one. */
+    private static boolean isSpotBlock(BlockGetter level, BlockPos pos, BlockState state) {
+        if (!state.getFluidState().isEmpty()) return false;
+        double top = collisionTop(level, pos, state);
+        if (top <= EPS) return true;
+        if (top >= 0.75 - EPS) return false;
+        return state.canBeReplaced() || top <= THIN_TOP + EPS;
+    }
+
+    private static double collisionTop(BlockGetter level, BlockPos pos, BlockState state) {
+        VoxelShape shape = state.getCollisionShape(level, pos);
+        return shape.isEmpty() ? 0 : shape.max(Direction.Axis.Y);
     }
 
     /** Pure geometry: a footprint covering at least 1/16..15/16 on both axes and a top between 0.75 and 1. */

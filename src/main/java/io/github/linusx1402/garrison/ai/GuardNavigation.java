@@ -42,6 +42,11 @@ public class GuardNavigation extends Guard.GuardGroundPathNavigation {
     /** An enemy this close (squared) explains standing still: the guard is fighting, not stuck. */
     static final double FIGHT_DISTANCE_SQR = 3.5 * 3.5;
 
+    /** Blocks per tick a guard is nudged towards the centre of a ladder column while it climbs down. */
+    static final double CENTRE_STEP = 0.06;
+    /** Blocks per tick a guard is nudged off the ladder sideways, at the foot or on a landing. */
+    static final double STEP_OFF_STEP = 0.1;
+
     private final Guard guard;
     private @Nullable BlockPos goal;
     private @Nullable Entity followed;
@@ -119,11 +124,59 @@ public class GuardNavigation extends Guard.GuardGroundPathNavigation {
         int before = path == null ? 0 : path.getNextNodeIndex();
         super.tick();
         holdLadderNode(before);
-        if (path == null || isDone() || !mob.onClimbable()) return;
+        if (path == null || isDone()) return;
         Vec3i next = path.getNextNodePos();
+        if (goesDownLadder(next)) {
+            slideDown(next);
+            return;
+        }
+        if (!mob.onClimbable()) return;
+        if (leavesLadderSideways(next)) {
+            nudgeTowards(next, STEP_OFF_STEP);
+            return;
+        }
         if (next.getY() <= mob.getY()) return;
         mob.getJumpControl().jump();
         if (next.getX() == mob.getBlockX() && next.getZ() == mob.getBlockZ()) leanOnWall(next);
+    }
+
+    /** The guard is in the column of a ladder that the path follows down from here (or about to drop into it). */
+    private boolean goesDownLadder(Vec3i next) {
+        if (next.getX() != mob.getBlockX() || next.getZ() != mob.getBlockZ()) return false;
+        if (!mob.level().getBlockState(new BlockPos(next.getX(), next.getY(), next.getZ())).is(BlockTags.CLIMBABLE)) return false;
+        if (next.getY() + 0.05 < mob.getY()) return true;
+        int index = path.getNextNodeIndex() + 1;
+        if (!mob.onClimbable() || index >= path.getNodeCount() || mob.getY() > next.getY() + 0.05) return false;
+        Node after = path.getNode(index);
+        return after.x == next.getX() && after.z == next.getZ() && after.y < next.getY();
+    }
+
+    /**
+     * Why: the move control steers a guard on a ladder towards the centre of the node and, with the ladder's own
+     * collision box around it, jumps ("step up") on every tick it is off centre. On a ladder a jump is a climb, and
+     * any brush against the rim of a hole in a floor climbs too: in a loft hole the guard hovered between the top
+     * rungs and the floor for good. Going down a ladder column it is told to stand still and is nudged to the centre
+     * by hand; the ladder lets it slide down.
+     */
+    private void slideDown(Vec3i next) {
+        nudgeTowards(next, CENTRE_STEP);
+    }
+
+    /** On a ladder, with the next node beside it at the same height or lower: the guard walks off the ladder. */
+    private boolean leavesLadderSideways(Vec3i next) {
+        int dx = next.getX() - mob.getBlockX();
+        int dz = next.getZ() - mob.getBlockZ();
+        return (dx != 0 || dz != 0) && Math.abs(dx) <= 1 && Math.abs(dz) <= 1 && next.getY() <= mob.getY() + 0.05
+                && mob.level().getBlockState(new BlockPos(mob.getBlockX(), mob.getBlockY(), mob.getBlockZ())).is(BlockTags.CLIMBABLE);
+    }
+
+    /** Stands the move control down and moves the guard by hand: the move control would jump, which climbs on a ladder. */
+    private void nudgeTowards(Vec3i node, double step) {
+        mob.getMoveControl().setWantedPosition(mob.getX(), mob.getY(), mob.getZ(), speedModifier);
+        double dx = node.getX() + 0.5 - mob.getX();
+        double dz = node.getZ() + 0.5 - mob.getZ();
+        double scale = Math.min(1.0, step / Math.max(1.0E-6, Math.hypot(dx, dz)));
+        mob.setDeltaMovement(dx * scale, mob.getDeltaMovement().y, dz * scale);
     }
 
     /**
