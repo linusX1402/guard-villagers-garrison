@@ -48,7 +48,7 @@ public final class FootingGameTests {
         Identifier spots = Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "footing_replaceable_spots");
         var spotsEnv = event.registerEnvironment(spots);
         event.registerTest(spots, new GarrisonGameTests.LambdaTest(
-                new TestData<>(spotsEnv, Identifier.withDefaultNamespace("empty"), 400, 1, true), FootingGameTests::replaceableSpots));
+                new TestData<>(spotsEnv, Identifier.withDefaultNamespace("empty"), 20_400, 1, true), FootingGameTests::replaceableSpots));
     }
 
     private static void floorRule(GameTestHelper helper) {
@@ -149,27 +149,48 @@ public final class FootingGameTests {
         added = TerritoryService.addPost(player, territory.id(), snow3Blocked, "");
         helper.assertTrue(!added.success(), "server refuses a spot without headroom");
 
-        // Guards walk to a post on snow and one in grass and count as arrived.
-        for (int x = 0; x <= 7; x++) for (int z = 1; z <= 3; z++) helper.setBlock(new BlockPos(x, 1, z), stone);
-        Territory stored = data.territory(territory.id()).orElseThrow();
-        Post[] posts = {stored.posts().get(0), stored.posts().get(1)};
+        // Guards walk to a post on snow and one in grass and count as arrived. They do so in an own force-loaded area: chunk forcing
+        // is a plain on/off flag, so relying on neighbouring tests to keep the test spot ticking is flaky.
+        TickingArea area = new TickingArea(helper);
         Guard[] guards = new Guard[2];
-        for (int i = 0; i < 2; i++) {
-            guards[i] = GuardEntityType.GUARD.get().create(level, EntitySpawnReason.COMMAND);
-            BlockPos start = helper.absolutePos(new BlockPos(1 + 4 * i, 2, 2));
-            guards[i].setPos(start.getX() + 0.5, start.getY(), start.getZ() + 0.5);
-            guards[i].setPersistenceRequired();
-            guards[i].setData(ModAttachments.GUARD_DUTY, GuardDuty.UNASSIGNED.withRole(GuardRole.POST)
-                    .withTerritoryId(Optional.of(stored.id())).withPostId(Optional.of(posts[i].id())));
-            level.addFreshEntity(guards[i]);
-        }
+        Post[] posts = new Post[2];
         helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(area.ready(), "chunks tick"))
+                .thenExecute(() -> {
+                    BlockPos origin = area.centre;
+                    for (int x = 0; x <= 7; x++) {
+                        for (int z = 0; z <= 3; z++) {
+                            level.setBlockAndUpdate(origin.offset(x, -1, z), stone);
+                            for (int y = 0; y <= 3; y++) level.setBlockAndUpdate(origin.offset(x, y, z), air);
+                        }
+                    }
+                    BlockPos snowPos = origin.offset(1, 0, 1);
+                    BlockPos grassPos = origin.offset(5, 0, 1);
+                    level.setBlockAndUpdate(snowPos, Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS, 3));
+                    level.setBlockAndUpdate(grassPos, Blocks.SHORT_GRASS.defaultBlockState());
+                    posts[0] = new Post(UUID.randomUUID(), snowPos);
+                    posts[1] = new Post(UUID.randomUUID(), grassPos);
+                    Settlement arenaSettlement = data.registerSettlement(SettlementKind.BOARD, level.dimension(), origin);
+                    Territory arenaTerritory = Territory.create(UUID.randomUUID(), "Walk", arenaSettlement.id(), player.getUUID())
+                            .withPosts(List.of(posts));
+                    data.putTerritory(arenaTerritory);
+                    for (int i = 0; i < 2; i++) {
+                        guards[i] = GuardEntityType.GUARD.get().create(level, EntitySpawnReason.COMMAND);
+                        BlockPos start = origin.offset(1 + 4 * i, 0, 2);
+                        guards[i].setPos(start.getX() + 0.5, start.getY(), start.getZ() + 0.5);
+                        guards[i].setPersistenceRequired();
+                        guards[i].setData(ModAttachments.GUARD_DUTY, GuardDuty.UNASSIGNED.withRole(GuardRole.POST)
+                                .withTerritoryId(Optional.of(arenaTerritory.id())).withPostId(Optional.of(posts[i].id())));
+                        level.addFreshEntity(guards[i]);
+                    }
+                })
                 .thenWaitUntil(() -> helper.assertTrue(guards[0].blockPosition().equals(posts[0].pos()) && guards[1].blockPosition().equals(posts[1].pos()),
                         "guards reach the snow and grass posts: snow guard at " + guards[0].blockPosition() + " want " + posts[0].pos()
                                 + ", grass guard at " + guards[1].blockPosition() + " want " + posts[1].pos()))
                 .thenExecute(() -> {
                     guards[0].discard();
                     guards[1].discard();
+                    area.release();
                     helper.succeed();
                 });
     }
