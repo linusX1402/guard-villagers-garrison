@@ -128,7 +128,9 @@ public final class UiShotDriver {
                 if (words.length > 1) world = words[1];
                 List<String> named = new ArrayList<>();
                 for (int i = 2; i < words.length; i++) {
-                    if (words[i].startsWith("base=")) {
+                    if (words[i].equals("sizes=fix")) {
+                        fixSizes = true;
+                    } else if (words[i].startsWith("base=")) {
                         String[] xyz = words[i].substring(5).split(",");
                         baseOverride = new BlockPos(Integer.parseInt(xyz[0]), Integer.parseInt(xyz[1]), Integer.parseInt(xyz[2]));
                     } else {
@@ -1697,6 +1699,23 @@ public final class UiShotDriver {
         mc.gui.screen().mouseMoved(gx, gy);
     }
 
+    /** Rests the mouse on the button inside the config screen's option list whose label starts with {@code label}. */
+    private static void hoverInList(Minecraft mc, String label) {
+        for (var child : mc.gui.screen().children()) {
+            if (!(child instanceof net.minecraft.client.gui.components.ContainerObjectSelectionList<?> list)) continue;
+            for (var entry : list.children()) {
+                for (var part : entry.children()) {
+                    if (part instanceof AbstractWidget w && w.getMessage().getString().startsWith(label)) {
+                        setMouse(mc, w.getX() + w.getWidth() / 2.0, w.getY() + w.getHeight() / 2.0);
+                        LOG.info(P + "hover '{}'", w.getMessage().getString());
+                        return;
+                    }
+                }
+            }
+        }
+        throw new IllegalStateException("no button '" + label + "' in the option list");
+    }
+
     private static void hoverW(Minecraft mc, java.util.function.Predicate<AbstractWidget> p, int index) {
         AbstractWidget t = reveal(mc, p, index);
         setMouse(mc, t.getX() + t.getWidth() / 2.0, t.getY() + t.getHeight() / 2.0);
@@ -2684,6 +2703,9 @@ public final class UiShotDriver {
     private static final String GISELA = "Gisela die Weitgereiste";
     private static final String NETHERMANN = "Nethermann";
     private static String[] parts = new String[0];
+    /** Flag word {@code sizes=fix}: the ownall sweep shoots only 640x480@2 and 1280x720@3 (a reshoot of fixed screens). */
+    private static boolean fixSizes;
+    private static final int[][] OWN_FIX = {{640, 480, 2}, {1280, 720, 3}};
     /** {@code base=x,y,z} in the flag file: the world's fixed scene origin (where the first run stood), so a later run that starts elsewhere still finds the board and the guards. */
     private static BlockPos baseOverride;
 
@@ -2696,7 +2718,15 @@ public final class UiShotDriver {
 
     private static void planOwnAll(Minecraft mc) {
         ownNames = true;
-        defaultSizes = OWN1;
+        defaultSizes = fixSizes ? OWN_FIX : OWN1;
+        if (part("T")) {
+            // The disabled "Gameplay settings" button with its tooltip (the mouse rests on it).
+            add("open config screen (tip)", 10, () -> mc.gui.setScreen(garrisonConfigScreen(net.neoforged.fml.ModList.get().getModContainerById(GarrisonMod.MOD_ID).orElseThrow())));
+            until("config screen (tip)", () -> mc.gui.screen() != null && mc.gui.screen().getClass().getName().contains("Config"), () -> {});
+            add("config settle (tip)", 10, () -> {});
+            shoot(mc, "ownall_config_title_gameplay_tip", () -> hoverInList(mc, "Gameplay settings"), 40);
+            add("close config screen (tip)", 10, () -> mc.gui.setScreen(null));
+        }
         if (part("A")) {
             // On the title screen: no world, so the synced config shows its defaults.
             configScreen(mc, "ownall_config_title_top", new String[0]);
@@ -2887,7 +2917,6 @@ public final class UiShotDriver {
             io.github.linusx1402.garrison.ai.GuardDuties.set(ida, ida.getData(ModAttachments.GUARD_DUTY).withCommander(java.util.Optional.empty()).withMembership(member)
                     .withRole(io.github.linusx1402.garrison.model.GuardRole.POST).withTerritoryId(java.util.Optional.of(watch.id()))
                     .withPostId(java.util.Optional.of(watch.posts().get(0).id())));
-            forceStuck(ida, watch.posts().get(0).id());
             Guard owned = found.get(3); // Bruno: owned member of S, recruited from T
             io.github.linusx1402.garrison.ai.GuardDuties.set(owned, owned.getData(ModAttachments.GUARD_DUTY)
                     .withCommander(java.util.Optional.of(sp.getUUID())).withMembership(member.withOrigin(java.util.Optional.of(far.id())))
@@ -2918,6 +2947,17 @@ public final class UiShotDriver {
             LOG.info(P + "members {}, personal guards {}, follow -> {}", data.members(home.id()).size(), data.personalGuards(sp.getUUID()).size(), res);
         }));
         add("settle membership", 40, () -> {});
+        // Stuck is forced only now, after the duties were validated: the first validation of a duty that was just set may repair it,
+        // and a changed target clears the flag (that is why the stuck scenes used to show nothing).
+        add("force stuck", 0, () -> onServer(mc, server -> {
+            var sp = viewer(server, mc);
+            Guard ida = guardNamed(sp, board, "Ida");
+            var home = GarrisonData.get(server).settlementAt(sp.level().dimension(), board).orElseThrow();
+            var watch = GarrisonData.get(server).territoriesOf(home.id()).stream().filter(t -> t.name().equals("Northern Watch")).findFirst().orElseThrow();
+            forceStuck(ida, watch.posts().get(0).id());
+            LOG.info(P + "Ida stuck {}", io.github.linusx1402.garrison.ai.DutyState.of(ida).isStuck());
+        }));
+        add("settle stuck", 20, () -> onServer(mc, server -> LOG.info(P + "Ida still stuck {}", io.github.linusx1402.garrison.ai.DutyState.of(guardNamed(viewer(server, mc), board, "Ida")).isStuck())));
 
         // ---- no rank ----
         own3bState(mc, "reputation 200, 20 emeralds", 200, 20);
@@ -2959,8 +2999,6 @@ public final class UiShotDriver {
         page(mc, "ownall_territories_list", "territories", null, () -> mouseAway(mc), 10);
         territoryScene(mc, "territories_detail_map", "Northern Watch", null, true);
         territoryScene(mc, "territories_detail_bottom", "Northern Watch", null, false);
-        territoryScene(mc, "territories_place_expanded", "Northern Watch", "Gate Yard", false);
-        territoryScene(mc, "territories_place_remove_confirm", "Northern Watch", "Gate Yard", false, LANG + "board.remove");
         territoryScene(mc, "territories_delete_confirm", "Mill Quarter", null, false, LANG + "board.delete");
         territoryScene(mc, "territories_empty_camp", "Empty Camp", null, false);
         // Trust, with a trusted player.
@@ -2999,8 +3037,9 @@ public final class UiShotDriver {
         allGuards(mc, "guards_unloaded_detail_commander", "Ostmark");
         allGuards(mc, "guards_release_page", "Bruno", LANG + "guard.card.release");
         allGuards(mc, "guards_rename_page", "Hanne", LANG + "guard.card.rename");
-        allGuards(mc, "guards_assign_page_personal", "Karl", LANG + "guard.card.assign");
-        allOrders(mc, "guard_orders_personal_assign", "Karl", LANG + "guard.card.assign");
+        // A personal guard gets no Assign card (it has no settlement to serve): the detail must show the other cards only.
+        allGuards(mc, "guards_personal_no_assign", "Karl");
+        allOrders(mc, "guard_orders_personal_no_assign", "Karl");
         allOrders(mc, "guard_orders_owned", "Bruno");
         allOrders(mc, "guard_orders_release_page", "Bruno", LANG + "guard.card.release");
         // Settlement page: the Garrison card, rename, dissolve (Phase 3 text), a long name for real.
@@ -3146,6 +3185,7 @@ public final class UiShotDriver {
         personalScene(mc, "personal_nocamp_map", "Karl");
         personalScene(mc, "personal_camp_set_up", null, new String[] {PK + "camp_set_up"}, 40, null);
         add("settle camp", 20, () -> {});
+        add("no screen", 5, () -> mc.gui.setScreen(null)); // a late personal view may have reopened the screen
         add("the scroll", 15, () -> command(mc, "item replace entity @s weapon.mainhand with guardvillagersgarrison:orders_scroll"));
         // 1. A scroll that draws nothing yet: the hint names the gesture.
         cam(mc, 0, 1, 0, 26, 38);
