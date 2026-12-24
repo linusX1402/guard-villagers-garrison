@@ -62,6 +62,10 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue FOLLOW_HOLD_TIMEOUT_TICKS;
     public static final ModConfigSpec.IntValue MAX_PATROL_SPACING;
     public static final ModConfigSpec.IntValue MAX_PATH_SEARCHES_PER_TICK;
+    public static final ModConfigSpec.DoubleValue GUARD_REPAIR_THRESHOLD;
+    public static final ModConfigSpec.DoubleValue GUARD_REPAIR_AMOUNT;
+    public static final ModConfigSpec.IntValue GUARD_REPAIR_RANGE;
+    public static final ModConfigSpec.IntValue GUARD_REPAIR_COOLDOWN_TICKS;
 
     // Saved data and caches
     public static final ModConfigSpec.IntValue TOMBSTONE_DAYS;
@@ -190,6 +194,14 @@ public final class GarrisonConfig {
         MAX_PATH_SEARCHES_PER_TICK = key(b, "maxPathSearchesPerTick").comment("Path searches of guards on duty per dimension and tick. Guards over the limit try again on the next tick.",
                         "Lower it if many guards slow the server down; they then take a little longer to set out.")
                 .defineInRange("maxPathSearchesPerTick", 6, 1, 64);
+        GUARD_REPAIR_THRESHOLD = key(b, "guardRepairThreshold").comment("Fraction of durability below which a guard walks to a grindstone to repair a weapon or worn armour piece (0.25 = 25%).")
+                .defineInRange("guardRepairThreshold", 0.25, 0.01, 1.0);
+        GUARD_REPAIR_AMOUNT = key(b, "guardRepairAmount").comment("Fraction of an item's maximum durability a grindstone visit restores, per worn-out item (0.25 = 25%). Free.")
+                .defineInRange("guardRepairAmount", 0.25, 0.01, 1.0);
+        GUARD_REPAIR_RANGE = key(b, "guardRepairRange").comment("Distance in blocks within which a guard looks for a grindstone to repair its gear.")
+                .defineInRange("guardRepairRange", 16, 4, 48);
+        GUARD_REPAIR_COOLDOWN_TICKS = key(b, "guardRepairCooldownTicks").comment("Ticks a guard waits after a repair before it visits a grindstone again (20 ticks = 1 second; 6000 = 5 minutes).")
+                .defineInRange("guardRepairCooldownTicks", 6000, 200, 72000);
         b.pop();
 
         enter(b, "data", "Saved data and caches");
