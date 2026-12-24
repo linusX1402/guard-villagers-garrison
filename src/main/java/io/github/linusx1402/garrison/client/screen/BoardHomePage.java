@@ -79,7 +79,7 @@ final class BoardHomePage {
         if (!name.isEmpty()) y = Ui.text(host, ix, y, iw, Component.literal(name).withStyle(ChatFormatting.BOLD));
         y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.kind." + kind), name.isEmpty() ? Theme.TEXT : Theme.MUTED);
         // The coordinates always show. On a short panel the lowest-priority text makes way instead: the next-step
-        // sentence is cut to one line with "…" (tooltip: whole text) and "You are a commander." is dropped (the rank line says it).
+        // sentence wraps (never cut) and "You are a commander." is dropped (the rank line says it).
         boolean shortPanel = host.contentBottom() - top < TALL_PANEL;
         y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.where", centre.getX(), centre.getY(), centre.getZ()), Theme.MUTED);
         y += 2;
@@ -93,12 +93,12 @@ final class BoardHomePage {
             if (!shortPanel) y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.next.commander"));
         } else if (r.mayConfirm()) {
             y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.rank", Component.translatable(K + "rank_ready").withColor(Theme.POSITIVE)));
-            y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.next.ready"), Theme.TEXT, shortPanel ? 1 : 9);
+            y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.next.ready"), Theme.TEXT, 9);
         } else {
             y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.rank", Component.translatable(K + "rank_none")));
             String missing = !r.reputationMet() && !r.serviceMet() ? "both" : !r.reputationMet() ? "reputation" : "service";
             String more = Ui.whole(Math.ceil(r.threshold() - r.reputation()));
-            y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.next." + missing, more), Theme.TEXT, shortPanel ? 1 : 9);
+            y = Ui.text(host, ix, y, iw, Component.translatable(K + "home.next." + missing, more), Theme.TEXT, 9);
         }
         y += INSET_PAD - 2;
         panel.fitHeight(y - top);

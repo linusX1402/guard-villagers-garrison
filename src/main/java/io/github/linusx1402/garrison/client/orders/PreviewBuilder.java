@@ -26,8 +26,8 @@ public final class PreviewBuilder {
     public static final int HIGHLIGHT = 0xFFFFFFFF;
     public static final int HIGHLIGHT_FILL = 0x50FFFFFF;
     /** M4-S3: the camp's own colour, so it never looks like a territory. */
-    public static final int CAMP = 0xFFFF9F43;
-    public static final int CAMP_FILL = 0x28FF9F43;
+    public static final int CAMP = io.github.linusx1402.garrison.client.screen.TerritoryColours.CAMP;
+    public static final int CAMP_FILL = io.github.linusx1402.garrison.client.screen.TerritoryColours.withAlpha(CAMP, 0x28);
 
     /** Shapes farther than this from the player are not drawn. */
     public static final double DRAW_DISTANCE = 96;

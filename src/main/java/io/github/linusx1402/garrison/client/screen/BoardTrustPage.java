@@ -35,7 +35,6 @@ final class BoardTrustPage {
         box.setMaxLength(Limits.NAME_LENGTH);
         box.setHint(Component.translatable(K + "trust_hint"));
         box.setValue(c.trustName);
-        box.setResponder(v -> c.trustName = v);
         box.setEditable(commander);
         host.add(box);
         SpriteButton add = new SpriteButton(host.font(), cx + cw - addW, y, addW, Ui.BUTTON_H, Component.translatable(K + "trust_add"),
@@ -43,7 +42,12 @@ final class BoardTrustPage {
                     c.act(new BoardAction.AddTrust(Limits.clampName(c.trustName)));
                     c.trustName = "";
                 });
-        add.active = commander;
+        // Nothing to add while the field is empty; typing wakes the button up without a rebuild.
+        add.active = commander && !c.trustName.isBlank();
+        box.setResponder(v -> {
+            c.trustName = v;
+            add.active = commander && !v.isBlank();
+        });
         if (!commander) add.whyNot(Component.translatable(K + "trust_need_rank"));
         host.add(add);
         y += Ui.ROW_PITCH + 4;

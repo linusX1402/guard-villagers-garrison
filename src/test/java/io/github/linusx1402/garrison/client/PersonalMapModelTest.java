@@ -51,6 +51,8 @@ class PersonalMapModelTest {
         assertEquals(1, t.areas().size());
         assertEquals(1, t.posts().size());
         assertEquals("Camp", t.name());
+        // The one area carries the camp label, so no tooltip ever shows the internal "Area 1".
+        assertEquals("Camp", io.github.linusx1402.garrison.client.orders.DisplayNames.area(t.areas().get(0).name(), 0));
         assertEquals(100, r.centreX());
         assertEquals(-50, r.centreZ());
         assertTrue(r.campElsewhere().isEmpty());

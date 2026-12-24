@@ -57,7 +57,7 @@ public final class OrdersClient implements ClientListener {
     public static final KeyMapping HEIGHT_KEY =
             new KeyMapping("key." + GarrisonMod.MOD_ID + ".orders_height", InputConstants.KEY_LALT, CATEGORY);
     public static final KeyMapping RENAME_KEY =
-            new KeyMapping("key." + GarrisonMod.MOD_ID + ".orders_rename", InputConstants.KEY_R, CATEGORY);
+            new KeyMapping("key." + GarrisonMod.MOD_ID + ".orders_rename", InputConstants.KEY_K, CATEGORY);
 
     /** How far along the crosshair a block can be picked. The server accepts shapes up to this far from the player. */
     private static final double PICK_RANGE = 64;
@@ -447,7 +447,7 @@ public final class OrdersClient implements ClientListener {
             }
             case CIRCLE -> state.pending() ? Component.translatable(base + "circle_second", state.radius())
                     : Component.translatable(base + "circle_first", state.radius());
-            case POST -> Component.translatable(base + (held.drawsCamp() ? "camp_post" : "post"));
+            case POST -> Component.translatable(base + (held.drawsCamp() ? "camp_post" : "post"), RENAME_KEY.getTranslatedKeyMessage());
             case PATROL -> patrolText(held.active(), eval);
             case REMOVE -> held.drawsCamp() && (eval == null || eval.removal() == null) ? Component.translatable(base + "remove_camp_none")
                     : removalText(held.active(), eval == null ? null : eval.removal());
