@@ -533,9 +533,10 @@ final class GuardPanel {
         // A stray only has the Recruit card: say what it is instead of the general "no orders".
         if (orders == 0 && guard.status().kind() == GuardKind.STRAY) return Ui.text(host, x, y + 2, w, Component.translatable(K + "stray_hint"), Theme.MUTED);
         if (orders == 0) return Ui.text(host, x, y + 2, w, Component.translatable(K + "no_orders"), Theme.MUTED);
-        // An owner without the rank: assigning needs it.
+        // An owner without the rank: assigning needs it; for a settlement guard rename and release too.
         if (!Order.ASSIGN.in(orders) && guard.relation() == GuardEntry.Relation.OWN) {
-            y = Ui.text(host, x, y + 2, w, Component.translatable(K + "simple_only"), Theme.MUTED);
+            String hint = Order.RENAME.in(orders) ? "assign_only" : "simple_only";
+            y = Ui.text(host, x, y + 2, w, Component.translatable(K + hint), Theme.MUTED);
         }
         return y;
     }

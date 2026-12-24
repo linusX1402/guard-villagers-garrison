@@ -202,11 +202,14 @@ public final class CapsAuthorityGameTests {
         a.check(key(GuardOrders.setHome(owner, guard)).equals("ok") && duty(guard).role() == GuardRole.HOME, "home");
         a.check(key(GuardOrders.assign(owner, guard, gate.id(), GuardRole.AREA, Optional.empty())).equals("denied"), "assign denied");
         a.check(key(GuardOrders.rename(owner, guard, "Bob")).equals("ok"), "P1: an owner renames a personal guard without the rank");
-        // P1: release of a personal guard needs no rank either (covered at the end and in PersonalViewGameTests).
+        // P1: release of a personal guard needs no rank either (PersonalViewGameTests dismissWithoutRank); it would end ownership here.
+        // As a member of a settlement the guard is a settlement guard again: rename and release need the rank.
+        a.check(key(Moving.moveIn(owner, guard, a.level, s.center(), s)).equals("ok"), "moved into S, still without the rank");
+        a.check(key(GuardOrders.rename(owner, guard, "Rex")).equals("denied"), "settlement guard: rename denied without the rank");
+        a.check(key(GuardOrders.release(owner, guard)).equals("denied") && duty(guard).owner().equals(Optional.of(owner.getUUID())),
+                "settlement guard: release denied without the rank");
 
         a.data().updateStanding(owner.getUUID(), st -> st.withCommander(true));
-        // M3b-S3: only a member is assigned, so the owner moves the guard in first (no rank needed for that).
-        a.check(key(Moving.moveIn(owner, guard, a.level, s.center(), s)).equals("ok"), "moved into S");
         a.check(key(GuardOrders.assign(owner, guard, gate.id(), GuardRole.AREA, Optional.empty())).equals("ok")
                 && isMember(guard, s) && duty(guard).owner().equals(Optional.of(owner.getUUID())), "with the rank: assign (a member of S, still owned): " + duty(guard));
         a.check(key(GuardOrders.rename(owner, guard, "Bob")).equals("ok"), "rename");

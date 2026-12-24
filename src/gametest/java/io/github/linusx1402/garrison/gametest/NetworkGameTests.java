@@ -53,6 +53,12 @@ import tallestegg.guardvillagers.common.entities.Guard;
 // Dedicated-server dist only: the integrated server of runClient would otherwise sync these tests to the client and fail the join.
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
 public final class NetworkGameTests {
+    /** P1: a rankless owner of a personal guard has RENAME and RELEASE bits but not ASSIGN. */
+    private static boolean rankRenameReleaseNoAssign(int orders) {
+        return io.github.linusx1402.garrison.rules.CommandPolicy.Order.RENAME.in(orders) && io.github.linusx1402.garrison.rules.CommandPolicy.Order.RELEASE.in(orders)
+                && !io.github.linusx1402.garrison.rules.CommandPolicy.Order.ASSIGN.in(orders);
+    }
+
     private static int arenas;
 
     private NetworkGameTests() {}
@@ -1070,8 +1076,8 @@ public final class NetworkGameTests {
         // The unranked player's own recruit does open it (simple orders).
         Guard recruit = a.guard(a.at(-3, 1), commandedBy(rankless));
         interact(rankless, recruit, canceled);
-        a.check(ranklessBox.last(GuardOrdersViewPayload.class) != null && !ranklessBox.last(GuardOrdersViewPayload.class).snapshot().guard().mayFull(),
-                "own recruit: view opens, full orders not offered");
+        a.check(ranklessBox.last(GuardOrdersViewPayload.class) != null && rankRenameReleaseNoAssign(ranklessBox.last(GuardOrdersViewPayload.class).snapshot().guard().status().orders()),
+                "own recruit: view opens, rename and release offered (P1), assign not");
         // Sneak + orders scroll also opens the orders view.
         hold(owner);
         box.clear();
