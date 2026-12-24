@@ -36,6 +36,8 @@ class CommandPolicyTest {
         if (k.equals("OWNED") && relation == Relation.NO_OWNER) return false;
         // Only personal guards guard a camp (spec Phase 4, M4-S2): a settlement member serves its settlement.
         if (order == Order.CAMP && kind != GuardKind.PERSONAL) return false;
+        // P1: the owner of a personal guard renames and dismisses it without the rank; a settlement member keeps the rank rule.
+        if (kind == GuardKind.PERSONAL && relation == Relation.OWNER && !rank && (order == Order.RENAME || order == Order.RELEASE)) return true;
         String r = k.equals("OWNED") ? relation.name() : "*";
         return TABLE.getOrDefault(k + "/" + r + "/" + (rank ? "rank" : "none"), Set.of()).contains(order.name());
     }
@@ -102,6 +104,16 @@ class CommandPolicyTest {
         assertEquals(CommandKind.SIMPLE, Order.CAMP.kind());
         assertTrue(Order.CAMP.in(CommandPolicy.SIMPLE_ORDERS));
         assertEquals(6, Order.CAMP.ordinal(), "appended: the older bits are unchanged");
+    }
+
+    /** P1: an owner without the rank renames and dismisses a personal guard, but cannot assign it; a member and a trusted player still need it. */
+    @Test void personalOwnerWithoutRank() {
+        assertTrue(CommandPolicy.mayOrder(Order.RENAME, GuardKind.PERSONAL, ME, false, Optional.of(ME), false));
+        assertTrue(CommandPolicy.mayOrder(Order.RELEASE, GuardKind.PERSONAL, ME, false, Optional.of(ME), false));
+        assertFalse(CommandPolicy.mayOrder(Order.ASSIGN, GuardKind.PERSONAL, ME, false, Optional.of(ME), false));
+        assertFalse(CommandPolicy.mayOrder(Order.RENAME, GuardKind.SETTLEMENT_OWNED, ME, false, Optional.of(ME), false));
+        assertFalse(CommandPolicy.mayOrder(Order.RELEASE, GuardKind.SETTLEMENT_OWNED, ME, false, Optional.of(ME), false));
+        assertFalse(CommandPolicy.mayOrder(Order.RELEASE, GuardKind.PERSONAL, ME, false, Optional.of(OTHER), true));
     }
 
     @Test void territoryEditing() {

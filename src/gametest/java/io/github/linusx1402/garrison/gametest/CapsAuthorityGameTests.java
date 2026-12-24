@@ -191,7 +191,7 @@ public final class CapsAuthorityGameTests {
         a.finish();
     }
 
-    /** An owner without the rank gives the simple orders only; with the rank every order. */
+    /** An owner without the rank gives the simple orders, rename and release of a personal guard; assign needs the rank. */
     private static void ownerWithoutRank(M3aArena a) {
         Settlement s = settlement(a, SettlementKind.BOARD, a.ground(0, 0));
         ServerPlayer owner = a.player(a.ground(1, 1), false);
@@ -201,8 +201,8 @@ public final class CapsAuthorityGameTests {
         a.check(key(GuardOrders.stay(owner, guard)).equals("ok") && duty(guard).role() == GuardRole.STAY, "stay");
         a.check(key(GuardOrders.setHome(owner, guard)).equals("ok") && duty(guard).role() == GuardRole.HOME, "home");
         a.check(key(GuardOrders.assign(owner, guard, gate.id(), GuardRole.AREA, Optional.empty())).equals("denied"), "assign denied");
-        a.check(key(GuardOrders.rename(owner, guard, "Bob")).equals("denied"), "rename denied");
-        a.check(key(GuardOrders.release(owner, guard)).equals("denied"), "release denied");
+        a.check(key(GuardOrders.rename(owner, guard, "Bob")).equals("ok"), "P1: an owner renames a personal guard without the rank");
+        // P1: release of a personal guard needs no rank either (covered at the end and in PersonalViewGameTests).
 
         a.data().updateStanding(owner.getUUID(), st -> st.withCommander(true));
         // M3b-S3: only a member is assigned, so the owner moves the guard in first (no rank needed for that).

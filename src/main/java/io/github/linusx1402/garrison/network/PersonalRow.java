@@ -22,7 +22,7 @@ import net.minecraft.network.codec.StreamCodec;
  * @param follow          the follow state (S1) for loaded guards, {@link FollowState#NONE} for unloaded ones
  * @param savedFollowing  the roster says it followed someone when last seen (the label of an unloaded row)
  * @param maySimple       the viewer may give it simple orders (follow, stay, camp); false when unloaded
- * @param mayFull         the viewer may give it full orders (rename, dismiss: the rank); false when unloaded
+ * @param mayFull         the viewer may rename or dismiss it (the owner of a personal guard needs no rank); false when unloaded
  * @param settlementName  the shown name of its settlement, empty for a personal guard
  * @param mayMoveOut      a settlement guard that can be moved out now (loaded, a free personal slot)
  */

@@ -6,6 +6,7 @@ import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.network.codec.ByteBufCodecs;
+import io.github.linusx1402.garrison.reputation.RankProgress;
 import net.minecraft.network.codec.StreamCodec;
 
 /**
@@ -16,14 +17,15 @@ import net.minecraft.network.codec.StreamCodec;
  * @param camp                the viewer's camp for the map, if they have one
  * @param nearBoard           a bound Garrison Board within board reach of the viewer, for "Move to settlement"
  * @param playerPos           where the viewer stands, with the dimension (the base of the distances)
- * @param hasRank             the viewer has the commander rank (rename and dismiss need it)
+ * @param hasRank             the viewer has the commander rank (assigning guards needs it; rename and dismiss of an own personal guard do not)
  * @param personalCap         the personal guard cap
  * @param personalCount       how many personal guards the viewer has (may exceed the cap)
  * @param settlementOwnedCount how many owned settlement guards the viewer has
+ * @param rank                the viewer's standing and rank progress, for the Standing page of the screen (no activity log)
  */
 public record PersonalView(List<PersonalRow> personal, List<PersonalRow> settlementOwned, Optional<CampSummary> camp,
                            Optional<NearBoard> nearBoard, GlobalPos playerPos, boolean hasRank, int personalCap, int personalCount,
-                           int settlementOwnedCount) {
+                           int settlementOwnedCount, RankProgress rank) {
     /**
      * A bound board in reach: where it stands, the shown name of its settlement and how full the settlement is (for the
      * greyed-out reason of Move to settlement).
@@ -58,10 +60,14 @@ public record PersonalView(List<PersonalRow> personal, List<PersonalRow> settlem
             ByteBufCodecs.VAR_INT, PersonalView::personalCap,
             ByteBufCodecs.VAR_INT, PersonalView::personalCount,
             ByteBufCodecs.VAR_INT, PersonalView::settlementOwnedCount,
+            BoardSnapshot.RANK_CODEC, PersonalView::rank,
             PersonalView::new);
+
+    /** Zero standing: the placeholder of {@link #empty} (the 150 and 200 breakpoints are the defaults). */
+    public static final RankProgress NO_RANK = new RankProgress(0, 100, 0, 25, false, false, false, 150, 200);
 
     /** Nothing: no guards, no camp (the state before the first view arrives, and tests). */
     public static PersonalView empty(GlobalPos playerPos, int personalCap) {
-        return new PersonalView(List.of(), List.of(), Optional.empty(), Optional.empty(), playerPos, false, personalCap, 0, 0);
+        return new PersonalView(List.of(), List.of(), Optional.empty(), Optional.empty(), playerPos, false, personalCap, 0, 0, NO_RANK);
     }
 }

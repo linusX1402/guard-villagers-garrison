@@ -39,7 +39,7 @@ import net.minecraft.network.chat.Component;
  * controls of the selected guard pinned at the bottom. The server builds every view and decides every action; this class
  * only draws and sends. It asks for a fresh view every {@link #REFRESH_TICKS} ticks while it is open.
  *
- * <p>Between the Recall all button and the list: {@link #buildMapSlot} (the map of this dimension with the camp, the player
+ * <p>Between the follow and Standing buttons and the list: {@link #buildMapSlot} (the map of this dimension with the camp, the player
  * and the loaded guards) and {@link #buildCampButtons} (Help, Set up camp here, Break camp). Camp actions push no personal
  * view, so the screen asks for one itself right after sending them.
  */
@@ -49,7 +49,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     private static final String G = "screen.guardvillagersgarrison.guard.";
     private static final int ROW_H = 33;
 
-    enum Page { MAIN, RENAME, DISMISS, CAMP, BREAK }
+    enum Page { MAIN, RENAME, DISMISS, CAMP, BREAK, STANDING }
     private static final int MAP_SIZE = 64;
     /** The camp's palette index: blue, so it differs from the board's first territory (red). */
     private static final int CAMP_COLOUR = 1;
@@ -232,14 +232,18 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     @Override
     protected void buildContent() {
         PersonalRow sel = selectedRow();
-        if (sel == null && page != Page.BREAK) page = Page.MAIN;
+        if (sel == null && page != Page.BREAK && page != Page.STANDING) page = Page.MAIN;
+        if (page == Page.STANDING) {
+            standing();
+            return;
+        }
         PersonalRow chosen = sel;
         footer(fy -> controls(cx, fy, cw, chosen));
         int x = cx;
         int w = cw;
         fixed(() -> {
             int y = contentTop;
-            y = recallButton(x, y, w);
+            y = topButtons(x, y, w);
             y = buildMapSlot(x, y, w);
             y = buildCampButtons(x, y, w);
             if (view.personal().isEmpty() && view.settlementOwned().isEmpty()) {
@@ -259,12 +263,31 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         return view.personalCount() > view.personalCap() ? Theme.NEGATIVE : Theme.TEXT;
     }
 
-    /** Recall all: greyed out without a loaded personal guard in this dimension (a hint; the server decides). */
-    private int recallButton(int x, int y, int w) {
+    /**
+     * P5 and P4: one follow toggle for the whole personal guard ("Stop following" while any listed guard follows you, else
+     * "Follow me", greyed out without a loaded personal guard in this dimension) and the Standing button. Hints only; the
+     * server decides. Follow me sends {@code FollowAll(true)} (the same effect as the old RecallAll, tag 9, which stays decodable).
+     */
+    private int topButtons(int x, int y, int w) {
+        boolean stop = view.personal().stream().anyMatch(r -> r.follow().unfollowOffered());
         boolean any = view.personal().stream().anyMatch(r -> r.loaded() && sameDimension(r));
-        return Ui.buttons(this, x, y, w, List.of(new Ui.Btn(Component.translatable(K + "recall_all"), any,
-                Component.translatable(K + "recall_none"), b -> act(new PersonalAction.RecallAll()))));
+        Ui.Btn toggle = stop
+                ? new Ui.Btn(Component.translatable(K + "stop_following_all"), b -> act(new PersonalAction.FollowAll(false)))
+                : new Ui.Btn(Component.translatable(K + "follow_all"), any, Component.translatable(K + "recall_none"),
+                        b -> act(new PersonalAction.FollowAll(true)));
+        return Ui.buttons(this, x, y, w, List.of(toggle, new Ui.Btn(Component.translatable(K + "standing"), b -> {
+            page = Page.STANDING;
+            rebuildFromTop();
+        })));
     }
+
+    /** The Standing page: the shared panel without the activity log; the rank is confirmed at a board. Back returns to the list. */
+    private void standing() {
+        footer(fy -> Ui.buttons(this, cx, fy + 2, cw, List.of(new Ui.Btn(Component.translatable("screen.guardvillagersgarrison.back"), b -> back()))));
+        int y = StandingPanel.bar(this, cx, contentTop, cw, view.rank());
+        StandingPanel.body(this, cx, y, cw, view.rank(), null);
+    }
+
 
     private boolean sameDimension(PersonalRow r) {
         return r.lastPos().dimension().equals(view.playerPos().dimension());
@@ -345,6 +368,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
             case DISMISS -> dismiss(x, y, w, sel);
             case CAMP -> camp(x, y, w, sel);
             case BREAK -> breakConfirm(x, y, w);
+            case STANDING -> y; // drawn by buildContent without a selected guard
         };
     }
 
@@ -379,7 +403,6 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         boolean loaded = sel.loaded();
         Component notLoaded = Component.translatable(K + "not_loaded");
         Component noOrders = Component.translatable(K + (loaded ? "no_orders" : "not_loaded"));
-        Component noRank = Component.translatable(K + (loaded ? "no_rank" : "not_loaded"));
         List<Cmd> cmds = new ArrayList<>();
         boolean unfollow = follow(sel).unfollowOffered();
         boolean followOk = loaded && sel.maySimple() && (unfollow || sameDimension(sel));
@@ -407,12 +430,12 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
                 : Component.translatable(K + "settlement_full", board.get().members(), board.get().cap());
         Cmd moveIn = new Cmd("move_in", loaded && room, moveWhy, () -> act(new PersonalAction.MoveIn(id, board.get().pos())));
         cmds.add(board.isPresent() ? moveIn.tip(Component.translatable(K + "move_in_tip", board.get().settlementName())) : moveIn);
-        cmds.add(new Cmd("rename", loaded && sel.mayFull(), noRank, () -> {
+        cmds.add(new Cmd("rename", loaded && sel.mayFull(), noOrders, () -> {
             name = sel.name();
             page = Page.RENAME;
             rebuildFromTop();
         }));
-        cmds.add(new Cmd("dismiss", loaded && sel.mayFull(), noRank, () -> {
+        cmds.add(new Cmd("dismiss", loaded && sel.mayFull(), noOrders, () -> {
             page = Page.DISMISS;
             rebuildFromTop();
         }).red());
