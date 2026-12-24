@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.gametest;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.command.GuardOrders;
 import io.github.linusx1402.garrison.command.TerritoryService;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.GuardDuty;
