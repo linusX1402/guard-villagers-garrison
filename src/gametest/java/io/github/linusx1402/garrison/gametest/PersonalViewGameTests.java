@@ -72,6 +72,8 @@ public final class PersonalViewGameTests {
         M3aArena.register(event, "personal_view_over_cap", 100, 20_000, Z, PersonalViewGameTests::overCap);
         M3aArena.register(event, "personal_multi_counts_per_guard", 200, 24_000, Z, PersonalViewGameTests::multiOrdersCountPerGuard);
         M3aArena.register(event, "personal_multi_dismiss_without_rank", 200, 26_000, Z, PersonalViewGameTests::multiDismissWithoutRank);
+        M3aArena.register(event, "personal_multi_unfollow_only_following", 200, 28_000, Z, PersonalViewGameTests::multiUnfollowOnlyFollowing);
+        M3aArena.register(event, "personal_multi_move_out_cap_midway", 200, 30_000, Z, PersonalViewGameTests::multiMoveOutCapMidway);
     }
 
     // ---- helpers --------------------------------------------------------------------------------------------------
@@ -367,6 +369,47 @@ public final class PersonalViewGameTests {
                 "the text counts 2 of 3 (duplicates dropped)");
         a.check(!PersonalService.multi(owner, List.of(foreign.getUUID()), PersonalAction.MultiOrder.STAY).success(), "only a foreign id: failed");
         a.finish();
+    }
+
+    /** Three guards, only one follows: Unfollow counts 1 of 3, and 0 of 3 once none follows. */
+    private static void multiUnfollowOnlyFollowing(M3aArena a) {
+        ServerPlayer owner = player(a, a.ground(2, 2), false);
+        Guard g1 = personal(a, a.ground(4, 4), owner);
+        Guard g2 = personal(a, a.ground(5, 5), owner);
+        Guard g3 = personal(a, a.ground(6, 6), owner);
+        a.check(GuardOrders.follow(owner, g1).success(), "g1 follows");
+        List<UUID> all = List.of(g1.getUUID(), g2.getUUID(), g3.getUUID());
+        PersonalService.Done done = PersonalService.multi(owner, all, PersonalAction.MultiOrder.UNFOLLOW);
+        a.check(done.success() && countsOf(done, "1", "3"), "unfollow counts 1 of 3: " + done.message());
+        done = PersonalService.multi(owner, all, PersonalAction.MultiOrder.UNFOLLOW);
+        a.check(!done.success() && countsOf(done, "0", "3"), "none following: 0 of 3: " + done.message());
+        a.finish();
+    }
+
+    /** Personal cap 2 with one personal guard: of two members moving out only the first finds a slot. */
+    private static void multiMoveOutCapMidway(M3aArena a) {
+        Settlement s = settlement(a, a.ground(0, 0));
+        ServerPlayer owner = player(a, a.ground(2, 2), false);
+        int cap = GarrisonConfig.PERSONAL_GUARD_CAP.get();
+        GarrisonConfig.PERSONAL_GUARD_CAP.set(2);
+        a.onRelease(() -> GarrisonConfig.PERSONAL_GUARD_CAP.set(cap));
+        personal(a, a.ground(3, 3), owner);
+        List<UUID> members = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            Guard m = a.guard(a.ground(4 + i, 4), GuardDuty.UNASSIGNED.withCommander(Optional.of(owner.getUUID()))
+                    .withMembership(Membership.NONE.joined(s.id(), 1L)), true);
+            Rosters.update(m);
+            a.onRelease(() -> a.data().removeRoster(m.getUUID()));
+            members.add(m.getUUID());
+        }
+        PersonalService.Done done = PersonalService.multi(owner, members, PersonalAction.MultiOrder.MOVE_OUT);
+        a.check(done.success() && countsOf(done, "1", "2"), "cap reached midway: 1 of 2: " + done.message());
+        a.finish();
+    }
+
+    private static boolean countsOf(PersonalService.Done done, String ok, String total) {
+        return done.message() != null && done.message().getContents() instanceof TranslatableContents t
+                && t.getArgs().length == 3 && ok.equals(String.valueOf(t.getArgs()[0])) && total.equals(String.valueOf(t.getArgs()[1]));
     }
 
     private static void multiDismissWithoutRank(M3aArena a) {

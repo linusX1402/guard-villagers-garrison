@@ -87,9 +87,6 @@ public final class PersonalSnapshots {
         if (place.isEmpty() && duty.postId().isPresent() && duty.role().isCamp()) {
             place = camp.flatMap(c -> c.post(duty.postId().get())).map(Post::name).orElse("");
         }
-        if (place.isEmpty() && duty.role() == GuardRole.CAMP_ROUTE) {
-            place = net.minecraft.network.chat.Component.translatable("screen.guardvillagersgarrison.role.camp_route").getString();
-        }
         String settlement = Memberships.settlementOf(data, duty).map(s -> data.name(s.id())).orElse("");
         boolean moveOut = kind == GuardKind.SETTLEMENT_OWNED && MoveRules.moveOut(personalSlots, personalCap) == MoveRules.Reason.OK;
         return new PersonalRow(g.getUUID(), g.getId(), g.hasCustomName() ? g.getCustomName().getString() : "", kind, duty.role(), place,

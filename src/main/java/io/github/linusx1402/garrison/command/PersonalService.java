@@ -217,11 +217,15 @@ public final class PersonalService {
         List<UUID> ids = guards.stream().distinct().toList();
         if (ids.isEmpty()) return Done.of(refuse("no_guards"));
         int ok = 0;
-        Done firstRefusal = null;
         for (UUID id : ids) {
             Done d = switch (order) {
                 case FOLLOW -> follow(player, id);
-                case UNFOLLOW -> unfollow(player, id);
+                case UNFOLLOW -> {
+                    Found f = findPersonal(player, id);
+                    yield f.refusal() != null ? Done.of(f.refusal())
+                            : !io.github.linusx1402.garrison.ai.FollowStates.of(f.guard(), player).unfollowOffered() ? Done.of(refuse("none_following"))
+                            : Done.of(GuardOrders.stopFollowing(player, f.guard()));
+                }
                 case STAY -> stay(player, id);
                 case SET_HOME -> setHome(player, id);
                 case MOVE_IN -> level == null || board == null || settlement == null ? Done.of(refuse("no_guards"))
@@ -231,7 +235,6 @@ public final class PersonalService {
                 case DISMISS -> dismiss(player, id);
             };
             if (d.success()) ok++;
-            else if (firstRefusal == null) firstRefusal = d;
         }
         Component text = Component.translatable(P + "multi_result", ok, ids.size(), Component.translatable(P + "multi_order." + order.name().toLowerCase(java.util.Locale.ROOT)));
         if (ok > 0) return new Done(GuardOrders.Result.OK, text);

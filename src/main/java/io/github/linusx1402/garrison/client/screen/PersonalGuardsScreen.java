@@ -384,6 +384,9 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         if (r.kind() == GuardKind.SETTLEMENT_OWNED && !r.settlementName().isEmpty()) {
             return Component.translatable(K + "state_place", state, r.settlementName());
         }
+        if (r.place().isEmpty() && r.loaded() && r.role() == GuardRole.CAMP_ROUTE) {
+            return Component.translatable(K + "state_place", state, Ui.roleName(r.role()));
+        }
         return r.place().isEmpty() ? state : Component.translatable(K + "state_place", state, r.place());
     }
 
@@ -632,7 +635,8 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     private int multiControls(int x, int y, int w) {
         List<PersonalRow> rows = selectedRows();
         if (page == Page.MULTI_DISMISS) {
-            y = Ui.text(this, x, y, w, Component.translatable(K + "multi_dismiss_confirm", rows.size()), Theme.NEGATIVE, 3);
+            y = Ui.text(this, x, y, w, Component.translatable(K + "multi_dismiss_confirm",
+                    rows.stream().filter(r -> r.kind() == GuardKind.PERSONAL && r.loaded() && r.mayFull()).count()), Theme.NEGATIVE, 3);
             return Ui.buttons(this, x, y, w, List.of(
                     new Ui.Btn(Component.translatable(K + "yes"), b -> {
                         page = Page.MAIN;
@@ -647,7 +651,8 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         boolean full = rows.stream().anyMatch(r -> r.kind() == GuardKind.PERSONAL && r.loaded() && r.mayFull());
         boolean followOk = rows.stream().anyMatch(r -> r.kind() == GuardKind.PERSONAL && r.loaded() && r.maySimple()
                 && (r.follow().unfollowOffered() || sameDimension(r)));
-        boolean unfollowOk = rows.stream().anyMatch(r -> r.kind() == GuardKind.PERSONAL && r.loaded() && r.maySimple());
+        boolean unfollowOk = rows.stream().anyMatch(r -> r.kind() == GuardKind.PERSONAL && r.loaded() && r.maySimple()
+                && r.follow().unfollowOffered());
         boolean outOk = rows.stream().anyMatch(PersonalRow::mayMoveOut);
         boolean anyLoadedPersonal = rows.stream().anyMatch(r -> r.kind() == GuardKind.PERSONAL && r.loaded());
         var board = view.nearBoard();
@@ -656,7 +661,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         Component moveWhy = board.isEmpty() ? Component.translatable(K + "no_board")
                 : anyLoadedPersonal ? Component.translatable(K + "settlement_full", board.get().members(), board.get().cap()) : noOrders;
         List<Cmd> cmds = new ArrayList<>();
-        cmds.add(new Cmd("follow", followOk, followOk ? null : Component.translatable(K + "other_dimension"),
+        cmds.add(new Cmd("follow", followOk, followOk ? null : simple ? Component.translatable(K + "other_dimension") : noOrders,
                 () -> sendMulti(PersonalAction.MultiOrder.FOLLOW, Optional.empty())));
         cmds.add(new Cmd("unfollow", unfollowOk, noOrders, () -> sendMulti(PersonalAction.MultiOrder.UNFOLLOW, Optional.empty())));
         cmds.add(new Cmd("stay", simple, noOrders, () -> sendMulti(PersonalAction.MultiOrder.STAY, Optional.empty())));
