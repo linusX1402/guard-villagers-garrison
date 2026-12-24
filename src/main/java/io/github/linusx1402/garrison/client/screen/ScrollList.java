@@ -15,15 +15,25 @@ import org.jspecify.annotations.Nullable;
  */
 final class ScrollList {
     record Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
-               boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape, boolean dim) {
+               boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape, boolean dim, boolean locked) {
         Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
             boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape) {
             this(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, false);
         }
 
+        Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
+            boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape, boolean dim) {
+            this(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, false);
+        }
+
+        /** Greyed and marked with a small lock: a guard the viewer cannot give orders to. Still selectable. */
+        Row asLocked() {
+            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, true, true);
+        }
+
         /** A greyed row (every line muted, icon and badge dimmed): a guard that is not loaded. Still selectable. */
         static Row dimmed(List<Component> lines, List<Component> tooltip, boolean selected, Runnable onSelect) {
-            return new Row(lines, tooltip, null, null, null, selected, onSelect, 0, null, true);
+            return new Row(lines, tooltip, null, null, null, selected, onSelect, 0, null, true, false);
         }
 
         Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,

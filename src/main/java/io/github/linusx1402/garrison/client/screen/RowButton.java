@@ -27,6 +27,7 @@ final class RowButton extends Button.Plain {
     private final Swatch.@Nullable Shape swatchShape;
     private final int swatchColour;
     private final boolean dim;
+    private final boolean locked;
 
     RowButton(int x, int y, int width, int height, ScrollList.Row row, Font font, OnPress onPress) {
         super(x, y, width, height, row.narration(), onPress, DEFAULT_NARRATION);
@@ -39,6 +40,7 @@ final class RowButton extends Button.Plain {
         this.swatchShape = row.swatchShape();
         this.swatchColour = row.swatch();
         this.dim = row.dim();
+        this.locked = row.locked();
         Component all = Component.empty();
         for (int i = 0; i < row.tooltip().size(); i++) {
             if (i > 0) all = all.copy().append("\n");
@@ -77,6 +79,9 @@ final class RowButton extends Button.Plain {
         }
         left += swatchShape != null ? Swatch.SIZE + 4 : 15;
         int full = getX() + getWidth() - 3 - left;
+        if (locked) {
+            graphics.blitSprite(GuiPipeline.TEXTURED, Theme.LOCK, getX() + getWidth() - 3 - 9, single ? getY() + (getHeight() - 9) / 2 : getY() + getHeight() - 11, 9, 9);
+        }
         int firstRoom = full;
         if (badge != null) {
             int bw = font.width(badge);
