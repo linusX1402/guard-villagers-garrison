@@ -179,6 +179,20 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         return Math.max(y + size, ty) + 2;
     }
 
+    /** The camp in one line, for windows too small for the map. */
+    private int campLine(int x, int y, int w) {
+        var model = PersonalMapModel.of(view, Component.translatable(K + "map_camp_name").getString());
+        Component line;
+        if (model.campSummary().isPresent()) {
+            var c = model.campSummary().get();
+            var p = c.centre().pos();
+            line = Component.translatable(K + "map_camp", p.getX(), p.getY(), p.getZ());
+        } else {
+            line = Component.translatable(K + "map_no_camp");
+        }
+        return Ui.text(this, x, y, w, line, Theme.TEXT, 1) + 1;
+    }
+
     /** A marker on the map was clicked: that guard's row gets selected, as if its list row had been clicked. */
     private void selectGuard(UUID guard) {
         PersonalRow row = null;
@@ -244,7 +258,9 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         fixed(() -> {
             int y = contentTop;
             y = topButtons(x, y, w);
-            y = buildMapSlot(x, y, w);
+            // Small windows: the map gives way to one camp line, so the list keeps room for two guards.
+            boolean tight = contentBottom - y - (MAP_SIZE + 2) - 2 * Ui.ROW_PITCH < 2 * ROW_H + ScrollList.HEADER_H + 2;
+            y = tight ? campLine(x, y, w) : buildMapSlot(x, y, w);
             y = buildCampButtons(x, y, w);
             if (view.personal().isEmpty() && view.settlementOwned().isEmpty()) {
                 y = Ui.text(this, x, y + 2, w, header(), personalColour(), 2);
@@ -297,11 +313,11 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         List<ScrollList.Row> rows = new ArrayList<>();
         Component personalHeader = Component.translatable(K + "header_personal", view.personalCount(), view.personalCap())
                 .withStyle(ChatFormatting.BOLD).withColor(personalColour());
-        rows.add(ScrollList.Row.dimmed(List.of(personalHeader), List.of(personalHeader), false, () -> {}));
+        rows.add(ScrollList.Row.header(personalHeader, List.of(personalHeader)));
         for (int i = 0; i < view.personal().size(); i++) rows.add(row(view.personal().get(i), i + 1));
         if (!view.settlementOwned().isEmpty()) {
             Component owned = Component.translatable(K + "header_settlement", view.settlementOwnedCount()).withStyle(ChatFormatting.BOLD);
-            rows.add(ScrollList.Row.dimmed(List.of(owned), List.of(owned, Component.translatable(K + "settlement_note")), false, () -> {}));
+            rows.add(ScrollList.Row.header(owned, List.of(owned, Component.translatable(K + "settlement_note"))));
             for (int i = 0; i < view.settlementOwned().size(); i++) rows.add(row(view.settlementOwned().get(i), i + 1));
         }
         return rows;
