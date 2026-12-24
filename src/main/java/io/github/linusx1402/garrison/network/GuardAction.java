@@ -4,10 +4,11 @@ import io.github.linusx1402.garrison.model.GuardRole;
 import io.netty.buffer.ByteBuf;
 import java.util.Optional;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.codec.StreamCodec;
 
-/** An order for one guard. Positions are never sent: stay and set home use the guard's own position. */
+/** An order for one guard. Stay and set home use the guard's own position; only {@link MoveHome} names a spot. */
 public sealed interface GuardAction {
     record Follow() implements GuardAction {}
 
@@ -27,6 +28,15 @@ public sealed interface GuardAction {
     /** Recruit a village guard: the server checks reputation, a free personal slot and the emeralds again. */
     record Recruit() implements GuardAction {}
 
+    /** Off its territory or camp duty and back to its home; owner and settlement stay. */
+    record Unassign() implements GuardAction {}
+
+    /**
+     * Moves only the guard's home to {@code pos}, the block it would stand in; the duty stays. A scroll order: the sender
+     * holds an orders scroll and the guard is within {@code scrollOrderRange}. No board can send it.
+     */
+    record MoveHome(BlockPos pos) implements GuardAction {}
+
     StreamCodec<ByteBuf, GuardAction> STREAM_CODEC = ActionCodecs.byTag(
             a -> switch (a) {
                 case Follow x -> 0;
@@ -37,6 +47,8 @@ public sealed interface GuardAction {
                 case Rename x -> 5;
                 case Release x -> 6;
                 case Recruit x -> 7;
+                case Unassign x -> 8;
+                case MoveHome x -> 9;
             },
             StreamCodec.<ByteBuf, Follow>unit(new Follow()),
             StreamCodec.<ByteBuf, StopFollowing>unit(new StopFollowing()),
@@ -46,5 +58,7 @@ public sealed interface GuardAction {
                     ActionCodecs.OPTIONAL_UUID, Assign::post, ActionCodecs.OPTIONAL_UUID, Assign::route, Assign::new),
             StreamCodec.composite(ActionCodecs.NAME, Rename::name, Rename::new),
             StreamCodec.<ByteBuf, Release>unit(new Release()),
-            StreamCodec.<ByteBuf, Recruit>unit(new Recruit()));
+            StreamCodec.<ByteBuf, Recruit>unit(new Recruit()),
+            StreamCodec.<ByteBuf, Unassign>unit(new Unassign()),
+            StreamCodec.composite(BlockPos.STREAM_CODEC, MoveHome::pos, MoveHome::new));
 }

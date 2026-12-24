@@ -42,6 +42,12 @@ public sealed interface OrdersAction {
     /** Areas share the territory's one name namespace with posts and routes. */
     record RenameArea(UUID area, String name) implements OrdersAction {}
 
+    /** Puts the guard with this entity UUID on a post of the territory; refused while another guard holds it. */
+    record AssignPost(UUID guard, UUID post) implements OrdersAction {}
+
+    /** Puts the guard with this entity UUID on the territory's areas (all of them, never a single one). */
+    record AssignArea(UUID guard) implements OrdersAction {}
+
     StreamCodec<ByteBuf, OrdersAction> STREAM_CODEC = ActionCodecs.byTag(
             a -> switch (a) {
                 case AddArea x -> 0;
@@ -57,6 +63,8 @@ public sealed interface OrdersAction {
                 case RenameRoute x -> 10;
                 case AssignRoute x -> 11;
                 case RenameArea x -> 12;
+                case AssignPost x -> 13;
+                case AssignArea x -> 14;
             },
             StreamCodec.composite(Area.STREAM_CODEC, AddArea::area, AddArea::new),
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, RemoveArea::area, RemoveArea::new),
@@ -73,5 +81,7 @@ public sealed interface OrdersAction {
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, RenamePost::post, ActionCodecs.NAME, RenamePost::name, RenamePost::new),
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, RenameRoute::route, ActionCodecs.NAME, RenameRoute::name, RenameRoute::new),
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, AssignRoute::guard, UUIDUtil.STREAM_CODEC, AssignRoute::route, AssignRoute::new),
-            StreamCodec.composite(UUIDUtil.STREAM_CODEC, RenameArea::area, ActionCodecs.NAME, RenameArea::name, RenameArea::new));
+            StreamCodec.composite(UUIDUtil.STREAM_CODEC, RenameArea::area, ActionCodecs.NAME, RenameArea::name, RenameArea::new),
+            StreamCodec.composite(UUIDUtil.STREAM_CODEC, AssignPost::guard, UUIDUtil.STREAM_CODEC, AssignPost::post, AssignPost::new),
+            StreamCodec.composite(UUIDUtil.STREAM_CODEC, AssignArea::guard, AssignArea::new));
 }

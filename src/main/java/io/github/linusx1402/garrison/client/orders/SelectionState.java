@@ -84,9 +84,9 @@ public final class SelectionState {
         setMode(mode.available(camp));
     }
 
-    /** Something belongs to the current context: a pending area, a route selection or a remembered guard. */
-    public boolean busy(long now) {
-        return pending || routeId != null || guard(now) != null;
+    /** Something belongs to the current context: a pending area or a route selection. */
+    public boolean busy() {
+        return pending || routeId != null;
     }
 
     public void setMode(OrdersMode next) {
@@ -142,17 +142,12 @@ public final class SelectionState {
         return changed && clearAll();
     }
 
-    // ---- patrol route selection and the remembered guard ------------------------------------------------------
-
-    /** How long a right-clicked guard waits for a route point to be clicked. */
-    public static final int GUARD_TICKS = 600;
+    // ---- patrol route selection -------------------------------------------------------------------------------
 
     private @Nullable UUID routeId;
     private int pointX;
     private int pointY;
     private int pointZ;
-    private @Nullable UUID guard;
-    private long guardUntil;
 
     /** The selected route, or null. Together with {@link #pointX()}.. it names the selected point. */
     public @Nullable UUID routeId() {
@@ -193,30 +188,11 @@ public final class SelectionState {
         return was;
     }
 
-    /** Remembers a guard for {@link #GUARD_TICKS} ticks counted from {@code now}. */
-    public void rememberGuard(UUID id, long now) {
-        guard = id;
-        guardUntil = now + GUARD_TICKS;
-    }
-
-    /** The remembered guard while it has not expired; an expired one is forgotten. */
-    public @Nullable UUID guard(long now) {
-        if (guard != null && now >= guardUntil) guard = null;
-        return guard;
-    }
-
-    public boolean forgetGuard() {
-        boolean was = guard != null;
-        guard = null;
-        return was;
-    }
-
-    /** Drops everything that belongs to the held scroll's context: a pending area, the route selection, the guard. */
+    /** Drops everything that belongs to the held scroll's context: a pending area and the route selection. */
     public boolean clearAll() {
         boolean a = cancel();
         boolean b = clearRouteSelection();
-        boolean c = forgetGuard();
-        return a || b || c;
+        return a || b;
     }
 
     /** The shape the current mode would produce at the target block; a one-block cursor before the first click. */

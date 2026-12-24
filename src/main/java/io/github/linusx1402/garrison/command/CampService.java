@@ -16,6 +16,7 @@ import io.github.linusx1402.garrison.model.ShapeReach;
 import io.github.linusx1402.garrison.model.RosterEntry;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.registry.ModDataComponents;
+import io.github.linusx1402.garrison.rules.CampHome;
 import io.github.linusx1402.garrison.rules.CampRules;
 import io.github.linusx1402.garrison.settlement.RosterLookup;
 import java.util.ArrayList;
@@ -73,8 +74,9 @@ public final class CampService {
     }
 
     /**
-     * Deletes the player's camp. Their loaded camp guards go HOME to the old centre at once; unloaded ones are sent there by
-     * the duty repair when they load (their stored home is the camp centre).
+     * Deletes the player's camp. Their loaded camp guards go HOME at once; unloaded ones are sent there by the duty repair
+     * when they load. Their home is where a player moved it, if that is in the camp's dimension within
+     * {@code maxReturnDistance} of the centre; otherwise (also a leftover of an older camp) the camp centre ({@link CampHome}).
      */
     public static GuardOrders.Result breakCamp(ServerPlayer player) {
         if (!Authority.isActing(player)) return GuardOrders.Result.refuse("denied");
@@ -82,7 +84,7 @@ public final class CampService {
         Optional<Camp> removed = GarrisonData.get(server).removeCamp(player.getUUID());
         if (removed.isEmpty()) return refuse("no_camp");
         GlobalPos centre = removed.get().centre();
-        forCampGuards(server, player.getUUID(), d -> d.withRole(GuardRole.HOME).withHome(Optional.of(centre))
+        forCampGuards(server, player.getUUID(), d -> d.withRole(GuardRole.HOME).withHome(Optional.of(CampHome.pick(d.home(), centre, GarrisonConfig.MAX_RETURN_DISTANCE.get())))
                 .withPostId(Optional.empty()).withTerritoryId(Optional.empty()).withRouteId(Optional.empty()));
         return GuardOrders.Result.OK;
     }
@@ -150,6 +152,16 @@ public final class CampService {
      */
     public static GuardOrders.Result assign(ServerPlayer player, Guard guard, Optional<UUID> post) {
         return GuardOrders.assignCamp(player, guard, post);
+    }
+
+    /**
+     * The scroll order: like {@link #assign}, but only for the player's own guards. The player clicked their own camp, and
+     * a trusted player's order would send the guard to its owner's camp instead.
+     */
+    public static GuardOrders.Result assignOwn(ServerPlayer player, Guard guard, Optional<UUID> post) {
+        Optional<UUID> owner = guard.getData(ModAttachments.GUARD_DUTY).owner();
+        if (owner.isPresent() && !owner.get().equals(player.getUUID()) && Authority.allowed(player, guard) != 0) return refuse("other_owner");
+        return assign(player, guard, post);
     }
 
     /** Renames a post of the player's camp (M4-S3, the orders scroll's rename key); the name is cleaned as for territory posts. */

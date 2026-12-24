@@ -307,6 +307,11 @@ class CodecTest {
         roundTrip(RosterEntry.CODEC, recruited);
         assertEquals(Optional.of(A), recruited.withSeen(pos, 9L).origin(), "a new sighting keeps the origin");
         assertEquals(Optional.of(A), recruited.withoutSettlement().origin(), "leaving a settlement keeps the origin");
+        RosterEntry posted = new RosterEntry(B, "", Optional.empty(), Optional.of(A), GuardRole.POST, Optional.of(A), pos, 5L, 0L,
+                false, false, Optional.empty(), Optional.of(A), Optional.of(B), Optional.of(pos));
+        roundTrip(RosterEntry.CODEC, posted);
+        assertEquals(List.of(Optional.of(A), Optional.of(B), Optional.of(pos)),
+                List.of(posted.withSeen(pos, 9L).post(), posted.withSeen(pos, 9L).route(), posted.withSeen(pos, 9L).home()));
     }
 
     @Test
@@ -332,6 +337,7 @@ class CodecTest {
         RosterEntry minimal = RosterEntry.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
         assertEquals(new RosterEntry(A, "", Optional.empty(), Optional.empty(), GuardRole.UNASSIGNED, Optional.empty(),
                 pos, 0L, 0L, false, false), minimal);
+        assertTrue(minimal.post().isEmpty() && minimal.route().isEmpty() && minimal.home().isEmpty(), "saves from before posts were listed");
 
         // Malformed optional fields fall back one by one; the rest is kept.
         json.add("owner", net.minecraft.core.UUIDUtil.CODEC.encodeStart(JsonOps.INSTANCE, B).getOrThrow());
@@ -340,12 +346,15 @@ class CodecTest {
         json.addProperty("role", "bogus");
         json.addProperty("last_seen", "x");
         json.addProperty("stuck", "maybe");
+        json.addProperty("post", "not-a-uuid");
+        json.addProperty("home", 3);
         RosterEntry messy = RosterEntry.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
         assertEquals(Optional.of(B), messy.owner());
         assertEquals(GuardRole.UNASSIGNED, messy.role());
         assertEquals(Optional.empty(), messy.settlement());
         assertEquals(0L, messy.lastSeen());
         assertFalse(messy.stuck());
+        assertTrue(messy.post().isEmpty() && messy.home().isEmpty());
 
         // Required fields: without them the entry is unreadable, and the list skips it.
         var noPos = new com.google.gson.JsonObject();

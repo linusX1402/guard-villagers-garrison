@@ -6,7 +6,7 @@ import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 
-/** What a player asks for at a Garrison Board. Nothing here names a settlement or a player: the server derives both. */
+/** What a player asks for at a Scribe's Desk. Nothing here names a settlement or a player: the server derives both. */
 public sealed interface BoardAction {
     record ConfirmRank() implements BoardAction {}
 

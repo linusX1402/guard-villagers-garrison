@@ -877,7 +877,7 @@ public final class NetworkGameTests {
         refused(a, box2, ORDER + "bad_route", "unknown route in a guard order", () -> guardAction(owner2, mine, Optional.empty(),
                 new GuardAction.Assign(id2, GuardRole.PATROL, Optional.empty(), Optional.of(UUID.randomUUID()))));
         var ownerPos = owner2.position();
-        refused(a, box2, NET + "too_far", "assign a guard more than 64 blocks away", () -> {
+        refused(a, box2, NET + "scroll_too_far", "assign a guard beyond the scroll range", () -> {
             owner2.setPos(a.at(0, 66).getX() + 0.5, ownerPos.y, a.at(0, 66).getZ() + 0.5);
             orders(owner2, id2, new OrdersAction.AssignRoute(mine.getUUID(), route));
         });
@@ -1007,6 +1007,11 @@ public final class NetworkGameTests {
         return event.getCancellationResult();
     }
 
+    /** The scroll click on an area with the guard selected. */
+    private static void assignArea(ServerPlayer player, Territory territory, Guard guard) {
+        ServerHandlers.onOrdersAction(player, new OrdersActionPayload(territory.id(), new OrdersAction.AssignArea(guard.getUUID())));
+    }
+
     private static void gestures(Arena a) {
         ServerPlayer owner = a.player(true);
         ServerPlayer rankless = a.player(false);
@@ -1050,29 +1055,38 @@ public final class NetworkGameTests {
         a.check(canceled[0] && result == InteractionResult.SUCCESS_SERVER && duty(guard).equals(owned), "orders scroll without territory: consumed, nothing assigned");
 
         owner.getMainHandItem().set(ModDataComponents.ACTIVE_TERRITORY.get(), t.id());
-        interact(owner, guard, canceled);
-        a.check(canceled[0] && duty(guard).role() == GuardRole.AREA && duty(guard).territoryId().equals(Optional.of(t.id()))
-                && duty(guard).commander().equals(Optional.of(owner.getUUID())), "orders scroll click assigns the guard as an area guard");
+        result = interact(owner, guard, canceled);
+        a.check(canceled[0] && result == InteractionResult.SUCCESS_SERVER && duty(guard).equals(owned),
+                "with a territory too: the click only selects, on the client's request");
+        ServerHandlers.onGuardFocus(owner, new GuardFocusPayload(Optional.of(guard.getUUID())));
+        a.check(box.last(GuardFocusViewPayload.class).focus().filter(f -> f.guard().equals(guard.getUUID())).isPresent() && duty(guard).equals(owned),
+                "selected, nothing assigned");
+        assignArea(owner, t, guard);
+        a.check(duty(guard).role() == GuardRole.AREA && duty(guard).territoryId().equals(Optional.of(t.id()))
+                && duty(guard).commander().equals(Optional.of(owner.getUUID())), "the click on the area assigns the guard as an area guard");
 
         // Unranked player, or a guard of someone else: refused.
         hold(rankless);
         rankless.getMainHandItem().set(ModDataComponents.ACTIVE_TERRITORY.get(), t.id());
         Guard free = a.guard(a.at(3, -1), GuardDuty.UNASSIGNED);
         interact(rankless, free, canceled);
-        a.check(canceled[0] && duty(free).equals(GuardDuty.UNASSIGNED), "unranked orders scroll click assigns nothing");
+        a.check(canceled[0], "an unranked orders scroll click is consumed as well");
+        assignArea(rankless, t, free);
+        a.check(duty(free).equals(GuardDuty.UNASSIGNED), "unranked orders scroll click assigns nothing");
         ServerPlayer rival = a.player(true);
         hold(rival);
         rival.getMainHandItem().set(ModDataComponents.ACTIVE_TERRITORY.get(), t.id());
         GuardDuty before = duty(guard);
-        interact(rival, guard, canceled);
+        assignArea(rival, t, guard);
         a.check(duty(guard).equals(before), "another player's guard and territory: nothing changes");
         // Territory of another settlement, guard here.
         Settlement other = a.otherSettlement();
         Territory foreign = a.territory(other, owner, "Foreign");
         hold(owner);
         owner.getMainHandItem().set(ModDataComponents.ACTIVE_TERRITORY.get(), foreign.id());
-        interact(owner, free, canceled);
-        a.check(duty(free).equals(GuardDuty.UNASSIGNED), "territory of another settlement is not applied");
+        assignArea(owner, foreign, free);
+        assignArea(owner, foreign, guard);
+        a.check(duty(free).equals(GuardDuty.UNASSIGNED) && duty(guard).equals(before), "territory of another settlement is not applied");
 
         // Sneak + empty hand: the guard screen, whose menu carries the orders snapshot (no separate orders view any more).
         owner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);

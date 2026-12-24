@@ -102,6 +102,12 @@ public final class PersonalService {
         return f.refusal() != null ? Done.of(f.refusal()) : Done.of(CampService.assign(player, f.guard(), post));
     }
 
+    /** Off the camp and back to its home; the guard stays the sender's. */
+    public static Done unassign(ServerPlayer player, UUID id) {
+        Found f = findPersonal(player, id);
+        return f.refusal() != null ? Done.of(f.refusal()) : Done.of(GuardOrders.unassign(player, f.guard()));
+    }
+
     public static Done rename(ServerPlayer player, UUID id, String name) {
         Found f = findPersonal(player, id);
         return f.refusal() != null ? Done.of(f.refusal()) : Done.of(GuardOrders.rename(player, f.guard(), name));

@@ -15,7 +15,17 @@ import org.jspecify.annotations.Nullable;
  */
 final class ScrollList {
     record Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
-               boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape, boolean dim, boolean locked, boolean header) {
+               boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape, boolean dim, boolean locked, boolean header,
+               boolean following) {
+        Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
+            boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape, boolean dim, boolean locked, boolean header) {
+            this(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, false);
+        }
+
+        /** The same row with the follow icon (the guard follows the viewer). */
+        Row following(boolean following) {
+            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, following);
+        }
         Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
             boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape) {
             this(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, false, false);
@@ -33,7 +43,7 @@ final class ScrollList {
 
         /** Greyed and marked with a small lock: a guard the viewer cannot give orders to. Still selectable. */
         Row asLocked() {
-            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, true, true, header);
+            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, true, true, header, following);
         }
 
         /** A greyed row (every line muted, icon and badge dimmed): a guard that is not loaded. Still selectable. */

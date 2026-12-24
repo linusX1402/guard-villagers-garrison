@@ -22,7 +22,8 @@ public final class Rosters {
         return new RosterEntry(guard.getUUID(), custom == null ? "" : custom.getString(), duty.owner(),
                 duty.membership().settlement(), duty.role(), duty.territoryId(),
                 GlobalPos.of(guard.level().dimension(), guard.blockPosition()), now, duty.membership().memberSince(),
-                DutyState.of(guard).isStuck(), guard.isFollowing(), duty.membership().origin());
+                DutyState.of(guard).isStuck(), guard.isFollowing(), duty.membership().origin(), duty.postId(), duty.routeId(),
+                duty.home());
     }
 
     /** Overworld game time, the clock of every roster entry. */

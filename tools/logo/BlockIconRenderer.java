@@ -8,7 +8,7 @@ import javax.imageio.ImageIO;
 /**
  * Renders a Minecraft block model (cuboid elements) as an isometric inventory-style icon.
  * Repo mode (run from the repo root, no arguments): java tools/logo/BlockIconRenderer.java
- * writes docs/assets/logo.png (512x512) and src/main/resources/icon.png (128x128) from the Garrison Board model.
+ * writes docs/assets/logo.png (512x512) and src/main/resources/icon.png (128x128) from the Scribe's Desk model.
  * Custom: java tools/logo/BlockIconRenderer.java <model.json> <texturesDir> <outPng> <size> [pitch=30] [yaw=135]
  * Texture refs are resolved as "<namespace>:block/<name>" -> <texturesDir>/<name>.png
  */

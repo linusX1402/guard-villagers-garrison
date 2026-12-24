@@ -26,7 +26,7 @@ public final class GarrisonNetwork {
 
     @SubscribeEvent
     static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("3");
+        PayloadRegistrar registrar = event.registrar("4");
         registrar.playToServer(BoardActionPayload.TYPE, BoardActionPayload.STREAM_CODEC,
                 (payload, ctx) -> ServerHandlers.onBoardAction(ctx.player(), payload));
         registrar.playToServer(GuardActionPayload.TYPE, GuardActionPayload.STREAM_CODEC,
@@ -37,6 +37,8 @@ public final class GarrisonNetwork {
                 (payload, ctx) -> ServerHandlers.onCampAction(ctx.player(), payload));
         registrar.playToServer(PersonalActionPayload.TYPE, PersonalActionPayload.STREAM_CODEC,
                 (payload, ctx) -> ServerHandlers.onPersonalAction(ctx.player(), payload));
+        registrar.playToServer(GuardFocusPayload.TYPE, GuardFocusPayload.STREAM_CODEC,
+                (payload, ctx) -> ServerHandlers.onGuardFocus(ctx.player(), payload));
         registrar.playToServer(BoardPromptAnswerPayload.TYPE, BoardPromptAnswerPayload.STREAM_CODEC,
                 (payload, ctx) -> ServerHandlers.onPromptAnswer(ctx.player(), payload));
         registrar.playToClient(BoardPromptPayload.TYPE, BoardPromptPayload.STREAM_CODEC,
@@ -51,6 +53,12 @@ public final class GarrisonNetwork {
                 (payload, ctx) -> ClientHooks.ordersTerritory(payload));
         registrar.playToClient(PersonalViewPayload.TYPE, PersonalViewPayload.STREAM_CODEC,
                 (payload, ctx) -> ClientHooks.personalView(payload));
+        registrar.playToClient(GuardFocusViewPayload.TYPE, GuardFocusViewPayload.STREAM_CODEC,
+                (payload, ctx) -> ClientHooks.guardFocus(payload));
+        registrar.playToClient(GuardNumbersPayload.TYPE, GuardNumbersPayload.STREAM_CODEC,
+                (payload, ctx) -> ClientHooks.guardNumbers(payload));
+        registrar.playToClient(FollowersPayload.TYPE, FollowersPayload.STREAM_CODEC,
+                (payload, ctx) -> ClientHooks.followers(payload));
         registrar.playToClient(ActionResultPayload.TYPE, ActionResultPayload.STREAM_CODEC,
                 (payload, ctx) -> ClientHooks.actionResult(payload));
     }

@@ -28,10 +28,14 @@ import net.minecraft.core.UUIDUtil;
  * @param stuck       it was stuck when last seen
  * @param following   it was following someone when last seen
  * @param origin      the settlement it was recruited from, kept after it left (recruit costs and release count it)
+ * @param post        the territory or camp post of its duty; an unloaded guard keeps its post through this
+ * @param route       the patrol route of its duty
+ * @param home        its stored home
  */
 public record RosterEntry(UUID guard, String name, Optional<UUID> owner, Optional<UUID> settlement, GuardRole role,
                           Optional<UUID> territory, GlobalPos lastPos, long lastSeen, long memberSince,
-                          boolean stuck, boolean following, Optional<UUID> origin) {
+                          boolean stuck, boolean following, Optional<UUID> origin, Optional<UUID> post, Optional<UUID> route,
+                          Optional<GlobalPos> home) {
     public static final int MAX_NAME = 32;
 
     /** Only {@code guard} and {@code last_pos} are required; every other key falls back to its default. */
@@ -47,7 +51,10 @@ public record RosterEntry(UUID guard, String name, Optional<UUID> owner, Optiona
             Codec.LONG.lenientOptionalFieldOf("member_since", 0L).forGetter(RosterEntry::memberSince),
             Codec.BOOL.lenientOptionalFieldOf("stuck", false).forGetter(RosterEntry::stuck),
             Codec.BOOL.lenientOptionalFieldOf("following", false).forGetter(RosterEntry::following),
-            UUIDUtil.CODEC.lenientOptionalFieldOf("origin").forGetter(RosterEntry::origin))
+            UUIDUtil.CODEC.lenientOptionalFieldOf("origin").forGetter(RosterEntry::origin),
+            UUIDUtil.CODEC.lenientOptionalFieldOf("post").forGetter(RosterEntry::post),
+            UUIDUtil.CODEC.lenientOptionalFieldOf("route").forGetter(RosterEntry::route),
+            GlobalPos.CODEC.lenientOptionalFieldOf("home").forGetter(RosterEntry::home))
             .apply(i, RosterEntry::new));
 
     /** A list that skips entries it cannot read instead of failing as a whole. */
@@ -56,6 +63,14 @@ public record RosterEntry(UUID guard, String name, Optional<UUID> owner, Optiona
     public RosterEntry {
         name = clip(name == null ? "" : name);
         origin = origin == null ? Optional.empty() : origin;
+    }
+
+    /** An entry without a post, a route or a home. */
+    public RosterEntry(UUID guard, String name, Optional<UUID> owner, Optional<UUID> settlement, GuardRole role,
+                       Optional<UUID> territory, GlobalPos lastPos, long lastSeen, long memberSince,
+                       boolean stuck, boolean following, Optional<UUID> origin) {
+        this(guard, name, owner, settlement, role, territory, lastPos, lastSeen, memberSince, stuck, following, origin,
+                Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     /** An entry without an origin (a guard that was never recruited from a settlement). */
@@ -70,12 +85,14 @@ public record RosterEntry(UUID guard, String name, Optional<UUID> owner, Optiona
     }
 
     public RosterEntry withSeen(GlobalPos pos, long time) {
-        return new RosterEntry(guard, name, owner, settlement, role, territory, pos, time, memberSince, stuck, following, origin);
+        return new RosterEntry(guard, name, owner, settlement, role, territory, pos, time, memberSince, stuck, following, origin,
+                post, route, home);
     }
 
     /** Leaves its settlement (the settlement was dissolved): the member date goes, the rest stays. */
     public RosterEntry withoutSettlement() {
-        return new RosterEntry(guard, name, owner, Optional.empty(), role, territory, lastPos, lastSeen, 0L, stuck, following, origin);
+        return new RosterEntry(guard, name, owner, Optional.empty(), role, territory, lastPos, lastSeen, 0L, stuck, following, origin,
+                post, route, home);
     }
 
     private static String clip(String name) {

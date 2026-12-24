@@ -12,13 +12,14 @@ public final class HelpKeys {
     public static final String GETTING = "getting";
     public static final String PERSONAL = "personal";
     public static final String ORDERS = "orders";
+    public static final String SENDING = "sending";
     public static final String ROLES = "roles";
     public static final String STATES = "states";
     public static final String TRUST = "trust";
     public static final String ABOUT = "about";
 
     /** Every section, in the order both screens show them. */
-    public static final List<String> ORDER = List.of(RANK, SETTLEMENTS, GUARDS, GETTING, PERSONAL, ORDERS, ROLES, STATES, TRUST, ABOUT);
+    public static final List<String> ORDER = List.of(RANK, SETTLEMENTS, GUARDS, GETTING, PERSONAL, ORDERS, SENDING, ROLES, STATES, TRUST, ABOUT);
 
     /**
      * Help paragraphs that quote a config value, with the default numbers each must not contain literally: the lang text
@@ -29,6 +30,7 @@ public final class HelpKeys {
             Map.entry("states.hold", List.of("5")),
             Map.entry("states.pulled", List.of("160")),
             Map.entry("orders.spacing", List.of("64")),
+            Map.entry("sending.reach", List.of("32")),
             Map.entry("settlements.reach", List.of("128", "192")),
             Map.entry("settlements.place", List.of("96", "192")),
             Map.entry("settlements.break", List.of("96")),

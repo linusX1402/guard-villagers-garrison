@@ -21,7 +21,8 @@ import tallestegg.guardvillagers.common.entities.Guard;
  * Two gestures on a guard, decided on the server and mirrored on the client so the swing and the base mod's own
  * click behave the same on both sides:
  * <ul>
- *   <li>orders scroll in the main hand, not sneaking: assign the guard to the orders scroll's territory as an area guard;</li>
+ *   <li>orders scroll in the main hand, not sneaking: select the guard. The client asks for it with a {@code GuardFocusPayload};
+ *       the click itself is only consumed here, and changes nothing about the guard;</li>
  *   <li>any other click on a guard (sneaking or not, any item except a lead, name tag or spawn egg): open the guard screen,
  *       gear slots and orders card in one. The base mod's inventory never opens ({@code GuardMixin}).</li>
  * </ul>
@@ -32,12 +33,12 @@ import tallestegg.guardvillagers.common.entities.Guard;
 public final class GuardInteractionEvents {
     private GuardInteractionEvents() {}
 
-    enum Gesture { ASSIGN, SCREEN, NONE }
+    enum Gesture { SELECT, SCREEN, NONE }
 
     static Gesture gesture(Player player, Guard guard) {
         ItemStack held = player.getMainHandItem();
         boolean orders = held.is(ModItems.ORDERS_SCROLL.get());
-        if (orders && !player.isShiftKeyDown()) return Gesture.ASSIGN;
+        if (orders && !player.isShiftKeyDown()) return Gesture.SELECT;
         // Vanilla drops a lead when its holder clicks the mob, and shears cut a lead; both come after this event.
         if (guard.getLeashHolder() == player) return Gesture.NONE;
         if (guard.isLeashed() && held.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SHEARS_HARVEST)) return Gesture.NONE;
@@ -63,7 +64,7 @@ public final class GuardInteractionEvents {
 
     static void handle(ServerPlayer player, Guard guard, Gesture gesture) {
         switch (gesture) {
-            case ASSIGN -> ServerHandlers.assignWithOrders(player, guard);
+            case SELECT -> {} // the client asks for the selection with a GuardFocusPayload
             case SCREEN -> GuardScreens.open(player, guard);
             case NONE -> {}
         }

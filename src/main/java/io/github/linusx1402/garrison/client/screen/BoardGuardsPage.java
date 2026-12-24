@@ -39,15 +39,13 @@ final class BoardGuardsPage {
         if (!unloaded.isEmpty()) y = Ui.text(host, cx, y, listW, Component.translatable(K + "guards_unloaded", unloaded.size()), Theme.MUTED);
         var split = BoardGuardSections.split(s.guards(), g -> g.status().kind(), BoardGuardsPage::controllable);
         List<ScrollList.Row> rows = new ArrayList<>();
-        int number = 0;
         int headerRoom = listW - 12 - 8; // scroll arrows and the row's padding
         rows.add(headerRow(settlementHeader(host, s.members(), headerRoom)));
-        for (GuardEntry g : split.settlement()) rows.add(guardRow(c, g, ++number));
+        for (GuardEntry g : split.settlement()) rows.add(guardRow(c, g));
         for (RosterRow r : unloaded) {
-            int n = ++number;
             boolean selected = r.guard().equals(c.selectedUnloaded);
-            rows.add(ScrollList.Row.dimmed(GuardPanel.unloadedRowLines(r, s.territories(), n),
-                    GuardPanel.unloadedRowTooltip(r, s.territories(), n), selected, () -> {
+            rows.add(ScrollList.Row.dimmed(GuardPanel.unloadedRowLines(r, s.territories()),
+                    GuardPanel.unloadedRowTooltip(r, s.territories()), selected, () -> {
                         c.selectedUnloaded = r.guard();
                         c.selectedGuard = null;
                         host.rebuildFromTop();
@@ -55,7 +53,7 @@ final class BoardGuardsPage {
         }
         if (!split.personal().isEmpty()) {
             rows.add(headerRow(personalHeader(host, split.personalCount(), headerRoom)));
-            for (GuardEntry g : split.personal()) rows.add(guardRow(c, g, ++number));
+            for (GuardEntry g : split.personal()) rows.add(guardRow(c, g));
         }
         c.screen().list("guards", cx, y, listW, 33, rows);
         });
@@ -99,23 +97,23 @@ final class BoardGuardsPage {
         return g.status().orders() != 0;
     }
 
-    private static ScrollList.Row guardRow(BoardContext c, GuardEntry g, int number) {
+    private static ScrollList.Row guardRow(BoardContext c, GuardEntry g) {
         BoardSnapshot s = c.snap();
         Host host = c.host();
         boolean selected = c.selectedGuard != null && c.selectedGuard == g.entityId();
         ItemStack item = GuardPanel.noDuty(g) ? new ItemStack(Items.IRON_SWORD) : null;
-        List<Component> tooltip = GuardPanel.rowTooltip(g, s.territories(), number);
+        List<Component> tooltip = GuardPanel.rowTooltip(g, s.territories());
         boolean locked = !controllable(g);
         if (locked) {
             tooltip = new ArrayList<>(tooltip);
             tooltip.add(Component.translatable(K + "guard_locked").withStyle(ChatFormatting.GRAY));
         }
-        ScrollList.Row row = new ScrollList.Row(GuardPanel.rowLines(g, s.territories(), number), tooltip,
+        ScrollList.Row row = new ScrollList.Row(GuardPanel.rowLines(g, s.territories()), tooltip,
                 GuardPanel.noDuty(g) ? null : Ui.roleIcon(g.role()), item, GuardPanel.rowHealth(g), selected, () -> {
                     c.selectedGuard = g.entityId();
                     c.selectedUnloaded = null;
                     host.rebuildFromTop();
-                });
+                }).following(GuardPanel.showsFollowIcon(g.status().follow().state()));
         return locked ? row.asLocked() : row;
     }
 }

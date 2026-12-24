@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.client.screen;
 
 import io.github.linusx1402.garrison.client.orders.DisplayNames;
 import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.client.highlight.GuardHighlight;
 import io.github.linusx1402.garrison.client.screen.help.HelpContext;
 import io.github.linusx1402.garrison.client.screen.help.HelpKeys;
 import io.github.linusx1402.garrison.client.screen.map.MapTerrain;
@@ -20,6 +21,7 @@ import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.network.FollowState;
+import io.github.linusx1402.garrison.network.GuardFocusPayload;
 import io.github.linusx1402.garrison.network.PersonalAction;
 import io.github.linusx1402.garrison.network.PersonalActionPayload;
 import io.github.linusx1402.garrison.network.PersonalRow;
@@ -62,7 +64,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     private static final int CAMP_COLOUR = TerritoryColours.CAMP_INDEX;
 
     private PersonalView view;
-    private final GuardSelection selection = new GuardSelection();
+    private final MultiSelection selection = new MultiSelection();
     private Page page = Page.MAIN;
     private String name = "";
     /** Optimistic Follow/Unfollow swap: the row object that was showing when the card was clicked. */
@@ -161,7 +163,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         List<TerritoryMapWidget.Marker> markers = new ArrayList<>();
         for (PersonalMapModel.GuardMarker m : model.guards()) {
             PersonalRow r = m.row();
-            markers.add(new TerritoryMapWidget.Marker(m.guard(), m.x(), m.z(), List.of(displayName(r, m.number()), stateLine(r)),
+            markers.add(new TerritoryMapWidget.Marker(m.guard(), m.x(), m.z(), List.of(displayName(r), stateLine(r)),
                     selection.contains(m.guard())));
         }
         add(new TerritoryMapWidget(font, x, y, size, terrain, mapZoom, entries, entries.isEmpty() ? -1 : 0,
@@ -345,26 +347,38 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         Component personalHeader = Component.translatable(K + "header_personal", view.personalCount(), view.personalCap())
                 .withStyle(ChatFormatting.BOLD).withColor(personalColour());
         rows.add(ScrollList.Row.header(personalHeader, List.of(personalHeader)));
-        for (int i = 0; i < view.personal().size(); i++) rows.add(row(view.personal().get(i), i + 1));
+        for (PersonalRow r : view.personal()) rows.add(row(r));
         if (!view.settlementOwned().isEmpty()) {
             Component owned = Component.translatable(K + "header_settlement", view.settlementOwnedCount()).withStyle(ChatFormatting.BOLD);
             rows.add(ScrollList.Row.header(owned, List.of(owned, Component.translatable(K + "settlement_note"))));
-            for (int i = 0; i < view.settlementOwned().size(); i++) rows.add(row(view.settlementOwned().get(i), i + 1));
+            for (PersonalRow r : view.settlementOwned()) rows.add(row(r));
         }
         return rows;
     }
 
-    private ScrollList.Row row(PersonalRow r, int number) {
-        Component name = displayName(r, number);
+    private ScrollList.Row row(PersonalRow r) {
+        Component name = displayName(r);
         Component state = stateLine(r);
         Component where = whereLine(r);
         Component badge = r.distance() >= 0 ? Component.translatable(K + "distance", r.distance()) : null;
-        List<Component> tooltip = new ArrayList<>(List.of(name, state, where));
-        if (r.distance() >= 0) tooltip.add(Component.translatable(K + "distance_line", r.distance()));
-        if (!r.loaded()) tooltip.add(Component.translatable(G + "not_loaded"));
+        List<Component> tooltip = new ArrayList<>(List.of(name, state));
         boolean noDuty = r.role() == GuardRole.UNASSIGNED || r.role() == GuardRole.HOME;
+        if (!noDuty) tooltip.add(dutyText(r));
+        tooltip.add(where);
+        if (r.distance() >= 0) tooltip.add(Component.translatable(K + "distance_line", r.distance()));
+        GuardPanel.homeLine(r.assignment().home()).ifPresent(tooltip::add);
+        if (r.follow().unfollowOffered()) tooltip.add(Component.translatable(G + "following_you"));
+        if (!r.loaded()) tooltip.add(Component.translatable(G + "not_loaded"));
         return new ScrollList.Row(rowH < ROW_H ? List.of(name, state) : List.of(name, state, where), tooltip, noDuty ? null : Ui.roleIcon(r.role()), null, badge,
-                selection.contains(r.guard()), () -> select(r), 0, null, !r.loaded());
+                selection.contains(r.guard()), () -> select(r), 0, null, !r.loaded()).following(GuardPanel.showsFollowIcon(r.follow()));
+    }
+
+    /** The exact duty: "Camp post: Gate", "Camp area"; for a settlement guard the role's name (the view has no post or route names). */
+    private Component dutyText(PersonalRow r) {
+        List<Post> campPosts = view.camp().map(c -> c.posts()).orElse(List.of());
+        DutyLabel.Label label = DutyLabel.of(r.role(), r.assignment().post(), r.assignment().route(), Optional.empty(), campPosts, r.place());
+        if (label.kind() == DutyLabel.Kind.CAMP_POST && !label.named() && !r.place().isEmpty()) label = new DutyLabel.Label(label.kind(), r.place());
+        return GuardPanel.dutyText(label, r.role());
     }
 
     private void select(PersonalRow r) {
@@ -374,8 +388,9 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         rebuildFromTop();
     }
 
-    private static Component displayName(PersonalRow r, int number) {
-        return r.name().isEmpty() ? Component.translatable(G + "numbered", number) : Component.literal(r.name());
+    /** The name with its fixed number ("Ulf #2"), not the running index of the list. */
+    private static Component displayName(PersonalRow r) {
+        return Component.literal(GuardPanel.label(r.name(), r.assignment().number()));
     }
 
     /** "Following", or "Guarding camp · Camp post 1": the state first, so only a long place name gets cut. */
@@ -422,8 +437,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         if (selection.isMulti() && (page == Page.MAIN || page == Page.MULTI_DISMISS)) return multiControls(x, y + 2, w);
         if (sel == null) return Ui.text(this, x, y + 2, w, Component.translatable(K + "pick"), Theme.MUTED);
         y += 2;
-        Component full = sel.name().isEmpty() ? Component.translatable("entity.guardvillagers.guard") : Component.literal(sel.name());
-        y = Ui.text(this, x, y, w, full.copy().withStyle(ChatFormatting.BOLD), Theme.TEXT, 1);
+        y = Ui.text(this, x, y, w, displayName(sel).copy().withStyle(ChatFormatting.BOLD), Theme.TEXT, 1);
         return switch (page) {
             case MAIN -> main(x, y, w, sel);
             case RENAME -> rename(x, y, w, sel);
@@ -459,8 +473,10 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         if (sel.kind() == GuardKind.SETTLEMENT_OWNED) {
             y = Ui.text(this, x, y, w, Component.translatable(K + "settlement_hint", sel.settlementName()), Theme.MUTED, 2);
             Component why = Component.translatable(K + (sel.loaded() ? "no_slot" : "not_loaded"));
-            return grid(x, y, w, List.of(new Cmd("move_out", sel.mayMoveOut(), why,
-                    () -> act(new PersonalAction.MoveOut(sel.guard())))));
+            List<Cmd> owned = new ArrayList<>();
+            owned.add(new Cmd("move_out", sel.mayMoveOut(), why, () -> act(new PersonalAction.MoveOut(sel.guard()))));
+            owned.addAll(guardCmds(sel));
+            return grid(x, y, w, owned);
         }
         UUID id = sel.guard();
         boolean loaded = sel.loaded();
@@ -502,7 +518,32 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
             page = Page.DISMISS;
             rebuildFromTop();
         }).red());
+        cmds.addAll(guardCmds(sel));
         return grid(x, y, w, cmds);
+    }
+
+    /**
+     * Unassign (only for a guard with a duty, with the order that gave it), Highlight (a guard near the client) and Select with
+     * scroll (the scroll in a hand; works for unloaded guards too). The server decides; these only grey out what the row says.
+     */
+    private List<Cmd> guardCmds(PersonalRow sel) {
+        List<Cmd> cmds = new ArrayList<>();
+        UUID id = sel.guard();
+        boolean territoryDuty = sel.role() == GuardRole.AREA || sel.role() == GuardRole.POST || sel.role() == GuardRole.PATROL;
+        if (territoryDuty || sel.role().isCamp()) {
+            boolean may = sel.loaded() && (territoryDuty ? sel.mayFull() : sel.maySimple());
+            Component why = Component.translatable(K + (!sel.loaded() ? "not_loaded" : territoryDuty ? "no_rank" : "no_orders"));
+            cmds.add(new Cmd("unassign", may, why, () -> act(new PersonalAction.Unassign(id))));
+        }
+        boolean near = sel.loaded() && GuardPanel.nearClient(sel.entityId());
+        cmds.add(new Cmd("highlight", near, Component.translatable(G + "highlight.far"), () -> {
+            if (GuardPanel.nearClient(sel.entityId())) GuardHighlight.highlight(sel.entityId());
+        }));
+        cmds.add(new Cmd("select", GuardPanel.holdsScroll(), Component.translatable(G + "select.no_scroll"), () -> {
+            send(new GuardFocusPayload(Optional.of(id)));
+            onClose();
+        }));
+        return cmds;
     }
 
     private int grid(int x, int y, int w, List<Cmd> cmds) {
@@ -573,7 +614,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
 
     /** "Dismiss <name> to stray? It leaves your service." with Yes and No; nothing is sent before Yes. */
     private int dismiss(int x, int y, int w, PersonalRow sel) {
-        Component who = sel.name().isEmpty() ? Component.translatable("entity.guardvillagers.guard") : Component.literal(sel.name());
+        Component who = displayName(sel);
         y = Ui.text(this, x, y, w, Component.translatable(K + "dismiss_confirm", who), Theme.NEGATIVE, 3);
         return Ui.buttons(this, x, y, w, List.of(
                 new Ui.Btn(Component.translatable(K + "yes"), b -> {
@@ -601,7 +642,10 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
             Component shown = full;
             int room = Math.max(40, (w - 4) / 3 - 14);
             if (font.width(full) > room) shown = Component.literal(font.plainSubstrByWidth(full.getString(), room - font.width("\u2026")) + "\u2026");
-            Cmd cmd = new Cmd(shown, true, null, () -> {
+            // One guard per post: a post another guard holds is greyed out with its holder; the guard's own stays free.
+            Optional<String> holder = sel.assignment().post().filter(p.id()::equals).isPresent() ? Optional.empty()
+                    : PostSlots.campHolder(p.id(), sel.guard(), view.personal(), Component.translatable("entity.guardvillagers.guard").getString());
+            Cmd cmd = new Cmd(shown, holder.isEmpty(), holder.map(h -> Component.translatable(G + "post_taken", h)).orElse(null), () -> {
                 page = Page.MAIN;
                 act(new PersonalAction.GuardCamp(sel.guard(), Optional.of(p.id())));
                 rebuildFromTop();

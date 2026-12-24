@@ -2,7 +2,7 @@ package io.github.linusx1402.garrison.model;
 
 /**
  * What a territory offers a guard of each role. A role is "missing" when an assignment to it would have nothing to
- * guard. Posts are not exclusive (several guards may share one), so "a free post" means "a post".
+ * guard. Whether a post is still free is not looked at here: {@code command.PostHolders} refuses a taken one.
  */
 public final class Coverage {
     public static final int AREA = 1;
@@ -47,14 +47,5 @@ public final class Coverage {
             case PATROL -> "nothing_patrol";
             default -> "nothing_area";
         };
-    }
-
-    /** The role a scroll click on a guard uses: area, else patrol, else post; null when nothing can be guarded. */
-    public static GuardRole scrollRole(Territory t) {
-        int missing = missing(t);
-        if ((missing & AREA) == 0) return GuardRole.AREA;
-        if ((missing & PATROL) == 0) return GuardRole.PATROL;
-        if ((missing & POST) == 0) return GuardRole.POST;
-        return null;
     }
 }
