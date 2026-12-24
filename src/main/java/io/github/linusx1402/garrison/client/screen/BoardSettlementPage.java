@@ -47,7 +47,12 @@ final class BoardSettlementPage {
         boolean mayRename = s.rank().commander();
         // The field starts with the shown name, generated or custom. Clearing it asks for the automatic name.
         boolean shownCustom = info.nameSource() == io.github.linusx1402.garrison.model.NameSource.CUSTOM;
-        if (c.settlementName == null) c.settlementName = info.name();
+        // Refill after the shown name changes (a rename) unless the player is typing something else.
+        if (c.settlementName == null || (!info.name().equals(c.shownSettlementName)
+                && (c.settlementName.isBlank() || c.settlementName.equals(c.shownSettlementName)))) {
+            c.settlementName = info.name();
+        }
+        c.shownSettlementName = info.name();
         y = Ui.text(host, x, y, w, Component.translatable(K + "settlement.rename_label"));
         Component renameLabel = Component.translatable(K + "rename");
         int renameW = Ui.widthFor(host.font(), renameLabel);
