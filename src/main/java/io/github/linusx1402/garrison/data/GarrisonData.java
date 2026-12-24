@@ -7,6 +7,7 @@ import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.model.BlockedSpot;
 import io.github.linusx1402.garrison.model.Camp;
 import io.github.linusx1402.garrison.model.DissolveOutcome;
+import io.github.linusx1402.garrison.model.GuardNumber;
 import io.github.linusx1402.garrison.model.LogEntry;
 import io.github.linusx1402.garrison.model.LogKind;
 import io.github.linusx1402.garrison.model.PlayerStanding;
@@ -104,7 +105,8 @@ public final class GarrisonData extends SavedData {
             DissolvedEntry.CODEC.listOf().lenientOptionalFieldOf("dissolved_villages", List.of()).forGetter(d -> List.copyOf(d.dissolved)),
             RosterEntry.LENIENT_LIST.lenientOptionalFieldOf("roster", List.of()).forGetter(d -> List.copyOf(d.roster.all())),
             DissolveOutcome.LENIENT_LIST.lenientOptionalFieldOf("dissolve_outcomes", List.of()).forGetter(d -> List.copyOf(d.dissolveOutcomes.values())),
-            Camp.LENIENT_MAP.lenientOptionalFieldOf("camps", Map.of()).forGetter(d -> new LinkedHashMap<>(d.camps)))
+            Camp.LENIENT_MAP.lenientOptionalFieldOf("camps", Map.of()).forGetter(d -> new LinkedHashMap<>(d.camps)),
+            GuardNumber.LENIENT_LIST.lenientOptionalFieldOf("guard_numbers", List.of()).forGetter(d -> d.roster.numbers()))
             .apply(i, GarrisonData::new));
 
     public static final SavedDataType<GarrisonData> TYPE = new SavedDataType<>(
@@ -148,7 +150,7 @@ public final class GarrisonData extends SavedData {
     private GarrisonData(List<Settlement> settlements, List<Territory> territories, List<StandingEntry> standings,
                          List<ActivityEntry> activityLog, List<Tombstone> tombstones, List<NameEntry> names,
                          List<BindingEntry> bindings, List<DissolvedEntry> dissolved, List<RosterEntry> roster,
-                         List<DissolveOutcome> dissolveOutcomes, Map<UUID, Camp> camps) {
+                         List<DissolveOutcome> dissolveOutcomes, Map<UUID, Camp> camps, List<GuardNumber> guardNumbers) {
         this.camps.putAll(camps);
         dissolveOutcomes.forEach(o -> this.dissolveOutcomes.put(o.guard(), o));
         dissolved.stream().limit(MAX_DISSOLVED).forEach(this.dissolved::add);
@@ -176,7 +178,7 @@ public final class GarrisonData extends SavedData {
                 named = true;
             }
         }
-        this.roster = new Roster(roster);
+        this.roster = new Roster(roster, guardNumbers);
         // Entries of a settlement that no longer exists (a dissolve normally leaves none): unowned members are strays and
         // leave the roster; owned members stay as they are, and DutyState.repair applies the dissolve fallback rule
         // (personal while the owner has a free slot, else stray) when the guard loads. The personal cap is config,
@@ -185,7 +187,9 @@ public final class GarrisonData extends SavedData {
         for (UUID id : this.roster.settlements()) {
             if (!this.settlements.containsKey(id)) fixed |= this.roster.removeUnownedOf(id);
         }
-        if (named || fixed) setDirty();
+        // Older saves have no guard numbers: the ones given now are saved, so they stay the same from now on.
+        boolean numbered = !java.util.Set.copyOf(this.roster.numbers()).equals(java.util.Set.copyOf(guardNumbers));
+        if (named || fixed || numbered) setDirty();
     }
 
     public static GarrisonData get(MinecraftServer server) {
@@ -330,6 +334,14 @@ public final class GarrisonData extends SavedData {
 
     public Optional<RosterEntry> rosterEntry(UUID guard) {
         return roster.get(guard);
+    }
+
+    /**
+     * The guard's fixed number among guards with the same shown name in its settlement (personal guards: among its owner's),
+     * 0 when it has none. For screens and scroll texts only, never for the nametag.
+     */
+    public int guardNumber(UUID guard) {
+        return roster.number(guard);
     }
 
     /** Adds or replaces the guard's entry; a stray entry takes the guard off the roster. */
