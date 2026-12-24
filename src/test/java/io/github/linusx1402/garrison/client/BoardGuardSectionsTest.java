@@ -59,4 +59,12 @@ class BoardGuardSectionsTest {
         assertFalse(BoardGuardSections.renameIsNoChange("", "Oakfield", false), "clearing asks for the automatic name");
         assertFalse(BoardGuardSections.renameIsNoChange("Oakfield II", "Oakfield", false));
     }
+
+    @Test
+    void fittingKeepsTheCountWhenSpaceIsShort() {
+        java.util.function.ToIntFunction<String> width = String::length;
+        assertEquals("Settlement guards (4/32)", BoardGuardSections.fitting(width, 30, "Settlement guards (4/32)", "Settlement (4/32)", "4/32"));
+        assertEquals("Settlement (4/32)", BoardGuardSections.fitting(width, 20, "Settlement guards (4/32)", "Settlement (4/32)", "4/32"));
+        assertEquals("4/32", BoardGuardSections.fitting(width, 8, "Settlement guards (4/32)", "Settlement (4/32)", "4/32"));
+    }
 }

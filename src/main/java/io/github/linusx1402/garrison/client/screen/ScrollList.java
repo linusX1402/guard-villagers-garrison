@@ -15,25 +15,39 @@ import org.jspecify.annotations.Nullable;
  */
 final class ScrollList {
     record Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
-               boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape, boolean dim, boolean locked) {
+               boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape, boolean dim, boolean locked, boolean header) {
         Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
             boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape) {
-            this(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, false);
+            this(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, false, false);
         }
 
         Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
             boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape, boolean dim) {
-            this(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, false);
+            this(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, false, false);
+        }
+
+        Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
+            boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape, boolean dim, boolean locked) {
+            this(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, false);
         }
 
         /** Greyed and marked with a small lock: a guard the viewer cannot give orders to. Still selectable. */
         Row asLocked() {
-            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, true, true);
+            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, true, true, header);
         }
 
         /** A greyed row (every line muted, icon and badge dimmed): a guard that is not loaded. Still selectable. */
         static Row dimmed(List<Component> lines, List<Component> tooltip, boolean selected, Runnable onSelect) {
-            return new Row(lines, tooltip, null, null, null, selected, onSelect, 0, null, true, false);
+            return new Row(lines, tooltip, null, null, null, selected, onSelect, 0, null, true, false, false);
+        }
+
+        /** A section header: one muted line, lower than a guard row, no icon indent. Not selectable in effect. */
+        static Row header(Component text, List<Component> tooltip) {
+            return new Row(List.of(text), tooltip, null, null, null, false, () -> {}, 0, null, true, false, true);
+        }
+
+        int height(int rowH) {
+            return header ? Math.min(rowH, HEADER_H) : rowH;
         }
 
         Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
@@ -58,6 +72,8 @@ final class ScrollList {
     }
 
     private static final int ARROW_W = 12;
+    /** A section header row is this high; guard rows are {@code rowH}. */
+    static final int HEADER_H = 14;
 
     private final String key;
     private final Map<String, Integer> offsets;
@@ -79,13 +95,32 @@ final class ScrollList {
         return h;
     }
 
-    private int visible() {
-        return Math.max(1, h / rowH);
+    /** How many rows fit from {@code from} on (at least one while any is left). */
+    private int visibleFrom(int from) {
+        int used = 0;
+        int n = 0;
+        for (int i = from; i < rows.size(); i++) {
+            int rh = rows.get(i).height(rowH);
+            if (used + rh > h && n > 0) break;
+            used += rh;
+            n++;
+        }
+        return n;
+    }
+
+    /** The first row index from which the rest of the list fits (or one row less than the end, at least). */
+    private int maxOffset() {
+        int used = 0;
+        int i = rows.size();
+        while (i > 0 && used + rows.get(i - 1).height(rowH) <= h) {
+            used += rows.get(i - 1).height(rowH);
+            i--;
+        }
+        return Math.max(0, i);
     }
 
     private int offset() {
-        int max = Math.max(0, rows.size() - visible());
-        return Math.max(0, Math.min(max, offsets.getOrDefault(key, 0)));
+        return Math.max(0, Math.min(maxOffset(), offsets.getOrDefault(key, 0)));
     }
 
     /** @param shift how far the host has scrolled its content up */
@@ -103,11 +138,15 @@ final class ScrollList {
     void build(Host host) {
         int offset = offset();
         offsets.put(key, offset);
-        boolean scrollable = rows.size() > visible();
+        boolean scrollable = maxOffset() > 0;
         int rw = scrollable ? w - ARROW_W : w;
-        for (int i = 0; i < visible() && offset + i < rows.size(); i++) {
+        int shown = visibleFrom(offset);
+        int yy = y;
+        for (int i = 0; i < shown; i++) {
             Row row = rows.get(offset + i);
-            host.add(new RowButton(x, y + i * rowH, rw, rowH - 1, row, host.font(), b -> row.onSelect().run()));
+            int rh = row.height(rowH);
+            host.add(new RowButton(x, yy, rw, rh - 1, row, host.font(), b -> row.onSelect().run()));
+            yy += rh;
         }
         if (scrollable) {
             Component upLabel = Component.translatable("screen.guardvillagersgarrison.scroll_up");
@@ -115,7 +154,7 @@ final class ScrollList {
             IconButton up = new IconButton(IconButton.Kind.SCROLL_UP, x + rw + 2, y, ARROW_W - 2, upLabel, b -> scrollBy(-1, host));
             up.active = offset > 0;
             IconButton down = new IconButton(IconButton.Kind.SCROLL_DOWN, x + rw + 2, y + h - (ARROW_W - 2), ARROW_W - 2, downLabel, b -> scrollBy(1, host));
-            down.active = offset + visible() < rows.size();
+            down.active = offset < maxOffset();
             host.add(up);
             host.add(down);
         }

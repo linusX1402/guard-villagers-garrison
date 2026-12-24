@@ -27,7 +27,7 @@ final class BoardGuardsPage {
         int listW = c.listW();
         List<RosterRow> unloaded = s.members().unloaded();
         if (s.guards().isEmpty() && unloaded.isEmpty()) {
-            int y = Ui.text(host, cx, c.top(), c.w(), settlementHeader(s.members()));
+            int y = Ui.text(host, cx, c.top(), c.w(), settlementHeader(host, s.members(), c.w()));
             y = Ui.text(host, cx, y, c.w(), Component.translatable(K + "no_guards"));
             y = Ui.text(host, cx, y, c.w(), Component.translatable(K + "no_guards_join"), Theme.MUTED);
             Ui.text(host, cx, y, c.w(), Component.translatable(K + "no_guards_how"), Theme.MUTED);
@@ -40,8 +40,8 @@ final class BoardGuardsPage {
         var split = BoardGuardSections.split(s.guards(), g -> g.status().kind(), BoardGuardsPage::controllable);
         List<ScrollList.Row> rows = new ArrayList<>();
         int number = 0;
-        Component settlementHeader = settlementHeader(s.members());
-        rows.add(headerRow(settlementHeader));
+        int headerRoom = listW - 12 - 8; // scroll arrows and the row's padding
+        rows.add(headerRow(settlementHeader(host, s.members(), headerRoom)));
         for (GuardEntry g : split.settlement()) rows.add(guardRow(c, g, ++number));
         for (RosterRow r : unloaded) {
             int n = ++number;
@@ -54,7 +54,7 @@ final class BoardGuardsPage {
                     }));
         }
         if (!split.personal().isEmpty()) {
-            rows.add(headerRow(Component.translatable(K + "guards_section_personal", split.personalCount()).withStyle(ChatFormatting.BOLD)));
+            rows.add(headerRow(personalHeader(host, split.personalCount(), headerRoom)));
             for (GuardEntry g : split.personal()) rows.add(guardRow(c, g, ++number));
         }
         c.screen().list("guards", cx, y, listW, 33, rows);
@@ -71,14 +71,27 @@ final class BoardGuardsPage {
         }
     }
 
-    /** "Settlement guards (12/32)", in red when the settlement is over its cap. */
-    static Component settlementHeader(MembersInfo members) {
+    /**
+     * "Settlement guards (12/32)", in red when the settlement is over its cap. The count is never cut: when the full label
+     * does not fit in {@code room} pixels the short one is used, and when that does not fit either, the count alone.
+     */
+    static Component settlementHeader(Host host, MembersInfo members, int room) {
         int colour = SettlementCaps.over(members.members(), members.cap()) ? Theme.NEGATIVE : Theme.TEXT;
-        return Component.translatable(K + "guards_section_settlement", members.members(), members.cap()).withStyle(ChatFormatting.BOLD).withColor(colour);
+        return BoardGuardSections.fitting((Component c) -> host.font().width(c), room,
+                Component.translatable(K + "guards_section_settlement", members.members(), members.cap()).withStyle(ChatFormatting.BOLD),
+                Component.translatable(K + "guards_section_settlement_short", members.members(), members.cap()).withStyle(ChatFormatting.BOLD),
+                Component.literal(members.members() + "/" + members.cap()).withStyle(ChatFormatting.BOLD)).copy().withColor(colour);
+    }
+
+    static Component personalHeader(Host host, int count, int room) {
+        return BoardGuardSections.fitting((Component c) -> host.font().width(c), room,
+                Component.translatable(K + "guards_section_personal", count).withStyle(ChatFormatting.BOLD),
+                Component.translatable(K + "guards_section_personal_short", count).withStyle(ChatFormatting.BOLD),
+                Component.literal(Integer.toString(count)).withStyle(ChatFormatting.BOLD)).copy().withColor(Theme.TEXT);
     }
 
     private static ScrollList.Row headerRow(Component header) {
-        return ScrollList.Row.dimmed(List.of(header), List.of(header), false, () -> {});
+        return ScrollList.Row.header(header, List.of(header));
     }
 
     /** The viewer may give this guard at least one order. */

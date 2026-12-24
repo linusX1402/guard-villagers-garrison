@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 
 /**
  * Splits the board's loaded guards into its two list sections: settlement guards (village and settlement-owned) and
@@ -44,6 +45,13 @@ public final class BoardGuardSections {
         List<T> out = new ArrayList<>(guards.stream().filter(controllable).toList());
         out.addAll(guards.stream().filter(controllable.negate()).toList());
         return out;
+    }
+
+    /** The first of full, shorter, minimal that fits in {@code room}; the minimal one (the count alone) when none does. */
+    public static <T> T fitting(ToIntFunction<? super T> width, int room, T full, T shorter, T minimal) {
+        if (width.applyAsInt(full) <= room) return full;
+        if (width.applyAsInt(shorter) <= room) return shorter;
+        return minimal;
     }
 
     /** B1: the rename field holds the shown name; submitting it unchanged must not make a generated name custom. */
