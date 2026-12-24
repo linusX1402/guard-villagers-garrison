@@ -6,6 +6,7 @@ import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
 import io.github.linusx1402.garrison.command.TerritoryService;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.*;
+import io.github.linusx1402.garrison.menu.GuardMenu;
 import io.github.linusx1402.garrison.network.*;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.registry.ModBlocks;
@@ -350,10 +351,10 @@ public final class NetworkGameTests {
         a.check(ss.guards().stream().noneMatch(g -> g.entityId() == ownFaraway.getId()), "own far guard of another player is not listed");
 
         // Orders view.
-        ServerHandlers.openOrders(viewer, free);
-        GuardOrdersViewPayload orders = inbox.last(GuardOrdersViewPayload.class);
-        a.check(orders != null && orders.open() && orders.snapshot().guard().entityId() == free.getId()
-                && orders.snapshot().territories().size() == 2, "orders view of a guard lists its settlement's territories");
+        GuardScreens.open(viewer, free);
+        GuardOrdersSnapshot orders = viewer.containerMenu instanceof GuardMenu m ? m.snapshot() : null;
+        a.check(orders != null && orders.guard().entityId() == free.getId()
+                && orders.territories().size() == 2, "orders view of a guard lists its settlement's territories");
         a.succeed();
     }
 
@@ -401,9 +402,9 @@ public final class NetworkGameTests {
         GuardEntry.STREAM_CODEC.encode(buf, row);
         a.check(GuardEntry.STREAM_CODEC.decode(buf).equipment().equals(eq), "equipment round-trips with the server registries");
 
-        ServerHandlers.openOrders(viewer, armed);
-        GuardOrdersViewPayload orders = inbox.last(GuardOrdersViewPayload.class);
-        a.check(orders.snapshot().guard().equipment().equals(eq), "orders view carries the same equipment");
+        GuardScreens.open(viewer, armed);
+        GuardOrdersSnapshot orders = viewer.containerMenu instanceof GuardMenu m ? m.snapshot() : null;
+        a.check(orders.guard().equipment().equals(eq), "orders view carries the same equipment");
         a.succeed();
     }
 
@@ -1167,8 +1168,8 @@ public final class NetworkGameTests {
             board(p1, a.centre, new BoardAction.Refresh());
             board(p2, a.centre, new BoardAction.Refresh());
             board(p3, far, new BoardAction.Refresh());
-            ServerHandlers.openOrders(p2, guard);
-            a.check(b2.last(GuardOrdersViewPayload.class) != null, "the trusted player opened the guard's orders view");
+            GuardScreens.open(p2, guard);
+            a.check(p2.containerMenu instanceof GuardMenu, "the trusted player opened the guard screen");
             b1.clear();
             b2.clear();
             b3.clear();

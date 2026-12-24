@@ -104,7 +104,7 @@ public final class PersonalService {
 
     /** Off the camp and back to its home; the guard stays the sender's. */
     public static Done unassign(ServerPlayer player, UUID id) {
-        Found f = findPersonal(player, id);
+        Found f = find(player, id);
         return f.refusal() != null ? Done.of(f.refusal()) : Done.of(GuardOrders.unassign(player, f.guard()));
     }
 

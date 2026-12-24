@@ -513,28 +513,6 @@ public final class ServerHandlers {
         GarrisonNetwork.send(player, new PersonalViewPayload(PersonalSnapshots.of(player)));
     }
 
-    // ---- guard gestures ---------------------------------------------------------------------------------------
-
-    /** Sneak + right-click: opens the orders view when the player may give at least one order or is offered to recruit the guard. */
-    public static void openOrders(ServerPlayer player, Guard guard) {
-        if (!admit(player)) return;
-        if (player.distanceToSqr(guard) > NetLimits.GUARD_REACH * NetLimits.GUARD_REACH) {
-            tell(player, new GuardOrders.Result(reason("too_far")));
-            return;
-        }
-        if (!mayView(player, guard)) {
-            tell(player, new GuardOrders.Result(reason("no_orders")));
-            return;
-        }
-        GarrisonNetwork.send(player, new GuardOrdersViewPayload(SnapshotFactory.orders(player, guard), true));
-        OrdersSync.trackGuard(player, guard);
-    }
-
-    /** Refusals as a short action-bar message; success says nothing. */
-    private static void tell(ServerPlayer player, GuardOrders.Result result) {
-        if (result.refusal() != null) GarrisonNetwork.actionBar(player, result.refusal());
-    }
-
     // ---- shared ---------------------------------------------------------------------------------------------
 
     /** Live, non-spectator player within the rate limit. Dead or spectating senders are ignored without an answer. */

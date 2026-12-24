@@ -22,6 +22,8 @@ import io.github.linusx1402.garrison.network.GuardActionPayload;
 import io.github.linusx1402.garrison.network.GuardEntry;
 import io.github.linusx1402.garrison.network.GuardOrdersViewPayload;
 import io.github.linusx1402.garrison.network.GuardStatus;
+import io.github.linusx1402.garrison.menu.GuardMenu;
+import io.github.linusx1402.garrison.network.GuardScreens;
 import io.github.linusx1402.garrison.network.ServerHandlers;
 import io.github.linusx1402.garrison.network.SnapshotFactory;
 import io.github.linusx1402.garrison.registry.ModBlocks;
@@ -254,10 +256,9 @@ public final class StrayRecruitGameTests {
 
             Guard close = guard(a, a.ground(3, 2), GuardDuty.UNASSIGNED);
             List<CustomPacketPayload> got = listen(viewer);
-            ServerHandlers.openOrders(viewer, close);
-            GuardOrdersViewPayload view = lastView(got);
-            a.check(view != null && view.open(), "the Guard Orders view of a stray opens: " + got);
-            GuardStatus status = view.snapshot().guard().status();
+            GuardScreens.open(viewer, close);
+            a.check(viewer.containerMenu instanceof GuardMenu, "the guard screen of a stray opens: " + got);
+            GuardStatus status = ((GuardMenu) viewer.containerMenu).snapshot().guard().status();
             a.check(status.orders() == 0 && status.recruit().reason() == Reason.OK && status.recruit().cost() == 6,
                     "no orders, an active Recruit card for 6: " + status);
             a.finish();

@@ -37,12 +37,19 @@ public final class RepairGameTests {
         M3aArena.register(event, "repair_skipped_above_threshold", 200, -92_000, Z, RepairGameTests::aboveThreshold);
         M3aArena.register(event, "repair_never_exceeds_max", 400, -94_000, Z, RepairGameTests::capped);
         M3aArena.register(event, "repair_not_with_target", 200, -96_000, Z, RepairGameTests::notWithTarget);
+        M3aArena.register(event, "repair_check_due_while_falling", 400, -98_000, Z, RepairGameTests::dueWhileFalling);
+        M3aArena.register(event, "repair_interrupted_walk_resumes", 500, -100_000, Z, RepairGameTests::interruptedResumes);
     }
 
     private static Guard swordGuard(M3aArena a, int damage) {
+        return swordGuard(a, damage, 0);
+    }
+
+    /** {@code lift} blocks above the ground: the guard falls first. */
+    private static Guard swordGuard(M3aArena a, int damage, int lift) {
         BlockPos grindstone = a.ground(6, 0);
         a.level.setBlockAndUpdate(grindstone, Blocks.GRINDSTONE.defaultBlockState());
-        Guard guard = a.guard(a.ground(0, 0), GuardDuty.UNASSIGNED, false);
+        Guard guard = a.guard(a.ground(0, 0).above(lift), GuardDuty.UNASSIGNED, false);
         ItemStack sword = new ItemStack(Items.IRON_SWORD);
         a.check(sword.getMaxDamage() == SWORD, "iron sword has " + SWORD + " durability, not " + sword.getMaxDamage());
         sword.setDamageValue(damage);
@@ -101,11 +108,52 @@ public final class RepairGameTests {
         Goal repair = guard.goalSelector.getAvailableGoals().stream().map(g -> g.getGoal())
                 .filter(g -> g.getClass().getSimpleName().equals("GuardRepairGoal")).findFirst().orElse(null);
         a.check(repair != null, "the repair goal is registered");
+        // No AI means no movement ticks, so the guard never registers the ground below it: say it stands there.
+        guard.setOnGround(true);
         guard.setTarget(zombie);
         probe(a, repair, 90, false, () -> {
             guard.setTarget(null);
             probe(a, repair, 90, true, a::finish);
         });
+    }
+
+    /** The 40-tick check falls while the guard is still dropping: it must not count as a failed trip and block the goal. */
+    private static void dueWhileFalling(M3aArena a) {
+        Guard guard = swordGuard(a, WORN, 8);
+        // The check is due on the guard's next tick, long before it lands.
+        guard.tickCount = 40 - Math.floorMod(guard.getId(), 40) - 1;
+        a.check(!guard.onGround(), "the guard starts in the air");
+        a.later(300, () -> {
+            a.check(guard.getMainHandItem().getDamageValue() == REPAIRED,
+                    "repaired although the check came while falling: damage " + guard.getMainHandItem().getDamageValue());
+            a.finish();
+        });
+    }
+
+    /** A higher priority goal stops the walk (e.g. the owner opens the guard screen): the repair resumes soon, not after the failure delay. */
+    private static void interruptedResumes(M3aArena a) {
+        Guard guard = swordGuard(a, WORN);
+        net.minecraft.world.entity.ai.goal.WrappedGoal wrapped = guard.goalSelector.getAvailableGoals().stream()
+                .filter(g -> g.getGoal().getClass().getSimpleName().equals("GuardRepairGoal")).findFirst().orElse(null);
+        a.check(wrapped != null, "the repair goal is registered");
+        waitRunning(a, wrapped, 200, () -> {
+            a.check(guard.getMainHandItem().getDamageValue() == WORN, "still walking, not repaired yet");
+            wrapped.stop();
+            a.later(250, () -> {
+                a.check(guard.getMainHandItem().getDamageValue() == REPAIRED,
+                        "repaired after the interruption: damage " + guard.getMainHandItem().getDamageValue());
+                a.finish();
+            });
+        });
+    }
+
+    private static void waitRunning(M3aArena a, net.minecraft.world.entity.ai.goal.WrappedGoal goal, int left, Runnable then) {
+        if (goal.isRunning()) {
+            then.run();
+            return;
+        }
+        a.check(left > 0, "the repair goal started to walk");
+        if (left > 0) a.later(1, () -> waitRunning(a, goal, left - 1, then));
     }
 
     /** Asks {@code goal.canUse()} on each of the next {@code ticks} ticks; {@code expectStart} says whether any call must say yes. */
