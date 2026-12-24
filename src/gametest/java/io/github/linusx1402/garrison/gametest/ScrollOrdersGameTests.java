@@ -55,6 +55,8 @@ public final class ScrollOrdersGameTests {
         M3aArena.register(event, "orders_focus_logout", 200, 16_000, Z, ScrollOrdersGameTests::focusLogout);
         M3aArena.register(event, "orders_focus_dimension", 200, 18_000, Z, ScrollOrdersGameTests::focusDimension);
         M3aArena.register(event, "orders_home_dimension", 200, 20_000, Z, ScrollOrdersGameTests::homeDimension);
+        M3aArena.register(event, "orders_camp_stale_home", 200, 22_000, Z, ScrollOrdersGameTests::campStaleHome);
+        M3aArena.register(event, "orders_doubled_post", 200, 24_000, Z, ScrollOrdersGameTests::doubledPost);
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------
@@ -555,6 +557,84 @@ public final class ScrollOrdersGameTests {
         GuardDuty before = M3aArena.duty(ulf);
         expect(a, "order.home_dimension", answer(box, () -> guardAction(owner, ulf, new GuardAction.MoveHome(a.ground(3, 3)))), "over the packet");
         a.check(M3aArena.duty(ulf).equals(before), "nothing changed");
+        a.finish();
+    }
+
+    // ---- review fixes (M3-R2) ---------------------------------------------------------------------------------------
+
+    private static void setHome(Guard guard, GlobalPos home) {
+        guard.setData(ModAttachments.GUARD_DUTY, M3aArena.duty(guard).withHome(Optional.of(home)));
+    }
+
+    private static void campStaleHome(M3aArena a) {
+        ServerPlayer owner = holder(a, a.ground(0, 0), false);
+        expect(a, "ok", key(CampService.setUp(owner)), "set up");
+        Camp camp = a.data().camp(owner.getUUID()).orElseThrow();
+        GlobalPos centre = camp.centre();
+        GlobalPos gone = GlobalPos.of(centre.dimension(), centre.pos().offset(5_000, 0, 0));
+        GlobalPos moved = GlobalPos.of(centre.dimension(), centre.pos().offset(6, 0, 3));
+        Guard stale = personal(a, owner, a.ground(1, 1), "Ulf");
+        Guard near = personal(a, owner, a.ground(1, 2), "Rex");
+        Guard staleBreak = personal(a, owner, a.ground(2, 1), "Ida");
+        Guard nearBreak = personal(a, owner, a.ground(2, 2), "Bob");
+        for (Guard g : List.of(stale, near, staleBreak, nearBreak)) {
+            expect(a, "ok", key(GuardOrders.assignCamp(owner, g, Optional.empty())), "camp");
+        }
+
+        // The camp guard is on a camp role, its stored home is that of a camp that is gone.
+        setHome(stale, gone);
+        setHome(near, moved);
+        expect(a, "ok", key(GuardOrders.assignCamp(owner, stale, Optional.empty())), "reassign");
+        expect(a, "ok", key(GuardOrders.assignCamp(owner, near, Optional.empty())), "reassign");
+        a.check(M3aArena.duty(stale).home().equals(Optional.of(centre)), "a home out of range gives way to the centre: " + M3aArena.duty(stale));
+        a.check(M3aArena.duty(near).home().equals(Optional.of(moved)), "a moved home near the camp survives: " + M3aArena.duty(near));
+
+        // Breaking without a reassign.
+        setHome(staleBreak, gone);
+        setHome(nearBreak, moved);
+        expect(a, "ok", key(CampService.breakCamp(owner)), "break");
+        GuardDuty s = M3aArena.duty(staleBreak);
+        GuardDuty n = M3aArena.duty(nearBreak);
+        a.check(s.role() == GuardRole.HOME && s.home().equals(Optional.of(centre)), "break: out of range goes to the old centre: " + s);
+        a.check(n.role() == GuardRole.HOME && n.home().equals(Optional.of(moved)), "break: the moved home survives: " + n);
+        a.check(M3aArena.duty(near).home().equals(Optional.of(moved)), "break: the other guard keeps its moved home too");
+        a.finish();
+    }
+
+    private static void doubledPost(M3aArena a) {
+        Settlement s = settlement(a);
+        ServerPlayer owner = holder(a, a.ground(0, 0), true);
+        Territory t = territory(a, s, owner);
+        UUID gate = t.posts().get(0).id();
+        Guard ulf = member(a, s, a.ground(1, 1), "Ulf");
+        Guard ida = member(a, s, a.ground(1, 2), "Ida");
+        Guard rex = member(a, s, a.ground(2, 1), "Rex");
+        // An old world: two guards on one post.
+        for (Guard g : List.of(ulf, ida)) {
+            g.setData(ModAttachments.GUARD_DUTY, M3aArena.duty(g).withRole(GuardRole.POST)
+                    .withTerritoryId(Optional.of(t.id())).withPostId(Optional.of(gate)));
+            Rosters.update(g);
+        }
+        expect(a, "ok", key(post(owner, ulf, t, 0)), "the first holder is ordered to its post again");
+        expect(a, "ok", key(post(owner, ida, t, 0)), "so is the second");
+        expect(a, "order.post_taken", key(post(owner, rex, t, 0)), "a third guard is refused");
+        a.check(M3aArena.duty(rex).role() == GuardRole.HOME, "the refusal changes nothing");
+
+        // The same on a camp post.
+        ServerPlayer camper = holder(a, a.ground(4, 0), false);
+        expect(a, "ok", key(CampService.setUp(camper)), "set up");
+        expect(a, "ok", key(CampService.addPost(camper, a.ground(7, 3), "")), "camp post");
+        Optional<UUID> cp = Optional.of(a.data().camp(camper.getUUID()).orElseThrow().posts().getFirst().id());
+        Guard bob = personal(a, camper, a.ground(5, 1), "Bob");
+        Guard eve = personal(a, camper, a.ground(5, 2), "Eve");
+        Guard max = personal(a, camper, a.ground(6, 1), "Max");
+        for (Guard g : List.of(bob, eve)) {
+            g.setData(ModAttachments.GUARD_DUTY, M3aArena.duty(g).withRole(GuardRole.CAMP_POST).withPostId(cp));
+            Rosters.update(g);
+        }
+        expect(a, "ok", key(GuardOrders.assignCamp(camper, bob, cp)), "camp: first holder again");
+        expect(a, "ok", key(GuardOrders.assignCamp(camper, eve, cp)), "camp: second holder again");
+        expect(a, "order.post_taken", key(GuardOrders.assignCamp(camper, max, cp)), "camp: a third is refused");
         a.finish();
     }
 }

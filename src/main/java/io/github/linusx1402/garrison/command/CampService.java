@@ -12,6 +12,7 @@ import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.RosterEntry;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.registry.ModDataComponents;
+import io.github.linusx1402.garrison.rules.CampHome;
 import io.github.linusx1402.garrison.rules.CampRules;
 import io.github.linusx1402.garrison.settlement.RosterLookup;
 import java.util.ArrayList;
@@ -70,7 +71,8 @@ public final class CampService {
 
     /**
      * Deletes the player's camp. Their loaded camp guards go HOME at once; unloaded ones are sent there by the duty repair
-     * when they load. Their stored home is the camp centre, or where a player moved it.
+     * when they load. Their home is where a player moved it, if that is in the camp's dimension within
+     * {@code maxReturnDistance} of the centre; otherwise (also a leftover of an older camp) the camp centre ({@link CampHome}).
      */
     public static GuardOrders.Result breakCamp(ServerPlayer player) {
         if (!Authority.isActing(player)) return GuardOrders.Result.refuse("denied");
@@ -78,7 +80,7 @@ public final class CampService {
         Optional<Camp> removed = GarrisonData.get(server).removeCamp(player.getUUID());
         if (removed.isEmpty()) return refuse("no_camp");
         GlobalPos centre = removed.get().centre();
-        forCampGuards(server, player.getUUID(), d -> d.withRole(GuardRole.HOME).withHome(d.home().or(() -> Optional.of(centre)))
+        forCampGuards(server, player.getUUID(), d -> d.withRole(GuardRole.HOME).withHome(Optional.of(CampHome.pick(d.home(), centre, GarrisonConfig.MAX_RETURN_DISTANCE.get())))
                 .withPostId(Optional.empty()).withTerritoryId(Optional.empty()).withRouteId(Optional.empty()));
         return GuardOrders.Result.OK;
     }

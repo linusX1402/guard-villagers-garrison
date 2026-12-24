@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.command;
 
+import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.ai.DutyState;
 import io.github.linusx1402.garrison.ai.GuardDuties;
 import io.github.linusx1402.garrison.ai.Rosters;
@@ -10,6 +11,7 @@ import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.model.Membership;
+import io.github.linusx1402.garrison.rules.CampHome;
 import io.github.linusx1402.garrison.rules.ReleaseRule;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.Settlement;
@@ -141,7 +143,10 @@ public final class GuardOrders {
         Optional<Settlement> member = Memberships.settlementOf(data, before);
         if (member.isEmpty()) return Result.refuse("not_member");
         if (!member.get().id().equals(territory.settlementId())) return Result.refuse("other_settlement");
-        if (postId.isPresent()) {
+        // A guard that already holds this post may be ordered to it again, also on a post an older world doubled.
+        boolean ownPost = postId.isPresent() && role == GuardRole.POST && before.role() == GuardRole.POST
+                && before.postId().equals(postId) && before.territoryId().equals(Optional.of(territoryId));
+        if (postId.isPresent() && !ownPost) {
             MinecraftServer server = player.level().getServer();
             Optional<UUID> holder = PostHolders.ofTerritory(server, territory, postId.get(), guard.getUUID());
             if (holder.isPresent()) return postTaken(server, holder.get());
@@ -157,7 +162,9 @@ public final class GuardOrders {
      * Puts a personal guard on its owner's camp (spec Phase 4): the camp area, or the camp post {@code postId}. The camp is
      * the one of the guard's stored owner, wherever the guard is (its zone comes from the camp's dimension). Clears
      * territory, route, leader and follow, and sets the home to the camp centre, so a camp that is broken later sends the
-     * guard home there; a guard that is on the camp already keeps its home, which a player may have moved. Settlement
+     * guard home there; a guard that is on the camp already keeps its home, which a player may have moved, as long as it lies in
+     * the camp's dimension within {@code maxReturnDistance} of the centre ({@link CampHome}; a home further away is a leftover
+     * of a camp that is gone). A guard that holds the post already may be ordered to it again. Settlement
      * members and strays are refused ({@code camp.not_personal}).
      */
     public static Result assignCamp(ServerPlayer player, Guard guard, Optional<UUID> postId) {
@@ -170,13 +177,17 @@ public final class GuardOrders {
         Optional<io.github.linusx1402.garrison.model.Camp> camp = before.owner().flatMap(data::camp);
         if (camp.isEmpty()) return campRefusal("no_camp_for_guard");
         if (postId.isPresent() && camp.get().post(postId.get()).isEmpty()) return campRefusal("unknown_post");
-        if (postId.isPresent()) {
+        // A guard that already holds this post may be ordered to it again, also on a post an older world doubled.
+        boolean ownPost = postId.isPresent() && before.role() == GuardRole.CAMP_POST && before.postId().equals(postId);
+        if (postId.isPresent() && !ownPost) {
             MinecraftServer server = player.level().getServer();
             Optional<UUID> holder = PostHolders.ofCamp(server, before.owner().get(), postId.get(), guard.getUUID());
             if (holder.isPresent()) return postTaken(server, holder.get());
         }
         GuardRole role = postId.isPresent() ? GuardRole.CAMP_POST : GuardRole.CAMP;
-        GlobalPos home = before.role().isCamp() && before.home().isPresent() ? before.home().get() : camp.get().centre();
+        GlobalPos centre = camp.get().centre();
+        GlobalPos home = before.role().isCamp()
+                ? CampHome.pick(before.home(), centre, GarrisonConfig.MAX_RETURN_DISTANCE.get()) : centre;
         DutyState.of(guard).orderGiven();
         endFollowing(guard);
         update(guard, d -> d.withRole(role).withPostId(postId).withTerritoryId(Optional.empty())
