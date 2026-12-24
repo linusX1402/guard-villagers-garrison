@@ -13,6 +13,14 @@
         { "type": "minecraft:loot_table", "value": "guardvillagersgarrison:village/tipped_arrows/plains", "weight": 40 },
         { "type": "minecraft:empty", "weight": 60 }
       ]
+    },
+    {
+      "rolls": 1,
+      "condition": { "type": "minecraft:random_chance", "chance": 0.25 },
+      "entries": [
+        { "type": "minecraft:item", "name": "minecraft:book",
+          "modifier": { "type": "minecraft:enchant_randomly", "options": "#guardvillagersgarrison:garrison" } }
+      ]
     }
   ]
 }

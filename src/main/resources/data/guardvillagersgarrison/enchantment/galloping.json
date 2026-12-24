@@ -1,0 +1,33 @@
+{
+  "anvil_cost": 2,
+  "description": {
+    "translate": "enchantment.guardvillagersgarrison.galloping"
+  },
+  "effects": {
+    "minecraft:attributes": [
+      {
+        "id": "guardvillagersgarrison:enchantment.galloping",
+        "attribute": "minecraft:movement_speed",
+        "amount": {
+          "type": "minecraft:linear",
+          "base": 0.1,
+          "per_level_above_first": 0.1
+        },
+        "operation": "add_multiplied_base"
+      }
+    ]
+  },
+  "exclusive_set": "#guardvillagersgarrison:exclusive_set/horse_mobility",
+  "max_cost": {
+    "base": 35,
+    "per_level_above_first": 10
+  },
+  "max_level": 3,
+  "min_cost": {
+    "base": 5,
+    "per_level_above_first": 10
+  },
+  "slots": ["body"],
+  "supported_items": "#guardvillagersgarrison:enchantable/horse_armor",
+  "weight": 5
+}
