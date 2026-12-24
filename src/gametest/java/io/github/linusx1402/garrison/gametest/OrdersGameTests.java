@@ -381,7 +381,7 @@ public final class OrdersGameTests {
         helper.succeed();
     }
 
-    /** M1-fix1: the closing link of a route (last point to join point or point 0) is limited like the other links. */
+    /** M3d-S4: an open route (no join) checks consecutive points only; a closed route (with a join) also checks its closing link. */
     private static void patrolClosingSpacing(GameTestHelper helper) {
         var data = data(helper);
         ServerPlayer owner = player(helper, true);
@@ -393,9 +393,9 @@ public final class OrdersGameTests {
         var route = new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "R", List.of(a, b));
         Territory t = new Territory(UUID.randomUUID(), "T", settlement.id(), owner.getUUID(), List.of(), List.of(), List.of(route));
         data.putTerritory(t);
-        // C is max from B, but 2*max from A, the point the closed loop returns to.
-        expect(helper, refusedWith(io.github.linusx1402.garrison.command.TerritoryService.insertRoutePoint(owner, t.id(), route.id(), 1, b, c), "patrol_spacing"),
-                "appended point too far from point 0 of a closed loop");
+        // C is max from B but 2*max from A: an open route (no join) only checks consecutive points, so this is fine.
+        expect(helper, !refusedWith(io.github.linusx1402.garrison.command.TerritoryService.insertRoutePoint(owner, t.id(), route.id(), 1, b, c), "patrol_spacing"),
+                "appended point far from point 0 of an open route is not refused");
         // Joined back to B (index 1), the same C is only max from its closing target.
         var joined = new io.github.linusx1402.garrison.model.PatrolRoute(route.id(), "R", List.of(a, b), java.util.Optional.of(1));
         data.putTerritory(t.withRoutes(List.of(joined)));

@@ -18,13 +18,15 @@ public final class PatrolSpacing {
     }
 
     /**
-     * True when the closing link of the route (last point to the point the guard walks to next: the join point, else
-     * point 0, the same target as {@link RouteMath#cycle}) is longer than {@code maxSpacing}. Under two points: no link.
+     * True when the closing link of a CLOSED route (one with a join: last point to the join point) is longer than
+     * {@code maxSpacing}. An open route (no join) has no checked closing link (M3d-S4): only consecutive points count.
+     * Under two points: no link.
      */
     public static boolean closingTooFar(java.util.List<BlockPos> points, java.util.Optional<Integer> join, int maxSpacing) {
         int n = points.size();
         if (n < 2) return false;
-        int target = join.isPresent() ? Math.max(0, Math.min(join.get(), n - 2)) : 0;
+        if (join.isEmpty()) return false;
+        int target = Math.max(0, Math.min(join.get(), n - 2));
         return tooFar(points.get(n - 1), points.get(target), maxSpacing);
     }
 

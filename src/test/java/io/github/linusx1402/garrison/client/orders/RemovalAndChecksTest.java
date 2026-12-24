@@ -89,8 +89,10 @@ class RemovalAndChecksTest {
     void patrolSpacingCoversTheClosingLink() {
         java.util.List<net.minecraft.core.BlockPos> line = java.util.List.of(new net.minecraft.core.BlockPos(0, 64, 0),
                 new net.minecraft.core.BlockPos(64, 64, 0), new net.minecraft.core.BlockPos(128, 64, 0), new net.minecraft.core.BlockPos(192, 64, 0));
-        // Closed loop: last point to point 0 is 192 blocks.
-        assertEquals(Optional.of("patrol_spacing"), ClientChecks.checkClosing(line, Optional.empty(), 64));
+        // Open route (no join): only consecutive points are checked, the 192 block gap to point 0 is fine (M3d-S4).
+        assertEquals(Optional.empty(), ClientChecks.checkClosing(line, Optional.empty(), 64));
+        // Closed route joined at point 0: the 192 block closing link is refused.
+        assertEquals(Optional.of("patrol_spacing"), ClientChecks.checkClosing(line, Optional.of(0), 64));
         // Joined at point 2: last point to point 2 is 64 blocks, fine; joined at 1 it is 128.
         assertEquals(Optional.empty(), ClientChecks.checkClosing(line, Optional.of(2), 64));
         assertEquals(Optional.of("patrol_spacing"), ClientChecks.checkClosing(line, Optional.of(1), 64));

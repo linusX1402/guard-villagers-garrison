@@ -18,7 +18,7 @@ import net.neoforged.fml.loading.FMLPaths;
 @Mod(GarrisonMod.MOD_ID)
 public class GarrisonMod {
     public static final String MOD_ID = "guardvillagersgarrison";
-    /** The gameplay config: {@code config/<this>}, overridable per world in {@code <world>/syncedconfig/<this>}. */
+    /** The gameplay config: each world uses {@code <world>/syncedconfig/<this>}, copied from {@code config/<this>} at its first start ({@code WorldConfigHook}). */
     public static final String CONFIG_FILE = "guardvillagersgarrison-synced.toml";
     /** The LOCAL config file of versions before the SYNCED move; migrated once, then renamed to {@code .migrated}. */
     public static final String OLD_CONFIG_FILE = "guardvillagersgarrison-local.toml";

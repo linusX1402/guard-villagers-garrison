@@ -272,7 +272,7 @@ public final class TerritoryService {
                 return new GuardOrders.Result(Component.translatable("message.guardvillagersgarrison.territory.patrol_spacing", max));
             }
             PatrolRoute grown = route.insertAfter(after, pos.immutable());
-            // A new last point makes a new closing link (to the join point, else to point 0): that is limited too.
+            // A new last point of a closed route (with a join) makes a new closing link: that is limited too. Open routes are not (closingTooFar is false without a join).
             if (after == route.points().size() - 1
                     && io.github.linusx1402.garrison.model.PatrolSpacing.closingTooFar(grown.points(), grown.join(), max)) {
                 return new GuardOrders.Result(Component.translatable("message.guardvillagersgarrison.territory.patrol_spacing", max));

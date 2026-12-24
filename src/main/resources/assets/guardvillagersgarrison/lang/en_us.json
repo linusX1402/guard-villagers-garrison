@@ -1,5 +1,8 @@
 {
   "guardvillagersgarrison.configuration.title": "Guard Villagers: Garrison",
+  "guardvillagersgarrison.configuration.base.label": "Guard Villagers (base mod)",
+  "guardvillagersgarrison.configuration.base.button": "Open settings...",
+  "guardvillagersgarrison.configuration.base.note": "These are the base mod's own settings, saved in its own file. On a server, the server's file counts.",
   "guardvillagersgarrison.configuration.section.guardvillagersgarrison.synced.toml": "Gameplay settings",
   "guardvillagersgarrison.configuration.section.guardvillagersgarrison.synced.toml.title": "Gameplay settings",
   "guardvillagersgarrison.configuration.reputation": "Reputation and rank",
