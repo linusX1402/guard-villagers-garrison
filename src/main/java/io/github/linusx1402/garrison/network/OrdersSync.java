@@ -30,6 +30,7 @@ public final class OrdersSync {
     private OrdersSync() {}
 
     public static void sync(ServerPlayer player) {
+        GuardFocusSync.refresh(player);
         // A camp selection without a camp (broken, or never there) acts as "nothing selected" and is dropped here.
         io.github.linusx1402.garrison.command.CampService.clearStaleSelection(player);
         OrdersTerritoryPayload now = SnapshotFactory.orders(player);
@@ -151,7 +152,10 @@ public final class OrdersSync {
 
     @SubscribeEvent
     static void onDimensionChange(PlayerEvent.PlayerChangedDimensionEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) sync(player);
+        if (event.getEntity() instanceof ServerPlayer player) {
+            GuardFocusSync.clear(player);
+            sync(player);
+        }
     }
 
     @SubscribeEvent
@@ -159,6 +163,7 @@ public final class OrdersSync {
         LAST.remove(event.getEntity().getUUID());
         BOARDS.remove(event.getEntity().getUUID());
         GUARDS.remove(event.getEntity().getUUID());
+        GuardFocusSync.forget(event.getEntity().getUUID());
         ServerHandlers.forget(event.getEntity().getUUID());
     }
 }

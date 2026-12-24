@@ -1,6 +1,7 @@
 package io.github.linusx1402.garrison.network;
 
 import java.util.Optional;
+import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -13,6 +14,8 @@ public final class ClientCache {
     private static volatile OrdersTerritoryPayload orders = OrdersTerritoryPayload.EMPTY;
     private static volatile @Nullable PersonalViewPayload personal;
     private static volatile @Nullable ActionResultPayload lastResult;
+    private static volatile Optional<GuardFocus> focus = Optional.empty();
+    private static volatile Set<Integer> followers = Set.of();
 
     private ClientCache() {}
 
@@ -34,6 +37,24 @@ public final class ClientCache {
 
     public static Optional<ActionResultPayload> lastResult() {
         return Optional.ofNullable(lastResult);
+    }
+
+    /** The guard selected with the orders scroll, as the server last described it. */
+    public static Optional<GuardFocus> focus() {
+        return focus;
+    }
+
+    /** Entity ids of the loaded guards that follow the viewer now. */
+    public static Set<Integer> followers() {
+        return followers;
+    }
+
+    static void set(GuardFocusViewPayload value) {
+        focus = value.focus();
+    }
+
+    static void set(FollowersPayload value) {
+        followers = Set.copyOf(value.guards());
     }
 
     static void set(BoardViewPayload value) {
@@ -62,5 +83,7 @@ public final class ClientCache {
         guardOrders = null;
         orders = OrdersTerritoryPayload.EMPTY;
         lastResult = null;
+        focus = Optional.empty();
+        followers = Set.of();
     }
 }

@@ -4,6 +4,8 @@ import io.github.linusx1402.garrison.model.GuardKind;
 import io.github.linusx1402.garrison.rules.MoveRules;
 import io.github.linusx1402.garrison.rules.RecruitRules;
 import io.netty.buffer.ByteBuf;
+import java.util.UUID;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 
@@ -14,10 +16,14 @@ import net.minecraft.network.codec.StreamCodec;
  * one bit per {@code CommandPolicy.Order} the viewer may give this guard; it only decides which cards are drawn, the
  * server checks every order again. {@code recruit}: whether this viewer sees a Recruit card, and why it is greyed out.
  * {@code move}: the Move in / Move out card at a board (board snapshots only, the viewer's own guards only).
- * {@code follow}: whether it follows this viewer, for the Follow / Unfollow toggle.
+ * {@code follow}: whether it follows this viewer, for the Follow / Unfollow toggle. {@code guard}: its entity UUID, which
+ * the scroll selects it by. {@code assignment}: its post, route, fixed number and home.
  */
 public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffer recruit, MoveOffer move,
-                          Ownership ownership, Follow follow) {
+                          Ownership ownership, Follow follow, UUID guard, GuardAssignment assignment) {
+    /** Stands for "not known" (old callers and tests). */
+    public static final UUID NO_GUARD = new UUID(0L, 0L);
+
     /** Not stuck, a stray, no orders. */
     public static final GuardStatus NONE = new GuardStatus(false, GuardKind.STRAY, 0);
 
@@ -51,11 +57,18 @@ public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffe
         this(stuck, kind, orders, recruit, move, ownership, Follow.NONE);
     }
 
+    /** No UUID and no assignment. */
+    public GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffer recruit, MoveOffer move, Ownership ownership, Follow follow) {
+        this(stuck, kind, orders, recruit, move, ownership, follow, NO_GUARD, GuardAssignment.NONE);
+    }
+
     public GuardStatus {
         if (recruit == null) recruit = RecruitOffer.NONE;
         if (move == null) move = MoveOffer.NONE;
         if (ownership == null) ownership = Ownership.NONE;
         if (follow == null) follow = Follow.NONE;
+        if (guard == null) guard = NO_GUARD;
+        if (assignment == null) assignment = GuardAssignment.NONE;
     }
 
     /**
@@ -156,5 +169,7 @@ public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffe
             MoveOffer.STREAM_CODEC, GuardStatus::move,
             Ownership.STREAM_CODEC, GuardStatus::ownership,
             Follow.STREAM_CODEC, GuardStatus::follow,
+            UUIDUtil.STREAM_CODEC, GuardStatus::guard,
+            GuardAssignment.STREAM_CODEC, GuardStatus::assignment,
             GuardStatus::new);
 }

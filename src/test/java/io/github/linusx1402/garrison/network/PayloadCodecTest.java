@@ -504,6 +504,67 @@ class PayloadCodecTest {
         assertEquals(capped, roundTrip(CampInfo.STREAM_CODEC, capped));
     }
 
+    // ---- M3-S1: assignments, the selected guard and followers ----------------------------------------------------
+
+    private static final GuardAssignment POSTED = new GuardAssignment(Optional.of(A), Optional.of(B), 3,
+            Optional.of(GlobalPos.of(Level.NETHER, new BlockPos(-7, 70, 9))));
+
+    @Test
+    void assignmentsRoundTripInEveryView() {
+        assertEquals(POSTED, roundTrip(GuardAssignment.STREAM_CODEC, POSTED));
+        assertEquals(GuardAssignment.NONE, roundTrip(GuardAssignment.STREAM_CODEC, GuardAssignment.NONE));
+        GuardStatus status = new GuardStatus(true, GuardKind.VILLAGE, 7, null, null, null, null, B, POSTED);
+        assertEquals(status, roundTrip(GuardStatus.STREAM_CODEC, status));
+        assertEquals(GuardStatus.NO_GUARD, new GuardStatus(false, GuardKind.VILLAGE, 0, null, null, null, null).guard());
+        RosterRow row = new RosterRow(A, "Ulf", "Alex", GuardKind.VILLAGE, GuardRole.POST, Optional.of(B),
+                GlobalPos.of(Level.OVERWORLD, BlockPos.ZERO), false, true, POSTED);
+        assertEquals(row, roundTrip(RosterRow.STREAM_CODEC, row));
+        PersonalRow p = personalRow(3, false);
+        PersonalRow posted = new PersonalRow(p.guard(), p.entityId(), p.name(), p.kind(), p.role(), p.place(), p.lastPos(), p.loaded(),
+                p.distance(), p.stuck(), p.follow(), p.savedFollowing(), p.maySimple(), p.mayFull(), p.settlementName(), p.mayMoveOut(), POSTED);
+        assertEquals(posted, roundTrip(PersonalRow.STREAM_CODEC, posted));
+    }
+
+    @Test
+    void assignedShapesRoundTripAndAreCapped() {
+        Assigned ulf = new Assigned(A, 2, "Ulf #2");
+        TerritoryStatus status = new TerritoryStatus(List.of(), List.of(), 0, List.of(), List.of(ulf));
+        assertEquals(status, roundTrip(TerritoryStatus.STREAM_CODEC, status));
+        assertEquals(Optional.of(ulf), status.assignedAt(A));
+        assertEquals(Optional.empty(), status.assignedAt(B));
+        OrdersTerritoryPayload orders = new OrdersTerritoryPayload(Optional.of(A), List.of(territory(1)), Optional.empty(), CampInfo.NONE, List.of(ulf));
+        assertEquals(orders, roundTrip(OrdersTerritoryPayload.STREAM_CODEC, orders));
+        assertEquals(Optional.of(ulf), orders.withCamp(CampInfo.NONE).assignedAt(A), "a new camp keeps the counts");
+
+        List<Assigned> many = new ArrayList<>();
+        for (int i = 0; i < NetLimits.ASSIGNED_SHAPES + 5; i++) many.add(new Assigned(new UUID(1L, i), 1, "Ä".repeat(60)));
+        TerritoryStatus cappedStatus = new TerritoryStatus(List.of(), List.of(), 0, List.of(), many);
+        assertEquals(NetLimits.STATUS_MARKS, roundTrip(TerritoryStatus.STREAM_CODEC, cappedStatus).assigned().size());
+        OrdersTerritoryPayload cappedOrders = OrdersTerritoryPayload.campOnly(CampInfo.NONE, many);
+        assertEquals(NetLimits.ASSIGNED_SHAPES, roundTrip(OrdersTerritoryPayload.STREAM_CODEC, cappedOrders).assigned().size());
+        assertEquals(NetLimits.LABEL, many.getFirst().holder().length(), "a long name is cut");
+    }
+
+    @Test
+    void focusAndFollowersRoundTrip() {
+        for (Optional<UUID> guard : List.of(Optional.of(A), Optional.<UUID>empty())) {
+            assertEquals(new GuardFocusPayload(guard), roundTrip(GuardFocusPayload.STREAM_CODEC, new GuardFocusPayload(guard)));
+        }
+        GuardFocus unloaded = new GuardFocus(A, -1, "Ä".repeat(NetLimits.TEXT + 9), 0x7F, GuardRole.CAMP_POST, Optional.empty(), POSTED, 12,
+                GlobalPos.of(Level.END, new BlockPos(1, 2, 3)));
+        assertEquals(NetLimits.TEXT, unloaded.name().length());
+        assertFalse(unloaded.loaded());
+        GuardFocusViewPayload view = new GuardFocusViewPayload(Optional.of(unloaded));
+        assertEquals(view, roundTrip(GuardFocusViewPayload.STREAM_CODEC, view));
+        assertEquals(GuardFocusViewPayload.EMPTY, roundTrip(GuardFocusViewPayload.STREAM_CODEC, GuardFocusViewPayload.EMPTY));
+
+        List<Integer> ids = new ArrayList<>();
+        for (int i = 0; i < NetLimits.FOLLOWERS + 5; i++) ids.add(i);
+        FollowersPayload followers = new FollowersPayload(ids);
+        assertEquals(NetLimits.FOLLOWERS, followers.guards().size());
+        assertEquals(followers, roundTrip(FollowersPayload.STREAM_CODEC, followers));
+    }
+
     // ---- M4-S4: the Personal Guards screen ----------------------------------------------------------------------
 
     private static PersonalRow personalRow(int n, boolean loaded) {

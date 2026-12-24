@@ -46,6 +46,16 @@ public final class ClientHooks {
         LISTENERS.forEach(l -> l.onPersonalView(view));
     }
 
+    static void guardFocus(GuardFocusViewPayload view) {
+        ClientCache.set(view);
+        LISTENERS.forEach(l -> l.onGuardFocus(view));
+    }
+
+    static void followers(FollowersPayload followers) {
+        ClientCache.set(followers);
+        LISTENERS.forEach(l -> l.onFollowers(followers));
+    }
+
     static void actionResult(ActionResultPayload result) {
         ClientCache.set(result);
         LISTENERS.forEach(l -> l.onActionResult(result));

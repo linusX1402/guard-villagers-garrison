@@ -264,8 +264,8 @@ public final class ServerHandlers {
         }
         if (result.success()) {
             OrdersSync.pushViews(player.level().getServer(), settlement.map(Settlement::id).orElse(null), guard.getId(), player);
-            // A recruited guard left its settlement: every open board of it drops the member, and its scroll views follow.
-            if (payload.action() instanceof GuardAction.Recruit) OrdersSync.refreshAll(player.level().getServer());
+            // The scroll views show who is assigned where (and a recruited guard left its settlement).
+            OrdersSync.refreshAll(player.level().getServer());
         }
         if (board != null) {
             GarrisonNetwork.send(player, new BoardViewPayload(payload.boardPos().get(),
@@ -326,6 +326,13 @@ public final class ServerHandlers {
             OrdersSync.pushViews(player.level().getServer(),
                     GarrisonData.get(player.level().getServer()).territory(id).map(Territory::settlementId).orElse(null), -1, player);
         }
+    }
+
+    /** The sender selects a guard with the scroll in their hand (or deselects); {@link GuardFocusSync} answers with its view. */
+    public static void onGuardFocus(Player sender, GuardFocusPayload payload) {
+        if (!(sender instanceof ServerPlayer player) || !admit(player)) return;
+        GuardOrders.Result result = GuardFocusSync.select(player, payload.guard());
+        if (!result.success()) send(player, result);
     }
 
     /**
@@ -468,9 +475,7 @@ public final class ServerHandlers {
         if (done.success()) send(player, true, done.message());
         else send(player, done.result());
         if (done.success()) {
-            if (action instanceof PersonalAction.MoveIn || action instanceof PersonalAction.MoveOut || action instanceof PersonalAction.Dismiss) {
-                OrdersSync.refreshAll(player.level().getServer());
-            }
+            OrdersSync.refreshAll(player.level().getServer());
             OrdersSync.pushViews(player.level().getServer(), null, -1, player);
             sendPersonalView(player);
         }

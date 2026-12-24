@@ -17,6 +17,12 @@ public final class NetLimits {
     public static final int STATUS_MARKS = 128;
     /** Names in snapshots are cut to this length. */
     public static final int TEXT = 32;
+    /** A guard's name with its fixed number, "Ulf #2". */
+    public static final int LABEL = TEXT + 12;
+    /** Shapes with assigned guards listed for the orders scroll (one settlement and the viewer's camp). */
+    public static final int ASSIGNED_SHAPES = 1024;
+    /** Guards following one player. */
+    public static final int FOLLOWERS = 256;
     /** Rows of the Personal Guards screen: personal guards, and owned settlement guards. */
     public static final int PERSONAL_ROWS = 256;
     public static final int OWNED_ROWS = 128;
