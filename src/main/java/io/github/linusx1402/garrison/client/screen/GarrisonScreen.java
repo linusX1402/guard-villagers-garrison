@@ -263,7 +263,12 @@ abstract class GarrisonScreen extends Screen implements Host {
     }
 
     protected ScrollList list(String key, int x, int y, int w, int rowH, List<ScrollList.Row> rows) {
-        int h = Math.max(rowH, Math.min(rows.size() * rowH, contentBottom - y));
+        return list(key, x, y, w, rowH, rows, contentBottom - y);
+    }
+
+    /** As above, at most {@code maxH} high (one row at least). */
+    protected ScrollList list(String key, int x, int y, int w, int rowH, List<ScrollList.Row> rows, int maxH) {
+        int h = Math.max(rowH, Math.min(rows.size() * rowH, Math.min(maxH, contentBottom - y)));
         ScrollList list = new ScrollList(key, scroll, x, y, w, h, rowH, rows);
         (fixedMode ? fixedLists : lists).add(list);
         list.build(this);

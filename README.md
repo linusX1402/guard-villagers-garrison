@@ -67,7 +67,7 @@ The defaults below are configurable (section `guards` of the synced config); the
 
 ## Garrison Board
 
-Craft it from 6 planks, 2 paper and an iron sword (sword in the middle, paper beside it). Right-click it to open an overview with six cards:
+Craft it from a book and quill, red carpet and a book on top, a bookshelf, crafting table and bookshelf in the middle, and 3 planks along the bottom. Right-click it to open an overview with six cards:
 Standing (reputation, rank and the next step), Guards (the list, orders and assignments), Territories (areas, named posts and routes),
 Trust (players who may command your guards), Settlement (its name, centre, shape reach and garrison) and Help. The overview's title is the settlement's name. Each page has a back button. The Help page is an in-game guide: how to earn the rank, settlements and boards, the guard kinds and membership, getting and keeping guards (caps, recruiting, moving, release), the Garrison Orders scroll, guard roles and orders, what stuck or blocked guards mean, and trust. Place it in a village to manage that village, or anywhere else, such as a castle,
 to found a settlement of its own. A board placed outside every settlement but within twice the settlement radius (192 blocks by default, see `settlementRadius`) of one asks first: join that settlement (the board works as its board, the settlement does not grow) or found a new one here. Closing the question decides nothing; the board asks again the next time it is used. Breaking a board never deletes its settlement, territories or name, and a board placed again inside the settlement reconnects to it.
@@ -130,7 +130,7 @@ Craft the scroll shapeless from 2 paper, 1 string and 1 ink sac. Choose a territ
 | Sneak + scroll | Change mode: rectangle, circle, post, patrol, remove |
 | Scroll (circle) | Change the radius |
 | Left Alt + scroll | Move the top edge, with Sneak the bottom edge (the key can be changed) |
-| R | Rename the post or route you aim at (the key can be changed) |
+| R | Rename the area, post or route you aim at (the key can be changed) |
 | Right-click a guard | Select it, and assign it to the territory: as area guard, else on its first route, else to its first post |
 | Sneak + right-click a guard | Open its orders (also with an empty hand) |
 

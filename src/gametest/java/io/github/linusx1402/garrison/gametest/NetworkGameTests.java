@@ -66,6 +66,7 @@ public final class NetworkGameTests {
         register(event, "net_guard_actions", NetworkGameTests::guardActions);
         register(event, "net_orders_accepts", NetworkGameTests::ordersAccepts);
         register(event, "net_orders_refuses", NetworkGameTests::ordersRefuses);
+        register(event, "net_orders_area_names", NetworkGameTests::ordersAreaNames);
         register(event, "net_orders_sync", NetworkGameTests::ordersSync);
         register(event, "net_gestures", NetworkGameTests::gestures);
         register(event, "net_rate_limit", NetworkGameTests::rateLimit);
@@ -638,6 +639,50 @@ public final class NetworkGameTests {
 
     // ---- orders scroll actions --------------------------------------------------------------------------------------
 
+    /** Areas from a save without names load as "Area n"; RenameArea shares the post and route name rules. */
+    private static void ordersAreaNames(Arena a) {
+        ServerPlayer owner = a.player(true);
+        Inbox box = listen(owner);
+        hold(owner);
+        int cx = a.centre.getX();
+        int cy = a.centre.getY();
+        int cz = a.centre.getZ();
+        Territory fresh = a.territory(a.settlement, owner, "Names").withAreas(List.of(
+                new AreaEntry(UUID.randomUUID(), RectArea.of(cx - 5, cy, cz - 5, cx + 5, cy + 10, cz + 5), "Field"),
+                new AreaEntry(UUID.randomUUID(), CircleArea.of(cx + 20, cz, 10, cy, cy + 5), "Ring")));
+        // The same territory as a save from before area names: the "name" fields are gone.
+        var json = Territory.CODEC.encodeStart(com.mojang.serialization.JsonOps.INSTANCE, fresh).getOrThrow().getAsJsonObject();
+        for (var e : json.getAsJsonArray("areas")) e.getAsJsonObject().remove("name");
+        Territory old = Territory.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE, json).getOrThrow();
+        a.data().putTerritory(old);
+        UUID id = old.id();
+        a.check(old.areas().get(0).name().equals("Area 1") && old.areas().get(1).name().equals("Area 2"),
+                "old save areas get 'Area n': " + old.areas());
+        UUID first = old.areas().get(0).id();
+        UUID second = old.areas().get(1).id();
+
+        accepted(a, box, "rename area", () -> orders(owner, id, new OrdersAction.RenameArea(first, "  Orchard ")));
+        a.check(a.data().territory(id).orElseThrow().areas().get(0).name().equals("Orchard"), "area renamed and trimmed");
+        accepted(a, box, "add a third area", () -> orders(owner, id, new OrdersAction.AddArea(RectArea.of(cx - 8, cy, cz + 8, cx - 4, cy + 4, cz + 12))));
+        a.check(a.data().territory(id).orElseThrow().areas().get(2).name().equals("Area 1"), "smallest unused 'Area n' after the rename");
+        refused(a, box, TERRITORY + "duplicate_name", "area takes another area's name in another case",
+                () -> orders(owner, id, new OrdersAction.RenameArea(second, "ORCHARD")));
+        accepted(a, box, "named post", () -> orders(owner, id, new OrdersAction.AddPost(a.at(4, 4), "Gate")));
+        refused(a, box, TERRITORY + "duplicate_name", "area takes a post's name",
+                () -> orders(owner, id, new OrdersAction.RenameArea(second, "gate")));
+        refused(a, box, TERRITORY + "duplicate_name", "post takes an area's name",
+                () -> orders(owner, id, new OrdersAction.AddPost(a.at(-4, 4), "orchard")));
+        refused(a, box, TERRITORY + "bad_name", "blank area name", () -> orders(owner, id, new OrdersAction.RenameArea(second, "  ")));
+        refused(a, box, TERRITORY + "bad_name", "overlong area name", () -> orders(owner, id, new OrdersAction.RenameArea(second, "a".repeat(40))));
+        refused(a, box, TERRITORY + "unknown_area", "rename an unknown area", () -> orders(owner, id, new OrdersAction.RenameArea(UUID.randomUUID(), "Moat")));
+
+        ServerPlayer rival = a.player(true);
+        Inbox rivalBox = listen(rival);
+        hold(rival);
+        refused(a, rivalBox, TERRITORY + "denied", "rival renames an area", () -> orders(rival, id, new OrdersAction.RenameArea(second, "Mine")));
+        a.succeed();
+    }
+
     private static void ordersAccepts(Arena a) {
         ServerPlayer owner = a.player(true);
         Inbox box = listen(owner);
@@ -653,6 +698,8 @@ public final class NetworkGameTests {
         accepted(a, box, "circle area", () -> orders(owner, id, new OrdersAction.AddArea(CircleArea.of(cx + 20, cz, 10, cy, cy + 5))));
         Territory current = a.data().territory(id).orElseThrow();
         a.check(current.areas().size() == 2, "two areas");
+        a.check(current.areas().get(0).name().equals("Area 1") && current.areas().get(1).name().equals("Area 2"),
+                "new areas get 'Area n': " + current.areas());
         accepted(a, box, "post", () -> orders(owner, id, new OrdersAction.AddPost(spot, "")));
         // Near-full floors take posts too (Footing).
         a.level.setBlock(a.at(-6, 6).below(), Blocks.SOUL_SAND.defaultBlockState(), 3);

@@ -190,7 +190,7 @@ public final class UiShotDriver {
     // ---- planning --------------------------------------------------------------------------------------------
 
     private static void plan(Minecraft mc, String set) {
-        structures = set.equals("m4");
+        structures = set.equals("m4") || set.equals("u1") || set.equals("u42");
         enterWorld(mc);
         switch (set) {
             case "m1" -> planM1(mc);
@@ -198,6 +198,8 @@ public final class UiShotDriver {
             case "m2tail" -> planM2Tail(mc);
             case "m3" -> planM3(mc);
             case "m4" -> planM4(mc);
+            case "u1" -> planU1(mc);
+            case "u42" -> planU42(mc);
             case "m5" -> planM5(mc);
             case "sp3" -> planSp3(mc);
             case "sp4" -> planSp4(mc);
@@ -1250,6 +1252,138 @@ public final class UiShotDriver {
         add("settle back", 60, () -> {});
     }
 
+
+    private static final int[][] U1_SIZES = {{1280, 720, 2}, {1280, 720, 3}, {640, 480, 2}, {960, 720, 3}};
+
+    /** U1/U4.1: the Territories page with the map in the left column, nothing selected and one selected. */
+    private static void planU1(Minecraft mc) {
+        u1Scene(mc);
+        u1Shots(mc);
+    }
+
+    /** The village, the board and three territories with areas, posts and routes. */
+    private static void u1Scene(Minecraft mc) {
+        add("locate village", 0, () -> onServer(mc, server -> {
+            var level = server.overworld();
+            var found = level.findNearestMapStructure(net.minecraft.tags.StructureTags.VILLAGE, BlockPos.ZERO, 100, false);
+            if (found == null) throw new IllegalStateException("no village within 100 chunks");
+            int y = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, found.getX(), found.getZ());
+            village = new BlockPos(found.getX(), y, found.getZ());
+            LOG.info(P + "village at {}", village);
+        }));
+        until("village found", () -> village != null, () -> command(mc, "tp @s " + village.getX() + " 200 " + village.getZ()));
+        add("settle tp", 100, () -> {});
+        until("landed", () -> mc.player.onGround() && mc.level.hasChunk(mc.player.blockPosition().getX() >> 4, mc.player.blockPosition().getZ() >> 4), () -> {
+            base = mc.player.blockPosition();
+            board = base.offset(2, 0, 0);
+            LOG.info(P + "at the village: player {}, board {}", base, board);
+        });
+        add("scene", 0, () -> {
+            command(mc, "setblock " + xyz(board) + " guardvillagersgarrison:garrison_board");
+            command(mc, "kill @e[type=" + GUARD + "]");
+            command(mc, "garrison commander grant @s");
+        });
+        add("settle scene", 30, () -> {});
+        // Hub unchanged, no territory yet (this also registers the settlement).
+        page(mc, "hub", "home", null, null);
+        add("create north", 0, () -> ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.CreateTerritory("Northern Watch"))));
+        add("settle north", 30, () -> {});
+        add("fill north", 0, () -> onServer(mc, server -> {
+            GarrisonData data = GarrisonData.get(server);
+            var settlement = data.settlementAt(mc.level.dimension(), board).orElseThrow();
+            centre = settlement.center();
+            LOG.info(P + "settlement centre {}", centre);
+            int cx = centre.getX(), cz = centre.getZ(), y = base.getY();
+            for (var t : data.territoriesOf(settlement.id())) {
+                if (!t.name().equals("Northern Watch")) continue;
+                data.putTerritory(t.withAreas(List.of(
+                                new AreaEntry(UUID.randomUUID(), RectArea.of(cx - 30, y - 10, cz - 25, cx - 5, y + 20, cz)),
+                                new AreaEntry(UUID.randomUUID(), CircleArea.of(cx + 25, cz + 20, 14, y - 10, y + 20))))
+                        .withPosts(List.of(new Post(UUID.randomUUID(), new BlockPos(cx - 18, y, cz - 12)), new Post(UUID.randomUUID(), new BlockPos(cx + 25, y, cz + 20))))
+                        .withRoutes(TestRoutes.of(List.of(new BlockPos(cx - 28, y, cz - 22), new BlockPos(cx - 6, y, cz - 22), new BlockPos(cx - 6, y, cz - 2), new BlockPos(cx - 28, y, cz - 2)))));
+            }
+        }));
+        add("settle fill north", 30, () -> {});
+        // Territory 2 and 3 (3 runs off the east edge of the 192-block square).
+        add("create others", 0, () -> {
+            ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.CreateTerritory("Mill Quarter")));
+            ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.CreateTerritory("East Fields")));
+        });
+        add("settle others", 30, () -> {});
+        add("fill others", 0, () -> onServer(mc, server -> {
+            GarrisonData data = GarrisonData.get(server);
+            var settlement = data.settlementAt(mc.level.dimension(), board).orElseThrow();
+            int cx = centre.getX(), cz = centre.getZ(), y = base.getY();
+            for (var t : data.territoriesOf(settlement.id())) {
+                if (t.name().equals("Mill Quarter")) {
+                    data.putTerritory(t.withAreas(List.of(new AreaEntry(UUID.randomUUID(), RectArea.of(cx + 10, y - 10, cz - 50, cx + 45, y + 20, cz - 20))))
+                            .withPosts(List.of(new Post(UUID.randomUUID(), new BlockPos(cx + 30, y, cz - 35))))
+                            .withRoutes(TestRoutes.of(List.of(new BlockPos(cx + 14, y, cz - 46), new BlockPos(cx + 41, y, cz - 24)))));
+                } else if (t.name().equals("East Fields")) {
+                    data.putTerritory(t.withAreas(List.of(new AreaEntry(UUID.randomUUID(), RectArea.of(cx + 70, y - 10, cz - 10, cx + 130, y + 20, cz + 30))))
+                            .withPosts(List.of(new Post(UUID.randomUUID(), new BlockPos(cx + 85, y, cz + 5))))
+                            .withRoutes(TestRoutes.of(List.of(new BlockPos(cx + 80, y, cz), new BlockPos(cx + 120, y, cz + 10)))));
+                }
+            }
+        }));
+        add("settle fill others", 30, () -> {});
+    }
+
+    private static void u1Shots(Minecraft mc) {
+        for (String[] sel : new String[][] {{"territories-none", null}, {"territories-selected", "Northern Watch"}}) {
+            openBoard(mc);
+            add("go territories", 10, () -> click(mc, LANG + "board.menu.territories"));
+            until("rows of " + sel[0], () -> hasRow(mc), () -> {});
+            if (sel[1] != null) add("select " + sel[1], 10, () -> clickRow(mc, sel[1]));
+            shoot(mc, sel[0], null, 10, U1_SIZES);
+            add("close", 10, () -> mc.gui.setScreen(null));
+        }
+    }
+
+    private static final int[][] U42_SIZES = {{1280, 720, 2}, {1280, 720, 3}, {640, 480, 2}};
+
+    /** U4.2: Marked places of Northern Watch grouped and sorted: groups open, one row expanded, groups folded. */
+    private static void planU42(Minecraft mc) {
+        u1Scene(mc);
+        cmd(mc, "item replace entity @s weapon.offhand with guardvillagersgarrison:orders_scroll", 15);
+        add("name places", 0, () -> onServer(mc, server -> {
+            GarrisonData data = GarrisonData.get(server);
+            var settlement = data.settlementAt(mc.level.dimension(), board).orElseThrow();
+            int cx = centre.getX(), cz = centre.getZ(), y = base.getY();
+            for (var t : data.territoriesOf(settlement.id())) {
+                if (!t.name().equals("Northern Watch")) continue;
+                List<AreaEntry> areas = new ArrayList<>(t.areas());
+                areas.set(0, areas.get(0).withName("Orchard"));
+                areas.set(1, areas.get(1).withName("Barley field"));
+                List<Post> posts = new ArrayList<>();
+                String[] names = {"Gate 10", "Gate 2", "gate 1", "Well", "Archery"};
+                for (int i = 0; i < names.length; i++) posts.add(new Post(UUID.randomUUID(), new BlockPos(cx - 20 + i * 3, y, cz - 12), names[i]));
+                List<io.github.linusx1402.garrison.model.PatrolRoute> routes = new ArrayList<>();
+                String[] rn = {"Wall walk", "Alley 12", "Alley 3"};
+                for (int i = 0; i < rn.length; i++) {
+                    routes.add(TestRoutes.of(List.of(new BlockPos(cx - 28, y, cz - 22 + i), new BlockPos(cx - 6, y, cz - 22 + i), new BlockPos(cx - 6, y, cz - 2 + i))).get(0).withName(rn[i]));
+                }
+                data.putTerritory(t.withAreas(areas).withPosts(posts).withRoutes(routes));
+            }
+        }));
+        add("settle names", 30, () -> {});
+        openBoard(mc);
+        add("go territories", 10, () -> click(mc, LANG + "board.menu.territories"));
+        until("rows", () -> hasRow(mc), () -> {});
+        add("select", 10, () -> clickRow(mc, "Northern Watch"));
+        shoot(mc, "marked-open", () -> reveal(mc, w("SectionHeader", "Posts"), 0), 10, U42_SIZES);
+        add("expand Gate 2", 10, () -> clickW(mc, w("RowButton", "Gate 2"), 0));
+        shoot(mc, "marked-expanded", () -> reveal(mc, w("SpriteButton", "Remove"), 0), 10, U42_SIZES);
+        add("ask remove", 10, () -> clickW(mc, w("SpriteButton", "Remove"), 0));
+        shoot(mc, "marked-confirm", () -> reveal(mc, w("SpriteButton", "Cancel"), 0), 10, U42_SIZES);
+        add("cancel", 10, () -> clickW(mc, w("SpriteButton", "Cancel"), 0));
+        add("rename", 10, () -> clickW(mc, w("SpriteButton", "Rename"), 1));
+        shoot(mc, "marked-rename", () -> reveal(mc, w("EditBox", null), 1), 10, U42_SIZES);
+        add("fold areas", 10, () -> clickW(mc, w("SectionHeader", "Areas"), 0));
+        add("fold routes", 10, () -> clickW(mc, w("SectionHeader", "Routes"), 0));
+        shoot(mc, "marked-folded", () -> reveal(mc, w("SectionHeader", "Routes"), 0), 10, U42_SIZES);
+        add("close", 10, () -> mc.gui.setScreen(null));
+    }
     /** Opens the board, goes to Territories, selects the territory by name, scrolls the details down to the map, shoots at the sizes, closes. */
     private static void mapPage(Minecraft mc, String shot, String territory, Runnable prep, int prepWait, int[][] sizes) {
         openBoard(mc);

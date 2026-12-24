@@ -16,6 +16,9 @@ public final class Theme {
     }
 
     // Frame
+    /** Empty pixels between the bottom of a button and the text or widget that follows it. */
+    public static final int GAP_AFTER_BUTTON = 4;
+
     public static final Identifier PANEL = sprite("frame/panel");
     public static final Identifier INSET = sprite("frame/inset");
     public static final Identifier TITLE_BAR = sprite("frame/title_bar");

@@ -61,7 +61,9 @@ class CampTest {
         Territory view = camp.view(OWNER);
         assertEquals(camp.id(), view.id());
         assertEquals(OWNER, view.ownerId());
-        assertEquals(List.of(new AreaEntry(camp.areaId(), camp.area())), view.areas());
+        // Territory gives unnamed areas a default name; only the id and the shape matter here.
+        assertEquals(List.of(camp.areaId()), view.areas().stream().map(AreaEntry::id).toList());
+        assertEquals(List.of(camp.area()), view.areas().stream().map(AreaEntry::area).toList());
         assertEquals(camp.posts(), view.posts());
         assertTrue(view.routes().isEmpty());
         // The area id survives a redraw, so the AI keeps one id for the camp's area.

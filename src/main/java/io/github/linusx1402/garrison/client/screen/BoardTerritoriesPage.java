@@ -1,8 +1,6 @@
 package io.github.linusx1402.garrison.client.screen;
 
 import io.github.linusx1402.garrison.client.screen.map.TerritoryMapWidget;
-import io.github.linusx1402.garrison.client.screen.widget.IconButton;
-import io.github.linusx1402.garrison.client.screen.widget.InkText;
 import io.github.linusx1402.garrison.client.screen.widget.SpriteButton;
 import io.github.linusx1402.garrison.client.screen.widget.Swatch;
 import io.github.linusx1402.garrison.model.AreaEntry;
@@ -17,16 +15,19 @@ import io.github.linusx1402.garrison.network.OrdersActionPayload;
 import io.github.linusx1402.garrison.network.BoardAction;
 import io.github.linusx1402.garrison.network.BoardSnapshot;
 import io.github.linusx1402.garrison.network.TerritoryEntry;
+import io.github.linusx1402.garrison.client.orders.PlaceOrder;
+import io.github.linusx1402.garrison.client.screen.widget.SectionHeader;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
 import net.minecraft.ChatFormatting;
 import io.github.linusx1402.garrison.client.screen.widget.FocusEditBox;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 /** Territory list, creation and the details of the selected one. */
 final class BoardTerritoriesPage {
@@ -61,6 +62,9 @@ final class BoardTerritoriesPage {
         if (!commander) createButton.whyNot(Component.translatable(K + "need_rank"));
         host.add(createButton);
         y += Ui.ROW_PITCH + 4;
+        // The map goes under the list when the column has room for a useful one; otherwise it stays in the details.
+        boolean leftMap = !s.territories().isEmpty()
+                && mapSide(host, listW, host.contentBottom() - (y + leftListH(c, y, s.territories().size()) + 4)) >= LEFT_MAP_MIN;
 
         List<ScrollList.Row> rows = new ArrayList<>();
         for (int index = 0; index < s.territories().size(); index++) {
@@ -84,6 +88,7 @@ final class BoardTerritoriesPage {
                 c.selectedTerritory = territory.id();
                 c.confirmDelete = false;
                 c.renaming = null;
+                c.expandedPlace = null;
                 c.confirmRoute = null;
                 c.renameName = territory.name();
                 host.rebuildFromTop();
@@ -92,15 +97,26 @@ final class BoardTerritoriesPage {
         if (rows.isEmpty()) {
             y = Ui.text(host, cx, y, listW, Component.translatable(K + "no_territories").withStyle(ChatFormatting.BOLD));
             Ui.text(host, cx, y, listW, Component.translatable(commander ? K + "territory_what" : K + "territory_what_rank"), Theme.MUTED);
+        } else if (leftMap) {
+            // The left column stays put while the details scroll: the list (about 40 % of the column), then the map.
+            int listTop = y;
+            int listH = leftListH(c, y, rows.size());
+            int mapTop = listTop + listH + 4;
+            int mapSide = mapSide(host, listW, host.contentBottom() - mapTop);
+            TerritoryEntry shown = chosenOf(s, c);
+            host.fixed(() -> {
+                c.screen().list("territories", cx, listTop, listW, ROW_H, rows, listH);
+                map(c, s, shown, cx, mapTop, listW, mapSide);
+            });
         } else {
             c.screen().list("territories", cx, y, listW, ROW_H, rows);
         }
-        TerritoryEntry chosen = s.territories().stream().filter(t -> t.territory().id().equals(c.selectedTerritory)).findFirst().orElse(null);
+        TerritoryEntry chosen = chosenOf(s, c);
         int dx = c.detailX();
         int dy0 = c.top();
-        if (chosen == null && !rows.isEmpty()) dy0 = map(c, s, null, dx, dy0, c.detailW());
+        if (chosen == null && !rows.isEmpty() && !leftMap) dy0 = map(c, s, null, dx, dy0, c.detailW());
         if (chosen != null) {
-            detail(c, chosen, s, dx, dy0, c.detailW(), below -> map(c, s, chosen, dx, below, c.detailW()));
+            detail(c, chosen, s, dx, dy0, c.detailW(), leftMap ? below -> below : below -> map(c, s, chosen, dx, below, c.detailW()));
         } else if (!rows.isEmpty()) {
             int dy = Ui.text(host, dx, dy0, c.detailW(), Component.translatable(K + "pick_territory").withStyle(ChatFormatting.BOLD));
             Ui.text(host, dx, dy, c.detailW(), Component.translatable(K + "pick_territory_how"), Theme.MUTED);
@@ -112,6 +128,8 @@ final class BoardTerritoriesPage {
 
     private static final int MAP_MAX = 110;
     private static final int MAP_MIN = 64;
+    /** The least side of the map in the left column; below it the map stays in the details. */
+    private static final int LEFT_MAP_MIN = 64;
 
     /**
      * The read-only map: a square of at most {@link #MAP_MAX} px (less when the column is narrower), or a muted note
@@ -119,8 +137,28 @@ final class BoardTerritoriesPage {
      * Returns the y below it.
      */
     private static int map(BoardContext c, BoardSnapshot s, TerritoryEntry chosen, int x, int top, int w) {
+        return map(c, s, chosen, x, top, w, Math.min(w, MAP_MAX));
+    }
+
+    private static TerritoryEntry chosenOf(BoardSnapshot s, BoardContext c) {
+        return s.territories().stream().filter(t -> t.territory().id().equals(c.selectedTerritory)).findFirst().orElse(null);
+    }
+
+    /** Height of the left list: its rows, at most about 40 % of the column. */
+    private static int leftListH(BoardContext c, int listTop, int rowCount) {
+        int columnH = c.host().contentBottom() - c.top();
+        return Math.max(ROW_H, Math.min(rowCount * ROW_H, columnH * 40 / 100 - (listTop - c.top())));
+    }
+
+    /** The side of the largest square map (legend included) that fits {@code w} wide and {@code room} high. */
+    private static int mapSide(Host host, int w, int room) {
+        int side = Math.min(w, room);
+        while (side > 0 && TerritoryMapWidget.heightFor(host.font(), side) > room) side--;
+        return side;
+    }
+
+    private static int map(BoardContext c, BoardSnapshot s, TerritoryEntry chosen, int x, int top, int w, int size) {
         Host host = c.host();
-        int size = Math.min(w, MAP_MAX);
         if (size < MAP_MIN) {
             return Ui.text(host, x, top, w, Component.translatable(K + "map.too_small"), Theme.MUTED) + 2;
         }
@@ -189,7 +227,7 @@ final class BoardTerritoriesPage {
         y = Ui.buttons(host, x, y, w, List.of(new Ui.Btn(Component.translatable(active ? K + "orders_active" : K + "orders"), mayOrders,
                 Component.translatable(s.hasOrders() ? K + "may_not_edit" : K + "need_orders"), b -> c.act(new BoardAction.SelectTerritory(t.id())))
                 .variant(active ? SpriteButton.Variant.GREEN : SpriteButton.Variant.NORMAL)));
-        y = Ui.text(host, x, y + 1, w, Component.translatable(K + "orders_desc"), Theme.MUTED);
+        y = Ui.text(host, x, Ui.afterButtons(y), w, Component.translatable(K + "orders_desc"), Theme.MUTED);
         y += 2;
 
         // Delete needs a second click; Cancel backs out.
@@ -221,100 +259,125 @@ final class BoardTerritoriesPage {
             return Ui.text(host, x, y, w, Component.translatable(K + "nothing_marked"), Theme.MUTED);
         }
         Component removeWhy = Component.translatable(s.hasOrders() ? K + "may_not_edit" : K + "need_orders");
-        for (AreaEntry a : t.areas()) {
-            Component label = Component.translatable(K + "area." + a.area().type().name().toLowerCase(Locale.ROOT), areaArgs(a));
+        List<Place> areas = new ArrayList<>();
+        for (int n = 0; n < t.areas().size(); n++) {
+            AreaEntry a = t.areas().get(n);
             Swatch.Shape shape = a.area() instanceof CircleArea ? Swatch.Shape.CIRCLE : Swatch.Shape.SQUARE;
-            y = entryRow(c, x, y, w, new Entry(shape, colour, label, null, "", null, mayOrders, removeWhy,
-                    () -> sendEdit(c, t.id(), new OrdersAction.RemoveArea(a.id()))));
+            areas.add(new Place(a.id(), shape, DisplayNames.area(a.name(), n), areaSummary(a),
+                    v -> new OrdersAction.RenameArea(a.id(), v), new OrdersAction.RemoveArea(a.id())));
         }
+        List<Place> posts = new ArrayList<>();
         for (int n = 0; n < t.posts().size(); n++) {
             Post p = t.posts().get(n);
-            String name = DisplayNames.post(p.name(), n);
-            Component label = Component.translatable(K + "post", name, p.pos().getX(), p.pos().getY(), p.pos().getZ());
-            y = entryRow(c, x, y, w, new Entry(Swatch.Shape.FLAG, colour, label, p.id(), name, v -> new OrdersAction.RenamePost(p.id(), v), mayOrders, removeWhy,
-                    () -> sendEdit(c, t.id(), new OrdersAction.RemovePost(p.id()))));
+            posts.add(new Place(p.id(), Swatch.Shape.FLAG, DisplayNames.post(p.name(), n),
+                    Component.translatable(K + "post.at", p.pos().getX(), p.pos().getY(), p.pos().getZ()),
+                    v -> new OrdersAction.RenamePost(p.id(), v), new OrdersAction.RemovePost(p.id())));
         }
+        List<Place> routes = new ArrayList<>();
         for (int n = 0; n < t.routes().size(); n++) {
             PatrolRoute r = t.routes().get(n);
-            String name = DisplayNames.route(r.name(), n);
-            Component label = Component.literal(name).append(" · ").append(Component.translatable(K + (r.points().size() == 1 ? "route.point" : "route.points"), r.points().size()))
-                    .append(r.points().size() < 2 ? Component.empty()
-                            : Component.literal(" · ").append(Component.translatable(K + (r.join().filter(j -> j > 0).isPresent() ? "route.back" : "route.loop"), r.join().orElse(0) + 1)));
-            boolean asking = r.id().equals(c.confirmRoute);
-            y = entryRow(c, x, y, w, new Entry(Swatch.Shape.ROUTE, colour, label, r.id(), name, v -> new OrdersAction.RenameRoute(r.id(), v), mayOrders, removeWhy, () -> {
-                if (asking) {
-                    sendEdit(c, t.id(), new OrdersAction.RemoveRoute(r.id()));
-                } else {
-                    c.confirmRoute = r.id();
-                    c.renaming = null;
-                    host.rebuild();
-                }
-            }));
-            if (asking) {
-                y = Ui.buttons(host, x, y - 2, w, List.of(
-                        new Ui.Btn(Component.translatable(K + "delete_confirm"), b -> sendEdit(c, t.id(), new OrdersAction.RemoveRoute(r.id()))).variant(SpriteButton.Variant.RED),
-                        new Ui.Btn(Component.translatable(K + "cancel"), b -> {
-                            c.confirmRoute = null;
-                            host.rebuild();
-                        }).variant(SpriteButton.Variant.GREY)));
+            Component sum = Component.translatable(K + (r.points().size() == 1 ? "route.point" : "route.points"), r.points().size());
+            if (r.points().size() >= 2) {
+                sum = sum.copy().append(" · ").append(Component.translatable(K + (r.join().filter(j -> j > 0).isPresent() ? "route.back" : "route.loop"), r.join().orElse(0) + 1));
             }
+            routes.add(new Place(r.id(), Swatch.Shape.ROUTE, DisplayNames.route(r.name(), n), sum,
+                    v -> new OrdersAction.RenameRoute(r.id(), v), new OrdersAction.RemoveRoute(r.id())));
         }
-        return y;
+        y = group(c, t.id(), x, y, w, colour, mayOrders, removeWhy, AREAS, new ItemStack(Items.FILLED_MAP), areas);
+        y = group(c, t.id(), x, y, w, colour, mayOrders, removeWhy, POSTS, new ItemStack(Items.BANNER.red()), posts);
+        return group(c, t.id(), x, y, w, colour, mayOrders, removeWhy, ROUTES, new ItemStack(Items.COMPASS), routes);
     }
 
-    /**
-     * One marked place. {@code id} and {@code rename} are null for areas, which cannot be renamed.
-     */
-    private record Entry(Swatch.Shape shape, int colour, Component label, UUID id, String name, Function<String, OrdersAction> rename,
-                         boolean enabled, Component why, Runnable remove) {}
+    private static final String AREAS = "areas";
+    private static final String POSTS = "posts";
+    private static final String ROUTES = "routes";
+    private static final int INDENT = 8;
 
-    /** Shape swatch, wrapped label and a trash button; posts and routes get a Rename button (or its field) on a line below. Returns the y below. */
-    private static int entryRow(BoardContext c, int x, int y, int w, Entry e) {
+    /** One marked place: {@code name} is the shown name, {@code rename} builds the rename action, {@code remove} is the remove action. */
+    private record Place(UUID id, Swatch.Shape shape, String name, Component summary,
+                         Function<String, OrdersAction> rename, OrdersAction remove) {}
+
+    /** A folding group of marked places: heading with the count, then the rows sorted A to Z. Empty groups are left out. */
+    private static int group(BoardContext c, UUID territory, int x, int y, int w, int colour, boolean enabled, Component why,
+                             String key, ItemStack icon, List<Place> places) {
+        if (places.isEmpty()) return y;
         Host host = c.host();
-        int textX = x + Swatch.SIZE + 4;
-        InkText text = new InkText(host.font(), textX, y + 3, w - (textX - x) - TRASH - 4, e.label());
-        host.add(text);
-        Swatch swatch = host.add(new Swatch(e.shape(), x, y + 3, e.colour(), e.label()));
-        Component narration = Component.translatable(K + "remove_narration", e.label());
-        IconButton trash = new IconButton(IconButton.Kind.TRASH, x + w - TRASH, y, TRASH, narration, b -> e.remove().run());
-        trash.active = e.enabled();
-        trash.setTooltip(Tooltip.create(e.enabled() ? narration : e.why()));
-        host.add(trash);
-        host.keepTogether(text, swatch, trash);
-        y += Math.max(TRASH, text.getHeight() + 3) + 3;
-        if (e.rename() == null) return y;
+        boolean open = !c.markedClosed.contains(key);
+        Component title = Component.translatable(K + "marked." + key, places.size());
+        host.add(new SectionHeader(host.font(), x, y, w, icon, title, open, b -> {
+            if (!c.markedClosed.remove(key)) c.markedClosed.add(key);
+            host.rebuild();
+        }));
+        y += SectionHeader.HEIGHT + 3;
+        if (!open) return y;
+        List<Place> sorted = new ArrayList<>(places);
+        sorted.sort(Comparator.comparing(Place::name, PlaceOrder.INSTANCE));
+        for (Place p : sorted) y = placeRow(c, territory, x, y, w, colour, enabled, why, p);
+        return y + 2;
+    }
 
-        Component renameLabel = Component.translatable(K + "rename");
-        int renameW = Ui.widthFor(host.font(), renameLabel);
-        if (e.id().equals(c.renaming)) {
-            FocusEditBox field = new FocusEditBox(host.font(), textX, y, w - (textX - x) - renameW - 3, Ui.BUTTON_H, Component.translatable(K + "rename_entry_field"));
+    /** The row (name and summary, click to expand) and, when expanded, Rename and Remove. Returns the y below. */
+    private static int placeRow(BoardContext c, UUID territory, int x, int y, int w, int colour, boolean enabled, Component why, Place p) {
+        Host host = c.host();
+        boolean expanded = p.id().equals(c.expandedPlace);
+        Component name = Component.literal(p.name());
+        ScrollList.Row data = new ScrollList.Row(List.of(name, p.summary()), List.of(name, p.summary()), p.shape(), colour, expanded, () -> {
+            c.expandedPlace = expanded ? null : p.id();
+            c.renaming = null;
+            c.confirmRoute = null;
+            host.rebuild();
+        });
+        RowButton row = new RowButton(x, y, w, ROW_H, data, host.font(), b -> data.onSelect().run());
+        host.add(row);
+        host.keepTogether(row);
+        y += ROW_H + 2;
+        if (!expanded) return y;
+
+        int bx = x + INDENT;
+        int bw = w - INDENT;
+        if (p.id().equals(c.renaming)) {
+            Component save = Component.translatable(K + "rename");
+            int saveW = Ui.widthFor(host.font(), save);
+            FocusEditBox field = new FocusEditBox(host.font(), bx, y, bw - saveW - 3, Ui.BUTTON_H, Component.translatable(K + "rename_entry_field"));
             field.setMaxLength(Limits.NAME_LENGTH);
             field.setValue(c.renameEntry);
             field.setResponder(v -> c.renameEntry = v);
             host.add(field);
-            SpriteButton save = new SpriteButton(host.font(), x + w - renameW, y, renameW, Ui.BUTTON_H, renameLabel,
-                    b -> sendEdit(c, c.selectedTerritory, e.rename().apply(Limits.clampName(c.renameEntry))));
-            host.add(save);
-            host.keepTogether(field, save);
+            SpriteButton saveButton = new SpriteButton(host.font(), x + w - saveW, y, saveW, Ui.BUTTON_H, save,
+                    b -> sendEdit(c, territory, p.rename().apply(Limits.clampName(c.renameEntry))));
+            host.add(saveButton);
+            host.keepTogether(field, saveButton);
             return y + Ui.BUTTON_H + 3;
         }
-        SpriteButton open = new SpriteButton(host.font(), textX, y, renameW, TRASH, renameLabel, b -> {
-            c.renaming = e.id();
-            c.renameEntry = e.name();
+        boolean asking = p.id().equals(c.confirmRoute);
+        List<Ui.Btn> buttons = new ArrayList<>();
+        buttons.add(new Ui.Btn(Component.translatable(K + "rename"), enabled, why, b -> {
+            c.renaming = p.id();
+            c.renameEntry = p.name();
             c.confirmRoute = null;
             host.rebuild();
-        });
-        open.active = e.enabled();
-        if (!e.enabled()) open.whyNot(e.why());
-        host.add(open);
-        host.keepTogether(open);
-        return y + TRASH + 3;
+        }));
+        buttons.add(new Ui.Btn(Component.translatable(asking ? K + "remove_confirm" : K + "remove"), enabled, why, b -> {
+            if (asking) {
+                sendEdit(c, territory, p.remove());
+            } else {
+                c.confirmRoute = p.id();
+                host.rebuild();
+            }
+        }).variant(SpriteButton.Variant.RED));
+        if (asking) {
+            buttons.add(new Ui.Btn(Component.translatable(K + "cancel"), b -> {
+                c.confirmRoute = null;
+                host.rebuild();
+            }).variant(SpriteButton.Variant.GREY));
+        }
+        return Ui.afterButtons(Ui.buttons(host, bx, y, bw, buttons)) + 2;
     }
 
-    private static Object[] areaArgs(AreaEntry entry) {
+    private static Component areaSummary(AreaEntry entry) {
         return switch (entry.area()) {
-            case RectArea r -> new Object[] {r.sizeX(), r.sizeY(), r.sizeZ(), r.minX(), r.minY(), r.minZ()};
-            case CircleArea c -> new Object[] {c.radius(), c.maxY() - c.minY() + 1, c.centerX(), c.centerZ()};
+            case RectArea r -> Component.translatable(K + "area.sum.rect", r.sizeX(), r.sizeY(), r.sizeZ());
+            case CircleArea c -> Component.translatable(K + "area.sum.circle", c.radius(), c.maxY() - c.minY() + 1);
         };
     }
 

@@ -87,6 +87,10 @@ public final class DutyGameTests {
         register(event, "duty_goals_added_once", 40, DutyGameTests::goalsAddedOnce);
         register(event, "duty_ladder_up", 1200, DutyGameTests::ladderUp);
         register(event, "duty_ladder_down", 1200, DutyGameTests::ladderDown);
+        register(event, "duty_loft_ladder_down_post", 1500, a -> loftDown(a, GuardRole.POST, 3));
+        register(event, "duty_loft_ladder_down_post_high", 1500, a -> loftDown(a, GuardRole.POST, 4));
+        register(event, "duty_loft_ladder_down_patrol", 1500, a -> loftDown(a, GuardRole.PATROL, 3));
+        register(event, "duty_loft_ladder_down_area", 1500, a -> loftDown(a, GuardRole.AREA, 3));
         register(event, "duty_door_swap", 1500, DutyGameTests::doorSwap);
         register(event, "duty_stuck_patrol_moves_on", 1000, DutyGameTests::stuckPatrolMovesOn);
         register(event, "duty_spear_charges_repeatedly", 800, DutyGameTests::spearChargesRepeatedly);
@@ -599,6 +603,64 @@ public final class DutyGameTests {
                             + " from " + guard.getLastDamageSource() + ", path" + trace);
                     a.succeed();
                 });
+    }
+
+    /**
+     * An enclosed room (interior x 1..5, z -2..2, floor at y 0, ceiling over y 6) with a one block thick loft floor at y 3
+     * that has a 1x1 hole at x 1; a ladder against the west wall runs from the room floor up through the hole to
+     * {@code ladderTop}. The guard starts on the loft and has to climb down to a target in the room.
+     */
+    private static void loftDown(Arena a, GuardRole role, int ladderTop) {
+        BlockPos base = a.at(0, 0);
+        for (BlockPos pos : BlockPos.betweenClosed(base.offset(-2, -1, -5), base.offset(8, 9, 5))) {
+            a.level.setBlockAndUpdate(pos, pos.getY() < base.getY() ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState());
+        }
+        for (BlockPos pos : BlockPos.betweenClosed(base.offset(0, 0, -3), base.offset(6, 7, 3))) {
+            boolean shell = pos.getX() == base.getX() || pos.getX() == base.getX() + 6 || pos.getZ() == base.getZ() - 3
+                    || pos.getZ() == base.getZ() + 3 || pos.getY() == base.getY() + 7;
+            boolean loft = pos.getY() == base.getY() + 3 && !(pos.getX() == base.getX() + 1 && pos.getZ() == base.getZ());
+            a.level.setBlockAndUpdate(pos, shell || loft ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState());
+        }
+        for (int y = 0; y <= ladderTop; y++) {
+            a.level.setBlockAndUpdate(base.offset(1, y, 0), Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.EAST));
+        }
+        BlockPos spot = base.offset(4, 0, 0);
+        Territory t = switch (role) {
+            case POST -> a.territory(List.of(), List.of(spot), List.of());
+            case PATROL -> a.territory(List.of(), List.of(), List.of(spot, base.offset(5, 0, -2)));
+            default -> a.territory(List.of(RectArea.of(base.getX() + 1, base.getY(), base.getZ() - 2, base.getX() + 5, base.getY() + 2, base.getZ() + 2)), List.of(), List.of());
+        };
+        Guard guard = a.guard(base.offset(3, 4, 1), assigned(role, t));
+        StringBuilder trace = new StringBuilder();
+        double[] lowest = {guard.getY()};
+        double[] regress = {0};
+        a.helper.onEachTick(() -> {
+            lowest[0] = Math.min(lowest[0], guard.getY());
+            regress[0] = Math.max(regress[0], guard.getY() - lowest[0]);
+            if (a.level.getGameTime() % 2 == 0 && trace.length() < 6000) {
+                trace.append(String.format(" %s/%.2f%s%s%s", guard.blockPosition().subtract(a.centre).toShortString().replace(" ", ""),
+                        guard.getY() - a.centre.getY(), guard.onGround() ? "g" : "", guard.onClimbable() ? "c" : "", pathInfo(a, guard) + String.format("(%.2f,%.2f%s)", guard.getX() - a.centre.getX(), guard.getZ() - a.centre.getZ(), guard.horizontalCollision ? "H" : "")));
+            }
+        });
+        a.helper.startSequence()
+                .thenWaitUntil(() -> {
+                    a.check(regress[0] < 0.75, "guard bounced on the ladder by " + regress[0] + ", trace" + trace);
+                    a.check(guard.getY() <= a.centre.getY() + 0.5, "guard climbs down to the room, trace" + trace);
+                })
+                .thenExecuteFor(200, () -> a.check(regress[0] < 0.75 && guard.getY() <= a.centre.getY() + 0.5,
+                        "guard went back up, bounce " + regress[0] + ", trace" + trace))
+                .thenExecute(() -> {
+                    a.check(guard.getHealth() >= guard.getMaxHealth(), "guard took the ladder, not a fall");
+                    a.succeed();
+                });
+    }
+
+    private static String pathInfo(Arena a, Guard guard) {
+        Path p = guard.getNavigation().getPath();
+        if (p == null) return "[-]";
+        StringBuilder sb = new StringBuilder("[").append(p.getNextNodeIndex()).append(':');
+        for (int i = 0; i < Math.min(p.getNodeCount(), 5); i++) sb.append(p.getNode(i).y - a.centre.getY()).append(',');
+        return sb.append(']').toString();
     }
 
     private static void danglingIdsRepaired(Arena a) {

@@ -191,7 +191,8 @@ public final class OrdersClient implements ClientListener {
         ClientLevel level = mc.level;
         BlockPos at = mc.player.blockPosition();
         Territory territory = held.active();
-        Removal.OfPatrolPoint point = block == null ? null : Removal.findPoint(territory, block.getX(), block.getY(), block.getZ());
+        BlockPos aimedPoint = block == null ? null : Footing.lowerHalf(level, block);
+        Removal.OfPatrolPoint point = block == null ? null : Removal.findPoint(territory, aimedPoint.getX(), aimedPoint.getY(), aimedPoint.getZ());
         Optional<OrdersFrame> frame = ClientCache.orders().frame();
         if (held.drawsCamp()) return evaluateCamp(held, hit, block, level, at);
         switch (state.mode()) {
@@ -211,7 +212,7 @@ public final class OrdersClient implements ClientListener {
             }
             case POST, PATROL -> {
                 if (block == null) return new Eval(held, hit, null, null, null, Optional.empty(), point);
-                BlockPos spot = block.above();
+                BlockPos spot = Footing.spotFor(level, block);
                 boolean post = state.mode() == OrdersMode.POST;
                 SelectedPoint selected = post ? null : selectedPoint(territory);
                 int count = post ? territory.posts().size() : selected != null ? selected.route().points().size() : territory.routes().size();
@@ -242,7 +243,7 @@ public final class OrdersClient implements ClientListener {
                 return new Eval(held, hit, null, spot, null, invalid, point);
             }
             case REMOVE -> {
-                Removal removal = block == null ? null : Removal.find(territory, block.getX(), block.getY(), block.getZ());
+                Removal removal = block == null ? null : Removal.find(territory, aimedPoint.getX(), aimedPoint.getY(), aimedPoint.getZ());
                 if (mc.player.isShiftKeyDown() && removal instanceof Removal.OfPatrolPoint p) removal = new Removal.OfRoute(p.route());
                 return new Eval(held, hit, null, null, removal, Optional.empty(), point);
             }
@@ -274,7 +275,7 @@ public final class OrdersClient implements ClientListener {
             }
             case POST -> {
                 if (block == null) return new Eval(held, hit, null, null, null, Optional.empty(), null);
-                BlockPos spot = block.above();
+                BlockPos spot = Footing.spotFor(level, block);
                 Optional<String> invalid = ClientChecks.checkCampPost(spot.getX(), spot.getY(), spot.getZ(), camp.posts().size(), info.maxPosts(),
                         Math.sqrt(mc.player.distanceToSqr(spot.getX() + 0.5, spot.getY() + 0.5, spot.getZ() + 0.5)),
                         level.getMinY(), level.getMaxY(), centre, info.maxRadius());
@@ -283,7 +284,8 @@ public final class OrdersClient implements ClientListener {
                 return new Eval(held, hit, null, spot, null, invalid, null);
             }
             case REMOVE -> {
-                Removal removal = block == null ? null : Removal.find(territory, block.getX(), block.getY(), block.getZ(), false);
+                BlockPos aimed = block == null ? null : Footing.lowerHalf(level, block);
+                Removal removal = aimed == null ? null : Removal.find(territory, aimed.getX(), aimed.getY(), aimed.getZ(), false);
                 return new Eval(held, hit, null, null, removal, Optional.empty(), null);
             }
             case PATROL -> {
@@ -611,7 +613,7 @@ public final class OrdersClient implements ClientListener {
                 else {
                     // The spot is the one clicked; it is not looked at again once the prompt closes.
                     BlockPos spot = eval.spot().immutable();
-                    String initial = Names.lowestFreeShown("Post", active.posts().stream().map(Post::name).toList());
+                    String initial = active.defaultName(Territory.POST_PREFIX);
                     mc.gui.setScreen(new NameScreen(Component.translatable("message.guardvillagersgarrison.orders.name_post"), initial, name -> {
                         sent(false);
                         ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.AddPost(spot, name)));
@@ -631,7 +633,7 @@ public final class OrdersClient implements ClientListener {
                             new OrdersAction.InsertRoutePoint(route, selected.index(), selected.pos(), spot)));
                 } else {
                     BlockPos spot = eval.spot().immutable();
-                    String initial = Names.lowestFreeShown("Route", active.routes().stream().map(PatrolRoute::name).toList());
+                    String initial = active.defaultName(Territory.ROUTE_PREFIX);
                     mc.gui.setScreen(new NameScreen(Component.translatable("message.guardvillagersgarrison.orders.name_route"), initial, name -> {
                         sent(false, result -> {
                             startAt = spot;
@@ -748,6 +750,13 @@ public final class OrdersClient implements ClientListener {
                     DisplayNames.route(current, index), name -> {
                         sent(false);
                         ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.RenameRoute(p.route(), name)));
+                    }));
+        } else if (found instanceof Removal.OfArea a) {
+            int index = held.active().areas().indexOf(a.entry());
+            mc.gui.setScreen(new NameScreen(Component.translatable("message.guardvillagersgarrison.orders.rename_area"),
+                    DisplayNames.area(a.entry().name(), index), name -> {
+                        sent(false);
+                        ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.RenameArea(a.entry().id(), name)));
                     }));
         } else {
             flash(Component.translatable("message.guardvillagersgarrison.orders.rename_nothing"));

@@ -1,7 +1,14 @@
 {
   "type": "minecraft:crafting_shaped",
   "category": "misc",
-  "key": { "#": "#minecraft:planks", "P": "minecraft:paper", "S": "minecraft:iron_sword" },
-  "pattern": [ "###", "PSP", "###" ],
+  "key": {
+    "W": "minecraft:writable_book",
+    "C": "minecraft:red_carpet",
+    "B": "minecraft:book",
+    "S": "minecraft:bookshelf",
+    "T": "minecraft:crafting_table",
+    "#": "#minecraft:planks"
+  },
+  "pattern": [ "WCB", "STS", "###" ],
   "result": { "id": "guardvillagersgarrison:garrison_board" }
 }

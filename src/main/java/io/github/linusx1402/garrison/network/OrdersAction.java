@@ -39,6 +39,9 @@ public sealed interface OrdersAction {
     /** Puts the guard with this entity UUID on a patrol route of the territory. */
     record AssignRoute(UUID guard, UUID route) implements OrdersAction {}
 
+    /** Areas share the territory's one name namespace with posts and routes. */
+    record RenameArea(UUID area, String name) implements OrdersAction {}
+
     StreamCodec<ByteBuf, OrdersAction> STREAM_CODEC = ActionCodecs.byTag(
             a -> switch (a) {
                 case AddArea x -> 0;
@@ -53,6 +56,7 @@ public sealed interface OrdersAction {
                 case RenamePost x -> 9;
                 case RenameRoute x -> 10;
                 case AssignRoute x -> 11;
+                case RenameArea x -> 12;
             },
             StreamCodec.composite(Area.STREAM_CODEC, AddArea::area, AddArea::new),
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, RemoveArea::area, RemoveArea::new),
@@ -68,5 +72,6 @@ public sealed interface OrdersAction {
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, RemoveRoute::route, RemoveRoute::new),
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, RenamePost::post, ActionCodecs.NAME, RenamePost::name, RenamePost::new),
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, RenameRoute::route, ActionCodecs.NAME, RenameRoute::name, RenameRoute::new),
-            StreamCodec.composite(UUIDUtil.STREAM_CODEC, AssignRoute::guard, UUIDUtil.STREAM_CODEC, AssignRoute::route, AssignRoute::new));
+            StreamCodec.composite(UUIDUtil.STREAM_CODEC, AssignRoute::guard, UUIDUtil.STREAM_CODEC, AssignRoute::route, AssignRoute::new),
+            StreamCodec.composite(UUIDUtil.STREAM_CODEC, RenameArea::area, ActionCodecs.NAME, RenameArea::name, RenameArea::new));
 }

@@ -22,9 +22,9 @@ class RemovalAndChecksTest {
 
     @Test
     void smallestContainingAreaWins() {
-        AreaEntry big = new AreaEntry(UUID.randomUUID(), RectArea.of(0, 60, 0, 40, 70, 40));
-        AreaEntry small = new AreaEntry(UUID.randomUUID(), RectArea.of(5, 60, 5, 8, 70, 8));
-        AreaEntry circle = new AreaEntry(UUID.randomUUID(), CircleArea.of(6, 6, 20, 60, 70));
+        AreaEntry big = new AreaEntry(UUID.randomUUID(), RectArea.of(0, 60, 0, 40, 70, 40), "Big");
+        AreaEntry small = new AreaEntry(UUID.randomUUID(), RectArea.of(5, 60, 5, 8, 70, 8), "Small");
+        AreaEntry circle = new AreaEntry(UUID.randomUUID(), CircleArea.of(6, 6, 20, 60, 70), "Circle");
         Territory t = territory(List.of(big, small, circle), List.of(), List.of());
         assertEquals(small, ((Removal.OfArea) Removal.find(t, 6, 64, 6)).entry());
         assertEquals(circle, ((Removal.OfArea) Removal.find(t, 20, 64, 6)).entry()); // inside the circle and the big rectangle; the circle has less volume
@@ -111,7 +111,7 @@ class RemovalAndChecksTest {
 
     @Test
     void aFlatAreaIsFoundByAimingAtItsGround() {
-        AreaEntry flat = new AreaEntry(UUID.randomUUID(), RectArea.of(0, 65, 0, 4, 65, 4));
+        AreaEntry flat = new AreaEntry(UUID.randomUUID(), RectArea.of(0, 65, 0, 4, 65, 4), "Flat");
         Territory t = territory(List.of(flat), List.of(), List.of());
         assertEquals(flat, ((Removal.OfArea) Removal.find(t, 2, 64, 2)).entry()); // the ground below the 1-high area
         assertEquals(flat, ((Removal.OfArea) Removal.find(t, 2, 65, 2)).entry());

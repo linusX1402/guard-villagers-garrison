@@ -14,6 +14,7 @@ import net.neoforged.neoforge.client.event.ExtractLevelRenderStateEvent;
 import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
 import java.util.ArrayList;
 import java.util.List;
+import io.github.linusx1402.garrison.model.AreaEntry;
 import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.Territory;
@@ -35,6 +36,8 @@ public final class OrdersRenderer {
     private static final double LABEL_RANGE = 32;
     private static final double POST_LABEL_Y = 2.4;
     private static final double ROUTE_LABEL_Y = 1.4;
+    /** Area names hang this far above the player's block height, clamped into the area's own height range. */
+    private static final double AREA_LABEL_Y = 2.4;
 
     /** A floating name: the point it hangs above (centre of the block, already lifted) and its text. */
     record Label(double x, double y, double z, Component text) {}
@@ -46,10 +49,25 @@ public final class OrdersRenderer {
         return (float) Math.min(3, Math.max(1, dist / 8));
     }
 
-    /** Names of the active territory's posts and routes (first point), within range of the player. */
+    /**
+     * Names of the active territory's areas (above the centre, at the player's height clamped into the area), posts
+     * and routes (first point), within range of the player.
+     */
     static List<Label> labels(Territory territory, double px, double py, double pz) {
+        return labels(territory, true, px, py, pz);
+    }
+
+    static List<Label> labels(Territory territory, boolean areaLabels, double px, double py, double pz) {
         List<Label> out = new ArrayList<>();
         double max = LABEL_RANGE * LABEL_RANGE;
+        for (int i = 0; areaLabels && i < territory.areas().size(); i++) {
+            AreaEntry area = territory.areas().get(i);
+            int[] b = area.area().bounds();
+            double y = Math.max(b[1], Math.min(b[4], Math.floor(py))) + AREA_LABEL_Y;
+            Label l = new Label((b[0] + b[3] + 1) / 2.0, y, (b[2] + b[5] + 1) / 2.0,
+                    Component.literal(DisplayNames.area(area.name(), i)));
+            if (near(l, px, py, pz, max)) out.add(l);
+        }
         for (int i = 0; i < territory.posts().size(); i++) {
             Post post = territory.posts().get(i);
             Label l = new Label(post.pos().getX() + 0.5, post.pos().getY() + POST_LABEL_Y, post.pos().getZ() + 0.5,
@@ -82,7 +100,8 @@ public final class OrdersRenderer {
         Vec3 at = mc.player.position();
         List<Scene> scenes = PreviewScenes.INSTANCE.frame(eval, OrdersClient.INSTANCE.state, mc.level.getGameTime(), at.x, at.y, at.z);
         if (!scenes.isEmpty()) event.getRenderState().setRenderData(SCENE, scenes);
-        List<Label> labels = labels(eval.held().active(), at.x, at.y, at.z);
+        // A camp's one area cannot be renamed, so it gets no "Area 1" label; its posts keep theirs.
+        List<Label> labels = labels(eval.held().active(), !eval.held().drawsCamp(), at.x, at.y, at.z);
         if (!labels.isEmpty()) event.getRenderState().setRenderData(LABELS, labels);
     }
 

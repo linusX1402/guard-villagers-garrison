@@ -144,7 +144,7 @@ class PayloadCodecTest {
                 new OrdersAction.StartRoute("Wall walk", new BlockPos(-1, 2, 3)), new OrdersAction.StartRoute("", new BlockPos(0, 0, 0)),
                 new OrdersAction.InsertRoutePoint(B, 2, new BlockPos(1, 2, 3), new BlockPos(4, 5, 6)),
                 new OrdersAction.RemoveRoutePoint(B, 3, new BlockPos(-7, 8, 9)), new OrdersAction.FinishRoute(B, 0, new BlockPos(1, 1, 1)),
-                new OrdersAction.RemoveRoute(B), new OrdersAction.RenamePost(A, "Tower"), new OrdersAction.RenameRoute(B, "Loop"),
+                new OrdersAction.RemoveRoute(B), new OrdersAction.RenamePost(A, "Tower"), new OrdersAction.RenameRoute(B, "Loop"), new OrdersAction.RenameArea(A, "Field"),
                 new OrdersAction.AssignRoute(A, B))) {
             OrdersActionPayload p = new OrdersActionPayload(A, a);
             assertEquals(p, roundTrip(OrdersActionPayload.STREAM_CODEC, p));

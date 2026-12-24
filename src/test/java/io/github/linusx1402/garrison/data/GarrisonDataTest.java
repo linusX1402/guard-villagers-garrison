@@ -547,7 +547,9 @@ class GarrisonDataTest {
         assertSame(view, data.campView(owner).orElseThrow(), "same object while the camp is unchanged");
         assertEquals(camp.id(), view.id());
         assertEquals(camp.posts(), view.posts());
-        assertEquals(List.of(new AreaEntry(camp.areaId(), camp.area())), view.areas());
+        // Territory gives unnamed areas a default name; only the id and the shape matter here.
+        assertEquals(List.of(camp.areaId()), view.areas().stream().map(AreaEntry::id).toList());
+        assertEquals(List.of(camp.area()), view.areas().stream().map(AreaEntry::area).toList());
         assertTrue(data.territory(camp.id()).isEmpty(), "the view is never registered as a territory");
 
         var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow();

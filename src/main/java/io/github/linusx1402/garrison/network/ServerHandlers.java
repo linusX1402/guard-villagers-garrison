@@ -301,6 +301,7 @@ public final class ServerHandlers {
             case OrdersAction.RenamePost a -> TerritoryService.renamePost(player, id, a.post(), a.name());
             case OrdersAction.RenameRoute a -> TerritoryService.renameRoute(player, id, a.route(), a.name());
             case OrdersAction.AssignRoute a -> assignRoute(player, id, a.guard(), a.route());
+            case OrdersAction.RenameArea a -> TerritoryService.renameArea(player, id, a.area(), a.name());
         };
         send(player, result);
         if (result.success()) OrdersSync.refreshAll(player.level().getServer());
