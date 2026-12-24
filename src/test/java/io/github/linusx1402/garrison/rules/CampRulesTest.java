@@ -45,6 +45,17 @@ class CampRulesTest {
     }
 
     @Test
+    void routePointsFollowThePostRuleAndACampHasOneRoute() {
+        assertTrue(CampRules.routePointFits(new BlockPos(124, 10, -200), C, 24), "on the radius");
+        assertFalse(CampRules.routePointFits(new BlockPos(125, 64, -200), C, 24), "just outside");
+        assertFalse(CampRules.routePointFits(new BlockPos(118, 64, -182), C, 24), "diagonal 25.5");
+        assertTrue(CampRules.routePointFits(new BlockPos(116, 64, -183), C, 24), "diagonal 23.3");
+        assertTrue(CampRules.roomForRoute(0));
+        assertFalse(CampRules.roomForRoute(1), "a second route is refused");
+        assertEquals(1, CampRules.MAX_ROUTES);
+    }
+
+    @Test
     void initialAreaIsACircleOfAtMostTwelve() {
         CircleArea a = CampRules.initialArea(C, 24);
         assertEquals(12, a.radius());

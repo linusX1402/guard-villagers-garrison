@@ -92,10 +92,24 @@ public final class ClientChecks {
                 ? Optional.empty() : Optional.of(CAMP_TOO_FAR);
     }
 
+    /**
+     * A point of the camp's route: inside the world, near the player, within the camp radius (the post rule). The route's own
+     * point and spacing limits are checked by the caller.
+     */
+    public static Optional<String> checkCampRoutePoint(int x, int y, int z, int pointsSoFar, double distanceToPlayer,
+                                                       int worldMinY, int worldMaxY, net.minecraft.core.BlockPos centre, int maxRadius) {
+        Optional<String> general = checkSpot(x, y, z, pointsSoFar, Limits.PATROL_POINTS, distanceToPlayer, worldMinY, worldMaxY);
+        if (general.isPresent()) return general;
+        return io.github.linusx1402.garrison.rules.CampRules.routePointFits(new net.minecraft.core.BlockPos(x, y, z), centre, maxRadius)
+                ? Optional.empty() : Optional.of(CAMP_TOO_FAR);
+    }
+
     /** Camp refusals carry this prefix; {@link #langKey} maps them under {@code camp.}, the rest under {@code territory.}. */
     public static final String CAMP = "camp.";
     public static final String CAMP_TOO_FAR = "camp.too_far";
     public static final String CAMP_LIMIT_POSTS = "camp.limit_posts";
+    public static final String CAMP_LIMIT_ROUTES = "camp.limit_routes";
+    public static final String CAMP_ROUTE_BEYOND = "camp.route_beyond_radius";
     public static final String CAMP_DUPLICATE = "camp.duplicate_spot";
     public static final String CAMP_OTHER_DIMENSION = "camp.camp_other_dimension";
 

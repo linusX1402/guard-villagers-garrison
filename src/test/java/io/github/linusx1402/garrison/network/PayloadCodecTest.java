@@ -10,6 +10,7 @@ import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.model.LogEntry;
 import io.github.linusx1402.garrison.model.LogKind;
+import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.RectArea;
 import io.github.linusx1402.garrison.model.SettlementKind;
@@ -444,12 +445,15 @@ class PayloadCodecTest {
         }
     }
 
-    /** M4-S2/S3: every camp action round-trips with its fixed tag (0-6); an unknown tag and an overlong post name fail. */
+    /** M4-S2/S3: every camp action round-trips with its fixed tag (0-12); an unknown tag and an overlong post name fail. */
     @Test
     void campActionsRoundTripWithTheirTags() {
         List<CampAction> actions = List.of(new CampAction.SetUp(), new CampAction.Break(),
                 new CampAction.SetArea(CircleArea.of(1, 2, 12, 60, 70)), new CampAction.AddPost(new BlockPos(1, 64, -3), "Gate"),
-                new CampAction.RemovePost(A), new CampAction.Select(true), new CampAction.RenamePost(B, "North"));
+                new CampAction.RemovePost(A), new CampAction.Select(true), new CampAction.RenamePost(B, "North"),
+                new CampAction.StartRoute(new BlockPos(4, 64, 5)), new CampAction.InsertRoutePoint(2, new BlockPos(1, 64, 1), new BlockPos(2, 64, 3)),
+                new CampAction.RemoveRoutePoint(1, new BlockPos(1, 64, 1)), new CampAction.FinishRoute(0, new BlockPos(-7, 70, 9)),
+                new CampAction.RemoveRoute(), new CampAction.AssignRoute(A));
         for (int tag = 0; tag < actions.size(); tag++) {
             CampActionPayload p = new CampActionPayload(actions.get(tag));
             assertEquals(p, roundTrip(CampActionPayload.STREAM_CODEC, p));
@@ -463,8 +467,8 @@ class PayloadCodecTest {
         assertEquals(blank, roundTrip(CampActionPayload.STREAM_CODEC, blank));
 
         ByteBuf unknown = Unpooled.buffer();
-        unknown.writeByte(7);
-        assertThrows(DecoderException.class, () -> CampAction.STREAM_CODEC.decode(unknown), "tag 7 is free, not defined");
+        unknown.writeByte(13);
+        assertThrows(DecoderException.class, () -> CampAction.STREAM_CODEC.decode(unknown), "tag 13 is free, not defined");
         ByteBuf longName = Unpooled.buffer();
         longName.writeByte(3);
         BlockPos.STREAM_CODEC.encode(longName, BlockPos.ZERO);
@@ -480,6 +484,17 @@ class PayloadCodecTest {
                 List.of(new Post(B, new BlockPos(12, 70, -4), "Camp post 1")));
         CampInfo info = new CampInfo(Optional.of(camp), 24, 2, true);
         assertEquals(info, roundTrip(CampInfo.STREAM_CODEC, info));
+        // P3: the camp's route travels with it; a second route is cut off on the wire.
+        PatrolRoute route = new PatrolRoute(B, "Camp route", List.of(new BlockPos(10, 70, -4), new BlockPos(14, 70, -4), new BlockPos(14, 70, 0)),
+                Optional.of(0));
+        CampInfo withRoute = new CampInfo(Optional.of(camp.withRoutes(List.of(route))), 24, 2, true);
+        assertEquals(withRoute, roundTrip(CampInfo.STREAM_CODEC, withRoute));
+        CampInfo twoRoutes = new CampInfo(Optional.of(camp.withRoutes(List.of(route, route.withName("Second")))), 24, 2, true);
+        assertEquals(1, twoRoutes.camp().orElseThrow().routes().size());
+        List<BlockPos> many33 = java.util.stream.IntStream.range(0, 40).mapToObj(i -> new BlockPos(i, 70, 0)).toList();
+        CampInfo longRoute = new CampInfo(Optional.of(camp.withRoutes(List.of(new PatrolRoute(B, "Long", many33)))), 24, 2, true);
+        assertEquals(32, longRoute.camp().orElseThrow().routes().getFirst().points().size(), "points are cut to the wire cap");
+        assertEquals(longRoute, roundTrip(CampInfo.STREAM_CODEC, longRoute), "and the encode no longer throws");
         assertTrue(info.drawsCamp());
         assertEquals(CampInfo.NONE, roundTrip(CampInfo.STREAM_CODEC, CampInfo.NONE));
         assertFalse(new CampInfo(Optional.empty(), 24, 2, true).selected(), "no camp, nothing selected");

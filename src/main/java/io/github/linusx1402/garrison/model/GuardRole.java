@@ -12,11 +12,13 @@ public enum GuardRole implements StringRepresentable {
     /** Guards its owner's camp area (spec Phase 4). Appended: the stream codec uses the ordinal. */
     CAMP,
     /** Holds a post of its owner's camp. */
-    CAMP_POST;
+    CAMP_POST,
+    /** Walks the patrol route of its owner's camp. Appended: the stream codec uses the ordinal. */
+    CAMP_ROUTE;
 
-    /** The two camp roles: the guard's zone comes from its owner's camp, not from a territory. */
+    /** The three camp roles: the guard's zone comes from its owner's camp, not from a territory. */
     public boolean isCamp() {
-        return this == CAMP || this == CAMP_POST;
+        return this == CAMP || this == CAMP_POST || this == CAMP_ROUTE;
     }
 
     public static final Codec<GuardRole> CODEC = StringRepresentable.fromEnum(GuardRole::values);

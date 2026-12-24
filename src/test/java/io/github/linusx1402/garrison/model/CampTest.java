@@ -43,6 +43,29 @@ class CampTest {
         assertEquals(2, Camp.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow().posts().size(), "the bad post is skipped, the others stay");
     }
 
+    /** P3: the route round-trips with the camp; a save from before the field loads with no route; a bad route is skipped. */
+    @Test
+    void routesRoundTripAndOldDataLoadsWithNone() {
+        PatrolRoute route = new PatrolRoute(UUID.randomUUID(), "Camp route",
+                List.of(new BlockPos(100, 64, -50), new BlockPos(104, 64, -50), new BlockPos(104, 64, -46)), java.util.Optional.of(0));
+        Camp camp = sample().withRoutes(List.of(route));
+        assertEquals(camp, Camp.CODEC.parse(JsonOps.INSTANCE, Camp.CODEC.encodeStart(JsonOps.INSTANCE, camp).getOrThrow()).getOrThrow());
+        assertEquals(camp, Camp.CODEC.parse(NbtOps.INSTANCE, Camp.CODEC.encodeStart(NbtOps.INSTANCE, camp).getOrThrow()).getOrThrow());
+        assertEquals(route, camp.route(route.id()).orElseThrow());
+        assertTrue(camp.route(UUID.randomUUID()).isEmpty());
+        assertEquals(List.of(route), camp.view(OWNER).routes(), "the AI view carries the route");
+        assertEquals(camp.posts(), camp.withRoutes(List.of()).posts());
+
+        var json = Camp.CODEC.encodeStart(JsonOps.INSTANCE, camp).getOrThrow().getAsJsonObject();
+        var old = json.deepCopy();
+        old.remove("routes");
+        assertTrue(Camp.CODEC.parse(JsonOps.INSTANCE, old).getOrThrow().routes().isEmpty(), "a pre-route save loads");
+        assertTrue(Camp.CODEC.parse(JsonOps.INSTANCE, Camp.CODEC.encodeStart(JsonOps.INSTANCE, sample()).getOrThrow())
+                .getOrThrow().routes().isEmpty());
+        json.getAsJsonArray("routes").add(new com.google.gson.JsonPrimitive("junk"));
+        assertEquals(1, Camp.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow().routes().size(), "the bad route is skipped");
+    }
+
     @Test
     void malformedEntrySkippedOthersKept() {
         var map = Camp.LENIENT_MAP.encodeStart(JsonOps.INSTANCE, Map.of(OWNER, sample())).getOrThrow().getAsJsonArray();
