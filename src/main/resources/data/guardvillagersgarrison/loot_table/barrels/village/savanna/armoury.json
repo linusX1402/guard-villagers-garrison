@@ -13,6 +13,14 @@
         { "type": "minecraft:loot_table", "value": "guardvillagersgarrison:village/tipped_arrows/savanna", "weight": 20 },
         { "type": "minecraft:empty", "weight": 80 }
       ]
+    },
+    {
+      "rolls": 1,
+      "condition": { "type": "minecraft:random_chance", "chance": 0.1 },
+      "entries": [
+        { "type": "minecraft:item", "name": "minecraft:book",
+          "modifier": { "type": "minecraft:enchant_randomly", "options": "#guardvillagersgarrison:garrison" } }
+      ]
     }
   ]
 }

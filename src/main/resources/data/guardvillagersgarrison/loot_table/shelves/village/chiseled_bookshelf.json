@@ -24,7 +24,25 @@
         { "type": "minecraft:item", "name": "minecraft:book", "weight": 1,
           "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "minecraft:power": 1 } } },
         { "type": "minecraft:item", "name": "minecraft:book", "weight": 1,
-          "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "minecraft:projectile_protection": 1 } } }
+          "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "minecraft:projectile_protection": 1 } } },
+        { "type": "minecraft:item", "name": "minecraft:book", "weight": 2,
+          "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "guardvillagersgarrison:forceful": 1 } } },
+        { "type": "minecraft:item", "name": "minecraft:book", "weight": 2,
+          "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "guardvillagersgarrison:brace": 1 } } },
+        { "type": "minecraft:item", "name": "minecraft:book", "weight": 2,
+          "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "guardvillagersgarrison:concussive_guard": 1 } } },
+        { "type": "minecraft:item", "name": "minecraft:book", "weight": 1,
+          "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "guardvillagersgarrison:impaling_charge": 1 } } },
+        { "type": "minecraft:item", "name": "minecraft:book", "weight": 1,
+          "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "guardvillagersgarrison:heavy_draw": 1 } } },
+        { "type": "minecraft:item", "name": "minecraft:book", "weight": 1,
+          "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "guardvillagersgarrison:armour_piercing": 1 } } },
+        { "type": "minecraft:item", "name": "minecraft:book", "weight": 1,
+          "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "guardvillagersgarrison:galloping": 1 } } },
+        { "type": "minecraft:item", "name": "minecraft:book", "weight": 1,
+          "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "guardvillagersgarrison:leaping": 1 } } },
+        { "type": "minecraft:item", "name": "minecraft:book", "weight": 1,
+          "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "guardvillagersgarrison:war_barding": 1 } } }
       ]
     }
   ]
