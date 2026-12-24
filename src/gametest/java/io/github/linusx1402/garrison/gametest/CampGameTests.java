@@ -326,7 +326,7 @@ public final class CampGameTests {
         ok(a, CampService.insertRoutePoint(owner, 0, p0, p1), "second point");
         refused(a, CampService.insertRoutePoint(owner, 0, p2, a.ground(3, 6)), TERRITORY + "stale_patrol", "stale: the point at 0 is not p2");
         refused(a, CampService.insertRoutePoint(owner, 5, p0, a.ground(3, 6)), TERRITORY + "bad_index", "index past the end");
-        refused(a, CampService.insertRoutePoint(owner, 1, p1, p1), CAMP + "duplicate_spot", "the same point twice");
+        refused(a, CampService.insertRoutePoint(owner, 1, p1, p1), TERRITORY + "duplicate_spot", "the same point twice");
         refused(a, CampService.insertRoutePoint(owner, 1, p1, c.offset(25, 0, 0)), CAMP + "too_far", "a point outside the camp radius");
         ok(a, CampService.insertRoutePoint(owner, 1, p1, p2), "third point");
         a.check(camp(a, owner).routes().getFirst().points().equals(List.of(p0, p1, p2)), "points: " + camp(a, owner).routes());
