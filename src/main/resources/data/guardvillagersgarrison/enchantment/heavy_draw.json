@@ -1,0 +1,48 @@
+{
+  "anvil_cost": 4,
+  "description": {
+    "translate": "enchantment.guardvillagersgarrison.heavy_draw"
+  },
+  "effects": {
+    "minecraft:crossbow_charge_time": {
+      "type": "minecraft:add",
+      "value": {
+        "type": "minecraft:linear",
+        "base": 0.125,
+        "per_level_above_first": 0.125
+      }
+    },
+    "minecraft:damage": [
+      {
+        "effect": {
+          "type": "minecraft:multiply",
+          "factor": {
+            "type": "minecraft:linear",
+            "base": 1.25,
+            "per_level_above_first": 0.25
+          }
+        },
+        "requirements": {
+          "type": "minecraft:entity_properties",
+          "entity": "direct_attacker",
+          "predicate": {
+            "minecraft:entity_type": "#minecraft:arrows"
+          }
+        }
+      }
+    ]
+  },
+  "exclusive_set": "#guardvillagersgarrison:exclusive_set/heavy_draw",
+  "max_cost": {
+    "base": 45,
+    "per_level_above_first": 10
+  },
+  "max_level": 3,
+  "min_cost": {
+    "base": 15,
+    "per_level_above_first": 10
+  },
+  "slots": ["mainhand","offhand"],
+  "supported_items": "#minecraft:enchantable/crossbow",
+  "weight": 2
+}

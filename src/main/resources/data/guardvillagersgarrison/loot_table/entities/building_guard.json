@@ -340,7 +340,7 @@
         {
           "type": "minecraft:item",
           "name": "minecraft:crossbow",
-          "weight": 35,
+          "weight": 25,
           "modifier": [
             {
               "type": "minecraft:set_enchantments",
@@ -351,6 +351,83 @@
               "condition": {
                 "type": "minecraft:random_chance",
                 "chance": 0.2
+              }
+            },
+            {
+              "type": "minecraft:set_enchantments",
+              "add": true,
+              "enchantments": {
+                "minecraft:unbreaking": 1
+              },
+              "condition": {
+                "type": "minecraft:random_chance",
+                "chance": 0.1
+              }
+            },
+            {
+              "type": "minecraft:set_enchantments",
+              "add": true,
+              "enchantments": {
+                "guardvillagersgarrison:forceful": 1
+              },
+              "condition": {
+                "type": "minecraft:random_chance",
+                "chance": 0.15
+              }
+            },
+            {
+              "type": "minecraft:set_enchantments",
+              "add": true,
+              "enchantments": {
+                "guardvillagersgarrison:armour_piercing": 1
+              },
+              "condition": {
+                "type": "minecraft:random_chance",
+                "chance": 0.1
+              }
+            },
+            {
+              "type": "guardvillagers:slot",
+              "slot": "mainhand"
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:crossbow",
+          "weight": 10,
+          "modifier": [
+            {
+              "type": "minecraft:set_enchantments",
+              "add": true,
+              "enchantments": {
+                "guardvillagersgarrison:heavy_draw": 1
+              },
+              "condition": {
+                "type": "minecraft:random_chance",
+                "chance": 0.3
+              }
+            },
+            {
+              "type": "minecraft:set_enchantments",
+              "add": true,
+              "enchantments": {
+                "guardvillagersgarrison:armour_piercing": 1
+              },
+              "condition": {
+                "type": "minecraft:random_chance",
+                "chance": 0.15
+              }
+            },
+            {
+              "type": "minecraft:set_enchantments",
+              "add": true,
+              "enchantments": {
+                "guardvillagersgarrison:forceful": 1
+              },
+              "condition": {
+                "type": "minecraft:random_chance",
+                "chance": 0.1
               }
             },
             {
@@ -398,6 +475,28 @@
               }
             },
             {
+              "type": "minecraft:set_enchantments",
+              "add": true,
+              "enchantments": {
+                "guardvillagersgarrison:brace": 1
+              },
+              "condition": {
+                "type": "minecraft:random_chance",
+                "chance": 0.15
+              }
+            },
+            {
+              "type": "minecraft:set_enchantments",
+              "add": true,
+              "enchantments": {
+                "guardvillagersgarrison:impaling_charge": 1
+              },
+              "condition": {
+                "type": "minecraft:random_chance",
+                "chance": 0.08
+              }
+            },
+            {
               "type": "guardvillagers:slot",
               "slot": "mainhand"
             }
@@ -426,6 +525,17 @@
               "condition": {
                 "type": "minecraft:random_chance",
                 "chance": 0.1
+              }
+            },
+            {
+              "type": "minecraft:set_enchantments",
+              "add": true,
+              "enchantments": {
+                "guardvillagersgarrison:concussive_guard": 1
+              },
+              "condition": {
+                "type": "minecraft:random_chance",
+                "chance": 0.15
               }
             },
             {

@@ -27,6 +27,23 @@ this add-on. We wait for a fix there. Guard Villagers and this add-on must be in
 - Garrison Orders scroll to draw areas, posts and patrol routes.
 - Map of each territory and a 3D guard preview in the guard screens.
 
+## Enchantments
+
+Nine new enchantments. They work for every wielder: players, guards and other mobs.
+
+- Brace (spear): extra damage when the target runs at you.
+- Impaling Charge (spear): makes the Brace bonus stronger.
+- Forceful (crossbow): faster bolts and arrows.
+- Heavy Draw (crossbow): slower to load, hits harder. Not with Quick Charge.
+- Armour Piercing (crossbow): ignores some armour.
+- Concussive Guard (shield): a blocked melee hit stuns the attacker for a moment.
+- Galloping (horse armour): faster horse. Not with Leaping.
+- Leaping (horse armour): higher jumps. Not with Galloping.
+- War Barding (horse armour): less knockback, and less damage while charging.
+
+Find them in the enchanting table, from villagers and in loot. Garrison buildings and their guards carry them more often.
+Shields and horse armour can now be enchanted at the table.
+
 ## Requirements
 
 - Minecraft 26.4.x, NeoForge 26.4.0.32-beta or newer
@@ -221,6 +238,8 @@ Values added since the first version, with their defaults:
 | `campMaxPosts` | `camp` | 2 | Posts per camp (0 to 8) |
 
 Values from the old `config/guardvillagersgarrison-local.toml` are moved over once, on the first start of this version. The old file is then renamed to `guardvillagersgarrison-local.toml.migrated`.
+
+`config/guardvillagersgarrison-enchantments.toml`: values of the enchantments (Brace, Impaling Charge, Concussive Guard, War Barding and more).
 
 ## Known limits
 

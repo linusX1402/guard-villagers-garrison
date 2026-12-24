@@ -7,6 +7,8 @@ import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.registry.ModBlocks;
 import io.github.linusx1402.garrison.registry.ModCreativeTabs;
 import io.github.linusx1402.garrison.registry.ModDataComponents;
+import io.github.linusx1402.garrison.registry.ModEnchantments;
+import io.github.linusx1402.garrison.enchant.EnchantConfig;
 import io.github.linusx1402.garrison.registry.ModItems;
 import io.github.linusx1402.garrison.worldgen.BaseGuardSpawns;
 import net.neoforged.bus.api.IEventBus;
@@ -32,6 +34,8 @@ public class GarrisonMod {
         io.github.linusx1402.garrison.registry.ModStructureProcessors.PROCESSORS.register(modBus);
         migrateOldConfig();
         container.registerConfig(ModConfig.Type.SYNCED, GarrisonConfig.SPEC, CONFIG_FILE);
+        ModEnchantments.register(modBus);
+        container.registerConfig(ModConfig.Type.LOCAL, EnchantConfig.SPEC, "guardvillagersgarrison-enchantments.toml");
         BaseGuardSpawns.listenToBaseConfig();
     }
 
