@@ -28,11 +28,21 @@ public final class Names {
         return clean(Normalizer.normalize(clean(name), Normalizer.Form.NFKC));
     }
 
-    /** "prefix n" for the smallest n from 1 that no name in {@code used} already has. */
+    /**
+     * Like {@link #key}, but also ignoring case: posts, routes and areas of one territory share one namespace in which
+     * "Gate" and "gate" are the same name.
+     */
+    public static String folded(String name) {
+        return key(name).toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** "prefix n" for the smallest n from 1 that no name in {@code used} already has (compared like {@link #folded}). */
     public static String lowestFree(String prefix, Collection<String> used) {
+        java.util.Set<String> taken = new java.util.HashSet<>();
+        for (String u : used) if (u != null) taken.add(folded(u));
         for (int n = 1; ; n++) {
             String candidate = prefix + " " + n;
-            if (!used.contains(candidate)) return candidate;
+            if (!taken.contains(folded(candidate))) return candidate;
         }
     }
 

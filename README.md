@@ -81,7 +81,7 @@ Craft the scroll shapeless from 2 paper, 1 string and 1 ink sac. Choose a territ
 | Sneak + scroll | Change mode: rectangle, circle, post, patrol, remove |
 | Scroll (circle) | Change the radius |
 | Left Alt + scroll | Move the top edge, with Sneak the bottom edge (the key can be changed) |
-| R | Rename the post or route you aim at (the key can be changed) |
+| R | Rename the area, post or route you aim at (the key can be changed) |
 | Right-click a guard | Select it, and assign it to the territory as area guard |
 | Sneak + right-click a guard | Open its orders (also with an empty hand) |
 

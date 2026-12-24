@@ -6,9 +6,7 @@ import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
 import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.model.CircleArea;
 import io.github.linusx1402.garrison.model.Limits;
-import io.github.linusx1402.garrison.model.Names;
 import io.github.linusx1402.garrison.model.PatrolRoute;
-import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.RectArea;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.network.ActionResultPayload;
@@ -453,7 +451,7 @@ public final class OrdersClient implements ClientListener {
                 else {
                     // The spot is the one clicked; it is not looked at again once the prompt closes.
                     BlockPos spot = eval.spot().immutable();
-                    String initial = Names.lowestFreeShown("Post", active.posts().stream().map(Post::name).toList());
+                    String initial = active.defaultName(Territory.POST_PREFIX);
                     mc.gui.setScreen(new NameScreen(Component.translatable("message.guardvillagersgarrison.orders.name_post"), initial, name -> {
                         sent(false);
                         ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.AddPost(spot, name)));
@@ -473,7 +471,7 @@ public final class OrdersClient implements ClientListener {
                             new OrdersAction.InsertRoutePoint(route, selected.index(), selected.pos(), spot)));
                 } else {
                     BlockPos spot = eval.spot().immutable();
-                    String initial = Names.lowestFreeShown("Route", active.routes().stream().map(PatrolRoute::name).toList());
+                    String initial = active.defaultName(Territory.ROUTE_PREFIX);
                     mc.gui.setScreen(new NameScreen(Component.translatable("message.guardvillagersgarrison.orders.name_route"), initial, name -> {
                         sent(false, result -> {
                             startAt = spot;
@@ -537,6 +535,13 @@ public final class OrdersClient implements ClientListener {
                     DisplayNames.route(current, index), name -> {
                         sent(false);
                         ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.RenameRoute(p.route(), name)));
+                    }));
+        } else if (found instanceof Removal.OfArea a) {
+            int index = held.active().areas().indexOf(a.entry());
+            mc.gui.setScreen(new NameScreen(Component.translatable("message.guardvillagersgarrison.orders.rename_area"),
+                    DisplayNames.area(a.entry().name(), index), name -> {
+                        sent(false);
+                        ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.RenameArea(a.entry().id(), name)));
                     }));
         } else {
             flash(Component.translatable("message.guardvillagersgarrison.orders.rename_nothing"));

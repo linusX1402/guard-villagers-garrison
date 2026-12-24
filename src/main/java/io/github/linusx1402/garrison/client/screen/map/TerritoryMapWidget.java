@@ -448,13 +448,14 @@ public final class TerritoryMapWidget extends AbstractWidget {
         int blockZ = view.blockZ((my - iy) / (double) in);
         for (int i : order) {
             var t = territories.get(i).territory();
-            for (AreaEntry entry : t.areas()) {
+            for (int n = 0; n < t.areas().size(); n++) {
+                AreaEntry entry = t.areas().get(n);
                 if (!MapAreaSpans.covers(entry.area(), blockX, blockZ)) continue;
                 Component what = switch (entry.area()) {
                     case RectArea r -> Component.translatable(K + "tip.rect", r.sizeX(), r.sizeY(), r.sizeZ());
                     case CircleArea c -> Component.translatable(K + "tip.circle", c.radius(), c.maxY() - c.minY() + 1);
                 };
-                return List.of(Component.literal(t.name()), what);
+                return List.of(Component.literal(t.name()), Component.literal(DisplayNames.area(entry.name(), n)), what);
             }
         }
         return null;
