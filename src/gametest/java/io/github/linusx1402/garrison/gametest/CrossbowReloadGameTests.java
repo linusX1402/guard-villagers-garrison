@@ -4,6 +4,7 @@ import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
@@ -42,23 +43,30 @@ public final class CrossbowReloadGameTests {
         });
     }
 
+    /**
+     * With a target the reload goal never starts, without one it does. The guard has no AI here (its goals are not
+     * ticked), so neither the base mod's ranged goal nor its target goals can clear the target behind the test's back
+     * (the base ranged goal does, in stop()); the goal's own decision is asked directly. Its check runs every 20th call,
+     * so 25 calls cover one full cycle.
+     */
     private static void noReloadWithTarget(M3aArena a) {
-        Guard guard = crossbowGuard(a, a.ground(0, 0));
+        Guard guard = a.guard(a.ground(0, 0), GuardDuty.UNASSIGNED, true);
+        guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.CROSSBOW));
         Zombie zombie = net.minecraft.world.entity.EntityTypes.ZOMBIE.create(a.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-        zombie.setPos(guard.getX() + 30, guard.getY(), guard.getZ());
+        zombie.setPos(guard.getX() + 10, guard.getY(), guard.getZ());
         zombie.setNoAi(true);
         a.level.addFreshEntity(zombie);
         a.track(zombie);
+        Goal reload = guard.goalSelector.getAvailableGoals().stream().map(g -> g.getGoal())
+                .filter(g -> g.getClass().getSimpleName().equals("CrossbowReloadGoal")).findFirst().orElse(null);
+        a.check(reload != null, "the reload goal is registered");
         guard.setTarget(zombie);
-        a.later(5, () -> {
-            guard.setTarget(zombie);
-            a.later(40, () -> {
-                // Our goal never starts with a target; the base ranged goal owns charging then, so only check ours did not run.
-                boolean ours = guard.goalSelector.getAvailableGoals().stream().anyMatch(g -> g.isRunning()
-                        && g.getGoal().getClass().getSimpleName().equals("CrossbowReloadGoal"));
-                a.check(!ours, "reload goal idle while a target exists");
-                a.finish();
-            });
-        });
+        a.check(guard.getTarget() == zombie, "the guard has a target");
+        for (int i = 0; i < 25; i++) a.check(!reload.canUse(), "reload goal does not start with a target (call " + i + ")");
+        guard.setTarget(null);
+        boolean started = false;
+        for (int i = 0; i < 25; i++) started |= reload.canUse();
+        a.check(started, "the same goal does start once the target is gone");
+        a.finish();
     }
 }
