@@ -68,6 +68,7 @@ public final class BoardScreen extends GarrisonScreen {
 
     void open(Page next) {
         page = next;
+        ctx.picker = null;
         ctx.confirmDelete = false;
         ctx.confirmDissolve = false;
         rebuildFromTop();
