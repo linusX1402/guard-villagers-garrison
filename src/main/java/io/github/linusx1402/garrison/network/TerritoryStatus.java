@@ -12,9 +12,12 @@ import net.minecraft.network.codec.StreamCodec;
 /**
  * What is wrong in a territory right now: posts and patrol points marked blocked, the shapes (post, route or area
  * ids) that have a stuck guard, the roles it cannot serve (a {@link Coverage} bitmask) and the shapes that lie beyond the
- * settlement's shape reach (see {@link io.github.linusx1402.garrison.model.ShapeReach}). Only loaded guards are seen.
+ * settlement's shape reach (see {@link io.github.linusx1402.garrison.model.ShapeReach}). Only loaded guards are seen
+ * there. {@code assigned}: the guards per post and route, and under the territory's own id those of its areas; unloaded
+ * guards count too.
  */
-public record TerritoryStatus(List<BlockedSpot> blocked, List<StuckMark> stuck, int missing, List<UUID> beyondReach) {
+public record TerritoryStatus(List<BlockedSpot> blocked, List<StuckMark> stuck, int missing, List<UUID> beyondReach,
+                              List<Assigned> assigned) {
     public static final TerritoryStatus NONE = new TerritoryStatus(List.of(), List.of(), 0, List.of());
 
     public static final StreamCodec<ByteBuf, TerritoryStatus> STREAM_CODEC = StreamCodec.composite(
@@ -22,6 +25,7 @@ public record TerritoryStatus(List<BlockedSpot> blocked, List<StuckMark> stuck, 
             StuckMark.STREAM_CODEC.apply(ByteBufCodecs.list(NetLimits.STATUS_MARKS)), TerritoryStatus::stuck,
             ByteBufCodecs.VAR_INT, TerritoryStatus::missing,
             net.minecraft.core.UUIDUtil.STREAM_CODEC.apply(ByteBufCodecs.list(NetLimits.STATUS_MARKS)), TerritoryStatus::beyondReach,
+            Assigned.STREAM_CODEC.apply(ByteBufCodecs.list(NetLimits.STATUS_MARKS)), TerritoryStatus::assigned,
             TerritoryStatus::new);
 
     public TerritoryStatus {
@@ -29,6 +33,12 @@ public record TerritoryStatus(List<BlockedSpot> blocked, List<StuckMark> stuck, 
         stuck = List.copyOf(stuck.size() > NetLimits.STATUS_MARKS ? stuck.subList(0, NetLimits.STATUS_MARKS) : stuck);
         missing &= 7;
         beyondReach = List.copyOf(beyondReach.size() > NetLimits.STATUS_MARKS ? beyondReach.subList(0, NetLimits.STATUS_MARKS) : beyondReach);
+        assigned = List.copyOf(assigned.size() > NetLimits.STATUS_MARKS ? assigned.subList(0, NetLimits.STATUS_MARKS) : assigned);
+    }
+
+    /** No assigned guards. */
+    public TerritoryStatus(List<BlockedSpot> blocked, List<StuckMark> stuck, int missing, List<UUID> beyondReach) {
+        this(blocked, stuck, missing, beyondReach, List.of());
     }
 
     public TerritoryStatus(List<BlockedSpot> blocked, List<StuckMark> stuck, int missing) {
@@ -37,6 +47,11 @@ public record TerritoryStatus(List<BlockedSpot> blocked, List<StuckMark> stuck, 
 
     public TerritoryStatus(List<BlockedSpot> blocked, List<StuckMark> stuck) {
         this(blocked, stuck, 0);
+    }
+
+    /** The guards at a post or on a route, or with the territory's id those of its areas; empty when there are none. */
+    public java.util.Optional<Assigned> assignedAt(UUID shape) {
+        return Assigned.at(assigned, shape);
     }
 
     /** True when the area, post or route lies beyond the settlement's shape reach. */

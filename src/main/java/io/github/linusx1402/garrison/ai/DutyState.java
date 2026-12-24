@@ -487,9 +487,10 @@ public final class DutyState {
         awayDuty = null;
     }
 
+    /** The home only counts for a guard whose duty is its home: moving the home of a posted guard changes no assignment. */
     private static boolean sameAssignment(GuardDuty a, GuardDuty b) {
         return a.role() == b.role() && a.territoryId().equals(b.territoryId())
-                && a.postId().equals(b.postId()) && a.home().equals(b.home());
+                && a.postId().equals(b.postId()) && (walksToZone(a) || a.home().equals(b.home()));
     }
 
     private static boolean sameTarget(GuardDuty a, GuardDuty b) {

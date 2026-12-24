@@ -19,13 +19,16 @@ public final class GarrisonConfigSection extends ConfigurationScreen.Configurati
     public static final String BUTTON_KEY = "guardvillagersgarrison.configuration.base.button";
     public static final String NOTE_KEY = "guardvillagersgarrison.configuration.base.note";
 
+    private final ModConfig.Type type;
+
     public GarrisonConfigSection(Screen parent, ModConfig.Type type, ModConfig modConfig, Component title) {
         super(parent, type, modConfig, title);
+        this.type = type;
     }
 
     @Override
     protected Collection<? extends Element> createSyntheticValues() {
-        if (!BaseModSettings.isAvailable()) {
+        if (type == ModConfig.Type.CLIENT || !BaseModSettings.isAvailable()) {
             return List.of();
         }
         Component note = Component.translatable(NOTE_KEY);

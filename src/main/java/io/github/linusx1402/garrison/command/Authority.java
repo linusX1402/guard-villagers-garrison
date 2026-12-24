@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.command;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardKind;
+import io.github.linusx1402.garrison.model.RosterEntry;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.rules.CommandKind;
@@ -47,6 +48,15 @@ public final class Authority {
         boolean trusted = owner.isPresent() && data.standing(owner.get()).trusts(player.getUUID());
         return CommandPolicy.allowed(kindOf(data, duty), player.getUUID(), data.standing(player.getUUID()).commander(),
                 owner, trusted);
+    }
+
+    /** Like {@link #allowed(ServerPlayer, Guard)} for a guard that is not loaded, from its roster entry. */
+    public static int allowed(ServerPlayer player, RosterEntry entry) {
+        if (!isActing(player)) return 0;
+        GarrisonData data = GarrisonData.get(player.level().getServer());
+        boolean trusted = entry.owner().isPresent() && data.standing(entry.owner().get()).trusts(player.getUUID());
+        GuardKind kind = GuardKind.of(entry.owner().isPresent(), entry.settlement().flatMap(data::settlement).isPresent());
+        return CommandPolicy.allowed(kind, player.getUUID(), data.standing(player.getUUID()).commander(), entry.owner(), trusted);
     }
 
     public static boolean mayOrder(ServerPlayer player, Guard guard, Order order) {

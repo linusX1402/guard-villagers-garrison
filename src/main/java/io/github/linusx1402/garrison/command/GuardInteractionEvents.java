@@ -18,7 +18,8 @@ import tallestegg.guardvillagers.common.entities.Guard;
  * Two gestures on a guard, decided on the server and mirrored on the client so the swing and the base mod's own
  * click behave the same on both sides:
  * <ul>
- *   <li>orders scroll in the main hand, not sneaking: assign the guard to the orders scroll's territory as an area guard;</li>
+ *   <li>orders scroll in the main hand, not sneaking: select the guard. The client asks for it with a {@code GuardFocusPayload};
+ *       the click itself is only consumed here, and changes nothing about the guard;</li>
  *   <li>sneaking with an orders scroll or an empty main hand: open the orders view.</li>
  * </ul>
  * Anything else (plain right-click, other items, villagers) passes through, so the inventory click and villager
@@ -28,12 +29,12 @@ import tallestegg.guardvillagers.common.entities.Guard;
 public final class GuardInteractionEvents {
     private GuardInteractionEvents() {}
 
-    enum Gesture { ASSIGN, ORDERS, NONE }
+    enum Gesture { SELECT, ORDERS, NONE }
 
     static Gesture gesture(Player player) {
         ItemStack held = player.getMainHandItem();
         boolean orders = held.is(ModItems.ORDERS_SCROLL.get());
-        if (orders && !player.isShiftKeyDown()) return Gesture.ASSIGN;
+        if (orders && !player.isShiftKeyDown()) return Gesture.SELECT;
         if (player.isShiftKeyDown() && (orders || held.isEmpty())) return Gesture.ORDERS;
         return Gesture.NONE;
     }
@@ -50,14 +51,6 @@ public final class GuardInteractionEvents {
             return;
         }
         event.setCancellationResult(InteractionResult.SUCCESS_SERVER);
-        if (player instanceof ServerPlayer serverPlayer) handle(serverPlayer, guard, gesture);
-    }
-
-    static void handle(ServerPlayer player, Guard guard, Gesture gesture) {
-        switch (gesture) {
-            case ASSIGN -> ServerHandlers.assignWithOrders(player, guard);
-            case ORDERS -> ServerHandlers.openOrders(player, guard);
-            case NONE -> {}
-        }
+        if (gesture == Gesture.ORDERS && player instanceof ServerPlayer serverPlayer) ServerHandlers.openOrders(serverPlayer, guard);
     }
 }

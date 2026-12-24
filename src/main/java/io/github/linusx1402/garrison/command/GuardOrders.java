@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.command;
 
+import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.ai.DutyState;
 import io.github.linusx1402.garrison.ai.GuardDuties;
 import io.github.linusx1402.garrison.ai.Rosters;
@@ -10,9 +11,11 @@ import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.model.Membership;
+import io.github.linusx1402.garrison.rules.CampHome;
 import io.github.linusx1402.garrison.rules.ReleaseRule;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.Settlement;
+import io.github.linusx1402.garrison.model.ShapeReach;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.model.GuardKind;
@@ -140,6 +143,14 @@ public final class GuardOrders {
         Optional<Settlement> member = Memberships.settlementOf(data, before);
         if (member.isEmpty()) return Result.refuse("not_member");
         if (!member.get().id().equals(territory.settlementId())) return Result.refuse("other_settlement");
+        // A guard that already holds this post may be ordered to it again, also on a post an older world doubled.
+        boolean ownPost = postId.isPresent() && role == GuardRole.POST && before.role() == GuardRole.POST
+                && before.postId().equals(postId) && before.territoryId().equals(Optional.of(territoryId));
+        if (postId.isPresent() && !ownPost) {
+            MinecraftServer server = player.level().getServer();
+            Optional<UUID> holder = PostHolders.ofTerritory(server, territory, postId.get(), guard.getUUID());
+            if (holder.isPresent()) return postTaken(server, holder.get());
+        }
         DutyState.of(guard).orderGiven();
         endFollowing(guard);
         update(guard, d -> d.withRole(role).withTerritoryId(Optional.of(territoryId)).withPostId(postId)
@@ -151,7 +162,10 @@ public final class GuardOrders {
      * Puts a personal guard on its owner's camp (spec Phase 4): the camp area, or the camp post {@code postId}. The camp is
      * the one of the guard's stored owner, wherever the guard is (its zone comes from the camp's dimension). Clears
      * territory, route, leader and follow, and sets the home to the camp centre, so a camp that is broken later sends the
-     * guard home there. Settlement members and strays are refused ({@code camp.not_personal}).
+     * guard home there; a guard that is on the camp already keeps its home, which a player may have moved, as long as it lies in
+     * the camp's dimension within {@code maxReturnDistance} of the centre ({@link CampHome}; a home further away is a leftover
+     * of a camp that is gone). A guard that holds the post already may be ordered to it again. Settlement
+     * members and strays are refused ({@code camp.not_personal}).
      */
     public static Result assignCamp(ServerPlayer player, Guard guard, Optional<UUID> postId) {
         if (!loaded(guard)) return Result.refuse("unavailable");
@@ -163,13 +177,84 @@ public final class GuardOrders {
         Optional<io.github.linusx1402.garrison.model.Camp> camp = before.owner().flatMap(data::camp);
         if (camp.isEmpty()) return campRefusal("no_camp_for_guard");
         if (postId.isPresent() && camp.get().post(postId.get()).isEmpty()) return campRefusal("unknown_post");
+        // A guard that already holds this post may be ordered to it again, also on a post an older world doubled.
+        boolean ownPost = postId.isPresent() && before.role() == GuardRole.CAMP_POST && before.postId().equals(postId);
+        if (postId.isPresent() && !ownPost) {
+            MinecraftServer server = player.level().getServer();
+            Optional<UUID> holder = PostHolders.ofCamp(server, before.owner().get(), postId.get(), guard.getUUID());
+            if (holder.isPresent()) return postTaken(server, holder.get());
+        }
         GuardRole role = postId.isPresent() ? GuardRole.CAMP_POST : GuardRole.CAMP;
-        GlobalPos home = camp.get().centre();
+        GlobalPos centre = camp.get().centre();
+        GlobalPos home = before.role().isCamp()
+                ? CampHome.pick(before.home(), centre, GarrisonConfig.MAX_RETURN_DISTANCE.get()) : centre;
         DutyState.of(guard).orderGiven();
         endFollowing(guard);
         update(guard, d -> d.withRole(role).withPostId(postId).withTerritoryId(Optional.empty())
                 .withRouteId(Optional.empty()).withLeader(Optional.empty()).withHome(Optional.of(home)));
         return Result.OK;
+    }
+
+    private static Result postTaken(MinecraftServer server, UUID holder) {
+        return Result.refuse("post_taken", PostHolders.shownName(server, holder));
+    }
+
+    /**
+     * Takes a guard off its territory or camp duty: no territory, post, route or leader any more, and it goes to its stored
+     * home (without one the duty repair picks it). Owner and settlement stay, so this is no release. It needs the authority
+     * the duty itself needs: ASSIGN for a territory duty, CAMP for a camp duty.
+     */
+    public static Result unassign(ServerPlayer player, Guard guard) {
+        if (!loaded(guard)) return Result.refuse("unavailable");
+        GuardRole role = guard.getData(ModAttachments.GUARD_DUTY).role();
+        boolean territory = role == GuardRole.AREA || role == GuardRole.POST || role == GuardRole.PATROL;
+        // A player who may give this guard no order at all does not learn what it does.
+        if (territory || role.isCamp() || Authority.allowed(player, guard) == 0) {
+            Result check = check(player, guard, role.isCamp() ? Order.CAMP : Order.ASSIGN);
+            if (!check.success()) return check;
+        } else {
+            return Result.refuse("no_duty");
+        }
+        boolean following = guard.isFollowing();
+        DutyState.of(guard).orderGiven();
+        endFollowing(guard);
+        // Ending a follow far away would make the spot its new home (a dismissal); here the stored home must survive.
+        if (following) DutyState.of(guard).followRevoked();
+        update(guard, d -> d.withRole(GuardRole.HOME).withLeader(Optional.empty())
+                .withTerritoryId(Optional.empty()).withPostId(Optional.empty()).withRouteId(Optional.empty()));
+        return Result.OK;
+    }
+
+    /**
+     * Moves only the home of a guard; its duty, follow and assignment stay. A guard without any duty gets the HOME role,
+     * because the adoption by its settlement would replace the home otherwise. Refused for STAY, whose home is the spot it
+     * holds. The spot needs what a post needs: near the player, loaded, standing room, for a member within its
+     * settlement's shape reach.
+     */
+    public static Result moveHome(ServerPlayer player, Guard guard, BlockPos spot) {
+        Result check = check(player, guard, Order.HOME);
+        if (!check.success()) return check;
+        if (!(player.level() instanceof ServerLevel level) || guard.level() != level) return Result.refuse("unavailable");
+        GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
+        if (before.role() == GuardRole.STAY) return Result.refuse("home_stay");
+        String bounds = ShapeChecks.spotBounds(level, spot);
+        if (bounds != null) return spotRefusal(bounds);
+        Optional<Settlement> member = Memberships.settlementOf(GarrisonData.get(level.getServer()), before);
+        if (member.isPresent()) {
+            if (!member.get().dimension().equals(level.dimension())) return Result.refuse("home_dimension");
+            int reach = ShapeReach.of(member.get());
+            if (member.get().horizontalDistance(spot) > reach) return spotRefusal("shape_far_centre", reach);
+        }
+        String problem = ShapeChecks.spotProblem(player, level, spot);
+        if (problem != null) return spotRefusal(problem);
+        GlobalPos home = GlobalPos.of(level.dimension(), spot.immutable());
+        update(guard, d -> (d.role() == GuardRole.UNASSIGNED ? d.withRole(GuardRole.HOME) : d).withHome(Optional.of(home)));
+        return Result.OK;
+    }
+
+    /** The spot refusals keep their territory texts (they say nothing territory-specific). */
+    private static Result spotRefusal(String key, Object... args) {
+        return new Result(Component.translatable("message.guardvillagersgarrison.territory." + key, args));
     }
 
     private static Result campRefusal(String key) {

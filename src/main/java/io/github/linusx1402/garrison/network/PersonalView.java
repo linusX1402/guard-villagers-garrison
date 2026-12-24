@@ -14,7 +14,7 @@ import net.minecraft.network.codec.StreamCodec;
  * the owned members of settlements (read-only except Move out). Both lists are capped; the counts are the real numbers.
  *
  * @param camp                the viewer's camp for the map, if they have one
- * @param nearBoard           a bound Garrison Board within board reach of the viewer, for "Move to settlement"
+ * @param nearBoard           a bound Scribe's Desk within board reach of the viewer, for "Move to settlement"
  * @param playerPos           where the viewer stands, with the dimension (the base of the distances)
  * @param hasRank             the viewer has the commander rank (rename and dismiss need it)
  * @param personalCap         the personal guard cap

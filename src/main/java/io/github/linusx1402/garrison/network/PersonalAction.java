@@ -10,7 +10,7 @@ import net.minecraft.network.codec.StreamCodec;
 /**
  * An action of the Personal Guards screen (M4-S4). Guards are addressed by UUID, because the target may be far away or
  * unloaded: the server resolves the UUID against the sender's own roster only, then finds the loaded guard through the
- * roster lookup. Tags 0-9; an unknown tag fails to decode.
+ * roster lookup. Tags 0-10; an unknown tag fails to decode.
  */
 public sealed interface PersonalAction {
     /** Asks for a fresh {@link PersonalView} (tag 0). Rate limited separately and dropped silently when too frequent. */
@@ -43,6 +43,9 @@ public sealed interface PersonalAction {
     /** Every loaded personal guard in the sender's level follows the sender (tag 9). */
     record RecallAll() implements PersonalAction {}
 
+    /** Takes the guard off the camp; it goes home and stays the sender's (tag 10). */
+    record Unassign(UUID guard) implements PersonalAction {}
+
     StreamCodec<ByteBuf, PersonalAction> STREAM_CODEC = ActionCodecs.byTag(
             a -> switch (a) {
                 case Refresh x -> 0;
@@ -55,6 +58,7 @@ public sealed interface PersonalAction {
                 case Dismiss x -> 7;
                 case Rename x -> 8;
                 case RecallAll x -> 9;
+                case Unassign x -> 10;
             },
             StreamCodec.unit(new Refresh()),
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, Follow::guard, Follow::new),
@@ -65,5 +69,6 @@ public sealed interface PersonalAction {
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, MoveOut::guard, MoveOut::new),
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, Dismiss::guard, Dismiss::new),
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, Rename::guard, ActionCodecs.NAME, Rename::name, Rename::new),
-            StreamCodec.unit(new RecallAll()));
+            StreamCodec.unit(new RecallAll()),
+            StreamCodec.composite(UUIDUtil.STREAM_CODEC, Unassign::guard, Unassign::new));
 }

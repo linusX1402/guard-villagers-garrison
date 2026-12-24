@@ -23,6 +23,12 @@ public interface ClientListener {
     /** The viewer's Personal Guards view: a reply to the key press that opens the screen, a live refresh, or the push after an action. */
     default void onPersonalView(PersonalViewPayload view) {}
 
+    /** The guard selected with the scroll changed, or the selection ended (empty). */
+    default void onGuardFocus(GuardFocusViewPayload view) {}
+
+    /** Other guards follow the viewer now. */
+    default void onFollowers(FollowersPayload followers) {}
+
     /** The outcome of the last action; show {@code result.message()} when {@code !result.success()}. */
     default void onActionResult(ActionResultPayload result) {}
 }

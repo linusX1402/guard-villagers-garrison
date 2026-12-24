@@ -25,7 +25,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Draws the preview through the 26.4 hooks: geometry is built in {@link ExtractLevelRenderStateEvent} and stored in
  * the level render state, then submitted in {@link SubmitCustomGeometryEvent} (translucent fills, then lines).
- * Nothing is built unless a ready orders scroll is in hand.
+ * Nothing is built unless a ready orders scroll is in hand or a guard is selected with it.
  */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.CLIENT)
 public final class OrdersRenderer {
@@ -96,12 +96,14 @@ public final class OrdersRenderer {
         if (mc.player == null || mc.level == null) return;
         float partial = event.getDeltaTracker().getGameTimeDeltaPartialTick(false);
         OrdersClient.Eval eval = OrdersClient.INSTANCE.evaluate(partial);
-        if (eval == null) return;
         Vec3 at = mc.player.position();
-        List<Scene> scenes = PreviewScenes.INSTANCE.frame(eval, OrdersClient.INSTANCE.state, mc.level.getGameTime(), at.x, at.y, at.z);
-        if (!scenes.isEmpty()) event.getRenderState().setRenderData(SCENE, scenes);
+        List<Scene> scenes = eval == null ? new ArrayList<>()
+                : PreviewScenes.INSTANCE.frame(eval, OrdersClient.INSTANCE.state, mc.level.getGameTime(), at.x, at.y, at.z);
         // A camp's one area cannot be renamed, so it gets no "Area 1" label; its posts keep theirs.
-        List<Label> labels = labels(eval.held().active(), !eval.held().drawsCamp(), at.x, at.y, at.z);
+        List<Label> labels = eval == null ? new ArrayList<>() : labels(eval.held().active(), !eval.held().drawsCamp(), at.x, at.y, at.z);
+        // The selected guard's home needs no active territory.
+        GuardPreview.INSTANCE.add(scenes, labels, partial, at);
+        if (!scenes.isEmpty()) event.getRenderState().setRenderData(SCENE, scenes);
         if (!labels.isEmpty()) event.getRenderState().setRenderData(LABELS, labels);
     }
 

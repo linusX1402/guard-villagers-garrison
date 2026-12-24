@@ -20,9 +20,16 @@ import net.minecraft.network.codec.StreamCodec;
  * @param ownerName the owner's name, empty when it has no owner or the name is unknown
  * @param lastPos where it was last seen, with the dimension
  * @param ownerIsViewer the owner is the player this snapshot is for
+ * @param assignment its post, route, fixed number and home
  */
 public record RosterRow(UUID guard, String name, String ownerName, GuardKind kind, GuardRole role, Optional<UUID> territory,
-                        GlobalPos lastPos, boolean stuck, boolean ownerIsViewer) {
+                        GlobalPos lastPos, boolean stuck, boolean ownerIsViewer, GuardAssignment assignment) {
+    /** Without an assignment (old callers and tests). */
+    public RosterRow(UUID guard, String name, String ownerName, GuardKind kind, GuardRole role, Optional<UUID> territory,
+                     GlobalPos lastPos, boolean stuck, boolean ownerIsViewer) {
+        this(guard, name, ownerName, kind, role, territory, lastPos, stuck, ownerIsViewer, GuardAssignment.NONE);
+    }
+
     /** Not owned by the viewer (old callers and tests). */
     public RosterRow(UUID guard, String name, String ownerName, GuardKind kind, GuardRole role, Optional<UUID> territory,
                      GlobalPos lastPos, boolean stuck) {
@@ -44,15 +51,17 @@ public record RosterRow(UUID guard, String name, String ownerName, GuardKind kin
             POS_CODEC, RosterRow::lastPos,
             ByteBufCodecs.BOOL, RosterRow::stuck,
             ByteBufCodecs.BOOL, RosterRow::ownerIsViewer,
+            GuardAssignment.STREAM_CODEC, RosterRow::assignment,
             RosterRow::new);
 
     public static RosterRow of(RosterEntry e, String ownerName) {
-        return of(e, ownerName, false);
+        return of(e, ownerName, false, 0);
     }
 
-    /** {@code ownerIsViewer}: the roster entry's owner is the viewer, so the row says "you". */
-    public static RosterRow of(RosterEntry e, String ownerName, boolean ownerIsViewer) {
+    /** {@code ownerIsViewer}: the roster entry's owner is the viewer, so the row says "you". {@code number}: its fixed number. */
+    public static RosterRow of(RosterEntry e, String ownerName, boolean ownerIsViewer, int number) {
         String name = e.name().length() <= NetLimits.TEXT ? e.name() : e.name().substring(0, NetLimits.TEXT);
-        return new RosterRow(e.guard(), name, ownerName, e.kind(), e.role(), e.territory(), e.lastPos(), e.stuck(), ownerIsViewer);
+        return new RosterRow(e.guard(), name, ownerName, e.kind(), e.role(), e.territory(), e.lastPos(), e.stuck(), ownerIsViewer,
+                new GuardAssignment(e.post(), e.route(), number, e.home()));
     }
 }

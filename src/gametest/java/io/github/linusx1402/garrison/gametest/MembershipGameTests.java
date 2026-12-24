@@ -23,6 +23,8 @@ import io.github.linusx1402.garrison.network.GuardAction;
 import io.github.linusx1402.garrison.network.GuardActionPayload;
 import io.github.linusx1402.garrison.network.GuardEntry;
 import io.github.linusx1402.garrison.network.NetLimits;
+import io.github.linusx1402.garrison.network.OrdersAction;
+import io.github.linusx1402.garrison.network.OrdersActionPayload;
 import io.github.linusx1402.garrison.network.RosterRow;
 import io.github.linusx1402.garrison.network.ServerHandlers;
 import io.github.linusx1402.garrison.network.SnapshotFactory;
@@ -265,7 +267,7 @@ public final class MembershipGameTests {
             player.getMainHandItem().set(ModDataComponents.ACTIVE_TERRITORY.get(), gate.id());
 
             Guard inside = a.guard(a.ground(3, 2), GuardDuty.UNASSIGNED.withCommander(Optional.of(player.getUUID())), true);
-            ServerHandlers.assignWithOrders(player, inside);
+            ServerHandlers.onOrdersAction(player, new OrdersActionPayload(gate.id(), new OrdersAction.AssignArea(inside.getUUID())));
             a.check(duty(inside).equals(GuardDuty.UNASSIGNED.withCommander(Optional.of(player.getUUID()))) && !isMember(inside, s),
                     "a personal guard standing in S is not assigned and joins nothing: " + duty(inside));
             a.check(!listed(a.data().members(s.id()), inside), "not on S's roster");
@@ -273,7 +275,7 @@ public final class MembershipGameTests {
             Guard outside = a.guard(a.ground(302, 2), memberOf(s).withCommander(Optional.of(player.getUUID())), true);
             player.setPos(outside.getX() + 2, outside.getY(), outside.getZ());
             a.check(a.data().settlementAt(a.level.dimension(), outside.blockPosition()).isEmpty(), "it stands in no settlement");
-            ServerHandlers.assignWithOrders(player, outside);
+            ServerHandlers.onOrdersAction(player, new OrdersActionPayload(gate.id(), new OrdersAction.AssignArea(outside.getUUID())));
             a.check(duty(outside).role() == GuardRole.AREA && duty(outside).territoryId().equals(Optional.of(gate.id())),
                     "an owned member of S outside S is assigned to S's territory: " + duty(outside));
             a.finish();

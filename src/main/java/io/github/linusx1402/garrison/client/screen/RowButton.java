@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.client.screen;
 
+import io.github.linusx1402.garrison.client.highlight.FollowMarkers;
 import io.github.linusx1402.garrison.client.screen.widget.Swatch;
 import java.util.List;
 import net.minecraft.client.gui.Font;
@@ -18,6 +19,8 @@ import org.jspecify.annotations.Nullable;
  * has a gold outline.
  */
 final class RowButton extends Button.Plain {
+    private static final int FOLLOW_ICON = 10;
+
     private final Font font;
     private final List<Component> lines;
     private final @Nullable Identifier icon;
@@ -27,6 +30,7 @@ final class RowButton extends Button.Plain {
     private final Swatch.@Nullable Shape swatchShape;
     private final int swatchColour;
     private final boolean dim;
+    private final boolean following;
 
     RowButton(int x, int y, int width, int height, ScrollList.Row row, Font font, OnPress onPress) {
         super(x, y, width, height, row.narration(), onPress, DEFAULT_NARRATION);
@@ -39,6 +43,7 @@ final class RowButton extends Button.Plain {
         this.swatchShape = row.swatchShape();
         this.swatchColour = row.swatch();
         this.dim = row.dim();
+        this.following = row.following();
         Component all = Component.empty();
         for (int i = 0; i < row.tooltip().size(); i++) {
             if (i > 0) all = all.copy().append("\n");
@@ -78,9 +83,14 @@ final class RowButton extends Button.Plain {
         left += swatchShape != null ? Swatch.SIZE + 4 : 15;
         int full = getX() + getWidth() - 3 - left;
         int firstRoom = full;
+        if (following) {
+            // The follow icon sits at the right edge of the first line, left of the badge.
+            graphics.blitSprite(GuiPipeline.TEXTURED, FollowMarkers.ICON, getX() + getWidth() - 3 - FOLLOW_ICON, single ? getY() + (getHeight() - FOLLOW_ICON) / 2 : getY() + 1, FOLLOW_ICON, FOLLOW_ICON);
+            firstRoom -= FOLLOW_ICON + 3;
+        }
         if (badge != null) {
             int bw = font.width(badge);
-            graphics.text(font, badge.getVisualOrderText(), getX() + getWidth() - 3 - bw, single ? textY() : getY() + 2, Theme.MUTED, false);
+            graphics.text(font, badge.getVisualOrderText(), getX() + getWidth() - 3 - bw - (following ? FOLLOW_ICON + 3 : 0), single ? textY() : getY() + 2, Theme.MUTED, false);
             firstRoom -= bw + 4;
         }
         for (int i = 0; i < lines.size(); i++) {
