@@ -25,6 +25,9 @@ public final class RaidEnchantEvents {
     private static final TagKey<Enchantment> CROSSBOW =
             TagKey.create(Registries.ENCHANTMENT, Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "crossbow"));
 
+    /** Raiders only carry the lower levels. */
+    private static final int MAX_LEVEL = 2;
+
     private RaidEnchantEvents() {}
 
     @SubscribeEvent
@@ -36,7 +39,7 @@ public final class RaidEnchantEvents {
         if (p.getRandom().nextFloat() < EnchantConfig.RAID_PILLAGER_EXTRA_ENCHANT_CHANCE.get()) apply(level, crossbow, p.getRandom());
     }
 
-    /** Adds one random mod crossbow enchantment (compatible with the existing ones) at a random level; null if none fits. */
+    /** Adds one random mod crossbow enchantment (compatible with the existing ones) at level I or II; null if none fits. */
     public static @Nullable Holder<Enchantment> apply(ServerLevel level, ItemStack crossbow, RandomSource random) {
         var existing = EnchantmentHelper.getEnchantmentsForCrafting(crossbow);
         List<Holder<Enchantment>> candidates = new ArrayList<>();
@@ -48,7 +51,7 @@ public final class RaidEnchantEvents {
         }));
         if (candidates.isEmpty()) return null;
         Holder<Enchantment> pick = candidates.get(random.nextInt(candidates.size()));
-        int lvl = 1 + random.nextInt(pick.value().getMaxLevel());
+        int lvl = 1 + random.nextInt(Math.min(MAX_LEVEL, pick.value().getMaxLevel()));
         crossbow.enchant(pick, lvl);
         return pick;
     }

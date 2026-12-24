@@ -19,6 +19,8 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 /** Forceful (faster bolts) and Armour Piercing (flat armour ignore) for crossbow-fired projectiles, for every shooter. */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID)
 public final class CrossbowEnchantEvents {
+    private static final String FORCEFUL_APPLIED = GarrisonMod.MOD_ID + ".forceful_applied";
+
     private CrossbowEnchantEvents() {}
 
     /** Velocity multiplier of Forceful at the given level. */
@@ -43,6 +45,8 @@ public final class CrossbowEnchantEvents {
         if (!isCrossbow(weapon)) return;
         int level = ModEnchantments.level(e.getLevel(), ModEnchantments.FORCEFUL, weapon);
         if (level <= 0) return;
+        // The tag is saved with the arrow, so changing dimension (which joins again) does not speed it up twice.
+        if (!arrow.addTag(FORCEFUL_APPLIED)) return;
         arrow.setDeltaMovement(arrow.getDeltaMovement().scale(forcefulFactor(level)));
     }
 

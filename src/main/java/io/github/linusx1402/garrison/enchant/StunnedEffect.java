@@ -28,7 +28,6 @@ public class StunnedEffect extends MobEffect {
     @Override
     public boolean applyEffectTick(ServerLevel level, LivingEntity entity, int amplifier) {
         interrupt(entity);
-        entity.setDeltaMovement(0, entity.getDeltaMovement().y, 0);
         return true;
     }
 
