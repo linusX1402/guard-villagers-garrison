@@ -1,8 +1,6 @@
 package io.github.linusx1402.garrison.client.screen;
 
 import io.github.linusx1402.garrison.client.screen.map.TerritoryMapWidget;
-import io.github.linusx1402.garrison.client.screen.widget.IconButton;
-import io.github.linusx1402.garrison.client.screen.widget.InkText;
 import io.github.linusx1402.garrison.client.screen.widget.SpriteButton;
 import io.github.linusx1402.garrison.client.screen.widget.Swatch;
 import io.github.linusx1402.garrison.model.AreaEntry;
@@ -17,16 +15,19 @@ import io.github.linusx1402.garrison.network.OrdersActionPayload;
 import io.github.linusx1402.garrison.network.BoardAction;
 import io.github.linusx1402.garrison.network.BoardSnapshot;
 import io.github.linusx1402.garrison.network.TerritoryEntry;
+import io.github.linusx1402.garrison.client.orders.PlaceOrder;
+import io.github.linusx1402.garrison.client.screen.widget.SectionHeader;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 /** Territory list, creation and the details of the selected one. */
 final class BoardTerritoriesPage {
@@ -78,6 +79,7 @@ final class BoardTerritoriesPage {
                 c.selectedTerritory = territory.id();
                 c.confirmDelete = false;
                 c.renaming = null;
+                c.expandedPlace = null;
                 c.confirmRoute = null;
                 c.renameName = territory.name();
                 host.rebuildFromTop();
@@ -240,101 +242,125 @@ final class BoardTerritoriesPage {
             return Ui.text(host, x, y, w, Component.translatable(K + "nothing_marked"), Theme.MUTED);
         }
         Component removeWhy = Component.translatable(s.hasOrders() ? K + "may_not_edit" : K + "need_orders");
-        for (AreaEntry a : t.areas()) {
-            Component label = Component.translatable(K + "area." + a.area().type().name().toLowerCase(Locale.ROOT), areaArgs(a));
+        List<Place> areas = new ArrayList<>();
+        for (int n = 0; n < t.areas().size(); n++) {
+            AreaEntry a = t.areas().get(n);
             Swatch.Shape shape = a.area() instanceof CircleArea ? Swatch.Shape.CIRCLE : Swatch.Shape.SQUARE;
-            y = entryRow(c, x, y, w, new Entry(shape, colour, label, null, "", null, mayOrders, removeWhy,
-                    () -> sendEdit(c, t.id(), new OrdersAction.RemoveArea(a.id()))));
+            areas.add(new Place(a.id(), shape, DisplayNames.area(a.name(), n), areaSummary(a),
+                    v -> new OrdersAction.RenameArea(a.id(), v), new OrdersAction.RemoveArea(a.id())));
         }
+        List<Place> posts = new ArrayList<>();
         for (int n = 0; n < t.posts().size(); n++) {
             Post p = t.posts().get(n);
-            String name = DisplayNames.post(p.name(), n);
-            Component label = Component.translatable(K + "post", name, p.pos().getX(), p.pos().getY(), p.pos().getZ());
-            y = entryRow(c, x, y, w, new Entry(Swatch.Shape.FLAG, colour, label, p.id(), name, v -> new OrdersAction.RenamePost(p.id(), v), mayOrders, removeWhy,
-                    () -> sendEdit(c, t.id(), new OrdersAction.RemovePost(p.id()))));
+            posts.add(new Place(p.id(), Swatch.Shape.FLAG, DisplayNames.post(p.name(), n),
+                    Component.translatable(K + "post.at", p.pos().getX(), p.pos().getY(), p.pos().getZ()),
+                    v -> new OrdersAction.RenamePost(p.id(), v), new OrdersAction.RemovePost(p.id())));
         }
+        List<Place> routes = new ArrayList<>();
         for (int n = 0; n < t.routes().size(); n++) {
             PatrolRoute r = t.routes().get(n);
-            String name = DisplayNames.route(r.name(), n);
-            Component label = Component.literal(name).append(" · ").append(Component.translatable(K + (r.points().size() == 1 ? "route.point" : "route.points"), r.points().size()))
-                    .append(r.points().size() < 2 ? Component.empty()
-                            : Component.literal(" · ").append(Component.translatable(K + (r.join().filter(j -> j > 0).isPresent() ? "route.back" : "route.loop"), r.join().orElse(0) + 1)));
-            boolean asking = r.id().equals(c.confirmRoute);
-            y = entryRow(c, x, y, w, new Entry(Swatch.Shape.ROUTE, colour, label, r.id(), name, v -> new OrdersAction.RenameRoute(r.id(), v), mayOrders, removeWhy, () -> {
-                if (asking) {
-                    sendEdit(c, t.id(), new OrdersAction.RemoveRoute(r.id()));
-                } else {
-                    c.confirmRoute = r.id();
-                    c.renaming = null;
-                    host.rebuild();
-                }
-            }));
-            if (asking) {
-                y = Ui.buttons(host, x, y - 2, w, List.of(
-                        new Ui.Btn(Component.translatable(K + "delete_confirm"), b -> sendEdit(c, t.id(), new OrdersAction.RemoveRoute(r.id()))).variant(SpriteButton.Variant.RED),
-                        new Ui.Btn(Component.translatable(K + "cancel"), b -> {
-                            c.confirmRoute = null;
-                            host.rebuild();
-                        }).variant(SpriteButton.Variant.GREY)));
-                y += Theme.GAP_AFTER_BUTTON - 2;
+            Component sum = Component.translatable(K + (r.points().size() == 1 ? "route.point" : "route.points"), r.points().size());
+            if (r.points().size() >= 2) {
+                sum = sum.copy().append(" · ").append(Component.translatable(K + (r.join().filter(j -> j > 0).isPresent() ? "route.back" : "route.loop"), r.join().orElse(0) + 1));
             }
+            routes.add(new Place(r.id(), Swatch.Shape.ROUTE, DisplayNames.route(r.name(), n), sum,
+                    v -> new OrdersAction.RenameRoute(r.id(), v), new OrdersAction.RemoveRoute(r.id())));
         }
-        return y;
+        y = group(c, t.id(), x, y, w, colour, mayOrders, removeWhy, AREAS, new ItemStack(Items.FILLED_MAP), areas);
+        y = group(c, t.id(), x, y, w, colour, mayOrders, removeWhy, POSTS, new ItemStack(Items.BANNER.red()), posts);
+        return group(c, t.id(), x, y, w, colour, mayOrders, removeWhy, ROUTES, new ItemStack(Items.COMPASS), routes);
     }
 
-    /**
-     * One marked place. {@code id} and {@code rename} are null for areas, which cannot be renamed.
-     */
-    private record Entry(Swatch.Shape shape, int colour, Component label, UUID id, String name, Function<String, OrdersAction> rename,
-                         boolean enabled, Component why, Runnable remove) {}
+    private static final String AREAS = "areas";
+    private static final String POSTS = "posts";
+    private static final String ROUTES = "routes";
+    private static final int INDENT = 8;
 
-    /** Shape swatch, wrapped label and a trash button; posts and routes get a Rename button (or its field) on a line below. Returns the y below. */
-    private static int entryRow(BoardContext c, int x, int y, int w, Entry e) {
+    /** One marked place: {@code name} is the shown name, {@code rename} builds the rename action, {@code remove} is the remove action. */
+    private record Place(UUID id, Swatch.Shape shape, String name, Component summary,
+                         Function<String, OrdersAction> rename, OrdersAction remove) {}
+
+    /** A folding group of marked places: heading with the count, then the rows sorted A to Z. Empty groups are left out. */
+    private static int group(BoardContext c, UUID territory, int x, int y, int w, int colour, boolean enabled, Component why,
+                             String key, ItemStack icon, List<Place> places) {
+        if (places.isEmpty()) return y;
         Host host = c.host();
-        int textX = x + Swatch.SIZE + 4;
-        InkText text = new InkText(host.font(), textX, y + 3, w - (textX - x) - TRASH - 4, e.label());
-        host.add(text);
-        Swatch swatch = host.add(new Swatch(e.shape(), x, y + 3, e.colour(), e.label()));
-        Component narration = Component.translatable(K + "remove_narration", e.label());
-        IconButton trash = new IconButton(IconButton.Kind.TRASH, x + w - TRASH, y, TRASH, narration, b -> e.remove().run());
-        trash.active = e.enabled();
-        trash.setTooltip(Tooltip.create(e.enabled() ? narration : e.why()));
-        host.add(trash);
-        host.keepTogether(text, swatch, trash);
-        y += Math.max(TRASH, text.getHeight() + 3) + 3;
-        if (e.rename() == null) return y;
+        boolean open = !c.markedClosed.contains(key);
+        Component title = Component.translatable(K + "marked." + key, places.size());
+        host.add(new SectionHeader(host.font(), x, y, w, icon, title, open, b -> {
+            if (!c.markedClosed.remove(key)) c.markedClosed.add(key);
+            host.rebuild();
+        }));
+        y += SectionHeader.HEIGHT + 3;
+        if (!open) return y;
+        List<Place> sorted = new ArrayList<>(places);
+        sorted.sort(Comparator.comparing(Place::name, PlaceOrder.INSTANCE));
+        for (Place p : sorted) y = placeRow(c, territory, x, y, w, colour, enabled, why, p);
+        return y + 2;
+    }
 
-        Component renameLabel = Component.translatable(K + "rename");
-        int renameW = Ui.widthFor(host.font(), renameLabel);
-        if (e.id().equals(c.renaming)) {
-            EditBox field = new EditBox(host.font(), textX, y, w - (textX - x) - renameW - 3, Ui.BUTTON_H, Component.translatable(K + "rename_entry_field"));
+    /** The row (name and summary, click to expand) and, when expanded, Rename and Remove. Returns the y below. */
+    private static int placeRow(BoardContext c, UUID territory, int x, int y, int w, int colour, boolean enabled, Component why, Place p) {
+        Host host = c.host();
+        boolean expanded = p.id().equals(c.expandedPlace);
+        Component name = Component.literal(p.name());
+        ScrollList.Row data = new ScrollList.Row(List.of(name, p.summary()), List.of(name, p.summary()), p.shape(), colour, expanded, () -> {
+            c.expandedPlace = expanded ? null : p.id();
+            c.renaming = null;
+            c.confirmRoute = null;
+            host.rebuild();
+        });
+        RowButton row = new RowButton(x, y, w, ROW_H, data, host.font(), b -> data.onSelect().run());
+        host.add(row);
+        host.keepTogether(row);
+        y += ROW_H + 2;
+        if (!expanded) return y;
+
+        int bx = x + INDENT;
+        int bw = w - INDENT;
+        if (p.id().equals(c.renaming)) {
+            Component save = Component.translatable(K + "rename");
+            int saveW = Ui.widthFor(host.font(), save);
+            EditBox field = new EditBox(host.font(), bx, y, bw - saveW - 3, Ui.BUTTON_H, Component.translatable(K + "rename_entry_field"));
             field.setMaxLength(Limits.NAME_LENGTH);
             field.setValue(c.renameEntry);
             field.setResponder(v -> c.renameEntry = v);
             host.add(field);
-            SpriteButton save = new SpriteButton(host.font(), x + w - renameW, y, renameW, Ui.BUTTON_H, renameLabel,
-                    b -> sendEdit(c, c.selectedTerritory, e.rename().apply(Limits.clampName(c.renameEntry))));
-            host.add(save);
-            host.keepTogether(field, save);
+            SpriteButton saveButton = new SpriteButton(host.font(), x + w - saveW, y, saveW, Ui.BUTTON_H, save,
+                    b -> sendEdit(c, territory, p.rename().apply(Limits.clampName(c.renameEntry))));
+            host.add(saveButton);
+            host.keepTogether(field, saveButton);
             return y + Ui.BUTTON_H + 3;
         }
-        SpriteButton open = new SpriteButton(host.font(), textX, y, renameW, TRASH, renameLabel, b -> {
-            c.renaming = e.id();
-            c.renameEntry = e.name();
+        boolean asking = p.id().equals(c.confirmRoute);
+        List<Ui.Btn> buttons = new ArrayList<>();
+        buttons.add(new Ui.Btn(Component.translatable(K + "rename"), enabled, why, b -> {
+            c.renaming = p.id();
+            c.renameEntry = p.name();
             c.confirmRoute = null;
             host.rebuild();
-        });
-        open.active = e.enabled();
-        if (!e.enabled()) open.whyNot(e.why());
-        host.add(open);
-        host.keepTogether(open);
-        return y + TRASH + 3;
+        }));
+        buttons.add(new Ui.Btn(Component.translatable(asking ? K + "remove_confirm" : K + "remove"), enabled, why, b -> {
+            if (asking) {
+                sendEdit(c, territory, p.remove());
+            } else {
+                c.confirmRoute = p.id();
+                host.rebuild();
+            }
+        }).variant(SpriteButton.Variant.RED));
+        if (asking) {
+            buttons.add(new Ui.Btn(Component.translatable(K + "cancel"), b -> {
+                c.confirmRoute = null;
+                host.rebuild();
+            }).variant(SpriteButton.Variant.GREY));
+        }
+        return Ui.afterButtons(Ui.buttons(host, bx, y, bw, buttons)) + 2;
     }
 
-    private static Object[] areaArgs(AreaEntry entry) {
+    private static Component areaSummary(AreaEntry entry) {
         return switch (entry.area()) {
-            case RectArea r -> new Object[] {r.sizeX(), r.sizeY(), r.sizeZ(), r.minX(), r.minY(), r.minZ()};
-            case CircleArea c -> new Object[] {c.radius(), c.maxY() - c.minY() + 1, c.centerX(), c.centerZ()};
+            case RectArea r -> Component.translatable(K + "area.sum.rect", r.sizeX(), r.sizeY(), r.sizeZ());
+            case CircleArea c -> Component.translatable(K + "area.sum.circle", c.radius(), c.maxY() - c.minY() + 1);
         };
     }
 

@@ -188,7 +188,7 @@ public final class UiShotDriver {
     // ---- planning --------------------------------------------------------------------------------------------
 
     private static void plan(Minecraft mc, String set) {
-        structures = set.equals("m4") || set.equals("u1");
+        structures = set.equals("m4") || set.equals("u1") || set.equals("u42");
         enterWorld(mc);
         switch (set) {
             case "m1" -> planM1(mc);
@@ -197,6 +197,7 @@ public final class UiShotDriver {
             case "m3" -> planM3(mc);
             case "m4" -> planM4(mc);
             case "u1" -> planU1(mc);
+            case "u42" -> planU42(mc);
             case "m5" -> planM5(mc);
             case "sp3" -> planSp3(mc);
             case "sp4" -> planSp4(mc);
@@ -1244,6 +1245,12 @@ public final class UiShotDriver {
 
     /** U1/U4.1: the Territories page with the map in the left column, nothing selected and one selected. */
     private static void planU1(Minecraft mc) {
+        u1Scene(mc);
+        u1Shots(mc);
+    }
+
+    /** The village, the board and three territories with areas, posts and routes. */
+    private static void u1Scene(Minecraft mc) {
         add("locate village", 0, () -> onServer(mc, server -> {
             var level = server.overworld();
             var found = level.findNearestMapStructure(net.minecraft.tags.StructureTags.VILLAGE, BlockPos.ZERO, 100, false);
@@ -1308,6 +1315,9 @@ public final class UiShotDriver {
             }
         }));
         add("settle fill others", 30, () -> {});
+    }
+
+    private static void u1Shots(Minecraft mc) {
         for (String[] sel : new String[][] {{"territories-none", null}, {"territories-selected", "Northern Watch"}}) {
             openBoard(mc);
             add("go territories", 10, () -> click(mc, LANG + "board.menu.territories"));
@@ -1316,6 +1326,51 @@ public final class UiShotDriver {
             shoot(mc, sel[0], null, 10, U1_SIZES);
             add("close", 10, () -> mc.gui.setScreen(null));
         }
+    }
+
+    private static final int[][] U42_SIZES = {{1280, 720, 2}, {1280, 720, 3}, {640, 480, 2}};
+
+    /** U4.2: Marked places of Northern Watch grouped and sorted: groups open, one row expanded, groups folded. */
+    private static void planU42(Minecraft mc) {
+        u1Scene(mc);
+        cmd(mc, "item replace entity @s weapon.offhand with guardvillagersgarrison:orders_scroll", 15);
+        add("name places", 0, () -> onServer(mc, server -> {
+            GarrisonData data = GarrisonData.get(server);
+            var settlement = data.settlementAt(mc.level.dimension(), board).orElseThrow();
+            int cx = centre.getX(), cz = centre.getZ(), y = base.getY();
+            for (var t : data.territoriesOf(settlement.id())) {
+                if (!t.name().equals("Northern Watch")) continue;
+                List<AreaEntry> areas = new ArrayList<>(t.areas());
+                areas.set(0, areas.get(0).withName("Orchard"));
+                areas.set(1, areas.get(1).withName("Barley field"));
+                List<Post> posts = new ArrayList<>();
+                String[] names = {"Gate 10", "Gate 2", "gate 1", "Well", "Archery"};
+                for (int i = 0; i < names.length; i++) posts.add(new Post(UUID.randomUUID(), new BlockPos(cx - 20 + i * 3, y, cz - 12), names[i]));
+                List<io.github.linusx1402.garrison.model.PatrolRoute> routes = new ArrayList<>();
+                String[] rn = {"Wall walk", "Alley 12", "Alley 3"};
+                for (int i = 0; i < rn.length; i++) {
+                    routes.add(TestRoutes.of(List.of(new BlockPos(cx - 28, y, cz - 22 + i), new BlockPos(cx - 6, y, cz - 22 + i), new BlockPos(cx - 6, y, cz - 2 + i))).get(0).withName(rn[i]));
+                }
+                data.putTerritory(t.withAreas(areas).withPosts(posts).withRoutes(routes));
+            }
+        }));
+        add("settle names", 30, () -> {});
+        openBoard(mc);
+        add("go territories", 10, () -> click(mc, LANG + "board.menu.territories"));
+        until("rows", () -> hasRow(mc), () -> {});
+        add("select", 10, () -> clickRow(mc, "Northern Watch"));
+        shoot(mc, "marked-open", () -> reveal(mc, w("SectionHeader", "Posts"), 0), 10, U42_SIZES);
+        add("expand Gate 2", 10, () -> clickW(mc, w("RowButton", "Gate 2"), 0));
+        shoot(mc, "marked-expanded", () -> reveal(mc, w("SpriteButton", "Remove"), 0), 10, U42_SIZES);
+        add("ask remove", 10, () -> clickW(mc, w("SpriteButton", "Remove"), 0));
+        shoot(mc, "marked-confirm", () -> reveal(mc, w("SpriteButton", "Cancel"), 0), 10, U42_SIZES);
+        add("cancel", 10, () -> clickW(mc, w("SpriteButton", "Cancel"), 0));
+        add("rename", 10, () -> clickW(mc, w("SpriteButton", "Rename"), 1));
+        shoot(mc, "marked-rename", () -> reveal(mc, w("EditBox", null), 1), 10, U42_SIZES);
+        add("fold areas", 10, () -> clickW(mc, w("SectionHeader", "Areas"), 0));
+        add("fold routes", 10, () -> clickW(mc, w("SectionHeader", "Routes"), 0));
+        shoot(mc, "marked-folded", () -> reveal(mc, w("SectionHeader", "Routes"), 0), 10, U42_SIZES);
+        add("close", 10, () -> mc.gui.setScreen(null));
     }
     /** Opens the board, goes to Territories, selects the territory by name, scrolls the details down to the map, shoots at the sizes, closes. */
     private static void mapPage(Minecraft mc, String shot, String territory, Runnable prep, int prepWait, int[][] sizes) {
