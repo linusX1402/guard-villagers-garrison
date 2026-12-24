@@ -10,6 +10,7 @@ import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Camp;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardKind;
+import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.RosterEntry;
 import io.github.linusx1402.garrison.model.Settlement;

@@ -430,11 +430,20 @@ public final class ServerHandlers {
             case PersonalAction.Rename a -> PersonalService.rename(player, a.guard(), a.name());
             case PersonalAction.RecallAll a -> PersonalService.recallAll(player);
             case PersonalAction.FollowAll a -> PersonalService.followAll(player, a.follow());
+            case PersonalAction.Multi a -> {
+                if (a.order() != PersonalAction.MultiOrder.MOVE_IN) yield PersonalService.multi(player, a.guards(), a.order());
+                BoardAccess access = a.board().isPresent() ? BoardAccess.resolve(player, a.board().get(), false) : null;
+                if (access == null) yield new PersonalService.Done(new GuardOrders.Result(net.minecraft.network.chat.Component.translatable("message.guardvillagersgarrison.net.no_board")), null);
+                yield access.refusal() != null ? new PersonalService.Done(new GuardOrders.Result(access.refusal()), null)
+                        : PersonalService.multiMoveIn(player, a.guards(), access.level(), a.board().get(), access.settlement());
+            }
         };
         if (done.success()) send(player, true, done.message());
         else send(player, done.result());
         if (done.success()) {
-            if (action instanceof PersonalAction.MoveIn || action instanceof PersonalAction.MoveOut || action instanceof PersonalAction.Dismiss) {
+            if (action instanceof PersonalAction.MoveIn || action instanceof PersonalAction.MoveOut || action instanceof PersonalAction.Dismiss
+                    || (action instanceof PersonalAction.Multi m && (m.order() == PersonalAction.MultiOrder.MOVE_IN
+                    || m.order() == PersonalAction.MultiOrder.MOVE_OUT || m.order() == PersonalAction.MultiOrder.DISMISS))) {
                 OrdersSync.refreshAll(player.level().getServer());
             }
             OrdersSync.pushViews(player.level().getServer(), null, -1, player);
