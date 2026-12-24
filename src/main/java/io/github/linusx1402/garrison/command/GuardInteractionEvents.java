@@ -1,6 +1,7 @@
 package io.github.linusx1402.garrison.command;
 
 import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.network.GuardScreens;
 import io.github.linusx1402.garrison.network.ServerHandlers;
 import io.github.linusx1402.garrison.registry.ModItems;
 import net.minecraft.server.level.ServerPlayer;
@@ -8,6 +9,8 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.SpawnEggItem;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -19,23 +22,25 @@ import tallestegg.guardvillagers.common.entities.Guard;
  * click behave the same on both sides:
  * <ul>
  *   <li>orders scroll in the main hand, not sneaking: assign the guard to the orders scroll's territory as an area guard;</li>
- *   <li>sneaking with an orders scroll or an empty main hand: open the orders view.</li>
+ *   <li>any other click on a guard (sneaking or not, any item except a lead, name tag or spawn egg): open the guard screen,
+ *       gear slots and orders card in one. The base mod's inventory never opens ({@code GuardMixin}).</li>
  * </ul>
- * Anything else (plain right-click, other items, villagers) passes through, so the inventory click and villager
+ * Lead, name tag, spawn egg and villagers pass through, so leashing, naming and villager
  * conversion are untouched.
  */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID)
 public final class GuardInteractionEvents {
     private GuardInteractionEvents() {}
 
-    enum Gesture { ASSIGN, ORDERS, NONE }
+    enum Gesture { ASSIGN, SCREEN, NONE }
 
     static Gesture gesture(Player player) {
         ItemStack held = player.getMainHandItem();
         boolean orders = held.is(ModItems.ORDERS_SCROLL.get());
         if (orders && !player.isShiftKeyDown()) return Gesture.ASSIGN;
-        if (player.isShiftKeyDown() && (orders || held.isEmpty())) return Gesture.ORDERS;
-        return Gesture.NONE;
+        // Items with their own entity interaction keep it: vanilla Mob.interact leashes, names and spawns before the guard sees the click.
+        if (held.is(Items.LEAD) || held.is(Items.NAME_TAG) || held.getItem() instanceof SpawnEggItem) return Gesture.NONE;
+        return Gesture.SCREEN;
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH)
@@ -56,7 +61,7 @@ public final class GuardInteractionEvents {
     static void handle(ServerPlayer player, Guard guard, Gesture gesture) {
         switch (gesture) {
             case ASSIGN -> ServerHandlers.assignWithOrders(player, guard);
-            case ORDERS -> ServerHandlers.openOrders(player, guard);
+            case SCREEN -> GuardScreens.open(player, guard);
             case NONE -> {}
         }
     }
