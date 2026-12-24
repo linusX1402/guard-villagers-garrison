@@ -14,8 +14,8 @@ import net.minecraft.world.level.Level;
  * Reads the Waystones mod's own saved waystone list through its public API, found by reflection
  * ({@code net.blay09.mods.waystones.api.WaystonesAPI.getAllWaystones(MinecraftServer)}, Waystones branch 26.4). Only
  * valid waystones of the ordinary kind {@code waystones:waystone} count; sharestones, warp plates, portstones and
- * landing stones have other kinds. The names were read from the Waystones source; the kind identifier is not
- * verified against a real jar (DECISIONS.md, Settlements).
+ * landing stones have other kinds. Verified against Waystones 26.4.0.1 (with Balm 26.4.0.3) in a real client: the
+ * ordinary kind has the type id {@code waystones:waystone}. A freshly placed waystone has no name until a player names it.
  */
 final class ReflectiveWaystones implements WaystoneLookup {
     static final String API = "net.blay09.mods.waystones.api.WaystonesAPI";

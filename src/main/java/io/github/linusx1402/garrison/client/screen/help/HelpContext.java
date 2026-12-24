@@ -112,6 +112,16 @@ public record HelpContext(@Nullable RankProgress rank) {
         return LiveConfig.number(GarrisonConfig.CONVERT_MIN_REPUTATION);
     }
 
+    /** Blocks from the camp centre within which its area and posts must lie. */
+    public String campMaxRadius() {
+        return LiveConfig.number(GarrisonConfig.CAMP_MAX_RADIUS);
+    }
+
+    /** Most posts a camp has. */
+    public String campMaxPosts() {
+        return LiveConfig.number(GarrisonConfig.CAMP_MAX_POSTS);
+    }
+
     /** Whether villages are registered automatically. */
     public boolean autoDetectVillages() {
         return LiveConfig.get(GarrisonConfig.AUTO_DETECT_VILLAGES);

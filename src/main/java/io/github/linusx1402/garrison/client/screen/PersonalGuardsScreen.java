@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.client.screen;
 import io.github.linusx1402.garrison.client.orders.DisplayNames;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.client.screen.help.HelpContext;
+import io.github.linusx1402.garrison.client.screen.help.HelpKeys;
 import io.github.linusx1402.garrison.client.screen.map.MapTerrain;
 import io.github.linusx1402.garrison.client.screen.map.MapZoom;
 import io.github.linusx1402.garrison.client.screen.map.TerritoryMapWidget;
@@ -210,7 +211,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     private void openHelp() {
         page = Page.MAIN;
         refreshNow = true;
-        minecraft.gui.setScreen(new HelpScreen(this, HelpContext.EMPTY));
+        minecraft.gui.setScreen(new HelpScreen(this, HelpContext.EMPTY, HelpKeys.PERSONAL));
     }
 
     /** "Break your camp? Its guards go home." with Yes and No; nothing is sent before Yes. */

@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.client.screen;
 
 import io.github.linusx1402.garrison.client.screen.help.HelpBook;
 import io.github.linusx1402.garrison.client.screen.help.HelpContext;
+import io.github.linusx1402.garrison.client.screen.help.HelpKeys;
 import io.github.linusx1402.garrison.client.screen.help.HelpState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.client.gui.screens.Screen;
@@ -17,9 +18,15 @@ public final class HelpScreen extends GarrisonScreen {
     private final HelpState state = new HelpState();
 
     public HelpScreen(@Nullable Screen parent, HelpContext context) {
+        this(parent, context, null);
+    }
+
+    /** Opens with the section {@code openSection} (a {@link HelpKeys} key) unfolded; null leaves all folded. */
+    public HelpScreen(@Nullable Screen parent, HelpContext context, @Nullable String openSection) {
         super(Component.translatable("screen.guardvillagersgarrison.board.menu.help"), 340, 360);
         this.parent = parent;
         this.context = context;
+        if (openSection != null) state.open(openSection);
     }
 
     public HelpScreen(@Nullable Screen parent) {

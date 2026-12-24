@@ -69,7 +69,7 @@ public final class SettlementService {
     public record Dissolved(String name, int territories, int returned, int strays) {}
 
     /**
-     * Board action: any rank holder may dissolve the board's own settlement (proposed default, DECISIONS.md). The
+     * Board action: any rank holder may dissolve the board's own settlement (a design decision). The
      * caller has checked the board; {@code id} must be that board's settlement, so a stale or foreign id changes nothing.
      * Returns the refusal, or the outcome in {@code done}.
      */
