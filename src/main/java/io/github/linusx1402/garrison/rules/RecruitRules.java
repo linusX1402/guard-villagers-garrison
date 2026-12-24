@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.rules;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
+import java.util.List;
 
 /**
  * Recruiting a village guard or a stray (spec Phase 3, "Village guards" and "Personal guards and strays"): the cost and
@@ -45,6 +46,49 @@ public final class RecruitRules {
             case STRAY -> Math.max(0, strayCost);
             case NONE -> 0;
         };
+    }
+
+    /** Which of the guard's gear slots a piece sits in; each has its own configurable weight. */
+    public enum GearSlot { ARMOUR, WEAPON, OFFHAND }
+
+    /** One piece of worn or held gear: its slot and its material {@code tier} (see the {@code TIER_*} constants). */
+    public record Piece(GearSlot slot, double tier) {}
+
+    public static final double TIER_LEATHER = 0.5;
+    /** Golden, chainmail, copper. */
+    public static final double TIER_LIGHT = 0.75;
+    /** Iron; also the default for an item of unknown (modded) material. */
+    public static final double TIER_IRON = 1.0;
+    public static final double TIER_DIAMOND = 1.5;
+    public static final double TIER_NETHERITE = 2.0;
+
+    /** The surcharge never exceeds this many times the price it is added to. */
+    public static final int MAX_SURCHARGE_FACTOR = 2;
+
+    /**
+     * The extra emeralds a guard's gear adds to {@code price}: {@code round(price × Σ(slotPercent × tier) / 100)} with
+     * {@link Math#round}, so a lone crossbow (weapon 10%, tier 1.0) on price 8 gives round(0.8) = 1. Never negative,
+     * capped at {@code price ×} {@link #MAX_SURCHARGE_FACTOR}; negative percentages count as 0, empty gear adds nothing.
+     */
+    public static int gearSurcharge(int price, List<Piece> pieces, int armourPercent, int weaponPercent, int offhandPercent) {
+        if (price <= 0 || pieces == null || pieces.isEmpty()) return 0;
+        double weight = 0;
+        for (Piece piece : pieces) {
+            int percent = switch (piece.slot()) {
+                case ARMOUR -> armourPercent;
+                case WEAPON -> weaponPercent;
+                case OFFHAND -> offhandPercent;
+            };
+            weight += Math.max(0, percent) * Math.max(0.0, piece.tier());
+        }
+        long extra = Math.round(price * weight / 100.0);
+        long cap = Math.min((long) price * MAX_SURCHARGE_FACTOR, Integer.MAX_VALUE - price);
+        return (int) Math.max(0, Math.min(extra, cap));
+    }
+
+    /** {@code cost + gearSurcharge(cost, ...)}: the total the card shows and the charge takes. 0 stays 0. */
+    public static int costWithGear(int cost, List<Piece> pieces, int armourPercent, int weaponPercent, int offhandPercent) {
+        return cost + gearSurcharge(cost, pieces, armourPercent, weaponPercent, offhandPercent);
     }
 
     /**

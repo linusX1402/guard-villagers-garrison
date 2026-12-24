@@ -66,6 +66,7 @@ public final class StrayRecruitGameTests {
         M3aArena.register(event, "stray_recruit_snapshot", 200, -94_000, Z, StrayRecruitGameTests::snapshot);
         M3aArena.register(event, "stray_recruit_creative", 100, -96_000, Z, StrayRecruitGameTests::creative);
         M3aArena.register(event, "stray_recruit_release", 100, -98_000, Z, StrayRecruitGameTests::release);
+        M3aArena.register(event, "stray_recruit_gear_surcharge", 100, -100_000, Z, StrayRecruitGameTests::gearSurcharge);
     }
 
     // ---- helpers --------------------------------------------------------------------------------------------
@@ -259,6 +260,21 @@ public final class StrayRecruitGameTests {
             GuardStatus status = view.snapshot().guard().status();
             a.check(status.orders() == 0 && status.recruit().reason() == Reason.OK && status.recruit().cost() == 6,
                     "no orders, an active Recruit card for 6: " + status);
+            a.finish();
+        });
+    }
+
+    /** A geared stray costs more than a bare one: 6 + a crossbow (10%, rounded) is 7, and exactly that is charged. */
+    private static void gearSurcharge(M3aArena a) {
+        a.forceThen(a.corner.offset(100, 0, 0), () -> {
+            ServerPlayer player = survivor(a, a.ground(1, 1), 0, 7);
+            Guard bare = guard(a, a.ground(20, 0), GuardDuty.UNASSIGNED);
+            Guard geared = guard(a, a.ground(24, 0), GuardDuty.UNASSIGNED);
+            geared.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new ItemStack(Items.CROSSBOW));
+            a.check(Recruiting.offer(player, bare).cost() == 6, "bare stray costs 6: " + Recruiting.offer(player, bare));
+            a.check(Recruiting.offer(player, geared).cost() == 7, "crossbow stray costs 7: " + Recruiting.offer(player, geared));
+            Recruiting.Outcome out = Recruiting.recruit(player, geared);
+            a.check(out.paid() == 7 && Recruiting.emeralds(player) == 0, "7 charged: " + out);
             a.finish();
         });
     }

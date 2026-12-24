@@ -76,6 +76,9 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue RECRUIT_BASE_COST;
     public static final ModConfigSpec.IntValue RECRUIT_COST_STEP;
     public static final ModConfigSpec.IntValue STRAY_RECRUIT_COST;
+    public static final ModConfigSpec.IntValue RECRUIT_GEAR_ARMOUR_PERCENT;
+    public static final ModConfigSpec.IntValue RECRUIT_GEAR_WEAPON_PERCENT;
+    public static final ModConfigSpec.IntValue RECRUIT_GEAR_OFFHAND_PERCENT;
     public static final ModConfigSpec.DoubleValue CONVERT_MIN_REPUTATION;
     public static final ModConfigSpec.IntValue STRAY_SCAN_TICKS;
     public static final ModConfigSpec.IntValue STRAY_VILLAGE_RANGE;
@@ -217,6 +220,13 @@ public final class GarrisonConfig {
         STRAY_RECRUIT_COST = key(b, "strayRecruitCost").comment("Emeralds recruiting a stray costs (flat, no reputation needed). Taken from the player's inventory.",
                         "The player also needs a free personal guard slot.")
                 .defineInRange("strayRecruitCost", 6, 0, 2304);
+        RECRUIT_GEAR_ARMOUR_PERCENT = key(b, "recruitGearArmourPercent").comment("Percent of the recruit price added per armour piece of iron quality the guard wears (leather counts half, diamond 1.5 times, netherite twice).",
+                        "Applies to village guards and strays. 4 iron pieces and an iron sword with the defaults add 50%.")
+                .defineInRange("recruitGearArmourPercent", 10, 0, 100);
+        RECRUIT_GEAR_WEAPON_PERCENT = key(b, "recruitGearWeaponPercent").comment("Percent of the recruit price added for the weapon in the guard's main hand (iron quality or a bow or crossbow; better material costs more).")
+                .defineInRange("recruitGearWeaponPercent", 10, 0, 100);
+        RECRUIT_GEAR_OFFHAND_PERCENT = key(b, "recruitGearOffhandPercent").comment("Percent of the recruit price added for a shield in the guard's off hand.")
+                .defineInRange("recruitGearOffhandPercent", 5, 0, 100);
         CONVERT_MIN_REPUTATION = key(b, "convertMinReputation").comment("Global reputation a player needs to turn a villager into a guard (sneak and right-click it with a sword or crossbow).",
                         "The player also needs a free personal guard slot. Creative players are checked too.")
                 .defineInRange("convertMinReputation", 200.0, -10000.0, 10000.0);
