@@ -52,6 +52,11 @@ public record HelpContext(@Nullable RankProgress rank) {
         return Integer.toString(LiveConfig.get(GarrisonConfig.SETTLEMENT_RADIUS) + LiveConfig.get(GarrisonConfig.VILLAGE_SHAPE_MARGIN));
     }
 
+    /** Blocks within which a guard takes orders from the scroll. */
+    public String scrollOrderRange() {
+        return LiveConfig.number(GarrisonConfig.SCROLL_ORDER_RANGE);
+    }
+
     /** Blocks from the centre within which shapes of a board settlement must lie. */
     public String boardReach() {
         return LiveConfig.number(GarrisonConfig.BOARD_SHAPE_REACH);

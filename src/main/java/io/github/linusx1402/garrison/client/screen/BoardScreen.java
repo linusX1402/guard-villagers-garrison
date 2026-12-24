@@ -11,7 +11,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * The Garrison Board: a hub with a page each for standing, guards, territories, trust, the settlement and help. Built from the
+ * The Scribe's Desk (class and registry id still say board): a hub with a page each for standing, guards, territories, trust, the settlement and help. Built from the
  * newest {@link BoardViewPayload}; every action goes to the server, whose answer (a result and a fresh snapshot)
  * redraws the screen. The pages live in the {@code Board*Page} classes; this class owns the frame and the navigation.
  */
@@ -78,7 +78,7 @@ public final class BoardScreen extends GarrisonScreen {
     protected Component titleText() {
         if (page == Page.HOME) {
             String name = ctx.snap().settlement().name();
-            return name.isEmpty() ? title : Component.literal(name);
+            return name.isEmpty() ? title : Component.translatable(K + "home_title", name);
         }
         return Component.translatable(K + "page_title", Component.translatable(K + "menu." + page.key()));
     }

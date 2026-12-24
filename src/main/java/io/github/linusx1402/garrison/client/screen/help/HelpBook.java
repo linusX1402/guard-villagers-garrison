@@ -6,6 +6,7 @@ import io.github.linusx1402.garrison.client.screen.Host;
 import io.github.linusx1402.garrison.client.screen.PersonalClient;
 import io.github.linusx1402.garrison.client.screen.Theme;
 import io.github.linusx1402.garrison.client.screen.Ui;
+import io.github.linusx1402.garrison.client.screen.widget.RecipeGrid;
 import io.github.linusx1402.garrison.client.screen.widget.RoleLine;
 import io.github.linusx1402.garrison.client.screen.widget.SectionHeader;
 import io.github.linusx1402.garrison.model.GuardRole;
@@ -19,8 +20,8 @@ import net.minecraft.world.item.Items;
 import net.neoforged.fml.ModList;
 
 /**
- * The in-game guide, built once for every screen that shows it (Garrison Board, Personal Guards via {@code HelpScreen}):
- * rank, settlements and boards, guard kinds, getting and keeping guards, personal guards and the camp, orders, guard roles, trust, and what this mod is. Each section folds under its heading (all folded at first);
+ * The in-game guide, built once for every screen that shows it (Scribe's Desk, Personal Guards via {@code HelpScreen}):
+ * rank, settlements and desks, guard kinds, getting and keeping guards, personal guards and the camp, orders, sending guards, guard roles, trust, and what this mod is. Each section folds under its heading (all folded at first);
  * which are open lives in a {@link HelpState}. New sections are added to {@link #SECTIONS} (and {@link HelpKeys#ORDER}) only.
  */
 public final class HelpBook {
@@ -37,6 +38,7 @@ public final class HelpBook {
             new HelpSection(HelpKeys.GETTING, () -> new ItemStack(Items.EMERALD), HelpBook::getting),
             new HelpSection(HelpKeys.PERSONAL, () -> new ItemStack(Items.CAMPFIRE), HelpBook::personal),
             new HelpSection(HelpKeys.ORDERS, () -> new ItemStack(ModItems.ORDERS_SCROLL.get()), HelpBook::orders),
+            new HelpSection(HelpKeys.SENDING, () -> new ItemStack(Items.LEAD), HelpBook::sending),
             new HelpSection(HelpKeys.ROLES, () -> new ItemStack(Items.IRON_HELMET), HelpBook::roles),
             new HelpSection(HelpKeys.STATES, () -> new ItemStack(Items.COMPASS), HelpBook::states),
             new HelpSection(HelpKeys.TRUST, () -> new ItemStack(Items.EMERALD), HelpBook::trust),
@@ -73,6 +75,8 @@ public final class HelpBook {
     }
 
     private static int settlements(Host host, HelpContext c, int x, int y, int w) {
+        y = Ui.text(host, x, y, w, Component.translatable(K + "settlements.craft"));
+        y = recipe(host, x, y, w, HelpRecipes.BOARD);
         y = Ui.text(host, x, y, w, Component.translatable(K + "settlements.names"));
         y = Ui.text(host, x, y, w, Component.translatable(K + "settlements.rename"));
         y = Ui.text(host, x, y, w, Component.translatable(K + "settlements.reach", c.villageReach(), c.boardReach()));
@@ -109,6 +113,7 @@ public final class HelpBook {
     }
 
     private static int orders(Host host, HelpContext c, int x, int y, int w) {
+        y = recipe(host, x, y, w, HelpRecipes.ORDERS_SCROLL);
         y = Ui.text(host, x, y, w, Component.translatable(K + "orders.craft"));
         y = Ui.text(host, x, y, w, Component.translatable(K + "orders.select"));
         y = Ui.text(host, x, y, w, Component.translatable(K + "orders.use"));
@@ -120,8 +125,26 @@ public final class HelpBook {
         y = Ui.text(host, x, y, w, Component.translatable(K + "orders.spacing", c.patrolSpacing()));
         y = Ui.text(host, x, y, w, Component.translatable(K + "orders.join"));
         y = Ui.text(host, x, y, w, Component.translatable(K + "orders.remove"));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.empty"));
-        return Ui.text(host, x, y, w, Component.translatable(K + "orders.guard"));
+        return Ui.text(host, x, y, w, Component.translatable(K + "orders.empty"));
+    }
+
+    private static int sending(Host host, HelpContext c, int x, int y, int w) {
+        y = Ui.text(host, x, y, w, Component.translatable(K + "sending.select"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "sending.assign"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "sending.post"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "sending.home"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "sending.leave"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "sending.reach", c.scrollOrderRange()));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "sending.unassign"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "sending.numbers"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "sending.highlight"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "sending.follow"));
+        return Ui.text(host, x, y, w, Component.translatable(K + "sending.places"));
+    }
+
+    private static int recipe(Host host, int x, int y, int w, HelpRecipes.Def def) {
+        host.add(new RecipeGrid(host.font(), x, y, w, def));
+        return y + RecipeGrid.heightFor(host.font(), w, def) + 4;
     }
 
     private static int roles(Host host, HelpContext c, int x, int y, int w) {

@@ -128,9 +128,10 @@ public class RecipeGrid extends AbstractWidget {
     }
 
     private void hoverTooltip(GuiGraphicsExtractor graphics, long step) {
-        if (!isHovered()) return;
+        // Not isHovered(): this widget is inactive, and a vanilla widget only counts as hovered while it is active.
         int mx = graphics.mouseX();
         int my = graphics.mouseY();
+        if (!visible || mx < getX() || my < getY() || mx >= getX() + width || my >= getY() + height) return;
         int lx = mx - getX(), ly = my - getY();
         ItemStack stack = ItemStack.EMPTY;
         if (inside(lx, ly, resultX(), resultY())) {
@@ -179,7 +180,8 @@ public class RecipeGrid extends AbstractWidget {
         if (id.startsWith("#")) {
             Identifier tag = Identifier.parse(id.substring(1));
             return Component.translatable("screen.guardvillagersgarrison.recipe.any_of",
-                    Component.translatable("tag.item." + tag.getNamespace() + "." + tag.getPath().replace('/', '.')));
+                    Component.translatableWithFallback("tag.item." + tag.getNamespace() + "." + tag.getPath().replace('/', '.'),
+                            tag.getPath().substring(tag.getPath().lastIndexOf('/') + 1).replace('_', ' ')));
         }
         return new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(id))).getHoverName();
     }

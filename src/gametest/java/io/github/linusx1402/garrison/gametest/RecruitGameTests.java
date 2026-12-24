@@ -82,7 +82,7 @@ public final class RecruitGameTests {
         return s;
     }
 
-    /** A Garrison Board at {@code pos}, bound to {@code s}; removed in every exit path. */
+    /** A Scribe's Desk at {@code pos}, bound to {@code s}; removed in every exit path. */
     private static BlockPos board(M3aArena a, Settlement s, BlockPos pos) {
         a.level.setBlock(pos, ModBlocks.GARRISON_BOARD.get().defaultBlockState(), 3);
         a.data().bind(a.level.dimension(), pos, s.id());

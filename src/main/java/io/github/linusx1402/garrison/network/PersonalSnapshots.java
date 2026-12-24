@@ -101,7 +101,7 @@ public final class PersonalSnapshots {
     }
 
     /**
-     * The nearest bound Garrison Board within {@link NetLimits#BOARD_REACH} of the player in the player's level. Only loaded
+     * The nearest bound Scribe's Desk within {@link NetLimits#BOARD_REACH} of the player in the player's level. Only loaded
      * blocks are read (the player stands there, so they are), and {@link BoardAccess} reads without founding anything.
      */
     static Optional<PersonalView.NearBoard> nearBoard(ServerPlayer player, GarrisonData data) {
