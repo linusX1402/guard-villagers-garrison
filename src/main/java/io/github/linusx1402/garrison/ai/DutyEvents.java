@@ -33,6 +33,8 @@ public final class DutyEvents {
         // Below combat (2, 3) and above the base mod's strolls (5, 8): a stray with a village to drift to drifts instead
         // of strolling. Same rank as the base mod's MoveBackToVillageGoal and FollowHeroGoal, so neither cuts the other off.
         guard.goalSelector.addGoal(4, new StrayDriftGoal(guard));
+        // No flags: reloads an empty crossbow while the guard walks its duty and has no target.
+        guard.goalSelector.addGoal(5, new CrossbowReloadGoal(guard));
         guard.goalSelector.removeAllGoals(g -> g instanceof Guard.GuardMeleeGoal || g instanceof Guard.PassiveMobSpearUseGoal);
         // As vanilla zombies do: the spear charge ranks above melee, so after each charge and retreat the guard charges
         // again. At equal rank the melee goal took over after the first charge and the guard only jabbed.
