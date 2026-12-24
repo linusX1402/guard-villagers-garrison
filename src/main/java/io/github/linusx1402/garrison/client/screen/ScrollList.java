@@ -15,7 +15,17 @@ import org.jspecify.annotations.Nullable;
  */
 final class ScrollList {
     record Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
-               boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape, boolean dim) {
+               boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape, boolean dim, boolean following) {
+        Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
+            boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape, boolean dim) {
+            this(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, false);
+        }
+
+        /** The same row with the follow icon (the guard follows the viewer). */
+        Row following(boolean following) {
+            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, following);
+        }
+
         Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
             boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape) {
             this(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, false);
