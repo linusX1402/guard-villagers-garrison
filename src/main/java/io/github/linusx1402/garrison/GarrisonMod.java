@@ -31,6 +31,7 @@ public class GarrisonMod {
         ModAttachments.ATTACHMENT_TYPES.register(modBus);
         ModDataComponents.DATA_COMPONENTS.register(modBus);
         ModCreativeTabs.CREATIVE_TABS.register(modBus);
+        io.github.linusx1402.garrison.registry.ModMenus.MENUS.register(modBus);
         io.github.linusx1402.garrison.registry.ModStructureProcessors.PROCESSORS.register(modBus);
         migrateOldConfig();
         container.registerConfig(ModConfig.Type.SYNCED, GarrisonConfig.SPEC, CONFIG_FILE);

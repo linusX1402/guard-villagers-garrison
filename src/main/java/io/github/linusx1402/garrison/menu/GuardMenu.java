@@ -1,0 +1,222 @@
+package io.github.linusx1402.garrison.menu;
+
+import io.github.linusx1402.garrison.command.GuardAccess;
+import io.github.linusx1402.garrison.network.GuardOrdersSnapshot;
+import io.github.linusx1402.garrison.network.NetLimits;
+import io.github.linusx1402.garrison.registry.ModMenus;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import org.jspecify.annotations.Nullable;
+import tallestegg.guardvillagers.common.entities.Guard;
+
+/**
+ * The guard screen's container: the guard's six equipment slots plus the player's inventory. It has no container of its
+ * own, so nothing can be lost or duplicated on close; the gear slots are backed by the guard's own inventory and write
+ * through to {@code Guard.setItemSlot} like the base mod's screen did.
+ * <p>
+ * Edit access is decided on the SERVER on every click ({@link #canEdit}): the server menu asks
+ * {@link GuardAccess#mayEditGear} live, so a stale or forged client flag changes nothing. The {@code editable} flag the
+ * client reads from the open packet is only used to grey the slots on the client. Every click path of
+ * {@link AbstractContainerMenu#clicked} (pickup, place, shift-click, hotbar and offhand swap, drag, double-click collect,
+ * drop key, bundles) goes through {@link Slot#mayPickup} or {@link Slot#mayPlace}, which {@link GearSlot} overrides.
+ */
+public final class GuardMenu extends AbstractContainerMenu {
+    /** Gear slots come first in the menu: head, chest, legs, feet, main hand, off hand. */
+    public static final int GEAR_SLOTS = 6;
+    private static final EquipmentSlot[] GEAR = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET,
+            EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND};
+    private static final int INVENTORY_START = GEAR_SLOTS;
+    private static final int HOTBAR_START = INVENTORY_START + 27;
+    private static final int END = HOTBAR_START + 9;
+    private static final int RECHECK_TICKS = 20;
+
+    private final int guardId;
+    @Nullable
+    private final Guard guard;
+    private final GuardOrdersSnapshot snapshot;
+    /** What the server said at open time; on the client it only greys the slots. */
+    private final boolean editable;
+    private long nextRecheck;
+    private boolean stillEditable;
+
+    /** Server side. */
+    public GuardMenu(int containerId, Inventory inventory, Guard guard, boolean editable, GuardOrdersSnapshot snapshot) {
+        super(ModMenus.GUARD.get(), containerId);
+        this.guardId = guard.getId();
+        this.guard = guard;
+        this.snapshot = snapshot;
+        this.editable = editable;
+        this.stillEditable = editable;
+        addSlots(inventory, guard.guardInventory);
+    }
+
+    /** Client side: reads the open packet's extra data. */
+    public static GuardMenu client(int containerId, Inventory inventory, RegistryFriendlyByteBuf buf) {
+        int id = buf.readVarInt();
+        boolean editable = buf.readBoolean();
+        GuardOrdersSnapshot snapshot = GuardOrdersSnapshot.STREAM_CODEC.decode(buf);
+        Entity entity = inventory.player.level().getEntity(id);
+        return new GuardMenu(containerId, inventory, entity instanceof Guard g ? g : null, id, editable, snapshot);
+    }
+
+    public static void write(RegistryFriendlyByteBuf buf, Guard guard, boolean editable, GuardOrdersSnapshot snapshot) {
+        buf.writeVarInt(guard.getId());
+        buf.writeBoolean(editable);
+        GuardOrdersSnapshot.STREAM_CODEC.encode(buf, snapshot);
+    }
+
+    private GuardMenu(int containerId, Inventory inventory, @Nullable Guard guard, int guardId, boolean editable, GuardOrdersSnapshot snapshot) {
+        super(ModMenus.GUARD.get(), containerId);
+        this.guardId = guardId;
+        this.guard = guard;
+        this.snapshot = snapshot;
+        this.editable = editable;
+        this.stillEditable = editable;
+        // The guard may not be loaded on the client: the slots then show whatever the server sends into a dummy.
+        addSlots(inventory, guard != null ? guard.guardInventory : new SimpleContainer(GEAR_SLOTS));
+    }
+
+    private void addSlots(Inventory inventory, Container guardInventory) {
+        // Armour column left, hands to its right; the screen draws the frames at the same spots.
+        int[][] at = {{0, 0}, {0, 18}, {0, 36}, {0, 54}, {144, 18}, {144, 36}};
+        for (int i = 0; i < GEAR_SLOTS; i++) {
+            addSlot(new GearSlot(guardInventory, Guard.slotToInventoryIndex(GEAR[i]), GEAR_X + at[i][0], GEAR_Y + at[i][1], GEAR[i]));
+        }
+        addInventoryExtendedSlots(inventory, INV_X, INV_Y);
+        addInventoryHotbarSlots(inventory, INV_X, INV_Y + 58);
+    }
+
+    /** Slot positions relative to the screen's image origin; shared with the screen's frame drawing. */
+    public static final int GEAR_X = 8;
+    public static final int GEAR_Y = 31;
+    public static final int INV_X = 8;
+    public static final int INV_Y = 31 + 54 + 18 + 14;
+
+    public int guardId() {
+        return guardId;
+    }
+
+    public GuardOrdersSnapshot snapshot() {
+        return snapshot;
+    }
+
+    /** What to draw: the open-time flag on the client, the live decision on the server. */
+    public boolean editableFor(Player player) {
+        return canEdit(player);
+    }
+
+    /** The one decision for every gear click. On the server it is live and ignores the client's flag entirely. */
+    private boolean canEdit(Player player) {
+        if (player instanceof ServerPlayer serverPlayer) return guard != null && GuardAccess.mayEditGear(serverPlayer, guard);
+        return editable;
+    }
+
+    private final class GearSlot extends Slot {
+        private final EquipmentSlot equipment;
+
+        GearSlot(Container container, int index, int x, int y, EquipmentSlot equipment) {
+            super(container, index, x, y, Slot.Section.EQUIPMENT);
+            this.equipment = equipment;
+        }
+
+        private boolean isArmour() {
+            return equipment.isArmor();
+        }
+
+        @Override
+        public boolean mayPlace(ItemStack stack) {
+            Player viewer = viewer();
+            if (viewer == null || !canEdit(viewer)) return false;
+            if (guard == null) return false;
+            return !isArmour() || stack.canEquip(equipment, guard);
+        }
+
+        @Override
+        public boolean mayPickup(Player player) {
+            return canEdit(player);
+        }
+
+        @Override
+        public boolean allowModification(Player player) {
+            return canEdit(player) && super.allowModification(player);
+        }
+
+        @Override
+        public int getMaxStackSize() {
+            return 1;
+        }
+
+        @Override
+        public int getMaxStackSize(ItemStack stack) {
+            return 1;
+        }
+
+        @Override
+        public void set(ItemStack stack) {
+            super.set(stack);
+            if (guard != null) guard.setItemSlot(equipment, stack);
+        }
+    }
+
+    /** The player who owns this menu's inventory slots (mayPlace has no player argument). */
+    private @Nullable Player viewer() {
+        return slots.size() > INVENTORY_START && slots.get(INVENTORY_START).container instanceof Inventory inv ? inv.player : null;
+    }
+
+    @Override
+    public ItemStack quickMoveStack(Player player, int index) {
+        Slot slot = slots.get(index);
+        if (!slot.hasItem()) return ItemStack.EMPTY;
+        ItemStack stack = slot.getItem();
+        ItemStack before = stack.copy();
+        boolean moved;
+        if (index < GEAR_SLOTS) {
+            // Gear to the inventory: only for someone who may edit.
+            if (!canEdit(player)) return ItemStack.EMPTY;
+            moved = moveItemStackTo(stack, INVENTORY_START, END, true);
+        } else {
+            // Inventory to gear when allowed (a shield tries the off hand first); otherwise within the inventory.
+            moved = canEdit(player) && moveToGear(stack);
+            if (!moved) {
+                moved = index < HOTBAR_START ? moveItemStackTo(stack, HOTBAR_START, END, false)
+                        : moveItemStackTo(stack, INVENTORY_START, HOTBAR_START, false);
+            }
+        }
+        if (!moved) return ItemStack.EMPTY;
+        if (stack.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);
+        else slot.setChanged();
+        return before;
+    }
+
+    private boolean moveToGear(ItemStack stack) {
+        if (stack.is(Items.SHIELD) && moveItemStackTo(stack, GEAR_SLOTS - 1, GEAR_SLOTS, false)) return true;
+        return moveItemStackTo(stack, 0, GEAR_SLOTS, false);
+    }
+
+    @Override
+    public boolean stillValid(Player player) {
+        if (!(player instanceof ServerPlayer serverPlayer)) return true;
+        if (guard == null || !guard.isAlive() || guard.isRemoved() || guard.level() != serverPlayer.level()) return false;
+        if (serverPlayer.distanceToSqr(guard) > NetLimits.GUARD_REACH * NetLimits.GUARD_REACH) return false;
+        if (editable) {
+            long now = serverPlayer.level().getGameTime();
+            if (now >= nextRecheck) {
+                nextRecheck = now + RECHECK_TICKS;
+                stillEditable = GuardAccess.mayEditGear(serverPlayer, guard);
+            }
+            // Trust removed (or the guard changed hands) while the screen was open: close it rather than let it lie.
+            if (!stillEditable) return false;
+        }
+        return true;
+    }
+}
