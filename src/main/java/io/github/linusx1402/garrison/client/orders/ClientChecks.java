@@ -109,6 +109,7 @@ public final class ClientChecks {
     public static final String CAMP_TOO_FAR = "camp.too_far";
     public static final String CAMP_LIMIT_POSTS = "camp.limit_posts";
     public static final String CAMP_LIMIT_ROUTES = "camp.limit_routes";
+    public static final String CAMP_ROUTE_BEYOND = "camp.route_beyond_radius";
     public static final String CAMP_DUPLICATE = "camp.duplicate_spot";
     public static final String CAMP_OTHER_DIMENSION = "camp.camp_other_dimension";
 

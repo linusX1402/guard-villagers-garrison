@@ -9,6 +9,7 @@ import io.github.linusx1402.garrison.model.CircleArea;
 import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.model.Names;
 import io.github.linusx1402.garrison.model.PatrolRoute;
+import io.github.linusx1402.garrison.model.ShapeReach;
 import io.github.linusx1402.garrison.rules.CampRules;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.RectArea;
@@ -307,9 +308,13 @@ public final class OrdersClient implements ClientListener {
                             Math.sqrt(mc.player.distanceToSqr(spot.getX() + 0.5, spot.getY() + 0.5, spot.getZ() + 0.5)),
                             level.getMinY(), level.getMaxY(), centre, info.maxRadius());
                 }
+                if (invalid.isEmpty() && selected != null
+                        && ShapeReach.routeBeyond(selected.route(), centre, info.maxRadius())) {
+                    invalid = Optional.of(ClientChecks.CAMP_ROUTE_BEYOND);
+                }
                 if (invalid.isEmpty()) invalid = standingRoom(level, spot);
                 if (invalid.isEmpty() && selected != null && point == null && selected.route().points().contains(spot)) {
-                    invalid = Optional.of(ClientChecks.CAMP_DUPLICATE);
+                    invalid = Optional.of("duplicate_spot");
                 }
                 if (invalid.isEmpty() && selected != null) {
                     var points = selected.route().points();
@@ -338,6 +343,7 @@ public final class OrdersClient implements ClientListener {
         if (key.equals(ClientChecks.CAMP_TOO_FAR)) return camp.maxRadius();
         if (key.equals(ClientChecks.CAMP_LIMIT_POSTS)) return camp.maxPosts();
         if (key.equals(ClientChecks.CAMP_LIMIT_ROUTES)) return 1;
+        if (key.equals(ClientChecks.CAMP_ROUTE_BEYOND)) return camp.maxRadius();
         if (key.equals(ClientChecks.CAMP_OTHER_DIMENSION)) return camp.camp().map(c -> dimensionName(c.dimension().identifier())).orElse("?");
         return spacing();
     }
@@ -734,6 +740,10 @@ public final class OrdersClient implements ClientListener {
                 PatrolRoute route = view.route(point.route()).orElse(null);
                 if (route == null || route.points().size() < 2) {
                     flash(Component.translatable("message.guardvillagersgarrison.territory.patrol_too_short").withStyle(ChatFormatting.RED));
+                    return true;
+                }
+                if (ShapeReach.routeBeyond(route, held.camp().centre().pos(), held.campInfo().maxRadius())) {
+                    flash(refusal(ClientChecks.CAMP_ROUTE_BEYOND).copy().withStyle(ChatFormatting.RED));
                     return true;
                 }
                 PatrolRoute finished = route.finish(point.index());

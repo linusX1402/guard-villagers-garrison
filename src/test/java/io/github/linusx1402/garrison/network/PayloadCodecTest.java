@@ -491,6 +491,10 @@ class PayloadCodecTest {
         assertEquals(withRoute, roundTrip(CampInfo.STREAM_CODEC, withRoute));
         CampInfo twoRoutes = new CampInfo(Optional.of(camp.withRoutes(List.of(route, route.withName("Second")))), 24, 2, true);
         assertEquals(1, twoRoutes.camp().orElseThrow().routes().size());
+        List<BlockPos> many33 = java.util.stream.IntStream.range(0, 40).mapToObj(i -> new BlockPos(i, 70, 0)).toList();
+        CampInfo longRoute = new CampInfo(Optional.of(camp.withRoutes(List.of(new PatrolRoute(B, "Long", many33)))), 24, 2, true);
+        assertEquals(32, longRoute.camp().orElseThrow().routes().getFirst().points().size(), "points are cut to the wire cap");
+        assertEquals(longRoute, roundTrip(CampInfo.STREAM_CODEC, longRoute), "and the encode no longer throws");
         assertTrue(info.drawsCamp());
         assertEquals(CampInfo.NONE, roundTrip(CampInfo.STREAM_CODEC, CampInfo.NONE));
         assertFalse(new CampInfo(Optional.empty(), 24, 2, true).selected(), "no camp, nothing selected");

@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.network;
 
 import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.model.Camp;
+import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.rules.CampRules;
@@ -42,7 +43,10 @@ public record CampInfo(Optional<Camp> camp, int maxRadius, int maxPosts, boolean
     /** A camp with more posts than the wire cap (only possible through hand-edited data) is sent with the first ones. */
     public CampInfo {
         camp = camp.map(c -> c.posts().size() > MAX_POSTS ? c.withPosts(c.posts().subList(0, MAX_POSTS)) : c)
-                .map(c -> c.routes().size() > CampRules.MAX_ROUTES ? c.withRoutes(c.routes().subList(0, CampRules.MAX_ROUTES)) : c);
+                .map(c -> c.routes().size() > CampRules.MAX_ROUTES ? c.withRoutes(c.routes().subList(0, CampRules.MAX_ROUTES)) : c)
+                // A saved route with more points than the wire allows (hand-edited data) is cut, never allowed to break the encode.
+                .map(c -> c.withRoutes(c.routes().stream().map(r -> r.points().size() > Limits.PATROL_POINTS
+                        ? r.withPoints(r.points().subList(0, Limits.PATROL_POINTS), r.join()) : r).toList()));
         selected = selected && camp.isPresent();
     }
 

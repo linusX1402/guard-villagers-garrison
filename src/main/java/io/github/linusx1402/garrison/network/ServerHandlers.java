@@ -388,7 +388,13 @@ public final class ServerHandlers {
         if (player.distanceToSqr(guard) > NetLimits.ORDERS_REACH * NetLimits.ORDERS_REACH) {
             return new GuardOrders.Result(reason("too_far"));
         }
-        return CampService.assignRoute(player, guard);
+        // The camp is the guard owner's; only the sender's own guards walk the sender's route (texts name "your camp").
+        if (guard.getData(io.github.linusx1402.garrison.registry.ModAttachments.GUARD_DUTY).owner().filter(player.getUUID()::equals).isEmpty()) {
+            return new GuardOrders.Result(Component.translatable("message.guardvillagersgarrison.camp.route_own_guard"));
+        }
+        GuardOrders.Result result = CampService.assignRoute(player, guard);
+        if (result.success()) OrdersSync.pushViews(player.level().getServer(), null, guard.getId(), player);
+        return result;
     }
 
     // ---- personal guards screen ---------------------------------------------------------------------------------------

@@ -12,6 +12,7 @@ import io.github.linusx1402.garrison.model.Names;
 import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.PatrolSpacing;
 import io.github.linusx1402.garrison.model.Post;
+import io.github.linusx1402.garrison.model.ShapeReach;
 import io.github.linusx1402.garrison.model.RosterEntry;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.registry.ModDataComponents;
@@ -190,6 +191,13 @@ public final class CampService {
         return problem != null ? territory(problem) : GuardOrders.Result.OK;
     }
 
+    /** A route with a point outside the current campMaxRadius (the config was lowered) cannot be extended or closed; removing points still works. */
+    private static GuardOrders.Result routeBeyond(Camp camp, PatrolRoute route) {
+        int max = GarrisonConfig.CAMP_MAX_RADIUS.get();
+        if (!ShapeReach.routeBeyond(route, camp.centre().pos(), max)) return GuardOrders.Result.OK;
+        return new GuardOrders.Result(Component.translatable(KEY + "route_beyond_radius", max));
+    }
+
     private static GuardOrders.Result spacing() {
         return new GuardOrders.Result(Component.translatable("message.guardvillagersgarrison.territory.patrol_spacing",
                 GarrisonConfig.MAX_PATROL_SPACING.get()));
@@ -220,7 +228,9 @@ public final class CampService {
             if (after < 0 || after >= route.points().size()) return territory("bad_index");
             if (stale(route, after, at)) return territory("stale_patrol");
             if (route.points().size() >= Limits.PATROL_POINTS) return territory("limit_patrol");
-            if (route.points().contains(pos)) return refuse("duplicate_spot");
+            if (route.points().contains(pos)) return territory("duplicate_spot");
+            GuardOrders.Result beyond = routeBeyond(camp, route);
+            if (!beyond.success()) return beyond;
             // The world, the camp radius and the standing room first (so a far point says "too far", not "spacing").
             GuardOrders.Result spot = checkRoutePoint(player, level, camp, pos);
             if (!spot.success()) return spot;
@@ -250,6 +260,8 @@ public final class CampService {
             if (route.points().size() < 2) return territory("patrol_too_short");
             if (index < 0 || index >= route.points().size()) return territory("bad_index");
             if (stale(route, index, at)) return territory("stale_patrol");
+            GuardOrders.Result beyond = routeBeyond(camp, route);
+            if (!beyond.success()) return beyond;
             PatrolRoute finished = route.finish(index);
             if (PatrolSpacing.closingTooFar(finished.points(), finished.join(), GarrisonConfig.MAX_PATROL_SPACING.get())) return spacing();
             return putRoute(data, player, camp, finished);

@@ -422,7 +422,8 @@ public final class DutyState {
                 duty = duty.withRole(GuardRole.AREA).withPostId(Optional.empty());
             }
         }
-        if (duty.routeId().isPresent() && (territory.isEmpty() || territory.get().route(duty.routeId().get()).isEmpty())) {
+        // A camp route guard has no territory by design; repairCamp above already validated its route id.
+        if (duty.role() != GuardRole.CAMP_ROUTE && duty.routeId().isPresent() && (territory.isEmpty() || territory.get().route(duty.routeId().get()).isEmpty())) {
             duty = duty.withRouteId(Optional.empty());
         }
         Optional<Settlement> territorySettlement = territory.flatMap(t -> data.settlement(t.settlementId()));

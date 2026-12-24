@@ -70,6 +70,8 @@ public final class CampGameTests {
         M3aArena.register(event, "camp_action_rejects_foreign_and_garbage", 200, 18_000, Z, CampGameTests::rejectsForeignAndGarbage);
         M3aArena.register(event, "camp_route_edit_and_limits", 200, 20_000, Z, CampGameTests::routeEditAndLimits);
         M3aArena.register(event, "camp_route_assign_and_zone", 300, 22_000, Z, CampGameTests::routeAssignAndZone);
+        M3aArena.register(event, "camp_route_guard_keeps_role_after_repair", 300, 24_000, Z, CampGameTests::routeGuardKeepsRole);
+        M3aArena.register(event, "camp_route_beyond_lowered_radius", 200, 26_000, Z, CampGameTests::routeBeyondLoweredRadius);
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------
@@ -383,6 +385,53 @@ public final class CampGameTests {
         ok(a, CampService.breakCamp(owner), "break the camp");
         d = M3aArena.duty(guard);
         a.check(d.role() == GuardRole.HOME && d.routeId().isEmpty() && d.home().equals(Optional.of(camp.centre())), "HOME at the old centre: " + d);
+        a.finish();
+    }
+
+    /** Review M1: the duty repair (runs after the assignment and every 20 ticks) must keep CAMP_ROUTE and its route id; a vanished route gives CAMP. */
+    private static void routeGuardKeepsRole(M3aArena a) {
+        ServerPlayer owner = camper(a, a.ground(2, 2), false);
+        dropCampAfter(a, owner);
+        Guard guard = personal(a, a.ground(4, 4), owner, false);
+        ok(a, CampService.setUp(owner), "set up");
+        BlockPos p0 = a.ground(3, 3);
+        BlockPos p1 = a.ground(7, 3);
+        ok(a, CampService.startRoute(owner, p0), "start");
+        ok(a, CampService.insertRoutePoint(owner, 0, p0, p1), "second point");
+        UUID routeId = camp(a, owner).routes().getFirst().id();
+        ok(a, CampService.assignRoute(owner, guard), "assign");
+        a.later(60, () -> {
+            GuardDuty d = M3aArena.duty(guard);
+            a.check(d.role() == GuardRole.CAMP_ROUTE && d.routeId().equals(Optional.of(routeId)), "still CAMP_ROUTE with its route after the repair ran: " + d);
+            DutyZone zone = DutyZone.of(d, a.data()).orElse(null);
+            a.check(zone != null && zone.role() == GuardRole.PATROL && zone.route() != null && zone.route().id().equals(routeId), "PATROL zone: " + zone);
+            // The route vanishes behind the guard's back (as for an unloaded one): the repair makes it a camp guard.
+            a.data().putCamp(owner.getUUID(), camp(a, owner).withRoutes(List.of()));
+            a.later(60, () -> {
+                GuardDuty r = M3aArena.duty(guard);
+                a.check(r.role() == GuardRole.CAMP && r.routeId().isEmpty(), "route gone: back to CAMP: " + r);
+                a.finish();
+            });
+        });
+    }
+
+    /** Review S1: a route with a point outside a lowered radius cannot be extended or closed, but points and the route can be removed. */
+    private static void routeBeyondLoweredRadius(M3aArena a) {
+        restoreRadius(a, 24);
+        ServerPlayer owner = camper(a, a.ground(2, 2), false);
+        dropCampAfter(a, owner);
+        ok(a, CampService.setUp(owner), "set up");
+        BlockPos p0 = a.ground(3, 3);
+        BlockPos p1 = a.ground(7, 3);
+        ok(a, CampService.startRoute(owner, p0), "start");
+        ok(a, CampService.insertRoutePoint(owner, 0, p0, p1), "second point");
+        BlockPos c = camp(a, owner).centre().pos();
+        int dist = (int) Math.ceil(Math.max(Math.hypot(p0.getX() - c.getX(), p0.getZ() - c.getZ()), Math.hypot(p1.getX() - c.getX(), p1.getZ() - c.getZ())));
+        GarrisonConfig.CAMP_MAX_RADIUS.set(Math.max(1, dist - 1));
+        refused(a, CampService.insertRoutePoint(owner, 1, p1, a.ground(4, 4)), CAMP + "route_beyond_radius", "extend");
+        refused(a, CampService.finishRoute(owner, 0, p0), CAMP + "route_beyond_radius", "close");
+        ok(a, CampService.removeRoutePoint(owner, 1, p1), "removing a point stays possible");
+        ok(a, CampService.removeRoute(owner), "removing the route stays possible");
         a.finish();
     }
 
