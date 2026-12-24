@@ -179,5 +179,6 @@ public final class GuardSpawns {
         LootTable table = server.getServer().reloadableRegistries().getLootTable(BUILDING_GEAR);
         LootParams params = new LootParams.Builder(server).withParameter(LootContextParams.THIS_ENTITY, guard).create(GuardLootTables.SLOT);
         table.getRandomItems(params, seed);
+        RangedOffhand.apply(guard, RandomSource.create(seed ^ 0x5DEECE66DL));
     }
 }
