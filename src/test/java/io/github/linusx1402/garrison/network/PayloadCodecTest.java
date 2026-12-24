@@ -115,7 +115,7 @@ class PayloadCodecTest {
                 new BoardAction.RenameTerritory(A, "x".repeat(32)), new BoardAction.DeleteTerritory(A),
                 new BoardAction.SelectTerritory(B), new BoardAction.AddTrust("Steve"), new BoardAction.RemoveTrust(A),
                 new BoardAction.Refresh(), new BoardAction.RenameSettlement("Weißenfels"), new BoardAction.RenameSettlement(""),
-                new BoardAction.DissolveSettlement(B))) {
+                new BoardAction.DissolveSettlement(B), new BoardAction.MoveIn(42), new BoardAction.MoveOut(-7), new BoardAction.MoveIn(Integer.MAX_VALUE))) {
             assertEquals(new BoardActionPayload(new BlockPos(1, -2, 3), a),
                     roundTrip(BoardActionPayload.STREAM_CODEC, new BoardActionPayload(new BlockPos(1, -2, 3), a)));
         }
@@ -127,7 +127,7 @@ class PayloadCodecTest {
                 new GuardAction.SetHome(), new GuardAction.Assign(A, GuardRole.POST, Optional.of(B), Optional.empty()),
                 new GuardAction.Assign(A, GuardRole.AREA, Optional.empty(), Optional.empty()),
                 new GuardAction.Assign(A, GuardRole.PATROL, Optional.empty(), Optional.of(B)),
-                new GuardAction.Assign(A, GuardRole.PATROL, Optional.empty(), Optional.empty()), new GuardAction.Rename("Bob"), new GuardAction.Release())) {
+                new GuardAction.Assign(A, GuardRole.PATROL, Optional.empty(), Optional.empty()), new GuardAction.Rename("Bob"), new GuardAction.Release(), new GuardAction.Recruit())) {
             for (Optional<BlockPos> board : List.of(Optional.<BlockPos>empty(), Optional.of(new BlockPos(5, 6, 7)))) {
                 GuardActionPayload p = new GuardActionPayload(77, board, a);
                 assertEquals(p, roundTrip(GuardActionPayload.STREAM_CODEC, p));
@@ -236,6 +236,87 @@ class PayloadCodecTest {
         assertEquals("no_headroom", back.status().blockedAt(B, 3).reason());
         assertEquals(List.of("Bob"), back.status().stuckAt(A));
         assertNull(back.status().blockedAt(A, 0));
+    }
+
+    @Test
+    void recruitOfferRoundTrip() {
+        assertEquals(GuardStatus.RecruitOffer.NONE, new GuardStatus(false, GuardKind.VILLAGE, 3).recruit(), "old constructors have no offer");
+        for (var reason : io.github.linusx1402.garrison.rules.RecruitRules.Reason.values()) {
+            GuardStatus.RecruitOffer offer = new GuardStatus.RecruitOffer(reason, 12, 7, -40, 150, 8);
+            GuardStatus status = new GuardStatus(true, GuardKind.VILLAGE, 0b000110, offer);
+            GuardStatus back = roundTrip(GuardStatus.STREAM_CODEC, status);
+            assertEquals(status, back);
+            assertEquals(reason == io.github.linusx1402.garrison.rules.RecruitRules.Reason.NOT_RECRUITABLE
+                    ? io.github.linusx1402.garrison.rules.RecruitRules.Reason.NONE : reason, back.recruit().reason(),
+                    "not recruitable shows no card, like NONE");
+        }
+        GuardEntry entry = new GuardEntry(7, "Wächter", GuardRole.HOME, Optional.empty(), "", 10, 20,
+                GuardEntry.Relation.UNCLAIMED, false, false, false, GuardEquipment.EMPTY, Optional.empty(),
+                new GuardStatus(false, GuardKind.VILLAGE, 0, new GuardStatus.RecruitOffer(
+                        io.github.linusx1402.garrison.rules.RecruitRules.Reason.NO_EMERALDS, 8, 3, 200, 150, 8)));
+        assertEquals(entry, roundTripReg(GuardEntry.STREAM_CODEC, entry));
+    }
+
+
+    @Test
+    void moveOfferRoundTrip() {
+        assertEquals(GuardStatus.MoveOffer.NONE, new GuardStatus(false, GuardKind.PERSONAL, 3, GuardStatus.RecruitOffer.NONE).move(),
+                "old constructors have no move card");
+        for (var kind : io.github.linusx1402.garrison.rules.MoveRules.Kind.values()) {
+            for (var reason : io.github.linusx1402.garrison.rules.MoveRules.Reason.values()) {
+                GuardStatus status = new GuardStatus(false, GuardKind.PERSONAL, 0b11, GuardStatus.RecruitOffer.NONE,
+                        new GuardStatus.MoveOffer(kind, reason, 33, 32));
+                assertEquals(status, roundTrip(GuardStatus.STREAM_CODEC, status));
+            }
+        }
+        GuardEntry entry = new GuardEntry(9, "", GuardRole.STAY, Optional.empty(), "Alex", 10, 20,
+                GuardEntry.Relation.OWN, true, true, false, GuardEquipment.EMPTY, Optional.empty(),
+                new GuardStatus(false, GuardKind.SETTLEMENT_OWNED, 0b111111, GuardStatus.RecruitOffer.NONE,
+                        new GuardStatus.MoveOffer(io.github.linusx1402.garrison.rules.MoveRules.Kind.OUT,
+                                io.github.linusx1402.garrison.rules.MoveRules.Reason.NO_SLOT, 8, 8)));
+        assertEquals(entry, roundTripReg(GuardEntry.STREAM_CODEC, entry));
+        ByteBuf buf = Unpooled.buffer();
+        buf.writeByte(io.github.linusx1402.garrison.rules.MoveRules.Kind.values().length);
+        assertThrows(DecoderException.class, () -> io.github.linusx1402.garrison.rules.MoveRules.Kind.STREAM_CODEC.decode(buf), "unknown kind");
+    }
+    @Test
+    void ownershipRoundTrip() {
+        assertEquals(GuardStatus.Ownership.NONE, new GuardStatus(false, GuardKind.PERSONAL, 3, GuardStatus.RecruitOffer.NONE).ownership(),
+                "old constructors have no ownership facts");
+        for (var own : List.of(GuardStatus.Ownership.NONE, new GuardStatus.Ownership("Jürgen", false, "Eastbrook", ""),
+                new GuardStatus.Ownership("Alex", true, "", "Weißenfels-Zweite"), new GuardStatus.Ownership("", false, "A".repeat(NetLimits.TEXT), "B".repeat(NetLimits.TEXT)))) {
+            GuardStatus status = new GuardStatus(false, GuardKind.SETTLEMENT_OWNED, 0b11, GuardStatus.RecruitOffer.NONE, GuardStatus.MoveOffer.NONE, own);
+            assertEquals(status, roundTrip(GuardStatus.STREAM_CODEC, status));
+        }
+        RosterRow mine = new RosterRow(A, "Bob", "Alex", GuardKind.PERSONAL, GuardRole.HOME, Optional.empty(), GlobalPos.of(Level.END, BlockPos.ZERO), false, true);
+        assertEquals(mine, roundTrip(RosterRow.STREAM_CODEC, mine));
+        assertEquals(false, new RosterRow(A, "Bob", "", GuardKind.VILLAGE, GuardRole.HOME, Optional.empty(), GlobalPos.of(Level.END, BlockPos.ZERO), false).ownerIsViewer());
+    }
+
+    @Test
+    void allowedOrdersAndCapsRoundTrip() {
+        assertEquals(0, new GuardStatus(true, GuardKind.VILLAGE).orders(), "the two-argument constructor allows no orders");
+        for (int orders : new int[] {0, 1, 0b011110, 0b111111, io.github.linusx1402.garrison.rules.CommandPolicy.SIMPLE_ORDERS}) {
+            GuardStatus status = new GuardStatus(false, GuardKind.SETTLEMENT_OWNED, orders);
+            assertEquals(status, roundTrip(GuardStatus.STREAM_CODEC, status));
+        }
+        GuardEntry entry = new GuardEntry(7, "Wächter", GuardRole.AREA, Optional.of(A), "Alex", 10, 20,
+                GuardEntry.Relation.OTHER, true, true, false, GuardEquipment.EMPTY, Optional.empty(),
+                new GuardStatus(false, GuardKind.PERSONAL, 0b111111));
+        assertEquals(entry, roundTripReg(GuardEntry.STREAM_CODEC, entry));
+
+        MembersInfo old = new MembersInfo(List.of(), 4);
+        assertEquals(0, old.cap(), "the old constructor has no cap");
+        assertEquals(MembersInfo.Personal.NONE, old.personal());
+        MembersInfo over = new MembersInfo(List.of(row(1, "Bob", "", GuardKind.VILLAGE, Level.OVERWORLD)), 40, 32,
+                new MembersInfo.Personal(9, 8));
+        MembersInfo back = roundTrip(MembersInfo.STREAM_CODEC, over);
+        assertEquals(over, back);
+        assertEquals(40, back.members());
+        assertEquals(32, back.cap());
+        assertEquals(new MembersInfo.Personal(9, 8), back.personal());
+        MembersInfo zero = new MembersInfo(List.of(), 0, 0, MembersInfo.Personal.NONE);
+        assertEquals(zero, roundTrip(MembersInfo.STREAM_CODEC, zero));
     }
 
     private static RosterRow row(int i, String name, String owner, GuardKind kind, ResourceKey<Level> dimension) {

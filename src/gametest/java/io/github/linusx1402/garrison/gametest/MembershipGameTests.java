@@ -66,14 +66,14 @@ public final class MembershipGameTests {
         M3aArena.register(event, "membership_worldgen_without_village_pending", 300, -92_000, Z, MembershipGameTests::worldgenWithoutVillage);
         M3aArena.register(event, "membership_stray_adopts_nothing", 900, -94_000, Z, MembershipGameTests::strayAdoptsNothing);
         M3aArena.register(event, "membership_not_by_position", 300, -96_000, Z, MembershipGameTests::notByPosition);
-        M3aArena.register(event, "membership_board_assign_joins", 300, -98_000, Z, MembershipGameTests::boardAssignJoins);
-        M3aArena.register(event, "membership_scroll_assign_joins", 300, -100_000, Z, MembershipGameTests::scrollAssignJoins);
+        M3aArena.register(event, "membership_board_assign_needs_move_in", 300, -98_000, Z, MembershipGameTests::boardAssignJoins);
+        M3aArena.register(event, "membership_scroll_assign_members_only", 300, -100_000, Z, MembershipGameTests::scrollAssignJoins);
         M3aArena.register(event, "membership_territory_delete_far_member", 300, -102_000, Z, MembershipGameTests::deleteFindsFarMember);
         M3aArena.register(event, "membership_trust_far_follower", 300, -104_000, Z, MembershipGameTests::trustFindsFarFollower);
         M3aArena.register(event, "membership_dissolve_members_leave", 300, -106_000, Z, MembershipGameTests::dissolveMembersLeave);
         M3aArena.register(event, "membership_board_lists_unloaded", 300, -110_000, Z, MembershipGameTests::boardListsUnloaded);
         M3aArena.register(event, "membership_board_unloaded_cap", 300, -112_000, Z, MembershipGameTests::boardUnloadedCap);
-        M3aArena.register(event, "membership_release_keeps_membership", 300, -108_000, Z, MembershipGameTests::releaseKeepsMembership);
+        M3aArena.register(event, "membership_release_without_origin_strays", 300, -108_000, Z, MembershipGameTests::releaseWithoutOrigin);
     }
 
     // ---- helpers --------------------------------------------------------------------------------------------
@@ -206,7 +206,11 @@ public final class MembershipGameTests {
 
     // ---- assigning --------------------------------------------------------------------------------------------
 
-    /** A personal guard assigned through S's board becomes an owned member of S; a member of S is refused for T. */
+    /**
+     * M3b-S3: assigning no longer joins. A personal guard assigned through S's board is refused ({@code order.not_member})
+     * and changes nothing; once its owner moves it in at the board it is an owned member of S and is assigned. A member of S
+     * is refused for T.
+     */
     private static void boardAssignJoins(M3aArena a) {
         BlockPos boardPos = a.ground(0, 0);
         a.level.setBlock(boardPos, ModBlocks.GARRISON_BOARD.get().defaultBlockState(), 3);
@@ -219,11 +223,21 @@ public final class MembershipGameTests {
         Territory wall = territoryWithArea(a, t, player.getUUID());
 
         Guard personal = a.guard(a.ground(3, 2), GuardDuty.UNASSIGNED.withCommander(Optional.of(player.getUUID())), true);
+        GuardDuty unassigned = duty(personal);
+        ServerHandlers.onGuardAction(player, new GuardActionPayload(personal.getId(), Optional.of(boardPos),
+                new GuardAction.Assign(gate.id(), GuardRole.AREA, Optional.empty(), Optional.empty())));
+        a.check(duty(personal).equals(unassigned), "a personal guard assigned through the board changes nothing: " + duty(personal));
+        GuardOrders.Result notMember = GuardOrders.assign(player, personal, gate.id(), GuardRole.AREA, Optional.empty());
+        a.check(!notMember.success() && notMember.refusal().getContents() instanceof TranslatableContents nm
+                && nm.getKey().equals("message.guardvillagersgarrison.order.not_member"), "refused: not a member: " + notMember.refusal());
+
+        ServerHandlers.onBoardAction(player, new io.github.linusx1402.garrison.network.BoardActionPayload(boardPos,
+                new io.github.linusx1402.garrison.network.BoardAction.MoveIn(personal.getId())));
         ServerHandlers.onGuardAction(player, new GuardActionPayload(personal.getId(), Optional.of(boardPos),
                 new GuardAction.Assign(gate.id(), GuardRole.AREA, Optional.empty(), Optional.empty())));
         GuardDuty d = duty(personal);
         a.check(d.role() == GuardRole.AREA && isMember(personal, s) && GuardKind.of(d) == GuardKind.SETTLEMENT_OWNED
-                && d.commander().equals(Optional.of(player.getUUID())), "assigned through the board: an owned member of S: " + d);
+                && d.commander().equals(Optional.of(player.getUUID())), "moved in, then assigned through the board: an owned member of S: " + d);
         RosterEntry entry = a.data().members(s.id()).stream().filter(e -> e.guard().equals(personal.getUUID())).findFirst()
                 .orElseThrow(() -> new AssertionError("on S's roster"));
         a.check(entry.owner().equals(Optional.of(player.getUUID())) && a.data().personalGuards(player.getUUID()).isEmpty(),
@@ -237,7 +251,10 @@ public final class MembershipGameTests {
         a.finish();
     }
 
-    /** By scroll, a non-member standing in S joins S; one standing outside S cannot be assigned to S. */
+    /**
+     * M3b-S3: by scroll, a personal guard standing in S is not assigned (it is no member); an owned member of S is assigned
+     * to S's territory even while it stands outside S (membership, not position, decides).
+     */
     private static void scrollAssignJoins(M3aArena a) {
         BlockPos far = a.ground(300, 0);
         a.forceThen(far, () -> {
@@ -247,18 +264,18 @@ public final class MembershipGameTests {
             player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.ORDERS_SCROLL.get()));
             player.getMainHandItem().set(ModDataComponents.ACTIVE_TERRITORY.get(), gate.id());
 
-            Guard inside = a.guard(a.ground(3, 2), GuardDuty.UNASSIGNED, true);
+            Guard inside = a.guard(a.ground(3, 2), GuardDuty.UNASSIGNED.withCommander(Optional.of(player.getUUID())), true);
             ServerHandlers.assignWithOrders(player, inside);
-            GuardDuty d = duty(inside);
-            a.check(d.role() == GuardRole.AREA && isMember(inside, s) && d.commander().equals(Optional.of(player.getUUID())),
-                    "a non-member standing in S joins S (claimed by the ranked player): " + d);
-            a.check(listed(a.data().members(s.id()), inside), "on S's roster");
+            a.check(duty(inside).equals(GuardDuty.UNASSIGNED.withCommander(Optional.of(player.getUUID()))) && !isMember(inside, s),
+                    "a personal guard standing in S is not assigned and joins nothing: " + duty(inside));
+            a.check(!listed(a.data().members(s.id()), inside), "not on S's roster");
 
-            Guard outside = a.guard(a.ground(302, 2), GuardDuty.UNASSIGNED, true);
+            Guard outside = a.guard(a.ground(302, 2), memberOf(s).withCommander(Optional.of(player.getUUID())), true);
             player.setPos(outside.getX() + 2, outside.getY(), outside.getZ());
             a.check(a.data().settlementAt(a.level.dimension(), outside.blockPosition()).isEmpty(), "it stands in no settlement");
             ServerHandlers.assignWithOrders(player, outside);
-            a.check(duty(outside).equals(GuardDuty.UNASSIGNED), "a non-member outside S is not assigned to S: " + duty(outside));
+            a.check(duty(outside).role() == GuardRole.AREA && duty(outside).territoryId().equals(Optional.of(gate.id())),
+                    "an owned member of S outside S is assigned to S's territory: " + duty(outside));
             a.finish();
         });
     }
@@ -341,8 +358,11 @@ public final class MembershipGameTests {
         });
     }
 
-    /** Release clears owner and duty but keeps the membership: an owned member becomes a village guard; a personal one a stray. */
-    private static void releaseKeepsMembership(M3aArena a) {
+    /**
+     * Release clears owner and duty. Guards without an origin (never recruited from a settlement) become strays, an owned
+     * member too: it leaves its settlement (M3b-S2; before, release kept the membership).
+     */
+    private static void releaseWithoutOrigin(M3aArena a) {
         Settlement s = settlement(a, SettlementKind.BOARD, a.ground(0, 0));
         ServerPlayer player = a.player(a.ground(1, 1), true);
         Guard member = a.guard(a.ground(3, 2), memberOf(s).withCommander(Optional.of(player.getUUID())).withRole(GuardRole.STAY)
@@ -351,13 +371,13 @@ public final class MembershipGameTests {
                 .withHome(Optional.of(GlobalPos.of(a.level.dimension(), a.ground(5, 2)))), true);
         a.check(GuardOrders.release(player, member).success() && GuardOrders.release(player, personal).success(), "released");
         GuardDuty m = duty(member);
-        a.check(m.commander().isEmpty() && m.leader().isEmpty() && isMember(member, s) && GuardKind.of(m) == GuardKind.VILLAGE,
-                "the owned member is a village guard of S now: " + m);
+        a.check(m.commander().isEmpty() && m.leader().isEmpty() && !m.membership().isMember() && GuardKind.of(m) == GuardKind.STRAY,
+                "the owned member without an origin is a stray now: " + m);
         a.check(GuardKind.of(duty(personal)) == GuardKind.STRAY, "the personal guard is a stray: " + duty(personal));
-        a.check(listed(a.data().members(s.id()), member) && a.data().rosterEntry(personal.getUUID()).isEmpty(), "the roster follows");
+        a.check(a.data().members(s.id()).isEmpty() && a.data().rosterEntry(member.getUUID()).isEmpty()
+                && a.data().rosterEntry(personal.getUUID()).isEmpty(), "the roster follows: both off it");
         a.later(3, () -> {
-            a.check(duty(member).role() == GuardRole.HOME && duty(member).home().equals(Optional.of(centre(s))),
-                    "the village guard settles at its settlement's centre: " + duty(member));
+            a.check(duty(member).role() == GuardRole.UNASSIGNED && duty(member).home().isEmpty(), "the stray adopts nothing: " + duty(member));
             a.check(duty(personal).role() == GuardRole.UNASSIGNED && duty(personal).home().isEmpty(), "the stray adopts nothing: " + duty(personal));
             a.finish();
         });

@@ -174,4 +174,29 @@ class RosterTest {
                 Optional.empty(), POS, 0, 0, false, false);
         assertEquals(RosterEntry.MAX_NAME, e.name().length());
     }
+
+    private static RosterEntry recruited(UUID owner, Optional<UUID> settlement, UUID origin) {
+        return new RosterEntry(UUID.randomUUID(), "", Optional.ofNullable(owner), settlement, GuardRole.STAY, Optional.empty(), POS, 1,
+                settlement.isPresent() ? 7L : 0L, false, false, Optional.of(origin));
+    }
+
+    @Test
+    void ownedFromCountsPersonalAndOwnedMembers() {
+        Roster roster = new Roster();
+        roster.put(recruited(A, Optional.empty(), S1));          // personal, from S1
+        roster.put(recruited(A, Optional.of(S2), S1));           // owned member of S2, from S1
+        roster.put(recruited(A, Optional.empty(), S2));          // personal, from S2
+        roster.put(recruited(B, Optional.empty(), S1));          // another player's
+        roster.put(recruited(null, Optional.of(S1), S1));        // released back to S1: unowned
+        roster.put(entry(UUID.randomUUID(), Optional.of(A), Optional.empty(), 1)); // converted: no origin
+        RosterEntry stray = recruited(A, Optional.empty(), S1);
+        roster.put(stray);
+        roster.put(new RosterEntry(stray.guard(), "", Optional.empty(), Optional.empty(), GuardRole.UNASSIGNED, Optional.empty(), POS, 2,
+                0L, false, false, Optional.of(S1)));            // released to a stray: off the roster
+        assertEquals(2, roster.ownedFrom(A, S1));
+        assertEquals(1, roster.ownedFrom(A, S2));
+        assertEquals(1, roster.ownedFrom(B, S1));
+        assertEquals(0, roster.ownedFrom(B, S2));
+        assertEquals(0, roster.ownedFrom(UUID.randomUUID(), S1));
+    }
 }

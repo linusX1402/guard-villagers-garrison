@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.network;
 import io.netty.buffer.ByteBuf;
 import java.util.UUID;
 import net.minecraft.core.UUIDUtil;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 
 /** What a player asks for at a Garrison Board. Nothing here names a settlement or a player: the server derives both. */
@@ -29,6 +30,12 @@ public sealed interface BoardAction {
     /** Dissolves the board's own settlement; the id must be that settlement's, a stale or foreign one is refused. Needs the rank. */
     record DissolveSettlement(UUID settlement) implements BoardAction {}
 
+    /** Moves the sender's own personal guard (entity id in the board's level) into the board's settlement. */
+    record MoveIn(int entityId) implements BoardAction {}
+
+    /** Moves the sender's own member of the board's settlement out; it becomes their personal guard. */
+    record MoveOut(int entityId) implements BoardAction {}
+
     /** Asks for a fresh snapshot. */
     record Refresh() implements BoardAction {}
 
@@ -44,6 +51,8 @@ public sealed interface BoardAction {
                 case Refresh x -> 7;
                 case RenameSettlement x -> 8;
                 case DissolveSettlement x -> 9;
+                case MoveIn x -> 10;
+                case MoveOut x -> 11;
             },
             StreamCodec.<ByteBuf, ConfirmRank>unit(new ConfirmRank()),
             StreamCodec.composite(ActionCodecs.NAME, CreateTerritory::name, CreateTerritory::new),
@@ -54,5 +63,7 @@ public sealed interface BoardAction {
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, RemoveTrust::player, RemoveTrust::new),
             StreamCodec.<ByteBuf, Refresh>unit(new Refresh()),
             StreamCodec.composite(ActionCodecs.NAME, RenameSettlement::name, RenameSettlement::new),
-            StreamCodec.composite(UUIDUtil.STREAM_CODEC, DissolveSettlement::settlement, DissolveSettlement::new));
+            StreamCodec.composite(UUIDUtil.STREAM_CODEC, DissolveSettlement::settlement, DissolveSettlement::new),
+            StreamCodec.composite(ByteBufCodecs.VAR_INT, MoveIn::entityId, MoveIn::new),
+            StreamCodec.composite(ByteBufCodecs.VAR_INT, MoveOut::entityId, MoveOut::new));
 }

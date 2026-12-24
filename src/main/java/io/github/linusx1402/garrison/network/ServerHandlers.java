@@ -4,6 +4,8 @@ import io.github.linusx1402.garrison.block.BoardResolution;
 import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
 import io.github.linusx1402.garrison.command.Authority;
 import io.github.linusx1402.garrison.command.GuardOrders;
+import io.github.linusx1402.garrison.command.Moving;
+import io.github.linusx1402.garrison.command.Recruiting;
 import io.github.linusx1402.garrison.command.TerritoryService;
 import io.github.linusx1402.garrison.command.TrustService;
 import io.github.linusx1402.garrison.data.GarrisonData;
@@ -40,6 +42,18 @@ public final class ServerHandlers {
         return Component.translatable("message.guardvillagersgarrison.net." + key);
     }
 
+    static Component reason(String key, Object... args) {
+        return Component.translatable("message.guardvillagersgarrison.net." + key, args);
+    }
+
+    /**
+     * The Guard Orders view goes to a player who may give the guard at least one order, or who is offered to recruit it
+     * (also greyed out, so a player without the rank sees what recruiting needs).
+     */
+    private static boolean mayView(ServerPlayer player, Guard guard) {
+        return Authority.allowed(player, guard) != 0 || Recruiting.offered(player, guard);
+    }
+
     static void forget(UUID player) {
         LIMITER.forget(player);
     }
@@ -63,7 +77,7 @@ public final class ServerHandlers {
 
     private static void showBoard(ServerPlayer player, ServerLevel level, BlockPos pos, Settlement settlement) {
         io.github.linusx1402.garrison.settlement.SettlementNaming.refresh(level.getServer(), settlement);
-        GarrisonNetwork.send(player, new BoardViewPayload(pos, SnapshotFactory.board(player, level, settlement), true));
+        GarrisonNetwork.send(player, new BoardViewPayload(pos, SnapshotFactory.board(player, level, settlement, pos), true));
         OrdersSync.trackBoard(player, pos, settlement.id());
     }
 
@@ -141,14 +155,27 @@ public final class ServerHandlers {
             case BoardAction.RemoveTrust a -> TrustService.remove(player, a.player());
             case BoardAction.RenameSettlement a -> io.github.linusx1402.garrison.command.SettlementService.rename(player, settlement, a.name());
             case BoardAction.DissolveSettlement a -> io.github.linusx1402.garrison.command.SettlementService.dissolve(player, settlement, a.settlement());
+            case BoardAction.MoveIn a -> boardGuard(level, a.entityId()).map(g -> Moving.moveIn(player, g, level, payload.boardPos(), settlement))
+                    .orElseGet(() -> new GuardOrders.Result(reason("unknown_guard")));
+            case BoardAction.MoveOut a -> boardGuard(level, a.entityId()).map(g -> Moving.moveOut(player, g, level, settlement))
+                    .orElseGet(() -> new GuardOrders.Result(reason("unknown_guard")));
             case BoardAction.Refresh a -> GuardOrders.Result.OK;
         };
-        if (!refresh) send(player, result);
+        if (!refresh) {
+            if (result.success() && payload.action() instanceof BoardAction.MoveIn) send(player, true, reason("moved_in"));
+            else if (result.success() && payload.action() instanceof BoardAction.MoveOut) send(player, true, reason("moved_out"));
+            else send(player, result);
+        }
         if (result.success() && payload.action() instanceof BoardAction.DissolveSettlement) return; // the settlement is gone: its views were closed
         if (result.success() && !refresh) OrdersSync.refreshAll(level.getServer());
-        GarrisonNetwork.send(player, new BoardViewPayload(payload.boardPos(), SnapshotFactory.board(player, level, settlement), false));
+        GarrisonNetwork.send(player, new BoardViewPayload(payload.boardPos(), SnapshotFactory.board(player, level, settlement, payload.boardPos()), false));
         OrdersSync.trackBoard(player, payload.boardPos(), settlement.id());
         if (result.success() && !refresh) OrdersSync.pushViews(level.getServer(), settlement.id(), -1, player);
+    }
+
+    /** A live guard with this entity id in the board's level; a guard elsewhere does not exist here. */
+    private static Optional<Guard> boardGuard(ServerLevel level, int entityId) {
+        return level.getEntity(entityId) instanceof Guard guard && guard.isAlive() && !guard.isRemoved() ? Optional.of(guard) : Optional.empty();
     }
 
     /** Empty when the territory belongs to the board's settlement, else the refusal. */
@@ -190,6 +217,7 @@ public final class ServerHandlers {
             settlement = Memberships.actingSettlement(GarrisonData.get(player.level().getServer()), guard);
         }
 
+        int paid = 0;
         GuardOrders.Result result = switch (payload.action()) {
             case GuardAction.Follow a -> GuardOrders.follow(player, guard);
             case GuardAction.StopFollowing a -> GuardOrders.stopFollowing(player, guard);
@@ -199,16 +227,27 @@ public final class ServerHandlers {
                     .orElseGet(() -> GuardOrders.assign(player, guard, a.territory(), a.role(), a.post(), a.route()));
             case GuardAction.Rename a -> GuardOrders.rename(player, guard, a.name());
             case GuardAction.Release a -> GuardOrders.release(player, guard);
+            case GuardAction.Recruit a -> {
+                Recruiting.Outcome outcome = Recruiting.recruit(player, guard);
+                paid = outcome.paid();
+                yield outcome.result();
+            }
         };
-        send(player, result);
+        if (result.success() && payload.action() instanceof GuardAction.Recruit) {
+            send(player, true, reason("recruited", paid));
+        } else {
+            send(player, result);
+        }
         if (result.success()) {
             OrdersSync.pushViews(player.level().getServer(), settlement.map(Settlement::id).orElse(null), guard.getId(), player);
+            // A recruited guard left its settlement: every open board of it drops the member, and its scroll views follow.
+            if (payload.action() instanceof GuardAction.Recruit) OrdersSync.refreshAll(player.level().getServer());
         }
         if (board != null) {
             GarrisonNetwork.send(player, new BoardViewPayload(payload.boardPos().get(),
-                    SnapshotFactory.board(player, board.level(), board.settlement()), false));
+                    SnapshotFactory.board(player, board.level(), board.settlement(), payload.boardPos().get()), false));
             OrdersSync.trackBoard(player, payload.boardPos().get(), board.settlement().id());
-        } else if (Authority.mayCommand(player, guard, io.github.linusx1402.garrison.rules.CommandKind.SIMPLE)) {
+        } else if (mayView(player, guard)) {
             // The view only goes to someone who could open it; a refused stranger gets the result alone.
             GarrisonNetwork.send(player, new GuardOrdersViewPayload(SnapshotFactory.orders(player, guard), false));
             OrdersSync.trackGuard(player, guard);
@@ -217,13 +256,15 @@ public final class ServerHandlers {
 
     /**
      * Empty when the territory belongs to the settlement the action is tied to: the board's, or the guard's acting
-     * settlement (its member settlement, else the one it stands in, where a non-member may join). A member of another
-     * settlement listed at a board is refused by {@link GuardOrders#assign} ({@code order.other_settlement}).
+     * settlement (its member settlement). A guard without one (a non-member off the board) is left to {@link GuardOrders#assign},
+     * which refuses it with {@code order.not_member} after its other checks. A member of another settlement listed at a board
+     * is refused there too ({@code order.other_settlement}).
      */
     private static Optional<GuardOrders.Result> inSettlement(ServerPlayer player, Optional<Settlement> settlement, UUID territoryId) {
         Optional<Territory> territory = GarrisonData.get(player.level().getServer()).territory(territoryId);
         if (territory.isEmpty()) return Optional.of(new GuardOrders.Result(reason("unknown_territory")));
-        if (settlement.isEmpty() || !territory.get().settlementId().equals(settlement.get().id())) {
+        if (settlement.isEmpty()) return Optional.empty();
+        if (!territory.get().settlementId().equals(settlement.get().id())) {
             return Optional.of(new GuardOrders.Result(reason("foreign_territory")));
         }
         return Optional.empty();
@@ -260,7 +301,7 @@ public final class ServerHandlers {
         }
     }
 
-    /** Scroll click on a route point with a guard selected: the guard must be near the player and a member of the territory's settlement, or a non-member standing in it. */
+    /** Scroll click on a route point with a guard selected: the guard must be near the player and a member of the territory's settlement. */
     private static GuardOrders.Result assignRoute(ServerPlayer player, UUID territoryId, UUID guardId, UUID routeId) {
         if (!(player.level().getEntity(guardId) instanceof Guard guard) || !guard.isAlive() || guard.isRemoved()) {
             return new GuardOrders.Result(reason("unknown_guard"));
@@ -311,14 +352,14 @@ public final class ServerHandlers {
         }
     }
 
-    /** Sneak + right-click: opens the orders view when the player may give at least simple orders. */
+    /** Sneak + right-click: opens the orders view when the player may give at least one order or is offered to recruit the guard. */
     public static void openOrders(ServerPlayer player, Guard guard) {
         if (!admit(player)) return;
         if (player.distanceToSqr(guard) > NetLimits.GUARD_REACH * NetLimits.GUARD_REACH) {
             tell(player, new GuardOrders.Result(reason("too_far")));
             return;
         }
-        if (!Authority.mayCommand(player, guard, io.github.linusx1402.garrison.rules.CommandKind.SIMPLE)) {
+        if (!mayView(player, guard)) {
             tell(player, new GuardOrders.Result(reason("no_orders")));
             return;
         }
@@ -328,7 +369,7 @@ public final class ServerHandlers {
 
     /** Refusals as a short action-bar message; success says nothing. */
     private static void tell(ServerPlayer player, GuardOrders.Result result) {
-        if (result.refusal() != null) player.sendSystemMessage(result.refusal(), true);
+        if (result.refusal() != null) GarrisonNetwork.actionBar(player, result.refusal());
     }
 
     // ---- shared ---------------------------------------------------------------------------------------------

@@ -303,7 +303,7 @@ public final class NetworkGameTests {
         Guard free = a.guard(a.at(10, 0), memberOf(a.settlement));
         Guard own = a.guard(a.at(-10, 0), commandedBy(viewer).withRole(GuardRole.HOME).withMembership(memberOf(a.settlement).membership()));
         Guard theirs = a.guard(a.at(0, 10), commandedBy(friend).withMembership(memberOf(a.settlement).membership()));
-        Guard faraway = a.guard(a.at(44, 0), GuardDuty.UNASSIGNED);
+        Guard faraway = a.guard(a.at(44, 0), memberOf(other)); // M3b-S2: a stray this near would be listed read-only
         Guard ownFaraway = a.guard(a.at(44, 2), commandedBy(viewer));
         Territory mine = a.territory(a.settlement, viewer, "Mine");
         Territory friends = a.territory(a.settlement, friend, "Friends");
@@ -317,7 +317,7 @@ public final class NetworkGameTests {
         a.check(s.rank().reputation() == 42 && s.rank().commander(), "own rank progress");
         Set<Integer> listed = s.guards().stream().map(GuardEntry::entityId).collect(Collectors.toSet());
         a.check(listed.equals(Set.of(free.getId(), own.getId(), theirs.getId(), ownFaraway.getId())),
-                "settlement guards plus own nearby guards, not the other settlement's: " + listed + " (far unclaimed is " + faraway.getId() + ", own far is " + ownFaraway.getId() + " alive=" + ownFaraway.isAlive()
+                "settlement guards plus own nearby guards, not the other settlement's: " + listed + " (other settlement's member is " + faraway.getId() + ", own far is " + ownFaraway.getId() + " alive=" + ownFaraway.isAlive()
                 + " found=" + (a.level.getEntity(ownFaraway.getId()) != null) + " pos=" + ownFaraway.blockPosition() + " player=" + viewer.blockPosition() + ")");
         GuardEntry ownEntry = s.guards().stream().filter(g -> g.entityId() == own.getId()).findFirst().orElseThrow();
         GuardEntry theirEntry = s.guards().stream().filter(g -> g.entityId() == theirs.getId()).findFirst().orElseThrow();
@@ -565,14 +565,15 @@ public final class NetworkGameTests {
         UUID postId = UUID.randomUUID();
         a.data().putTerritory(territory.withPosts(List.of(new Post(postId, a.at(5, 5)))));
 
-        Guard near = a.guard(a.at(4, 2), GuardDuty.UNASSIGNED);
+        // M3b-S3: only members are assigned; the owner's guard is an owned member of the board's settlement (moved in).
+        Guard near = a.guard(a.at(4, 2), memberOf(a.settlement).withCommander(Optional.of(owner.getUUID())));
         Optional<BlockPos> noBoard = Optional.empty();
         accepted(a, box, "follow", () -> guardAction(owner, near, noBoard, new GuardAction.Follow()));
         a.check(near.isFollowing() && duty(near).leader().equals(Optional.of(owner.getUUID())), "follows");
         accepted(a, box, "stop", () -> guardAction(owner, near, noBoard, new GuardAction.StopFollowing()));
         a.check(!near.isFollowing(), "stopped");
         accepted(a, box, "stay", () -> guardAction(owner, near, noBoard, new GuardAction.Stay()));
-        a.check(duty(near).role() == GuardRole.STAY && duty(near).commander().equals(Optional.of(owner.getUUID())), "stay claims");
+        a.check(duty(near).role() == GuardRole.STAY && duty(near).commander().equals(Optional.of(owner.getUUID())), "stay keeps the owner");
         accepted(a, box, "home", () -> guardAction(owner, near, noBoard, new GuardAction.SetHome()));
         a.check(duty(near).role() == GuardRole.HOME, "home");
         accepted(a, box, "assign", () -> guardAction(owner, near, noBoard, new GuardAction.Assign(territory.id(), GuardRole.POST, Optional.of(postId), Optional.empty())));
@@ -581,11 +582,12 @@ public final class NetworkGameTests {
         a.check(near.getCustomName().getString().equals("Rex"), "renamed");
         a.check(box.last(GuardOrdersViewPayload.class) != null && !box.last(GuardOrdersViewPayload.class).open(), "an orders update follows");
         accepted(a, box, "release", () -> guardAction(owner, near, noBoard, new GuardAction.Release()));
-        a.check(duty(near).equals(GuardDuty.UNASSIGNED.withMembership(duty(near).membership())) && duty(near).membership().settlement().equals(Optional.of(a.settlement.id())),
-                "released: no owner, no duty, still a member of the settlement it joined by the assign (M3a-S3)");
+        a.check(duty(near).equals(GuardDuty.UNASSIGNED) && !duty(near).membership().isMember(),
+                "released: no owner, no duty; an owned member without an origin leaves as a stray (M3b-S2)");
 
         // Refusals leave the guard as it was.
-        Guard mine = a.guard(a.at(4, -2), commandedBy(owner).withRole(GuardRole.HOME));
+        Guard mine = a.guard(a.at(4, -2), memberOf(a.settlement).withCommander(Optional.of(owner.getUUID())).withRole(GuardRole.HOME)
+                .withHome(Optional.of(net.minecraft.core.GlobalPos.of(a.level.dimension(), a.at(4, -2)))));
         GuardDuty before = duty(mine);
         refused(a, ranklessBox, ORDER + "denied", "no rank, someone else's guard", () -> guardAction(rankless, mine, noBoard, new GuardAction.Stay()));
         refused(a, rivalBox, ORDER + "denied", "ranked but not trusted", () -> guardAction(rival, mine, noBoard, new GuardAction.Stay()));
@@ -613,11 +615,13 @@ public final class NetworkGameTests {
         refused(a, box, NET + "unknown_guard", "guard in another dimension, through a board", () -> guardAction(owner, elsewhere, Optional.of(board), new GuardAction.Stay()));
 
         // From the board: the limit is the settlement, not 8 blocks.
-        Guard listed = a.guard(a.at(-30, 0), commandedBy(owner));
+        // M3b-S3: only members are assigned; an owned member of the board's settlement 30 blocks away.
+        Guard listed = a.guard(a.at(-30, 0), memberOf(a.settlement).withCommander(Optional.of(owner.getUUID())));
         accepted(a, box, "board action on a guard 30 blocks away", () -> guardAction(owner, listed, Optional.of(board), new GuardAction.Stay()));
         a.check(duty(listed).role() == GuardRole.STAY, "board stay");
         a.check(box.last(BoardViewPayload.class) != null, "a board update follows a board action");
-        Guard otherSettlementGuard = a.guard(a.at(44, 0), GuardDuty.UNASSIGNED);
+        // A member of the other settlement (M3b-S2: an unowned non-member near the viewer is a stray and is listed read-only).
+        Guard otherSettlementGuard = a.guard(a.at(44, 0), memberOf(other));
         refused(a, rivalBox, NET + "not_listed", "guard of another settlement from this board", () -> guardAction(rival, otherSettlementGuard, Optional.of(board), new GuardAction.Stay()));
         Guard nearBoard = a.guard(a.at(1, 1), GuardDuty.UNASSIGNED);
         refused(a, rivalBox, NET + "too_far", "board action from far from the board", () -> {
@@ -694,13 +698,13 @@ public final class NetworkGameTests {
         a.check(a.data().territory(id).orElseThrow().route(r1).orElseThrow().name().equals("Wall walk"), "route renamed");
 
         // Assigning guards to routes: by scroll click and by the guard order.
-        Guard walker = a.guard(a.at(1, 1), commandedBy(owner));
+        Guard walker = a.guard(a.at(1, 1), memberOf(a.settlement).withCommander(Optional.of(owner.getUUID()))); // M3b-S3: a member is assigned
         accepted(a, box, "give route 2 a second point", () -> orders(owner, id, new OrdersAction.InsertRoutePoint(r2, 0, a.at(-4, 4), a.at(-6, 4))));
         accepted(a, box, "assign route by scroll", () -> orders(owner, id, new OrdersAction.AssignRoute(walker.getUUID(), r2)));
         GuardDuty walking = duty(walker);
         a.check(walking.role() == GuardRole.PATROL && walking.routeId().equals(Optional.of(r2))
                 && walking.territoryId().equals(Optional.of(id)), "guard walks route 2: " + walking);
-        Guard other = a.guard(a.at(2, 1), commandedBy(owner));
+        Guard other = a.guard(a.at(2, 1), memberOf(a.settlement).withCommander(Optional.of(owner.getUUID())));
         accepted(a, box, "assign route by guard action", () -> guardAction(owner, other, Optional.empty(),
                 new GuardAction.Assign(id, GuardRole.PATROL, Optional.empty(), Optional.of(r1))));
         a.check(duty(other).role() == GuardRole.PATROL && duty(other).routeId().equals(Optional.of(r1)), "guard walks route 1");
@@ -956,12 +960,14 @@ public final class NetworkGameTests {
         Inbox box = listen(owner);
         Inbox ranklessBox = listen(rankless);
         Territory t = a.territoryWithArea(a.settlement, owner, "T");
-        Guard guard = a.guard(a.at(3, 1), GuardDuty.UNASSIGNED);
+        // M3b-S3: only members are assigned; the owner's guard is an owned member of the settlement (moved in).
+        GuardDuty owned = memberOf(a.settlement).withCommander(Optional.of(owner.getUUID()));
+        Guard guard = a.guard(a.at(3, 1), owned);
         boolean[] canceled = new boolean[1];
 
         // Plain right-click and unrelated items pass through (inventory click stays the base mod's).
         interact(owner, guard, canceled);
-        a.check(!canceled[0] && duty(guard).equals(GuardDuty.UNASSIGNED), "empty-handed right-click is left alone");
+        a.check(!canceled[0] && duty(guard).equals(owned), "empty-handed right-click is left alone");
         owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.APPLE));
         owner.setShiftKeyDown(true);
         interact(owner, guard, canceled);
@@ -975,7 +981,7 @@ public final class NetworkGameTests {
 
         // Orders scroll click without an active territory: message, no change, event still consumed.
         InteractionResult result = interact(owner, guard, canceled);
-        a.check(canceled[0] && result == InteractionResult.SUCCESS_SERVER && duty(guard).equals(GuardDuty.UNASSIGNED), "orders scroll without territory: consumed, nothing assigned");
+        a.check(canceled[0] && result == InteractionResult.SUCCESS_SERVER && duty(guard).equals(owned), "orders scroll without territory: consumed, nothing assigned");
 
         owner.getMainHandItem().set(ModDataComponents.ACTIVE_TERRITORY.get(), t.id());
         interact(owner, guard, canceled);
@@ -1131,7 +1137,8 @@ public final class NetworkGameTests {
             a.check(listed.contains(inside.getId()), "an own guard near the viewer is listed");
             a.check(listed.contains(edge.getId()), "a member in the outer part of the settlement is listed");
             a.check(listed.contains(farMember.getId()), "a member far outside the settlement is listed (roster, not a box)");
-            a.check(!listed.contains(standing.getId()), "an unowned non-member standing in the settlement is not listed");
+            // M3b-S2: an unowned non-member is a stray; near the viewer it is listed read-only (no orders).
+            a.check(listed.contains(standing.getId()), "a stray near the viewer is listed (read-only)");
             a.check(!listed.contains(outside.getId()), "a non-member far away is not listed");
             a.check(!listed.contains(ownOutside.getId()), "nor is an own non-member far from the player");
             inside.discard();

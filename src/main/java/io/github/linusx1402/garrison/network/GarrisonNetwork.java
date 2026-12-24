@@ -59,6 +59,21 @@ public final class GarrisonNetwork {
         }
     }
 
+    /** Test seam: action-bar messages for these players also go to the consumer. */
+    private static final Map<UUID, Consumer<net.minecraft.network.chat.Component>> ACTION_BAR = new ConcurrentHashMap<>();
+
+    /** A short message on the player's action bar (refusals of gestures that have no screen to answer in). */
+    public static void actionBar(ServerPlayer player, net.minecraft.network.chat.Component message) {
+        Consumer<net.minecraft.network.chat.Component> sink = ACTION_BAR.get(player.getUUID());
+        if (sink != null) sink.accept(message);
+        if (player.connection != null) player.sendSystemMessage(message, true);
+    }
+
+    /** For tests: capture the action-bar messages sent to {@code player} through {@link #actionBar}. */
+    public static void interceptActionBar(UUID player, Consumer<net.minecraft.network.chat.Component> sink) {
+        ACTION_BAR.put(player, sink);
+    }
+
     /** For tests: capture what would be sent to {@code player}. */
     public static void intercept(UUID player, Consumer<CustomPacketPayload> sink) {
         INTERCEPTORS.put(player, sink);

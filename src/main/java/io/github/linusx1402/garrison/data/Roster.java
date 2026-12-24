@@ -55,6 +55,14 @@ public final class Roster {
         return lookup(byOwner.get(owner), e -> true);
     }
 
+    /**
+     * How many guards the player owns (personal guards and owned members, loaded or not) that were recruited from
+     * {@code settlement}: the count the next recruit from there pays the cost step for.
+     */
+    public int ownedFrom(UUID owner, UUID settlement) {
+        return lookup(byOwner.get(owner), e -> e.origin().filter(settlement::equals).isPresent()).size();
+    }
+
     private List<RosterEntry> lookup(Set<UUID> ids, Predicate<RosterEntry> keep) {
         if (ids == null) return List.of();
         List<RosterEntry> out = new ArrayList<>(ids.size());

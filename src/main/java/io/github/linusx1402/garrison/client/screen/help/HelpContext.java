@@ -72,6 +72,36 @@ public record HelpContext(@Nullable RankProgress rank) {
         return LiveConfig.number(GarrisonConfig.ROSTER_STALE_DAYS);
     }
 
+    /** Most guards a settlement holds. */
+    public String settlementGuardCap() {
+        return LiveConfig.number(GarrisonConfig.SETTLEMENT_GUARD_CAP);
+    }
+
+    /** Most personal guards a player keeps. */
+    public String personalGuardCap() {
+        return LiveConfig.number(GarrisonConfig.PERSONAL_GUARD_CAP);
+    }
+
+    /** Reputation needed to recruit a village guard. */
+    public String recruitMinReputation() {
+        return LiveConfig.number(GarrisonConfig.RECRUIT_MIN_REPUTATION);
+    }
+
+    /** Emeralds the first guard recruited from a settlement costs. */
+    public String recruitBaseCost() {
+        return LiveConfig.number(GarrisonConfig.RECRUIT_BASE_COST);
+    }
+
+    /** Extra emeralds per guard already recruited from the same settlement. */
+    public String recruitCostStep() {
+        return LiveConfig.number(GarrisonConfig.RECRUIT_COST_STEP);
+    }
+
+    /** Reputation needed to turn a villager into a guard. */
+    public String convertMinReputation() {
+        return LiveConfig.number(GarrisonConfig.CONVERT_MIN_REPUTATION);
+    }
+
     /** Whether villages are registered automatically. */
     public boolean autoDetectVillages() {
         return LiveConfig.get(GarrisonConfig.AUTO_DETECT_VILLAGES);

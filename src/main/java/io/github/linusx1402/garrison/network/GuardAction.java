@@ -24,6 +24,9 @@ public sealed interface GuardAction {
 
     record Release() implements GuardAction {}
 
+    /** Recruit a village guard: the server checks reputation, a free personal slot and the emeralds again. */
+    record Recruit() implements GuardAction {}
+
     StreamCodec<ByteBuf, GuardAction> STREAM_CODEC = ActionCodecs.byTag(
             a -> switch (a) {
                 case Follow x -> 0;
@@ -33,6 +36,7 @@ public sealed interface GuardAction {
                 case Assign x -> 4;
                 case Rename x -> 5;
                 case Release x -> 6;
+                case Recruit x -> 7;
             },
             StreamCodec.<ByteBuf, Follow>unit(new Follow()),
             StreamCodec.<ByteBuf, StopFollowing>unit(new StopFollowing()),
@@ -41,5 +45,6 @@ public sealed interface GuardAction {
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, Assign::territory, GuardRole.STREAM_CODEC, Assign::role,
                     ActionCodecs.OPTIONAL_UUID, Assign::post, ActionCodecs.OPTIONAL_UUID, Assign::route, Assign::new),
             StreamCodec.composite(ActionCodecs.NAME, Rename::name, Rename::new),
-            StreamCodec.<ByteBuf, Release>unit(new Release()));
+            StreamCodec.<ByteBuf, Release>unit(new Release()),
+            StreamCodec.<ByteBuf, Recruit>unit(new Recruit()));
 }

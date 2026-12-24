@@ -9,11 +9,15 @@ import io.github.linusx1402.garrison.model.Coverage;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Limits;
+import io.github.linusx1402.garrison.model.Membership;
+import io.github.linusx1402.garrison.rules.ReleaseRule;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.registry.ModAttachments;
-import io.github.linusx1402.garrison.rules.CommandKind;
+import io.github.linusx1402.garrison.model.GuardKind;
+import io.github.linusx1402.garrison.rules.CommandPolicy.Order;
+import io.github.linusx1402.garrison.settlement.Caps;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -40,13 +44,17 @@ public final class GuardOrders {
             return new Result(Component.translatable("message.guardvillagersgarrison.order." + key));
         }
 
+        public static Result refuse(String key, Object... args) {
+            return new Result(Component.translatable("message.guardvillagersgarrison.order." + key, args));
+        }
+
         public boolean success() {
             return refusal == null;
         }
     }
 
     public static Result follow(ServerPlayer player, Guard guard) {
-        Result check = check(player, guard, CommandKind.SIMPLE);
+        Result check = check(player, guard, Order.FOLLOW);
         if (!check.success()) return check;
         guard.setFollowing(true);
         guard.setPatrolling(false);
@@ -56,7 +64,7 @@ public final class GuardOrders {
     }
 
     public static Result stopFollowing(ServerPlayer player, Guard guard) {
-        Result check = check(player, guard, CommandKind.SIMPLE);
+        Result check = check(player, guard, Order.FOLLOW);
         if (!check.success()) return check;
         DutyState.of(guard).orderGiven();
         endFollowing(guard);
@@ -93,7 +101,7 @@ public final class GuardOrders {
     /** {@code routeId} is only allowed with PATROL and must be a route of the territory; any other role clears it. */
     public static Result assign(ServerPlayer player, Guard guard, UUID territoryId, GuardRole role,
                                 Optional<UUID> postId, Optional<UUID> routeId) {
-        Result check = check(player, guard, CommandKind.FULL);
+        Result check = check(player, guard, Order.ASSIGN);
         if (!check.success()) return check;
         if (role != GuardRole.AREA && role != GuardRole.POST && role != GuardRole.PATROL) {
             return Result.refuse("bad_role");
@@ -126,27 +134,21 @@ public final class GuardOrders {
         }
         // Nothing to guard for this role (after the argument checks above, so malformed orders keep their own message).
         if ((Coverage.missing(territory) & Coverage.bit(role)) != 0) return Result.refuse(Coverage.refusalKey(role));
-        // A member serves its own settlement only; a non-member joins the territory's settlement (interim until M3b-S3,
-        // which adds explicit move in/out and caps). Checked last, so every other refusal keeps its own message.
+        // A member serves its own settlement only, and only a member is assigned: any other guard must be moved in at the
+        // settlement's board first (spec Phase 3 "Model"). Checked last, so every other refusal keeps its own message.
         GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
         Optional<Settlement> member = Memberships.settlementOf(data, before);
-        if (member.isPresent() && !member.get().id().equals(territory.settlementId())) return Result.refuse("other_settlement");
-        boolean joins = member.isEmpty();
-        long now = Rosters.now(player.level().getServer());
+        if (member.isEmpty()) return Result.refuse("not_member");
+        if (!member.get().id().equals(territory.settlementId())) return Result.refuse("other_settlement");
         DutyState.of(guard).orderGiven();
-        Optional<UUID> claimant = claimant(player, guard);
         endFollowing(guard);
-        update(guard, d -> {
-            GuardDuty next = d.withRole(role).withTerritoryId(Optional.of(territoryId)).withPostId(postId)
-                    .withRouteId(routeId).withLeader(Optional.empty());
-            if (joins) next = Memberships.joined(next, territory.settlementId(), now);
-            return claimant.isPresent() ? next.withCommander(claimant) : next;
-        });
+        update(guard, d -> d.withRole(role).withTerritoryId(Optional.of(territoryId)).withPostId(postId)
+                .withRouteId(routeId).withLeader(Optional.empty()));
         return Result.OK;
     }
 
     public static Result rename(ServerPlayer player, Guard guard, String text) {
-        Result check = check(player, guard, CommandKind.FULL);
+        Result check = check(player, guard, Order.RENAME);
         if (!check.success()) return check;
         String name = text == null ? "" : text.strip();
         if (name.length() > Limits.NAME_LENGTH || name.chars().anyMatch(Character::isISOControl)) {
@@ -160,7 +162,7 @@ public final class GuardOrders {
     }
 
     public static Result release(ServerPlayer player, Guard guard) {
-        Result check = check(player, guard, CommandKind.FULL);
+        Result check = check(player, guard, Order.RELEASE);
         if (!check.success()) return check;
         clearAll(guard);
         return Result.OK;
@@ -199,37 +201,39 @@ public final class GuardOrders {
                 && level.isLoaded(guard.blockPosition());
     }
 
+    /**
+     * A village guard cannot follow anyone (a legacy follow, or one started through the base route before the ownership
+     * rules): it stops without a message. Like a revoked follow this is no dismissal, so its stored home survives.
+     */
+    public static void endVillageFollow(Guard guard) {
+        endUntrustedFollow(guard);
+    }
+
     private static Result placeAt(ServerPlayer player, Guard guard, BlockPos spot, GuardRole role) {
-        Result check = check(player, guard, CommandKind.SIMPLE);
+        Result check = check(player, guard, role == GuardRole.STAY ? Order.STAY : Order.HOME);
         if (!check.success()) return check;
-        Optional<UUID> claimant = claimant(player, guard);
         GlobalPos home = GlobalPos.of(guard.level().dimension(), spot.immutable());
         DutyState.of(guard).orderGiven();
         endFollowing(guard);
-        update(guard, d -> {
-            GuardDuty next = d.withRole(role).withHome(Optional.of(home)).withLeader(Optional.empty())
-                    .withTerritoryId(Optional.empty()).withPostId(Optional.empty()).withRouteId(Optional.empty());
-            return claimant.isPresent() ? next.withCommander(claimant) : next;
-        });
+        update(guard, d -> d.withRole(role).withHome(Optional.of(home)).withLeader(Optional.empty())
+                .withTerritoryId(Optional.empty()).withPostId(Optional.empty()).withRouteId(Optional.empty()));
         return Result.OK;
     }
 
-    /** A ranked player claims a guard nobody commands; follow never calls this. */
-    private static Optional<UUID> claimant(ServerPlayer player, Guard guard) {
-        if (guard.getData(ModAttachments.GUARD_DUTY).commander().isPresent()) return Optional.empty();
-        MinecraftServer server = player.level().getServer();
-        if (!Authority.hasRank(server, player.getUUID())) return Optional.empty();
-        // A led, unclaimed guard: the online leader holds the claim if they have the rank, else the acting player.
-        // Otherwise the order would end the follow and leave the guard unclaimed for anyone to take.
-        UUID owner = Authority.effectiveCommander(guard).filter(leader -> Authority.hasRank(server, leader))
-                .orElse(player.getUUID());
-        return Optional.of(owner);
-    }
-
-    private static Result check(ServerPlayer player, Guard guard, CommandKind kind) {
+    /**
+     * Each order checks itself; no order claims a guard (ownership only comes from recruiting, converting and old saves).
+     * The refusal names why: a stray takes no orders, a village guard does not follow, an unowned guard has nobody to be
+     * released from; anything else is {@code denied}.
+     */
+    private static Result check(ServerPlayer player, Guard guard, Order order) {
         if (!loaded(guard)) return Result.refuse("unavailable");
-        if (!Authority.mayCommand(player, guard, kind)) return Result.refuse("denied");
-        return Result.OK;
+        if (Authority.mayOrder(player, guard, order)) return Result.OK;
+        if (!Authority.isActing(player)) return Result.refuse("denied");
+        GuardKind kind = Authority.kindOf(guard);
+        if (kind == GuardKind.STRAY) return Result.refuse("stray");
+        if (order == Order.FOLLOW && kind == GuardKind.VILLAGE) return Result.refuse("village_no_follow");
+        if (order == Order.RELEASE && !kind.isOwned()) return Result.refuse("not_owned");
+        return Result.refuse("denied");
     }
 
     private static void endFollowing(Guard guard) {
@@ -242,12 +246,30 @@ public final class GuardOrders {
     }
 
     /**
-     * Clears owner, leader, role, territory and home; the membership stays. An owned member becomes a village guard of its
-     * settlement, a personal guard a stray. Interim until M3b-S2, which sends released guards to their origin village.
+     * Clears owner, leader, role, territory, post, route and home, and sends the guard where {@link ReleaseRule} says: back
+     * to its origin as an unowned member while that settlement exists, is in the guard's dimension and has room (it then
+     * settles HOME at the centre through the usual adoption); a member of its origin stays there; anything else becomes a
+     * stray that keeps its origin. No refund.
      */
     private static void clearAll(Guard guard) {
         endFollowing(guard);
-        GuardDuties.set(guard, GuardDuty.UNASSIGNED.withMembership(guard.getData(ModAttachments.GUARD_DUTY).membership()));
+        GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
+        Membership membership = before.membership();
+        MinecraftServer server = guard.level().getServer();
+        GarrisonData data = GarrisonData.get(server);
+        Optional<Settlement> origin = membership.origin().flatMap(data::settlement);
+        boolean memberOfOrigin = origin.isPresent() && Memberships.isMemberOf(before, origin.get().id());
+        ReleaseRule.Target target = ReleaseRule.target(origin.isPresent(),
+                origin.isPresent() && origin.get().dimension().equals(guard.level().dimension()),
+                origin.isPresent() && Caps.settlementRoom(data, origin.get()), memberOfOrigin);
+        Membership next = switch (target) {
+            case ORIGIN -> membership.left().joined(origin.get().id(), Rosters.now(server));
+            case STAY_MEMBER -> membership;
+            case STRAY -> membership.left();
+        };
+        // Only /garrison release reaches an unowned guard: a village guard has no owner to leave, so it stays in its village.
+        if (before.owner().isEmpty() && Memberships.isMember(data, before)) next = membership;
+        GuardDuties.set(guard, GuardDuty.UNASSIGNED.withMembership(next));
     }
 
     private static void update(Guard guard, java.util.function.UnaryOperator<GuardDuty> change) {

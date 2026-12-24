@@ -54,8 +54,8 @@ public record GuardDuty(GuardRole role, Optional<UUID> commander, Optional<UUID>
     }
 
     /**
-     * The player who owns this guard. Ownership is the stored {@code commander} only: a leader the guard follows
-     * (and the online leader {@code Authority.effectiveCommander} falls back to) is authority, not ownership.
+     * The player who owns this guard. Ownership is the stored {@code commander} only, and so is authority (M3b-S1): a
+     * leader the guard follows owns nothing and gives no orders.
      */
     public Optional<UUID> owner() {
         return commander;

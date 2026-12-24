@@ -19,9 +19,16 @@ import net.minecraft.network.codec.StreamCodec;
  * @param name its custom name, empty for the default name (cut to {@link NetLimits#TEXT})
  * @param ownerName the owner's name, empty when it has no owner or the name is unknown
  * @param lastPos where it was last seen, with the dimension
+ * @param ownerIsViewer the owner is the player this snapshot is for
  */
 public record RosterRow(UUID guard, String name, String ownerName, GuardKind kind, GuardRole role, Optional<UUID> territory,
-                        GlobalPos lastPos, boolean stuck) {
+                        GlobalPos lastPos, boolean stuck, boolean ownerIsViewer) {
+    /** Not owned by the viewer (old callers and tests). */
+    public RosterRow(UUID guard, String name, String ownerName, GuardKind kind, GuardRole role, Optional<UUID> territory,
+                     GlobalPos lastPos, boolean stuck) {
+        this(guard, name, ownerName, kind, role, territory, lastPos, stuck, false);
+    }
+
     public static final StreamCodec<ByteBuf, GlobalPos> POS_CODEC = StreamCodec.composite(
             net.minecraft.resources.Identifier.STREAM_CODEC, p -> p.dimension().identifier(),
             net.minecraft.core.BlockPos.STREAM_CODEC, GlobalPos::pos,
@@ -36,10 +43,16 @@ public record RosterRow(UUID guard, String name, String ownerName, GuardKind kin
             ActionCodecs.OPTIONAL_UUID, RosterRow::territory,
             POS_CODEC, RosterRow::lastPos,
             ByteBufCodecs.BOOL, RosterRow::stuck,
+            ByteBufCodecs.BOOL, RosterRow::ownerIsViewer,
             RosterRow::new);
 
     public static RosterRow of(RosterEntry e, String ownerName) {
+        return of(e, ownerName, false);
+    }
+
+    /** {@code ownerIsViewer}: the roster entry's owner is the viewer, so the row says "you". */
+    public static RosterRow of(RosterEntry e, String ownerName, boolean ownerIsViewer) {
         String name = e.name().length() <= NetLimits.TEXT ? e.name() : e.name().substring(0, NetLimits.TEXT);
-        return new RosterRow(e.guard(), name, ownerName, e.kind(), e.role(), e.territory(), e.lastPos(), e.stuck());
+        return new RosterRow(e.guard(), name, ownerName, e.kind(), e.role(), e.territory(), e.lastPos(), e.stuck(), ownerIsViewer);
     }
 }

@@ -3,7 +3,9 @@ package io.github.linusx1402.garrison.client.screen;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.network.BoardSnapshot;
 import io.github.linusx1402.garrison.network.GuardEntry;
+import io.github.linusx1402.garrison.network.MembersInfo;
 import io.github.linusx1402.garrison.network.RosterRow;
+import io.github.linusx1402.garrison.rules.SettlementCaps;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -26,6 +28,7 @@ final class BoardGuardsPage {
         List<RosterRow> unloaded = s.members().unloaded();
         if (s.guards().isEmpty() && unloaded.isEmpty()) {
             int y = Ui.text(host, cx, c.top(), c.w(), Component.translatable(K + "guards_header", 0).withStyle(ChatFormatting.BOLD));
+            y = membersLine(host, cx, y, c.w(), s.members());
             y = Ui.text(host, cx, y, c.w(), Component.translatable(K + "no_guards"));
             y = Ui.text(host, cx, y, c.w(), Component.translatable(K + "no_guards_join"), Theme.MUTED);
             Ui.text(host, cx, y, c.w(), Component.translatable(K + "no_guards_how"), Theme.MUTED);
@@ -34,6 +37,7 @@ final class BoardGuardsPage {
         // The list column stays put while the detail column scrolls.
         host.fixed(() -> {
         int y = Ui.text(host, cx, c.top(), listW, Component.translatable(K + "guards_header", s.guards().size() + unloaded.size()).withStyle(ChatFormatting.BOLD));
+        y = membersLine(host, cx, y, listW, s.members());
         y = Ui.text(host, cx, y, listW, Component.translatable(K + "guards_note"), Theme.MUTED);
         if (!unloaded.isEmpty()) y = Ui.text(host, cx, y, listW, Component.translatable(K + "guards_unloaded", unloaded.size()), Theme.MUTED);
         List<ScrollList.Row> rows = new ArrayList<>();
@@ -72,5 +76,11 @@ final class BoardGuardsPage {
         } else {
             GuardPanel.build(host, c.detailX(), c.top(), c.detailW(), chosen, s.territories(), Optional.of(c.view.boardPos()), c.guardState);
         }
+    }
+
+    /** "Members: 12 / 32" under the header, in red when the settlement is over its cap. Numbers are never cut; it wraps. */
+    static int membersLine(Host host, int x, int y, int w, MembersInfo members) {
+        int colour = SettlementCaps.over(members.members(), members.cap()) ? Theme.NEGATIVE : Theme.MUTED;
+        return Ui.text(host, x, y, w, Component.translatable(K + "guards_members", members.members(), members.cap()), colour);
     }
 }

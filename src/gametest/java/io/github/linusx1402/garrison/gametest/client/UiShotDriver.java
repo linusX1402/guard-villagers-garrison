@@ -182,6 +182,7 @@ public final class UiShotDriver {
         finished = true;
         steps.clear();
         LOG.info(P + "done, stopping the game");
+        restoreCaps();
         if (flag != null) flag.delete();
         mc.stop();
     }
@@ -203,6 +204,7 @@ public final class UiShotDriver {
             case "own1" -> planOwn1(mc);
             case "own2" -> planOwn2(mc);
             case "own3a" -> planOwn3a(mc);
+            case "own3b" -> planOwn3b(mc);
             case "own1config" -> {
                 ownNames = true;
                 defaultSizes = OWN1;
@@ -2286,6 +2288,228 @@ public final class UiShotDriver {
             command(mc, "tp @s " + first[0].getX() + " " + base.getY() + " " + (first[0].getZ() - 2));
         });
         add("settle back", 40, () -> {});
+    }
+
+    // ---- own3b: guard ownership M3b (recruit, move in/out, ownership lines, Garrison card, getting help, guards config) ----
+
+    /** The three sizes of the speed-up rules: 640x480@2 (the 320x240 minimum), 1280x720@2, 1600x1000@auto (resolves to 4). */
+    private static final int[][] OWN_FAST = {{640, 480, 2}, {1280, 720, 2}, {1600, 1000, 0}};
+    private static final String VILLAGE_GUARD_LONG = "Gr\u00fc\u00dfgott-Wei\u00dfenfelser Torw\u00e4chter"; // 32 characters
+    private static final String UNLOADED_OWN = "Ritter Gr\u00fcnwald von Ostmark";
+    private static final int CAP_DEFAULT = -1;
+    private static final int CAP_COUNT = -2;
+    private static boolean capsTouched;
+
+    /** Puts the two guard caps back to their defaults (the plan does it after each scene; {@link #finish} again as a safety net). */
+    private static void restoreCaps() {
+        if (!capsTouched) return;
+        try {
+            io.github.linusx1402.garrison.GarrisonConfig.SETTLEMENT_GUARD_CAP.set(io.github.linusx1402.garrison.GarrisonConfig.SETTLEMENT_GUARD_CAP.getDefault());
+            io.github.linusx1402.garrison.GarrisonConfig.PERSONAL_GUARD_CAP.set(io.github.linusx1402.garrison.GarrisonConfig.PERSONAL_GUARD_CAP.getDefault());
+            capsTouched = false;
+        } catch (RuntimeException e) {
+            LOG.warn(P + "could not restore the caps", e);
+        }
+    }
+
+    private static net.minecraft.server.level.ServerPlayer viewer(net.minecraft.server.MinecraftServer server, Minecraft mc) {
+        return server.getPlayerList().getPlayer(mc.player.getUUID());
+    }
+
+    /** Reputation and the emeralds in the inventory of the viewer (survival: creative players pay nothing). */
+    private static void own3bState(Minecraft mc, String what, double reputation, int emeralds) {
+        add(what, 10, () -> onServer(mc, server -> {
+            var sp = viewer(server, mc);
+            GarrisonData.get(server).updateStanding(sp.getUUID(), s -> s.withReputation(reputation));
+            var inv = sp.getInventory();
+            for (int i = 0; i < inv.getContainerSize(); i++) if (inv.getItem(i).is(net.minecraft.world.item.Items.EMERALD)) inv.setItem(i, net.minecraft.world.item.ItemStack.EMPTY);
+            if (emeralds > 0) inv.add(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.EMERALD, emeralds));
+            LOG.info(P + "state: reputation {}, emeralds {}", reputation, emeralds);
+        }));
+    }
+
+    /** A literal cap, {@link #CAP_DEFAULT}, or {@link #CAP_COUNT} (the current member count / the viewer's personal count). */
+    private static void own3bCaps(Minecraft mc, String what, int settlementCap, int personalCap) {
+        add(what, 10, () -> onServer(mc, server -> {
+            capsTouched = true;
+            var sp = viewer(server, mc);
+            GarrisonData data = GarrisonData.get(server);
+            var settlement = data.settlementAt(sp.level().dimension(), board).orElseThrow();
+            var sc = io.github.linusx1402.garrison.GarrisonConfig.SETTLEMENT_GUARD_CAP;
+            var pc = io.github.linusx1402.garrison.GarrisonConfig.PERSONAL_GUARD_CAP;
+            int s = settlementCap == CAP_DEFAULT ? sc.getDefault() : settlementCap == CAP_COUNT ? io.github.linusx1402.garrison.settlement.Caps.members(data, settlement) : settlementCap;
+            int p = personalCap == CAP_DEFAULT ? pc.getDefault() : personalCap == CAP_COUNT ? io.github.linusx1402.garrison.settlement.Caps.personal(data, sp.getUUID()) : personalCap;
+            sc.set(s);
+            pc.set(p);
+            LOG.info(P + "caps: settlement {}, personal {}", sc.get(), pc.get());
+        }));
+    }
+
+    /** The Guards page with {@code select} (a part of a row's text) selected, or nothing selected. */
+    private static void guardsScene(Minecraft mc, String shot, String select) {
+        page(mc, "own3b_" + shot, "guards", select == null ? null : () -> clickRowScrolling(mc, select), () -> mouseAway(mc), 10);
+    }
+
+    /** The Guard Orders screen of the named guard, opened on the server like a sneak + right-click. */
+    private static void ordersScene(Minecraft mc, String shot, String guard, String cardKey) {
+        add("open orders " + guard, 10, () -> onServer(mc, server -> {
+            var sp = viewer(server, mc);
+            io.github.linusx1402.garrison.network.ServerHandlers.openOrders(sp, guardNamed(sp, board, guard));
+        }));
+        until("orders screen " + shot, () -> screenIs(mc, "GuardOrdersScreen"), () -> {});
+        if (cardKey != null) {
+            until("card " + cardKey, () -> present(mc, cardKey), () -> {});
+            add("click " + cardKey, 10, () -> click(mc, cardKey));
+        }
+        shoot(mc, "own3b_" + shot, () -> mouseAway(mc), 10);
+        add("close orders", 10, () -> mc.gui.setScreen(null));
+    }
+
+    private static void planOwn3b(Minecraft mc) {
+        ownNames = true;
+        defaultSizes = OWN_FAST;
+        UUID alexandra = UUID.nameUUIDFromBytes("uishots-alexandra".getBytes(StandardCharsets.UTF_8));
+        String lang = io.github.linusx1402.garrison.client.screen.help.HelpKeys.LANG_PREFIX;
+        add("scene", 0, () -> {
+            command(mc, "setblock " + xyz(board) + " guardvillagersgarrison:garrison_board");
+            command(mc, "kill @e[type=" + GUARD + "]");
+            command(mc, "kill @e[type=minecraft:villager]");
+        });
+        add("wait kill", 20, () -> {});
+        // Settlements and the territory are written straight into the data: the viewer has no rank yet and gets it later.
+        add("settlements", 0, () -> onServer(mc, server -> {
+            var sp = viewer(server, mc);
+            GarrisonData data = GarrisonData.get(server);
+            data.recordName(alexandra, "Alexandra");
+            data.updateStanding(alexandra, s -> s.withTrusted(sp.getUUID(), true));
+            var kind = io.github.linusx1402.garrison.model.SettlementKind.VILLAGE;
+            var home = data.registerSettlement(kind, sp.level().dimension(), base);
+            data.setCustomName(home.id(), LONG_SETTLEMENT);
+            var far = data.registerSettlement(kind, sp.level().dimension(), new BlockPos(base.getX() + 600, base.getY(), base.getZ() + 600));
+            data.setCustomName(far.id(), "Eichenhain");
+            var watch = io.github.linusx1402.garrison.model.Territory.create(UUID.randomUUID(), "Northern Watch", home.id(), sp.getUUID())
+                    .withAreas(List.of(new AreaEntry(UUID.randomUUID(), RectArea.of(base.getX() - 8, base.getY() - 2, base.getZ() - 8, base.getX() + 8, base.getY() + 8, base.getZ() + 8))))
+                    .withPosts(List.of(new Post(UUID.randomUUID(), base.offset(0, 0, 6), "North Gate")));
+            data.putTerritory(watch);
+            sp.setGameMode(GameType.SURVIVAL);
+            LOG.info(P + "settlement {} ({}), far {} ({})", home.id(), data.name(home.id()), far.id(), data.name(far.id()));
+        }));
+        add("settle settlements", 20, () -> {});
+        add("summon guards", 0, () -> {
+            for (int i = 0; i < 7; i++) command(mc, "summon guardvillagers:guard " + (board.getX() + 1 + i) + " " + base.getY() + " " + (base.getZ() + 3) + " {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b}");
+        });
+        add("settle guards", 40, () -> {});
+        add("set guards", 0, () -> onServer(mc, server -> {
+            var sp = viewer(server, mc);
+            GarrisonData data = GarrisonData.get(server);
+            var home = data.settlementAt(sp.level().dimension(), board).orElseThrow();
+            var far = data.settlementAt(sp.level().dimension(), new BlockPos(base.getX() + 600, base.getY(), base.getZ() + 600)).orElseThrow();
+            var watch = data.territoriesOf(home.id()).stream().findFirst().orElseThrow();
+            long now = io.github.linusx1402.garrison.ai.Rosters.now(server);
+            List<Guard> found = new ArrayList<>(sp.level().getEntitiesOfClass(Guard.class, new AABB(board).inflate(12)));
+            found.sort(java.util.Comparator.comparingDouble(Guard::getX));
+            if (found.size() != 7) throw new IllegalStateException("expected 7 guards, found " + found.size());
+            String[] names = {VILLAGE_GUARD_LONG, "Hanne", "Ida", "Bruno", "Karl", "Mira", "Wanderer"};
+            for (int i = 0; i < 7; i++) found.get(i).setCustomName(Component.literal(names[i]));
+            var none = io.github.linusx1402.garrison.model.Membership.NONE;
+            var member = none.joined(home.id(), now);
+            // 0..2: village guards, members without an owner
+            for (int i = 0; i < 3; i++) {
+                Guard g = found.get(i);
+                io.github.linusx1402.garrison.ai.GuardDuties.set(g, g.getData(ModAttachments.GUARD_DUTY).withCommander(java.util.Optional.empty()).withMembership(member));
+            }
+            // 3: owned member of S, owned by the viewer, recruited from T
+            Guard owned = found.get(3);
+            io.github.linusx1402.garrison.ai.GuardDuties.set(owned, owned.getData(ModAttachments.GUARD_DUTY)
+                    .withCommander(java.util.Optional.of(sp.getUUID())).withMembership(member.withOrigin(java.util.Optional.of(far.id())))
+                    .withRole(io.github.linusx1402.garrison.model.GuardRole.AREA).withTerritoryId(java.util.Optional.of(watch.id())));
+            // 4: the viewer's personal guard (its origin is set late: an origin in S raises the recruit cost)
+            Guard mine = found.get(4);
+            io.github.linusx1402.garrison.ai.GuardDuties.set(mine, mine.getData(ModAttachments.GUARD_DUTY)
+                    .withCommander(java.util.Optional.of(sp.getUUID())).withMembership(none));
+            // 5: Alexandra's personal guard (she trusts the viewer)
+            Guard hers = found.get(5);
+            io.github.linusx1402.garrison.ai.GuardDuties.set(hers, hers.getData(ModAttachments.GUARD_DUTY)
+                    .withCommander(java.util.Optional.of(alexandra)).withMembership(none));
+            // 6: a stray
+            Guard stray = found.get(6);
+            io.github.linusx1402.garrison.ai.GuardDuties.set(stray, stray.getData(ModAttachments.GUARD_DUTY)
+                    .withCommander(java.util.Optional.empty()).withMembership(none));
+            // an unloaded owned member put straight on the roster
+            data.putRoster(new io.github.linusx1402.garrison.model.RosterEntry(UUID.nameUUIDFromBytes("uishots-unloaded-own".getBytes(StandardCharsets.UTF_8)),
+                    UNLOADED_OWN, java.util.Optional.of(sp.getUUID()), java.util.Optional.of(home.id()),
+                    io.github.linusx1402.garrison.model.GuardRole.AREA, java.util.Optional.of(watch.id()),
+                    net.minecraft.core.GlobalPos.of(sp.level().dimension(), board.offset(120, 0, 40)), now, now, false, false, java.util.Optional.of(far.id())));
+            LOG.info(P + "members {}, personal guards {}", data.members(home.id()).size(), data.personalGuards(sp.getUUID()).size());
+        }));
+        add("settle membership", 40, () -> {});
+
+        // ---- no rank ----
+        own3bState(mc, "reputation 200, 20 emeralds", 200, 20);
+        ordersScene(mc, "guard_orders_village_norank", "Hanne", null);
+        own3bState(mc, "reputation 100", 100, 20);
+        guardsScene(mc, "guards_village_recruit_norep", "Hanne");
+
+        // ---- the commander rank (permanent) ----
+        add("grant the rank", 10, () -> onServer(mc, server -> io.github.linusx1402.garrison.reputation.ReputationService.grantCommander(viewer(server, mc))));
+        own3bState(mc, "reputation 200, 20 emeralds", 200, 20);
+        guardsScene(mc, "guards_village_commander", "Hanne");
+        guardsScene(mc, "guards_village_longname", "Gr\u00fc\u00dfgott");
+        ordersScene(mc, "guard_orders_village_recruit", "Hanne", null);
+        own3bState(mc, "3 emeralds", 200, 3);
+        guardsScene(mc, "guards_village_recruit_noemeralds", "Hanne");
+        ordersScene(mc, "guard_orders_village_recruit_disabled", "Hanne", null);
+        own3bState(mc, "20 emeralds", 200, 20);
+        own3bCaps(mc, "personal cap = count", CAP_DEFAULT, CAP_COUNT);
+        guardsScene(mc, "guards_village_recruit_noslot", "Hanne");
+        own3bCaps(mc, "caps default", CAP_DEFAULT, CAP_DEFAULT);
+
+        // ---- the settlement cap ----
+        own3bCaps(mc, "settlement cap 2", 2, CAP_DEFAULT);
+        guardsScene(mc, "guards_overcap", null);
+        page(mc, "own3b_settlement_garrison_overcap", "settlement", null, () -> { scrollBy(mc, 80, -1); mouseAway(mc); }, 10);
+        own3bCaps(mc, "settlement cap = members", CAP_COUNT, CAP_DEFAULT);
+        guardsScene(mc, "guards_personal_movein_full", "Karl");
+        page(mc, "own3b_settlement_garrison_full", "settlement", null, () -> { scrollBy(mc, 80, -1); mouseAway(mc); }, 10);
+        own3bCaps(mc, "caps default", CAP_DEFAULT, CAP_DEFAULT);
+        guardsScene(mc, "guards_personal_movein", "Karl");
+        guardsScene(mc, "guards_owned_moveout", "Bruno");
+        own3bCaps(mc, "personal cap = count", CAP_DEFAULT, CAP_COUNT);
+        guardsScene(mc, "guards_owned_moveout_noslot", "Bruno");
+        own3bCaps(mc, "caps default", CAP_DEFAULT, CAP_DEFAULT);
+
+        // ---- other kinds, the list, the hub and the Settlement page ----
+        guardsScene(mc, "guards_trusted_personal", "Mira");
+        guardsScene(mc, "guards_stray", "Wanderer");
+        guardsScene(mc, "guards_unloaded_detail", "Ostmark");
+        guardsScene(mc, "guards_mixed", null);
+        page(mc, "own3b_settlement_garrison", "settlement", null, () -> mouseAway(mc), 10);
+        page(mc, "own3b_settlement_garrison_end", "settlement", null, () -> { scrollBy(mc, 80, -1); mouseAway(mc); }, 10);
+        page(mc, "own3b_board_hub", "home", null, () -> mouseAway(mc), 10);
+
+        // The personal guard now has an origin (S), for the Guard Orders screen.
+        add("origin of the personal guard", 10, () -> onServer(mc, server -> {
+            var sp = viewer(server, mc);
+            var home = GarrisonData.get(server).settlementAt(sp.level().dimension(), board).orElseThrow();
+            Guard karl = guardNamed(sp, board, "Karl");
+            var duty = karl.getData(ModAttachments.GUARD_DUTY);
+            io.github.linusx1402.garrison.ai.GuardDuties.set(karl, duty.withMembership(duty.membership().withOrigin(java.util.Optional.of(home.id()))));
+        }));
+        ordersScene(mc, "guard_orders_personal", "Karl", LANG + "guard.card.assign");
+        page(mc, "own3b_guard_release_page", "guards", () -> clickRowScrolling(mc, "Bruno"), () -> mouseAway(mc), 10, LANG + "guard.card.release");
+
+        // ---- help and config ----
+        String gettingHead = lang + "h.getting";
+        String guardsHead = lang + "h.guards";
+        page(mc, "own3b_board_help_getting", "help", null, () -> scrollHeadingToTop(mc, gettingHead), 10, gettingHead);
+        page(mc, "own3b_board_help_getting_end", "help", null, () -> scrollBy(mc, 80, -1), 10, gettingHead);
+        helpScreen(mc, "own3b_help_screen_getting", () -> scrollHeadingToTop(mc, gettingHead), new String[] {gettingHead});
+        helpScreen(mc, "own3b_help_screen_getting_end", () -> scrollBy(mc, 80, -1), new String[] {gettingHead});
+        page(mc, "own3b_board_help_guards", "help", null, () -> scrollHeadingToTop(mc, guardsHead), 10, guardsHead);
+        String gameplay = "guardvillagersgarrison.configuration.section.guardvillagersgarrison.synced.toml";
+        configScreen(mc, "own3b_config_guards", new String[] {gameplay, "guardvillagersgarrison.configuration.guards"});
+        configScreen(mc, "own3b_config_guards_end", new String[] {gameplay, "guardvillagersgarrison.configuration.guards"}, () -> scrollBy(mc, 40, -1));
+        add("restore caps", 10, () -> onServer(mc, server -> restoreCaps()));
     }
 
     private static void helpScreen(Minecraft mc, String shot, Runnable prep, String[] headings) {

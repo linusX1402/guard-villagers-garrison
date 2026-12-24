@@ -69,6 +69,14 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue ROSTER_STALE_DAYS;
     public static final ModConfigSpec.IntValue ROSTER_UPDATE_TICKS;
 
+    // Guard caps, recruiting and converting
+    public static final ModConfigSpec.IntValue SETTLEMENT_GUARD_CAP;
+    public static final ModConfigSpec.IntValue PERSONAL_GUARD_CAP;
+    public static final ModConfigSpec.DoubleValue RECRUIT_MIN_REPUTATION;
+    public static final ModConfigSpec.IntValue RECRUIT_BASE_COST;
+    public static final ModConfigSpec.IntValue RECRUIT_COST_STEP;
+    public static final ModConfigSpec.DoubleValue CONVERT_MIN_REPUTATION;
+
     // Village buildings (read when a server starts)
     public static final ModConfigSpec.IntValue COUNT_0;
     public static final ModConfigSpec.IntValue COUNT_1;
@@ -184,6 +192,24 @@ public final class GarrisonConfig {
                 .defineInRange("rosterStaleDays", 30, 1, 3650);
         ROSTER_UPDATE_TICKS = key(b, "rosterUpdateTicks").comment("Ticks between roster updates of a loaded guard (20 ticks = 1 second); changes to its orders are saved at once.")
                 .defineInRange("rosterUpdateTicks", 200, 20, 6000);
+        b.pop();
+
+        enter(b, "guards", "Guard caps, recruiting and converting");
+        SETTLEMENT_GUARD_CAP = key(b, "settlementGuardCap").comment("Most guards a settlement can have as members, owned or not.",
+                        "Guards already over the cap (after lowering it) stay; no new guard joins until the settlement is below it.")
+                .defineInRange("settlementGuardCap", 32, 0, 1024);
+        PERSONAL_GUARD_CAP = key(b, "personalGuardCap").comment("Most personal guards a player can own (owned guards that belong to no settlement).",
+                        "Guards already over the cap stay; the player gets no new personal guard until below it.")
+                .defineInRange("personalGuardCap", 8, 0, 256);
+        RECRUIT_MIN_REPUTATION = key(b, "recruitMinReputation").comment("Global reputation a player needs to recruit a village guard (no commander rank needed).")
+                .defineInRange("recruitMinReputation", 150.0, -10000.0, 10000.0);
+        RECRUIT_BASE_COST = key(b, "recruitBaseCost").comment("Emeralds the first village guard recruited from a settlement costs. Taken from the player's inventory.")
+                .defineInRange("recruitBaseCost", 8, 0, 2304);
+        RECRUIT_COST_STEP = key(b, "recruitCostStep").comment("Extra emeralds per guard the player already owns that was recruited from the same settlement.")
+                .defineInRange("recruitCostStep", 4, 0, 576);
+        CONVERT_MIN_REPUTATION = key(b, "convertMinReputation").comment("Global reputation a player needs to turn a villager into a guard (sneak and right-click it with a sword or crossbow).",
+                        "The player also needs a free personal guard slot. Creative players are checked too.")
+                .defineInRange("convertMinReputation", 200.0, -10000.0, 10000.0);
         b.pop();
 
         enter(b, "villageBuildings", "Garrison buildings in new villages (plains, desert, savanna, taiga, snowy; not zombie villages).",

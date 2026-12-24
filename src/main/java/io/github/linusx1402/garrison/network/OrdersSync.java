@@ -6,7 +6,6 @@ import java.util.Map;
 import java.util.UUID;
 import io.github.linusx1402.garrison.command.Authority;
 import io.github.linusx1402.garrison.data.GarrisonData;
-import io.github.linusx1402.garrison.rules.CommandKind;
 import net.minecraft.core.BlockPos;
 import org.jetbrains.annotations.Nullable;
 import tallestegg.guardvillagers.common.entities.Guard;
@@ -82,7 +81,7 @@ public final class OrdersSync {
                 }
                 BoardAccess access = BoardAccess.resolve(viewer, view.pos(), false);
                 if (access.refusal() != null || !access.settlement().id().equals(settlement)) continue;
-                GarrisonNetwork.send(viewer, new BoardViewPayload(view.pos(), SnapshotFactory.board(viewer, access.level(), access.settlement()), false));
+                GarrisonNetwork.send(viewer, new BoardViewPayload(view.pos(), SnapshotFactory.board(viewer, access.level(), access.settlement(), view.pos()), false));
             }
         }
         for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
@@ -97,7 +96,7 @@ public final class OrdersSync {
             boolean affected = view.guard() == guardId
                     || settlement != null && io.github.linusx1402.garrison.settlement.Memberships.actingSettlement(GarrisonData.get(server), guard)
                             .filter(s -> s.id().equals(settlement)).isPresent();
-            if (!affected || !Authority.mayCommand(viewer, guard, CommandKind.SIMPLE)) continue;
+            if (!affected || Authority.allowed(viewer, guard) == 0 && !io.github.linusx1402.garrison.command.Recruiting.offered(viewer, guard)) continue;
             GarrisonNetwork.send(viewer, new GuardOrdersViewPayload(SnapshotFactory.orders(viewer, guard), false));
         }
     }
@@ -129,7 +128,7 @@ public final class OrdersSync {
                 continue;
             }
             if (!(viewer.level().getEntity(view.guard()) instanceof Guard guard) || !guard.isAlive()) continue;
-            if (!Authority.mayCommand(viewer, guard, CommandKind.SIMPLE)) continue;
+            if (Authority.allowed(viewer, guard) == 0 && !io.github.linusx1402.garrison.command.Recruiting.offered(viewer, guard)) continue;
             GarrisonNetwork.send(viewer, new GuardOrdersViewPayload(SnapshotFactory.orders(viewer, guard), false));
         }
     }

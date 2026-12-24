@@ -13,8 +13,8 @@ import tallestegg.guardvillagers.common.entities.Guard;
 
 /**
  * Which settlement a guard belongs to (Phase 3 "Model"). Membership is explicit and saved on the guard; where the guard
- * stands decides nothing about it. The only position lookup left for a guard is {@link #actingSettlement}, and only for a
- * guard that is no member: it says where that guard may join, never what it belongs to.
+ * stands decides nothing about it; no guard position is looked up here. A guard becomes a member when it is born in a
+ * village, when its owner moves it in at a board, and when a released guard goes back to its origin.
  */
 public final class Memberships {
     private Memberships() {}
@@ -35,15 +35,11 @@ public final class Memberships {
     }
 
     /**
-     * The settlement the guard acts for: its member settlement if it is a member. Otherwise the join candidate, the
-     * settlement at the guard's position. This is the only place where a guard's position is looked up; it decides where
-     * a non-member may join, never what it belongs to. Interim until M3b-S3 (explicit move in/out and caps).
+     * The settlement the guard acts for: its member settlement, else empty. No position is looked up: a non-member acts
+     * for no settlement until its owner moves it in at a board (M3b-S3 ended the interim "join where it stands").
      */
     public static Optional<Settlement> actingSettlement(GarrisonData data, Guard guard) {
-        GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
-        Optional<Settlement> member = settlementOf(data, duty);
-        if (member.isPresent()) return member;
-        return data.settlementAt(guard.level().dimension(), guard.blockPosition());
+        return settlementOf(data, guard.getData(ModAttachments.GUARD_DUTY));
     }
 
     /** The duty as a member of {@code settlement} since {@code now}; clears the pending flag and keeps the origin. */

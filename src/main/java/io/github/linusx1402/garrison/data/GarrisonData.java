@@ -298,6 +298,11 @@ public final class GarrisonData extends SavedData {
         return roster.owned(owner);
     }
 
+    /** The player's owned guards on the roster (personal and owned members) that were recruited from {@code settlement}. */
+    public int ownedFrom(UUID owner, UUID settlement) {
+        return roster.ownedFrom(owner, settlement);
+    }
+
     public Optional<RosterEntry> rosterEntry(UUID guard) {
         return roster.get(guard);
     }

@@ -302,6 +302,25 @@ class CodecTest {
         roundTrip(RosterEntry.CODEC, new RosterEntry(B, "", Optional.of(A), Optional.empty(), GuardRole.HOME,
                 Optional.empty(), pos, 0L, 0L, false, false));
         roundTrip(RosterEntry.LENIENT_LIST, List.of(full));
+        RosterEntry recruited = new RosterEntry(B, "", Optional.of(A), Optional.empty(), GuardRole.STAY,
+                Optional.empty(), pos, 5L, 0L, false, false, Optional.of(A));
+        roundTrip(RosterEntry.CODEC, recruited);
+        assertEquals(Optional.of(A), recruited.withSeen(pos, 9L).origin(), "a new sighting keeps the origin");
+        assertEquals(Optional.of(A), recruited.withoutSettlement().origin(), "leaving a settlement keeps the origin");
+    }
+
+    @Test
+    void rosterEntryWithoutOriginDecodes() {
+        GlobalPos pos = GlobalPos.of(Level.OVERWORLD, new BlockPos(1, 2, 3));
+        var json = new com.google.gson.JsonObject();
+        json.add("guard", net.minecraft.core.UUIDUtil.CODEC.encodeStart(JsonOps.INSTANCE, A).getOrThrow());
+        json.add("last_pos", GlobalPos.CODEC.encodeStart(JsonOps.INSTANCE, pos).getOrThrow());
+        json.add("owner", net.minecraft.core.UUIDUtil.CODEC.encodeStart(JsonOps.INSTANCE, B).getOrThrow());
+        assertEquals(Optional.empty(), RosterEntry.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow().origin(), "saves from before M3b-S2");
+        json.addProperty("origin", "not-a-uuid");
+        RosterEntry broken = RosterEntry.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(Optional.empty(), broken.origin(), "a malformed origin falls back to none");
+        assertEquals(Optional.of(B), broken.owner(), "and the rest is kept");
     }
 
     @Test

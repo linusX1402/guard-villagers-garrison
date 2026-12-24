@@ -2,6 +2,8 @@ package io.github.linusx1402.garrison.network;
 
 import io.github.linusx1402.garrison.ai.DutyState;
 import io.github.linusx1402.garrison.command.Authority;
+import io.github.linusx1402.garrison.command.Moving;
+import net.minecraft.core.BlockPos;
 import io.github.linusx1402.garrison.command.TerritoryService;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.BlockedSpot;
@@ -17,7 +19,9 @@ import io.github.linusx1402.garrison.reputation.ReputationService;
 import io.github.linusx1402.garrison.model.RosterEntry;
 import io.github.linusx1402.garrison.settlement.Memberships;
 import io.github.linusx1402.garrison.settlement.RosterLookup;
-import io.github.linusx1402.garrison.rules.CommandKind;
+import io.github.linusx1402.garrison.rules.CommandPolicy;
+import io.github.linusx1402.garrison.rules.SettlementCaps;
+import io.github.linusx1402.garrison.settlement.Caps;
 import io.github.linusx1402.garrison.rules.Footing;
 import java.util.Collection;
 import java.util.HashMap;
@@ -42,15 +46,21 @@ import tallestegg.guardvillagers.common.entities.Guard;
 public final class SnapshotFactory {
     private SnapshotFactory() {}
 
+    /** The board snapshot with the settlement's centre standing in for the board's position (tests). */
     public static BoardSnapshot board(ServerPlayer player, ServerLevel level, Settlement settlement) {
+        return board(player, level, settlement, settlement.center());
+    }
+
+    /** {@code boardPos}: where the board stands; the Move in card measures "near the board" from it. */
+    public static BoardSnapshot board(ServerPlayer player, ServerLevel level, Settlement settlement, BlockPos boardPos) {
         MinecraftServer server = level.getServer();
         GarrisonData data = GarrisonData.get(server);
         ItemStack orders = TerritoryService.findOrders(player);
         Optional<UUID> active = orders.isEmpty() ? Optional.empty()
                 : Optional.ofNullable(orders.get(ModDataComponents.ACTIVE_TERRITORY.get()));
         List<Guard> listed = listedGuards(player, level, data, settlement);
-        List<GuardEntry> guards = listed.stream().map(g -> entry(player, g, data)).toList();
-        MembersInfo members = members(server, level, data, settlement, listed.size());
+        List<GuardEntry> guards = listed.stream().map(g -> entry(player, g, data, Moving.offer(player, g, level, boardPos, settlement))).toList();
+        MembersInfo members = members(server, level, data, settlement, listed.size(), player.getUUID());
         return new BoardSnapshot(ReputationService.progress(player), settlement.id(), settlement.kind(), settlement.center(),
                 territories(player, data, data.territoriesOf(settlement.id()), stuckMarks(listed)), !orders.isEmpty(), active,
                 guards, trusted(server, data, player.getUUID()),
@@ -63,15 +73,17 @@ public final class SnapshotFactory {
      * in the board's level (unloaded, or loaded in another dimension, where orders do not reach). Newest {@code lastSeen}
      * first, then name; cut so that loaded plus unloaded rows stay within {@link NetLimits#LISTED_GUARDS}.
      */
-    static MembersInfo members(MinecraftServer server, ServerLevel level, GarrisonData data, Settlement settlement, int loadedRows) {
+    static MembersInfo members(MinecraftServer server, ServerLevel level, GarrisonData data, Settlement settlement, int loadedRows,
+                               UUID viewer) {
         List<RosterEntry> all = data.members(settlement.id());
         List<RosterRow> unloaded = all.stream()
                 .filter(e -> RosterLookup.loaded(server, e).filter(g -> g.level() == level).isEmpty())
                 .sorted(Comparator.comparingLong(RosterEntry::lastSeen).reversed().thenComparing(RosterEntry::name).thenComparing(RosterEntry::guard))
                 .limit(Math.max(0, NetLimits.LISTED_GUARDS - loadedRows))
-                .map(e -> RosterRow.of(e, e.owner().map(o -> nameOf(server, data, o)).orElse("")))
+                .map(e -> RosterRow.of(e, e.owner().map(o -> nameOf(server, data, o)).orElse(""), e.owner().filter(viewer::equals).isPresent()))
                 .toList();
-        return new MembersInfo(unloaded, all.size());
+        return new MembersInfo(unloaded, all.size(), SettlementCaps.capFor(settlement),
+                new MembersInfo.Personal(Caps.personal(data, viewer), SettlementCaps.personalCap()));
     }
 
     public static GuardOrdersSnapshot orders(ServerPlayer player, Guard guard) {
@@ -104,18 +116,32 @@ public final class SnapshotFactory {
     }
 
     /**
-     * A guard the board of {@code settlement} may act on: a member of the settlement, wherever it stands, or one of the
-     * viewer's own guards nearby. Where a guard stands does not make it a member.
+     * A guard the board of {@code settlement} may act on: a member of the settlement, wherever it stands, or a guard
+     * within {@link NetLimits#ORDERS_REACH} of the viewer that the viewer may give at least one order to and that is no
+     * member of another settlement (the viewer's own guards, and personal guards of players who trust the viewer), or a
+     * stray within that distance (read-only: it takes no orders).
+     * Where a guard stands does not make it a member.
      */
     public static boolean listedOnBoard(ServerPlayer player, Settlement settlement, Guard guard) {
         if (Memberships.isMemberOf(guard.getData(ModAttachments.GUARD_DUTY), settlement.id())) return true;
-        return isOwn(player, guard) && player.distanceTo(guard) <= NetLimits.ORDERS_REACH;
+        return player.distanceTo(guard) <= NetLimits.ORDERS_REACH && nearbyListable(player, settlement, guard);
     }
 
     // ---- parts ----------------------------------------------------------------------------------------------
 
+    /** Owned by the viewer (stored owner only; a leader owns nothing). */
     private static boolean isOwn(ServerPlayer player, Guard guard) {
-        return Authority.effectiveCommander(guard).filter(player.getUUID()::equals).isPresent();
+        return guard.getData(ModAttachments.GUARD_DUTY).owner().filter(player.getUUID()::equals).isPresent();
+    }
+
+    /** A non-member guard the viewer may order: listed when it stands near the viewer. */
+    private static boolean nearbyListable(ServerPlayer player, Settlement settlement, Guard guard) {
+        GarrisonData data = GarrisonData.get(player.level().getServer());
+        boolean otherMember = Memberships.settlementOf(data, guard.getData(ModAttachments.GUARD_DUTY))
+                .filter(s -> !s.id().equals(settlement.id())).isPresent();
+        if (otherMember) return false;
+        // A stray near the viewer is listed read-only: it belongs to no one and takes no orders.
+        return Authority.allowed(player, guard) != 0 || Authority.kindOf(data, guard.getData(ModAttachments.GUARD_DUTY)) == GuardKind.STRAY;
     }
 
     private static List<TerritoryEntry> territories(ServerPlayer player, GarrisonData data, Collection<Territory> found,
@@ -177,26 +203,46 @@ public final class SnapshotFactory {
         }
         AABB near = player.getBoundingBox().inflate(NetLimits.ORDERS_REACH);
         for (Guard g : level.getEntitiesOfClass(Guard.class, near, Guard::isAlive)) {
-            if (isOwn(player, g)) found.putIfAbsent(g.getId(), g);
+            if (found.containsKey(g.getId()) || player.distanceTo(g) > NetLimits.ORDERS_REACH) continue;
+            if (nearbyListable(player, settlement, g)) found.put(g.getId(), g);
         }
         return found.values().stream()
                 .sorted(Comparator.comparing((Guard g) -> !isOwn(player, g))
+                        .thenComparing(g -> Authority.kindOf(data, g.getData(ModAttachments.GUARD_DUTY)) == GuardKind.STRAY)
                         .thenComparingDouble(g -> g.distanceToSqr(settlement.center().getX(), settlement.center().getY(), settlement.center().getZ())))
                 .limit(NetLimits.LISTED_GUARDS)
                 .toList();
     }
 
     static GuardEntry entry(ServerPlayer player, Guard guard, GarrisonData data) {
+        return entry(player, guard, data, GuardStatus.MoveOffer.NONE);
+    }
+
+    /** {@code move}: the board's Move in / Move out card (board snapshots only; the Guard Orders view has none). */
+    static GuardEntry entry(ServerPlayer player, Guard guard, GarrisonData data, GuardStatus.MoveOffer move) {
         GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
-        Optional<UUID> commander = Authority.effectiveCommander(guard);
-        GuardEntry.Relation relation = commander.isEmpty() ? GuardEntry.Relation.UNCLAIMED
-                : commander.get().equals(player.getUUID()) ? GuardEntry.Relation.OWN : GuardEntry.Relation.OTHER;
+        Optional<UUID> owner = duty.owner();
+        GuardEntry.Relation relation = owner.isEmpty() ? GuardEntry.Relation.UNCLAIMED
+                : owner.get().equals(player.getUUID()) ? GuardEntry.Relation.OWN : GuardEntry.Relation.OTHER;
         String name = guard.hasCustomName() ? cut(guard.getCustomName().getString()) : "";
+        int orders = Authority.allowed(player, guard);
         return new GuardEntry(guard.getId(), name, duty.role(), duty.territoryId(),
-                commander.map(c -> nameOf(player.level().getServer(), data, c)).orElse(""),
+                owner.map(c -> nameOf(player.level().getServer(), data, c)).orElse(""),
                 guard.getHealth(), guard.getMaxHealth(), relation,
-                Authority.mayCommand(player, guard, CommandKind.SIMPLE), Authority.mayCommand(player, guard, CommandKind.FULL),
-                DutyState.of(guard).isAway(), GuardEquipment.of(guard), duty.routeId(), new GuardStatus(DutyState.of(guard).isStuck(), GuardKind.of(duty)));
+                (orders & CommandPolicy.SIMPLE_ORDERS) != 0, (orders & CommandPolicy.FULL_ORDERS) != 0,
+                DutyState.of(guard).isAway(), GuardEquipment.of(guard), duty.routeId(),
+                new GuardStatus(DutyState.of(guard).isStuck(), Authority.kindOf(data, duty), orders,
+                        io.github.linusx1402.garrison.command.Recruiting.offer(player, guard), move,
+                        ownership(player, data, duty)));
+    }
+
+    /** Owner (the stored one), member settlement and origin of a guard, for the viewer. Names only, never ids. */
+    static GuardStatus.Ownership ownership(ServerPlayer player, GarrisonData data, GuardDuty duty) {
+        Optional<UUID> owner = duty.owner();
+        String settlement = Memberships.settlementOf(data, duty).map(s -> cut(data.name(s.id()))).orElse("");
+        String origin = duty.membership().origin().flatMap(data::settlement).map(s -> cut(data.name(s.id()))).orElse("");
+        return new GuardStatus.Ownership(owner.map(o -> nameOf(player.level().getServer(), data, o)).orElse(""),
+                owner.filter(player.getUUID()::equals).isPresent(), settlement, origin);
     }
 
     private static List<TrustEntry> trusted(MinecraftServer server, GarrisonData data, UUID owner) {

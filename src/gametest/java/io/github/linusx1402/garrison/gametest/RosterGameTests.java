@@ -155,6 +155,12 @@ public final class RosterGameTests {
         return guard.getData(ModAttachments.GUARD_DUTY);
     }
 
+    /** Makes {@code player} the guard's owner, as recruiting will (M3b-S1: orders no longer claim a guard). */
+    private static Guard own(ServerPlayer player, Guard guard) {
+        GuardDuties.set(guard, duty(guard).withCommander(Optional.of(player.getUUID())));
+        return guard;
+    }
+
     /** A claimed guard is listed at once with its order; an unclaimed one is on no roster; an order updates at once. */
     private static void claimAndOrder(Arena a) {
         BlockPos at = a.ground(4, 0);
@@ -163,7 +169,7 @@ public final class RosterGameTests {
         ServerPlayer player = a.rankedPlayer(at);
 
         a.check(a.data().rosterEntry(claimed.getUUID()).isEmpty(), "an unclaimed guard starts on no roster");
-        a.check(GuardOrders.stay(player, claimed).success(), "the ranked player may claim the guard");
+        a.check(GuardOrders.stay(player, own(player, claimed)).success(), "the owner orders the guard (M3b-S1: orders no longer claim, so it is owned first, as a recruit is)");
         List<RosterEntry> personal = a.data().personalGuards(player.getUUID());
         a.check(personal.size() == 1 && personal.getFirst().guard().equals(claimed.getUUID()),
                 "the claimed guard is a personal guard right after the order: " + personal);
@@ -197,7 +203,7 @@ public final class RosterGameTests {
         BlockPos at = a.ground(4, 4);
         Guard guard = a.guard(at, true);
         ServerPlayer player = a.rankedPlayer(at);
-        a.check(GuardOrders.stay(player, guard).success(), "claimed");
+        a.check(GuardOrders.stay(player, own(player, guard)).success(), "owned and ordered");
         BlockPos moved = a.ground(12, 4);
         guard.setPos(moved.getX() + 0.5, moved.getY(), moved.getZ() + 0.5);
         GlobalPos expected = GlobalPos.of(a.level.dimension(), guard.blockPosition());
@@ -216,7 +222,7 @@ public final class RosterGameTests {
         BlockPos at = a.ground(4, -4);
         Guard guard = a.guard(at, true);
         ServerPlayer player = a.rankedPlayer(at);
-        a.check(GuardOrders.stay(player, guard).success(), "claimed");
+        a.check(GuardOrders.stay(player, own(player, guard)).success(), "owned and ordered");
         a.check(a.data().rosterEntry(guard.getUUID()).isPresent(), "listed");
         guard.kill(a.level);
         a.check(a.data().rosterEntry(guard.getUUID()).isEmpty(), "removed on death at once");
@@ -233,7 +239,7 @@ public final class RosterGameTests {
         Guard gone = a.guard(at, true);
         Guard stays = a.guard(a.ground(-10, 0), true);
         ServerPlayer player = a.rankedPlayer(at);
-        a.check(GuardOrders.stay(player, gone).success() && GuardOrders.stay(player, stays).success(), "both claimed");
+        a.check(GuardOrders.stay(player, own(player, gone)).success() && GuardOrders.stay(player, own(player, stays)).success(), "both owned and ordered");
         BlockPos moved = a.ground(-6, 6);
         gone.setPos(moved.getX() + 0.5, moved.getY(), moved.getZ() + 0.5);
         GlobalPos last = GlobalPos.of(a.level.dimension(), gone.blockPosition());

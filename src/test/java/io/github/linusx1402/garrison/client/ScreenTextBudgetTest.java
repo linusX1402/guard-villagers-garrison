@@ -117,7 +117,7 @@ class ScreenTextBudgetTest {
             String key = e.getKey();
             if (!key.matches(SCREEN + "board\\.menu\\.(standing|guards|territories|trust|settlement|help)(\\.desc)?")) continue;
             String text = e.getValue().getAsString();
-            if (key.endsWith(".desc")) {
+            if (key.endsWith(".desc") || key.contains(".guard.recruit.")) {
                 for (String word : text.split("\\s+")) if (width(word) > CARD_TEXT_COLUMN) bad.add(key + ": " + word);
                 if (text.length() * 11 / 2 > CARD_DESC_MAX_PX) bad.add(key + " needs more than two lines");
             } else if (width(text) > CARD_TEXT_COLUMN) {
@@ -135,9 +135,9 @@ class ScreenTextBudgetTest {
         List<String> bad = new ArrayList<>();
         for (var e : lang().entrySet()) {
             String key = e.getKey();
-            if (!key.matches(SCREEN + "guard\\.card\\.(follow|stop|stay|home|assign|rename|release)(\\.desc)?")) continue;
+            if (!key.matches(SCREEN + "guard\\.(card\\.(follow|stop|stay|home|assign|rename|release|recruit|move_in|move_out)(\\.desc)?|recruit\\.(no_reputation|no_slot|no_emeralds)|move\\.(full|no_slot|too_far))")) continue;
             String text = e.getValue().getAsString();
-            if (key.endsWith(".desc")) {
+            if (key.endsWith(".desc") || key.contains(".guard.recruit.") || key.contains(".guard.move.")) {
                 for (String word : text.split("\\s+")) if (width(word) > column) bad.add(key + ": " + word);
                 if (text.length() * 11 / 2 > descMax) bad.add(key + " needs more than two lines");
             } else if (width(text) > column) {
@@ -157,7 +157,7 @@ class ScreenTextBudgetTest {
         List<String> bad = new ArrayList<>();
         for (var e : lang().entrySet()) {
             String key = e.getKey();
-            if (!key.matches(SCREEN + "guard\\.(row_kind\\.(village|owned|personal|stray)|not_loaded|row_last_duty|row_stuck)")) continue;
+            if (!key.matches(SCREEN + "guard\\.(row_kind\\.(village|owned|owned_you|personal|personal_you|stray)|not_loaded|row_last_duty|row_stuck)")) continue;
             String text = e.getValue().getAsString();
             String fixed = text.contains("%s") ? text.substring(0, text.indexOf("%s")) : text;
             // The fixed words never get cut; only the owner name after them may be.
@@ -165,7 +165,7 @@ class ScreenTextBudgetTest {
             if (need > rowText) bad.add(key + " = " + text);
         }
         assertTrue(bad.isEmpty(), "row texts whose fixed words leave no room: " + bad);
-        for (String key : List.of("last_seen", "last_duty", "dimension.the_nether", "seen_dimension", "unloaded_hint", "stuck_when_seen", "owner", "kind", "kind.village", "kind.settlement", "kind.personal", "kind.stray")) {
+        for (String key : List.of("last_seen", "last_duty", "dimension.the_nether", "seen_dimension", "unloaded_hint", "stuck_when_seen", "owner", "owner_you", "settlement", "origin", "kind", "kind.village", "kind.settlement", "kind.personal", "kind.stray")) {
             for (String word : lang().get(SCREEN + "guard." + key).getAsString().split("\\s+")) {
                 assertTrue(width(word) <= DETAIL_COLUMN, "guard." + key + ": " + word);
             }
@@ -229,6 +229,18 @@ class ScreenTextBudgetTest {
         String found = lang.get(SCREEN + "board.prompt.found").getAsString();
         if (width(found) + PAD > content) bad.add("board.prompt.found");
         assertTrue(bad.isEmpty(), "prompt buttons wider than the content: " + bad);
+    }
+
+    /** The Garrison card on the Settlement page (inset in the smallest 284 px content): no word is wider than the inset. */
+    @Test
+    void garrisonCardWordsFitTheInset() throws Exception {
+        final int inset = 284 - 8;
+        List<String> bad = new ArrayList<>();
+        for (var e : lang().entrySet()) {
+            if (!e.getKey().startsWith(SCREEN + "board.garrison_card.")) continue;
+            for (String word : e.getValue().getAsString().split("\\s+")) if (width(word) > inset) bad.add(e.getKey() + ": " + word);
+        }
+        assertTrue(bad.isEmpty(), "garrison card words wider than the inset: " + bad);
     }
 
     /** The Settlement page's dissolve buttons each fit a row of their own at the smallest panel (284 px). */

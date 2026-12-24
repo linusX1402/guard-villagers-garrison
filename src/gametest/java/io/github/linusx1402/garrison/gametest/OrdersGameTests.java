@@ -158,11 +158,11 @@ public final class OrdersGameTests {
 
     private enum Owner { OWN, UNCLAIMED, OTHER, OTHER_TRUSTS }
 
-    /** The permission table from the plan, written out independently of CommandPolicy. */
+    /** The permission table (M3b-S1: an unclaimed guard here is a stray, which takes no orders), written out independently of CommandPolicy. */
     private static boolean expected(Owner owner, boolean rank, CommandKind kind) {
         return switch (owner) {
             case OWN -> rank || kind == CommandKind.SIMPLE;
-            case UNCLAIMED -> rank;
+            case UNCLAIMED -> false;
             case OTHER -> false;
             case OTHER_TRUSTS -> rank;
         };
@@ -234,16 +234,13 @@ public final class OrdersGameTests {
         helper.succeed();
     }
 
+    /** M3b-S1: no order claims a guard. A ranked player's orders to an unclaimed guard (a stray) are refused and claim nothing. */
     private static void claimRules(GameTestHelper helper) {
         ServerPlayer ranked = player(helper, true);
         Guard free = guard(helper);
-        expect(helper, GuardOrders.follow(ranked, free).success(), "ranked follows unclaimed");
-        expect(helper, duty(free).commander().isEmpty() && duty(free).leader().isPresent(), "follow does not claim");
-        expect(helper, GuardOrders.stay(ranked, free).success() && duty(free).commander().equals(Optional.of(ranked.getUUID())),
-                "stay claims an unclaimed guard");
-        Guard homeFree = guard(helper);
-        expect(helper, GuardOrders.setHome(ranked, homeFree).success()
-                && duty(homeFree).commander().equals(Optional.of(ranked.getUUID())), "set home claims");
+        expect(helper, refusedWith(GuardOrders.follow(ranked, free), "stray") && !free.isFollowing(), "a stray does not follow orders");
+        expect(helper, refusedWith(GuardOrders.stay(ranked, free), "stray") && duty(free).commander().isEmpty(), "stay claims nothing");
+        expect(helper, refusedWith(GuardOrders.setHome(ranked, free), "stray") && duty(free).equals(GuardDuty.UNASSIGNED), "set home claims nothing");
         // A trusted rank on another player's guard does not take it over.
         ServerPlayer boss = player(helper, true);
         data(helper).updateStanding(boss.getUUID(), s -> s.withTrusted(ranked.getUUID(), true));
@@ -264,10 +261,12 @@ public final class OrdersGameTests {
                 List.of(area()), List.of(new Post(post, BlockPos.ZERO)), List.of());
         data.putTerritory(territory);
 
-        Guard guard = guard(helper);
+        // M3b-S3: only members are assigned; the owner's own guard is an owned member of the settlement.
+        GuardDuty member = GuardDuty.UNASSIGNED.withMembership(io.github.linusx1402.garrison.model.Membership.NONE.joined(settlement.id(), 1L));
+        Guard guard = guard(helper, member.withCommander(Optional.of(owner.getUUID())));
         expect(helper, GuardOrders.assign(owner, guard, territory.id(), GuardRole.AREA, Optional.empty()).success(), "owner assigns area");
         expect(helper, duty(guard).role() == GuardRole.AREA && duty(guard).territoryId().equals(Optional.of(territory.id()))
-                && duty(guard).commander().equals(Optional.of(owner.getUUID())), "assign records territory and claims");
+                && duty(guard).commander().equals(Optional.of(owner.getUUID())), "assign records territory, the owner stays");
         expectDenied(helper, GuardOrders.assign(owner, guard, territory.id(), GuardRole.POST, Optional.of(UUID.randomUUID())), "post of another territory");
         expectDenied(helper, GuardOrders.assign(owner, guard, territory.id(), GuardRole.POST, Optional.empty()), "post role without post");
         expectDenied(helper, GuardOrders.assign(owner, guard, territory.id(), GuardRole.AREA, Optional.of(post)), "post given for area role");
@@ -280,10 +279,10 @@ public final class OrdersGameTests {
         expect(helper, GuardOrders.assign(owner, guard, territory.id(), GuardRole.POST, Optional.of(post)).success()
                 && duty(guard).postId().equals(Optional.of(post)), "post assignment");
 
-        // A ranked stranger may not edit the owner's territory, even with an unclaimed guard.
-        Guard free = guard(helper);
+        // A ranked stranger may not edit the owner's territory, even with their own guard.
+        Guard free = guard(helper, member.withCommander(Optional.of(stranger.getUUID())));
         expectDenied(helper, GuardOrders.assign(stranger, free, territory.id(), GuardRole.AREA, Optional.empty()), "territory not editable");
-        expect(helper, duty(free).equals(GuardDuty.UNASSIGNED), "guard untouched after refused assign");
+        expect(helper, duty(free).equals(member.withCommander(Optional.of(stranger.getUUID()))), "guard untouched after refused assign");
         data.updateStanding(owner.getUUID(), s -> s.withTrusted(stranger.getUUID(), true));
         expect(helper, GuardOrders.assign(stranger, free, territory.id(), GuardRole.AREA, Optional.empty()).success(), "trusted editor assigns");
         // Own territory, but a guard whose commander does not trust them.
@@ -316,14 +315,16 @@ public final class OrdersGameTests {
         ServerPlayer owner = player(helper, true);
         Settlement settlement = settlementAt(helper);
         UUID post = UUID.randomUUID();
-        Guard guard = guard(helper);
+        // M3b-S3: only members are assigned, so the owner's own guard is an owned member of the settlement.
+        GuardDuty owned = commandedBy(owner).withMembership(io.github.linusx1402.garrison.model.Membership.NONE.joined(settlement.id(), 1L));
+        Guard guard = guard(helper, owned);
 
         Territory empty = Territory.create(UUID.randomUUID(), "Empty", settlement.id(), owner.getUUID());
         data.putTerritory(empty);
         expect(helper, refusedWith(GuardOrders.assign(owner, guard, empty.id(), GuardRole.AREA, Optional.empty()), "nothing_area"), "area without areas");
         expect(helper, refusedWith(GuardOrders.assign(owner, guard, empty.id(), GuardRole.POST, Optional.of(post)), "nothing_post"), "post without posts");
         expect(helper, refusedWith(GuardOrders.assign(owner, guard, empty.id(), GuardRole.PATROL, Optional.empty()), "nothing_patrol"), "patrol without routes");
-        expect(helper, duty(guard).equals(GuardDuty.UNASSIGNED), "refused assignments leave the guard untouched");
+        expect(helper, duty(guard).equals(owned), "refused assignments leave the guard untouched");
 
         // A one-point route is not a patrol.
         var shortRoute = new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "Short", List.of(BlockPos.ZERO));

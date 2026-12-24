@@ -10,6 +10,7 @@ import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.model.Tombstone;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.rules.LeashMath;
+import io.github.linusx1402.garrison.settlement.Caps;
 import io.github.linusx1402.garrison.settlement.Memberships;
 import io.github.linusx1402.garrison.settlement.SettlementDetector;
 import com.mojang.logging.LogUtils;
@@ -200,6 +201,12 @@ public final class DutyState {
         if (duty.role() == GuardRole.UNASSIGNED && (first || due(guard, SEARCH_INTERVAL))) {
             duty = adoptSettlement(guard, duty, level, data);
         }
+        // A village guard cannot follow (a legacy follow, or one started through the base route): it stops and keeps
+        // its home, without a message.
+        if ((guard.isFollowing() || duty.leader().isPresent()) && duty.owner().isEmpty() && Memberships.isMember(data, duty)) {
+            GuardOrders.endVillageFollow(guard);
+            duty = guard.getData(ModAttachments.GUARD_DUTY);
+        }
 
         // A dropped lead or a dismount (boat, minecart, any vehicle) may have left the guard far away: check the away rule.
         boolean leashed = guard.isLeashed();
@@ -283,11 +290,14 @@ public final class DutyState {
     /**
      * A worldgen village guard whose village was not registered when it spawned: once the village is found (the usual
      * detection rules: autoDetectVillages, dissolved marks, the no-village cache) it joins it and, while it has no duty,
-     * gets a home at its centre. Until then it is a stray.
+     * gets a home at its centre. Until then it is a stray. It joins whatever kind of settlement holds the spot (a village,
+     * or a board settlement there), and only while that settlement is below its cap; a full one leaves it pending, and it
+     * tries again on the next search.
      */
-    private static GuardDuty resolvePendingVillage(Guard guard, GuardDuty duty, ServerLevel level) {
+    public static GuardDuty resolvePendingVillage(Guard guard, GuardDuty duty, ServerLevel level) {
         Optional<Settlement> found = SettlementDetector.findOrRegister(level, guard.blockPosition());
         if (found.isEmpty()) return duty;
+        if (!Caps.settlementRoom(GarrisonData.get(level.getServer()), found.get())) return duty;
         GuardDuty next = Memberships.joined(duty, found.get().id(), Rosters.now(level.getServer()));
         if (next.role() == GuardRole.UNASSIGNED) next = next.withRole(GuardRole.HOME).withHome(Optional.of(centre(found.get())));
         GuardDuties.set(guard, next);
