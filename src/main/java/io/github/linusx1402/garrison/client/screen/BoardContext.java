@@ -25,6 +25,10 @@ final class BoardContext {
     boolean confirmDelete;
     /** The post or route whose name is being edited in the Territories list, its text, and the route waiting for a delete confirmation. */
     UUID renaming;
+    /** The marked place whose row is expanded in the Territories details (one at a time). */
+    UUID expandedPlace;
+    /** Marked-place groups ("areas", "posts", "routes") the viewer folded; all open at first. */
+    final java.util.Set<String> markedClosed = new java.util.HashSet<>();
     String renameEntry = "";
     UUID confirmRoute;
     /** The help page's open sections, by key ({@code BoardHelpPage.RANK} ...). All folded at first. */

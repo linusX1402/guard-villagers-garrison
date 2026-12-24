@@ -111,7 +111,7 @@ public final class TerritoryService {
             GuardOrders.Result shape = checkShape(player, level, settlement, area);
             if (!shape.success()) return shape;
             List<AreaEntry> areas = new ArrayList<>(territory.areas());
-            areas.add(new AreaEntry(UUID.randomUUID(), area));
+            areas.add(new AreaEntry(UUID.randomUUID(), area, territory.defaultName(Territory.AREA_PREFIX)));
             GarrisonData.get(level.getServer()).putTerritory(territory.withAreas(areas));
             return GuardOrders.Result.OK;
         });
@@ -126,13 +126,31 @@ public final class TerritoryService {
         });
     }
 
+    /** Same rules as post and route names: cleaned, 1 to 32 characters, unique among the territory's areas, posts and routes. */
+    public static GuardOrders.Result renameArea(ServerPlayer player, UUID territoryId, UUID areaId, String rawName) {
+        return edit(player, territoryId, (level, settlement, territory) -> {
+            String name = cleanName(rawName);
+            if (name == null) return refuse("bad_name");
+            if (territory.nameTaken(name, areaId)) return refuse("duplicate_name");
+            List<AreaEntry> areas = new ArrayList<>(territory.areas());
+            for (int i = 0; i < areas.size(); i++) {
+                if (areas.get(i).id().equals(areaId)) {
+                    areas.set(i, areas.get(i).withName(name));
+                    GarrisonData.get(level.getServer()).putTerritory(territory.withAreas(areas));
+                    return GuardOrders.Result.OK;
+                }
+            }
+            return refuse("unknown_area");
+        });
+    }
+
     /** A blank name becomes the stored default, the lowest "Post n" this territory does not use; the default is data, not a translation. */
     public static GuardOrders.Result addPost(ServerPlayer player, UUID territoryId, BlockPos pos, String rawName) {
         return edit(player, territoryId, (level, settlement, territory) -> {
             if (territory.posts().size() >= Limits.POSTS_PER_TERRITORY) return refuse("limit_posts");
-            String name = isBlank(rawName) ? Names.lowestFreeShown("Post", java.util.stream.Stream.concat(territory.posts().stream().map(Post::name), territory.routes().stream().map(PatrolRoute::name)).toList()) : cleanName(rawName);
+            String name = isBlank(rawName) ? territory.defaultName(Territory.POST_PREFIX) : cleanName(rawName);
             if (name == null) return refuse("bad_name");
-            if (nameTaken(territory, name, null)) return refuse("duplicate_name");
+            if (territory.nameTaken(name, null)) return refuse("duplicate_name");
             GuardOrders.Result spot = checkSpot(player, level, settlement, pos);
             if (!spot.success()) return spot;
             if (territory.posts().stream().anyMatch(p -> p.pos().equals(pos))) return refuse("duplicate_spot");
@@ -147,7 +165,7 @@ public final class TerritoryService {
         return edit(player, territoryId, (level, settlement, territory) -> {
             String name = cleanName(rawName);
             if (name == null) return refuse("bad_name");
-            if (nameTaken(territory, name, postId)) return refuse("duplicate_name");
+            if (territory.nameTaken(name, postId)) return refuse("duplicate_name");
             List<Post> posts = new ArrayList<>(territory.posts());
             for (int i = 0; i < posts.size(); i++) {
                 if (posts.get(i).id().equals(postId)) {
@@ -183,7 +201,7 @@ public final class TerritoryService {
     /** Blank = the smallest "Route n" no other route of the territory uses; else the cleaned name, null when invalid. */
     private static @Nullable String routeName(Territory territory, @Nullable String raw) {
         if (!isBlank(raw)) return cleanName(raw);
-        return Names.lowestFreeShown("Route", java.util.stream.Stream.concat(territory.routes().stream().map(PatrolRoute::name), territory.posts().stream().map(Post::name)).toList());
+        return territory.defaultName(Territory.ROUTE_PREFIX);
     }
 
     private interface RouteEdit {
@@ -227,7 +245,7 @@ public final class TerritoryService {
             if (territory.routes().size() >= Limits.ROUTES_PER_TERRITORY) return refuse("limit_routes");
             String name = routeName(territory, rawName);
             if (name == null) return refuse("bad_name");
-            if (nameTaken(territory, name, null)) return refuse("duplicate_name");
+            if (territory.nameTaken(name, null)) return refuse("duplicate_name");
             GuardOrders.Result spot = checkSpot(player, level, settlement, pos);
             if (!spot.success()) return spot;
             List<PatrolRoute> routes = new ArrayList<>(territory.routes());
@@ -286,7 +304,7 @@ public final class TerritoryService {
         return editRoute(player, territoryId, routeId, (level, settlement, territory, route, idx) -> {
             String name = cleanName(rawName);
             if (name == null) return refuse("bad_name");
-            if (nameTaken(territory, name, routeId)) return refuse("duplicate_name");
+            if (territory.nameTaken(name, routeId)) return refuse("duplicate_name");
             return putRoute(level, territory, idx, route.withName(name));
         });
     }
@@ -415,13 +433,6 @@ public final class TerritoryService {
             GuardDuty after = change.apply(guard);
             if (!after.equals(before)) guard.setData(ModAttachments.GUARD_DUTY, after);
         }
-    }
-
-    /** True when another post or route of the territory (not {@code except}) already has this name, compared like {@link Names#key}. */
-    private static boolean nameTaken(Territory territory, String name, @Nullable UUID except) {
-        String key = Names.key(name);
-        return territory.posts().stream().anyMatch(p -> !p.id().equals(except) && Names.key(p.name()).equals(key))
-                || territory.routes().stream().anyMatch(r -> !r.id().equals(except) && Names.key(r.name()).equals(key));
     }
 
     private static GuardOrders.Result refuse(String key) {

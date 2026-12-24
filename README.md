@@ -52,7 +52,7 @@ Guards without orders stay around their village.
 
 ## Garrison Board
 
-Craft it from 6 planks, 2 paper and an iron sword (sword in the middle, paper beside it). Right-click it to open an overview with five cards:
+Craft it from a book and quill, red carpet and a book on top, a bookshelf, crafting table and bookshelf in the middle, and 3 planks along the bottom. Right-click it to open an overview with five cards:
 Standing (reputation, rank and the next step), Guards (the list, orders and assignments), Territories (areas, named posts and routes),
 Trust (players who may command your guards) and Help. Each page has a back button. The Help page is an in-game guide: how to earn the rank, recruiting and the bell, the Garrison Orders scroll, guard roles and trust. Place it in a village to manage that village, or anywhere else, such as a castle,
 to found a settlement of its own.
@@ -81,7 +81,7 @@ Craft the scroll shapeless from 2 paper, 1 string and 1 ink sac. Choose a territ
 | Sneak + scroll | Change mode: rectangle, circle, post, patrol, remove |
 | Scroll (circle) | Change the radius |
 | Left Alt + scroll | Move the top edge, with Sneak the bottom edge (the key can be changed) |
-| R | Rename the post or route you aim at (the key can be changed) |
+| R | Rename the area, post or route you aim at (the key can be changed) |
 | Right-click a guard | Select it, and assign it to the territory as area guard |
 | Sneak + right-click a guard | Open its orders (also with an empty hand) |
 
