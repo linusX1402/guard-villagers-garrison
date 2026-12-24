@@ -65,7 +65,7 @@ public final class EnchantDataGameTests {
         register(event, "enchant_registry_and_tags", EnchantDataGameTests::registryAndTags);
         register(event, "enchant_compatibility", EnchantDataGameTests::compatibility);
         register(event, "enchant_table_enchantable", EnchantDataGameTests::tableEnchantable);
-        register(event, "enchant_horse_attributes", EnchantDataGameTests::horseAttributes);
+        register(event, "enchant_horse_attributes", 7000, helper -> EnchantCombatGameTests.inArena(helper, area -> horseAttributes(helper, area)));
         register(event, "enchant_war_barding", EnchantDataGameTests::warBarding);
         register(event, "enchant_garrison_loot", EnchantDataGameTests::garrisonLoot);
         register(event, "enchant_building_guard_gear", EnchantDataGameTests::buildingGuardGear);
@@ -73,9 +73,13 @@ public final class EnchantDataGameTests {
     }
 
     private static void register(RegisterGameTestsEvent event, String name, Consumer<GameTestHelper> body) {
+        register(event, name, 400, body);
+    }
+
+    private static void register(RegisterGameTestsEvent event, String name, int maxTicks, Consumer<GameTestHelper> body) {
         Identifier id = Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, name);
         event.registerTest(id, new GarrisonGameTests.LambdaTest(
-                new TestData<>(event.registerEnvironment(id), Identifier.withDefaultNamespace("empty"), 400, 1, true), body));
+                new TestData<>(event.registerEnvironment(id), Identifier.withDefaultNamespace("empty"), maxTicks, 1, true), body));
     }
 
     // ------------------------------------------------------------------ helpers
@@ -220,9 +224,12 @@ public final class EnchantDataGameTests {
 
     // ------------------------------------------------------------------ 4. horse attributes
 
-    private static void horseAttributes(GameTestHelper helper) {
+    private static void horseAttributes(GameTestHelper helper, TickingArea area) {
         ServerLevel level = helper.getLevel();
-        Horse horse = helper.spawn(EntityTypes.HORSE, new BlockPos(2, 1, 2));
+        Horse horse = EntityTypes.HORSE.create(level, EntitySpawnReason.COMMAND);
+        helper.assertTrue(horse != null, "horse did not spawn");
+        horse.snapTo(EnchantCombatGameTests.arenaPos(area, 4.5, 0, 4.5));
+        level.addFreshEntity(horse);
         var speed = horse.getAttribute(Attributes.MOVEMENT_SPEED);
         var jump = horse.getAttribute(Attributes.JUMP_STRENGTH);
         helper.assertTrue(speed != null && jump != null, "horse lacks movement speed or jump strength");
@@ -231,21 +238,22 @@ public final class EnchantDataGameTests {
         ItemStack galloping = new ItemStack(Items.IRON_HORSE_ARMOR);
         galloping.enchant(ench(level, ModEnchantments.GALLOPING), 3);
         horse.setItemSlot(EquipmentSlot.BODY, galloping);
-        helper.runAfterDelay(2, () -> {
+        EnchantCombatGameTests.afterTicks(helper, 2, () -> {
             helper.assertTrue(Math.abs(speed.getValue() - baseSpeed * 1.3) < 1e-3,
                     "Galloping III speed " + speed.getValue() + ", expected " + baseSpeed * 1.3);
             helper.assertTrue(Math.abs(jump.getValue() - baseJump) < 1e-3, "Galloping changed the jump strength to " + jump.getValue());
             ItemStack leaping = new ItemStack(Items.IRON_HORSE_ARMOR);
             leaping.enchant(ench(level, ModEnchantments.LEAPING), 3);
             horse.setItemSlot(EquipmentSlot.BODY, leaping);
-            helper.runAfterDelay(2, () -> {
+            EnchantCombatGameTests.afterTicks(helper, 2, () -> {
                 helper.assertTrue(Math.abs(jump.getValue() - baseJump * 1.45) < 1e-3,
                         "Leaping III jump " + jump.getValue() + ", expected " + baseJump * 1.45);
                 helper.assertTrue(Math.abs(speed.getValue() - baseSpeed) < 1e-3,
                         "speed after swapping to Leaping is " + speed.getValue() + ", expected the base " + baseSpeed);
+                area.release();
                 helper.succeed();
-            });
-        });
+            }, horse);
+        }, horse);
     }
 
     // ------------------------------------------------------------------ 5. war barding

@@ -1,5 +1,14 @@
 package io.github.linusx1402.garrison.gametest;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import java.util.stream.IntStream;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.enchant.BraceEvents;
 import io.github.linusx1402.garrison.enchant.ConcussiveGuardEvents;
@@ -16,6 +25,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.CombatRules;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -51,11 +61,11 @@ public final class EnchantCombatGameTests {
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         register(event, "enchant_forceful_velocity", 40, EnchantCombatGameTests::forcefulVelocity);
         register(event, "enchant_heavy_draw_damage_and_reload", 40, EnchantCombatGameTests::heavyDraw);
-        register(event, "enchant_armour_piercing", 40, EnchantCombatGameTests::armourPiercing);
-        register(event, "enchant_concussive_triggers", 100, EnchantCombatGameTests::concussiveTriggers);
-        register(event, "enchant_concussive_ignores_projectiles", 100, EnchantCombatGameTests::concussiveIgnoresProjectiles);
+        register(event, "enchant_armour_piercing", 7000, helper -> inArena(helper, area -> armourPiercing(helper, area)));
+        register(event, "enchant_concussive_triggers", 7000, helper -> inArena(helper, area -> concussiveTriggers(helper, area)));
+        register(event, "enchant_concussive_ignores_projectiles", 7000, helper -> inArena(helper, area -> concussiveIgnoresProjectiles(helper, area)));
         register(event, "enchant_stunned_blocks_melee", 40, EnchantCombatGameTests::stunnedBlocksMelee);
-        register(event, "enchant_brace_bonus", 100, EnchantCombatGameTests::braceBonus);
+        register(event, "enchant_brace_bonus", 7000, helper -> inArena(helper, area -> braceBonus(helper, area)));
     }
 
     private static void register(RegisterGameTestsEvent event, String name, int ticks,
@@ -74,10 +84,10 @@ public final class EnchantCombatGameTests {
     }
 
     /** A husk (never burns) without random gear, at a position relative to the test. */
-    private static Husk husk(GameTestHelper helper, double x, double y, double z, boolean noAi) {
+    private static Husk husk(GameTestHelper helper, Vec3 pos, boolean noAi) {
         Husk husk = EntityTypes.HUSK.create(helper.getLevel(), EntitySpawnReason.COMMAND);
         helper.assertTrue(husk != null, "husk did not spawn");
-        husk.snapTo(helper.absoluteVec(new Vec3(x, y, z)));
+        husk.snapTo(pos);
         husk.setNoAi(noAi);
         husk.setSilent(true);
         husk.setPersistenceRequired();
@@ -85,8 +95,76 @@ public final class EnchantCombatGameTests {
         return husk;
     }
 
+    private static Husk husk(GameTestHelper helper, double x, double y, double z, boolean noAi) {
+        return husk(helper, helper.absoluteVec(new Vec3(x, y, z)), noAi);
+    }
+
+    private static Husk husk(GameTestHelper helper, TickingArea area, double x, double z, boolean noAi) {
+        return husk(helper, arenaPos(area, x, 0, z), noAi);
+    }
+
     private static Arrow arrowFrom(GameTestHelper helper, LivingEntity owner, ItemStack weapon) {
         return new Arrow(helper.getLevel(), owner, new ItemStack(Items.ARROW), weapon);
+    }
+
+    /**
+     * Pending jobs of each arena test; a job returns true when it is done. They run from one per-tick hook registered at the
+     * test's start: scheduling with runAfterDelay from inside a scheduled callback can corrupt the map the game is iterating.
+     */
+    private static final Map<GameTestHelper, List<BooleanSupplier>> JOBS = new IdentityHashMap<>();
+
+    /**
+     * Runs the test in its own force-loaded 9x9 arena. The normal test spot isn't reliably in an entity-ticking chunk, and
+     * these tests need their entities to tick.
+     */
+    static void inArena(GameTestHelper helper, Consumer<TickingArea> body) {
+        List<BooleanSupplier> jobs = new ArrayList<>();
+        JOBS.put(helper, jobs);
+        helper.onEachTick(() -> {
+            for (BooleanSupplier job : List.copyOf(jobs)) if (job.getAsBoolean()) jobs.remove(job);
+        });
+        TickingArea area = new TickingArea(helper);
+        when(helper, 6000, area::ready, () -> "arena chunks do not tick", () -> {
+            area.floor();
+            for (int x = -4; x <= 4; x++)
+                for (int z = -4; z <= 4; z++)
+                    for (int y = 0; y <= 3; y++) area.level.removeBlock(area.at(x, z).above(y), false);
+            body.accept(area);
+        });
+    }
+
+    /** Arena position; x and z run from 0 to 9, y 0 is the floor. */
+    static Vec3 arenaPos(TickingArea area, double x, double y, double z) {
+        return Vec3.atLowerCornerOf(area.centre).add(x - 4, y, z - 4);
+    }
+
+    /**
+     * Runs the body on the first tick the condition holds. Test entities can start ticking several ticks after they
+     * spawn, so anything that depends on them ticking must wait for the state instead of a fixed tick.
+     */
+    static void when(GameTestHelper helper, int maxTicks, BooleanSupplier ready, Supplier<String> state, Runnable body) {
+        long deadline = helper.getTick() + maxTicks;
+        JOBS.get(helper).add(() -> {
+            if (ready.getAsBoolean()) {
+                body.run();
+                return true;
+            }
+            helper.assertTrue(helper.getTick() < deadline, "setup never became ready: " + state.get());
+            return false;
+        });
+    }
+
+    /** Runs the body the given number of ticks from now. */
+    static void after(GameTestHelper helper, int ticks, Runnable body) {
+        long due = helper.getTick() + ticks;
+        when(helper, ticks + 1, () -> helper.getTick() >= due, () -> "tick " + helper.getTick(), body);
+    }
+
+    /** Runs the body once every given entity has ticked that many more times. */
+    static void afterTicks(GameTestHelper helper, int ticks, Runnable body, Entity... entities) {
+        int[] start = Arrays.stream(entities).mapToInt(e -> e.tickCount).toArray();
+        when(helper, 100, () -> IntStream.range(0, entities.length).allMatch(i -> entities[i].tickCount >= start[i] + ticks),
+                () -> "entities ticked " + Arrays.stream(entities).map(e -> String.valueOf(e.tickCount)).toList(), body);
     }
 
     private static void near(GameTestHelper helper, double actual, double expected, double tol, String what) {
@@ -146,8 +224,8 @@ public final class EnchantCombatGameTests {
         helper.succeed();
     }
 
-    private static Husk armoured(GameTestHelper helper, double x) {
-        Husk husk = husk(helper, x, 2, 1.5, true);
+    private static Husk armoured(GameTestHelper helper, TickingArea area, double x) {
+        Husk husk = husk(helper, area, x, 1.5, true);
         husk.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.DIAMOND_HELMET));
         husk.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
         husk.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.DIAMOND_LEGGINGS));
@@ -155,45 +233,49 @@ public final class EnchantCombatGameTests {
         return husk;
     }
 
-    private static void armourPiercing(GameTestHelper helper) {
+    private static void armourPiercing(GameTestHelper helper, TickingArea area) {
         ServerLevel level = helper.getLevel();
         double per = EnchantConfig.ARMOUR_PIERCING_PER_LEVEL.get();
         near(helper, CrossbowEnchantEvents.armourAfterPiercing(10, 3), Math.max(0, 10 - 3 * per), EPS, "10 armour vs AP III");
         near(helper, CrossbowEnchantEvents.armourAfterPiercing(4, 3), Math.max(0, 4 - 3 * per), EPS, "4 armour vs AP III");
         near(helper, CrossbowEnchantEvents.armourAfterPiercing(4, 0), 4, EPS, "4 armour vs no AP");
 
-        Husk owner = husk(helper, 1.5, 2, 4.5, true);
-        Husk apVictim = armoured(helper, 1.5);
-        Husk plainVictim = armoured(helper, 3.5);
-        float armour = apVictim.getArmorValue();
-        float toughness = (float) apVictim.getAttributeValue(Attributes.ARMOR_TOUGHNESS);
-        helper.assertTrue(armour > 3 * per, "victim armour too low for the test: " + armour);
+        Husk owner = husk(helper, area, 1.5, 4.5, true);
+        Husk apVictim = armoured(helper, area, 1.5);
+        Husk plainVictim = armoured(helper, area, 3.5);
+        // Armour from equipment only counts once the victims have ticked.
+        afterTicks(helper, 2, () -> {
+            float armour = apVictim.getArmorValue();
+            float toughness = (float) apVictim.getAttributeValue(Attributes.ARMOR_TOUGHNESS);
+            helper.assertTrue(armour > 3 * per, "victim armour too low for the test: " + armour);
 
-        ItemStack ap3 = enchanted(helper, Items.CROSSBOW, ModEnchantments.ARMOUR_PIERCING, 3);
-        DamageSource apSource = level.damageSources().arrow(arrowFrom(helper, owner, ap3), owner);
-        DamageSource plainSource = level.damageSources().arrow(arrowFrom(helper, owner, new ItemStack(Items.CROSSBOW)), owner);
-        float dmg = 10f;
+            ItemStack ap3 = enchanted(helper, Items.CROSSBOW, ModEnchantments.ARMOUR_PIERCING, 3);
+            DamageSource apSource = level.damageSources().arrow(arrowFrom(helper, owner, ap3), owner);
+            DamageSource plainSource = level.damageSources().arrow(arrowFrom(helper, owner, new ItemStack(Items.CROSSBOW)), owner);
+            float dmg = 10f;
 
-        float apBefore = apVictim.getHealth();
-        float plainBefore = plainVictim.getHealth();
-        apVictim.hurtServer(level, apSource, dmg);
-        plainVictim.hurtServer(level, plainSource, dmg);
-        float apLoss = apBefore - apVictim.getHealth();
-        float plainLoss = plainBefore - plainVictim.getHealth();
+            float apBefore = apVictim.getHealth();
+            float plainBefore = plainVictim.getHealth();
+            apVictim.hurtServer(level, apSource, dmg);
+            plainVictim.hurtServer(level, plainSource, dmg);
+            float apLoss = apBefore - apVictim.getHealth();
+            float plainLoss = plainBefore - plainVictim.getHealth();
 
-        float expectedPlain = CombatRules.getDamageAfterAbsorb(plainVictim, dmg, plainSource, armour, toughness);
-        float expectedAp = CombatRules.getDamageAfterAbsorb(apVictim, dmg, apSource,
-                CrossbowEnchantEvents.armourAfterPiercing(armour, 3), toughness);
-        helper.assertTrue(apLoss > plainLoss, "AP victim lost " + apLoss + ", plain victim " + plainLoss);
-        near(helper, plainLoss, expectedPlain, 0.01, "plain victim health loss");
-        near(helper, apLoss, expectedAp, 0.01, "Armour Piercing III victim health loss");
-        helper.succeed();
+            float expectedPlain = CombatRules.getDamageAfterAbsorb(plainVictim, dmg, plainSource, armour, toughness);
+            float expectedAp = CombatRules.getDamageAfterAbsorb(apVictim, dmg, apSource,
+                    CrossbowEnchantEvents.armourAfterPiercing(armour, 3), toughness);
+            helper.assertTrue(apLoss > plainLoss, "AP victim lost " + apLoss + ", plain victim " + plainLoss);
+            near(helper, plainLoss, expectedPlain, 0.01, "plain victim health loss");
+            near(helper, apLoss, expectedAp, 0.01, "Armour Piercing III victim health loss");
+            area.release();
+            helper.succeed();
+        }, apVictim, plainVictim);
     }
 
     // ---- shield and stun ----
 
-    private static Husk blockerWith(GameTestHelper helper, double x, double z, ItemStack shield) {
-        Husk blocker = husk(helper, x, 2, z, true);
+    private static Husk blockerWith(GameTestHelper helper, TickingArea area, double x, double z, ItemStack shield) {
+        Husk blocker = husk(helper, area, x, z, true);
         blocker.setItemInHand(InteractionHand.OFF_HAND, shield);
         blocker.startUsingItem(InteractionHand.OFF_HAND);
         return blocker;
@@ -204,16 +286,16 @@ public final class EnchantCombatGameTests {
         return ba == null ? 0 : ba.blockDelayTicks();
     }
 
-    private static void concussiveTriggers(GameTestHelper helper) {
+    private static void concussiveTriggers(GameTestHelper helper, TickingArea area) {
         ServerLevel level = helper.getLevel();
         ItemStack shield = enchanted(helper, Items.SHIELD, ModEnchantments.CONCUSSIVE_GUARD, 3);
-        Husk blocker = blockerWith(helper, 1.5, 1.5, shield);
-        Husk blocker2 = blockerWith(helper, 5.5, 1.5, enchanted(helper, Items.SHIELD, ModEnchantments.CONCUSSIVE_GUARD, 3));
-        Husk attacker = husk(helper, 1.5, 2, 3.5, false);
-        Husk attacker2 = husk(helper, 5.5, 2, 3.5, false);
+        Husk blocker = blockerWith(helper, area, 1.5, 1.5, shield);
+        Husk blocker2 = blockerWith(helper, area, 5.5, 1.5, enchanted(helper, Items.SHIELD, ModEnchantments.CONCUSSIVE_GUARD, 3));
+        Husk attacker = husk(helper, area, 1.5, 3.5, false);
+        Husk attacker2 = husk(helper, area, 5.5, 3.5, false);
         int stunTicks = EnchantConfig.CONCUSSIVE_STUN_TICKS_BASE.get() + 2 * EnchantConfig.CONCUSSIVE_STUN_TICKS_PER_LEVEL.get();
 
-        helper.runAfterDelay(blockDelay(shield) + 2, () -> {
+        afterTicks(helper, blockDelay(shield) + 2, () -> {
             helper.assertTrue(blocker.isUsingItem(), "blocker is not using the shield");
             // Roll too high and an unenchanted shield never fire.
             helper.assertTrue(!ConcussiveGuardEvents.trigger(level, blocker, attacker, shield, 0.999f), "roll 0.999 fired");
@@ -239,7 +321,7 @@ public final class EnchantCombatGameTests {
             double[] last = {distance};
             for (int k = 1; k <= 8; k++) {
                 final int tick = k;
-                helper.runAfterDelay(k, () -> {
+                after(helper, k, () -> {
                     double d = horizontalDistance(blocker, attacker);
                     helper.assertTrue(attacker.hasEffect(ModEnchantments.STUNNED), "stun ended early at tick " + tick);
                     helper.assertTrue(d >= last[0] - 0.01, "attacker moved back toward the blocker at tick " + tick
@@ -247,27 +329,28 @@ public final class EnchantCombatGameTests {
                     last[0] = d;
                     if (tick == 8) {
                         helper.assertTrue(d > distance + 0.3, "attacker was not knocked back: " + distance + " -> " + d);
+                        area.release();
                         helper.succeed();
                     }
                 });
             }
-        });
+        }, blocker, blocker2, attacker, attacker2);
     }
 
-    private static void concussiveIgnoresProjectiles(GameTestHelper helper) {
+    private static void concussiveIgnoresProjectiles(GameTestHelper helper, TickingArea area) {
         ServerLevel level = helper.getLevel();
         ItemStack shield = enchanted(helper, Items.SHIELD, ModEnchantments.CONCUSSIVE_GUARD, 3);
         // Faces +z (yaw 0), shooter and arrow in front of it.
-        Husk blocker = blockerWith(helper, 1.5, 1.5, shield);
+        Husk blocker = blockerWith(helper, area, 1.5, 1.5, shield);
         blocker.setYRot(0);
         blocker.setYHeadRot(0);
         blocker.setYBodyRot(0);
-        Husk shooter = husk(helper, 1.5, 2, 5.5, true);
+        Husk shooter = husk(helper, area, 1.5, 5.5, true);
         Arrow arrow = arrowFrom(helper, shooter, new ItemStack(Items.CROSSBOW));
-        arrow.snapTo(helper.absoluteVec(new Vec3(1.5, 3, 4.5)));
+        arrow.snapTo(arenaPos(area, 1.5, 1, 4.5));
         DamageSource source = level.damageSources().arrow(arrow, shooter);
 
-        helper.runAfterDelay(blockDelay(shield) + 2, () -> {
+        afterTicks(helper, blockDelay(shield) + 2, () -> {
             helper.assertTrue(blocker.isBlocking(), "blocker is not blocking yet");
             float before = blocker.getHealth();
             blocker.hurtServer(level, source, 4f);
@@ -277,8 +360,9 @@ public final class EnchantCombatGameTests {
             helper.assertTrue(blocker.getData(ModEnchantments.CONCUSSIVE_COOLDOWN_UNTIL.get()) == 0L,
                     "Concussive Guard went on cooldown from a projectile");
             helper.assertTrue(blocker.isUsingItem(), "the shield was disabled by a blocked arrow");
+            area.release();
             helper.succeed();
-        });
+        }, blocker);
     }
 
     private static Mob villager(GameTestHelper helper, double x) {
@@ -315,7 +399,7 @@ public final class EnchantCombatGameTests {
 
     // ---- spear ----
 
-    private static void braceBonus(GameTestHelper helper) {
+    private static void braceBonus(GameTestHelper helper, TickingArea area) {
         double perLevel = EnchantConfig.BRACE_DAMAGE_PER_LEVEL.get();
         double step = EnchantConfig.BRACE_SPEED_STEP.get();
         double cap = EnchantConfig.BRACE_CAP_PER_LEVEL.get();
@@ -329,23 +413,28 @@ public final class EnchantCombatGameTests {
         helper.assertTrue(BraceEvents.bonus(0, 3, 0.5) == 0f, "no Brace gives a bonus");
 
         ServerLevel level = helper.getLevel();
-        Husk wielder = husk(helper, 1.5, 2, 1.5, true);
-        Husk braced = husk(helper, 0.5, 2, 7.5, false);
-        Husk plain = husk(helper, 2.5, 2, 7.5, false);
-        Husk fleeing = husk(helper, 4.5, 2, 4.5, false);
+        Husk wielder = husk(helper, area, 1.5, 1.5, true);
+        Husk braced = husk(helper, area, 0.5, 7.5, false);
+        Husk plain = husk(helper, area, 2.5, 7.5, false);
+        Husk fleeing = husk(helper, area, 4.5, 4.5, false);
+        // Husks have natural armour; without it the losses are the plain damage numbers.
+        for (Husk target : new Husk[] {braced, plain, fleeing}) target.getAttribute(Attributes.ARMOR).setBaseValue(0);
         ItemStack brace3 = enchanted(helper, Items.IRON_SPEAR, ModEnchantments.BRACE, 3);
         ItemStack plainSpear = new ItemStack(Items.IRON_SPEAR);
         float dmg = 6f;
 
         // Keep the targets running at the wielder for a few ticks so their known speed is up to date.
-        for (int k = 1; k <= 3; k++) {
-            helper.runAtTickTime(k, () -> {
+        for (int k = 1; k <= 100; k++) {
+            after(helper, k, () -> {
                 braced.setDeltaMovement(0, 0, -0.4);
                 plain.setDeltaMovement(0, 0, -0.4);
                 fleeing.setDeltaMovement(0, 0, 0.4);
             });
         }
-        helper.runAtTickTime(4, () -> {
+        when(helper, 100, () -> BraceEvents.closingSpeed(wielder, braced) > 0.1 && BraceEvents.closingSpeed(wielder, plain) > 0.1
+                        && BraceEvents.closingSpeed(wielder, fleeing) < 0,
+                () -> "closing speed " + BraceEvents.closingSpeed(wielder, braced) + ", target at " + braced.position()
+                        + " after " + braced.tickCount + " ticks", () -> {
             double closing = BraceEvents.closingSpeed(wielder, braced);
             helper.assertTrue(closing > 0, "braced target is not closing in (" + closing + ")");
             helper.assertTrue(BraceEvents.closingSpeed(wielder, fleeing) < 0, "fleeing target is not moving away");
@@ -353,9 +442,12 @@ public final class EnchantCombatGameTests {
             helper.assertTrue(expectedBonus > 0, "no expected bonus at closing speed " + closing);
 
             float b0 = braced.getHealth(), p0 = plain.getHealth(), f0 = fleeing.getHealth();
+            // A damage source reports the attacker's main hand item as the weapon.
+            wielder.setItemInHand(InteractionHand.MAIN_HAND, brace3);
             braced.hurtServer(level, brace3.getDamageSource(wielder), dmg);
-            plain.hurtServer(level, plainSpear.getDamageSource(wielder), dmg);
             fleeing.hurtServer(level, brace3.getDamageSource(wielder), dmg);
+            wielder.setItemInHand(InteractionHand.MAIN_HAND, plainSpear);
+            plain.hurtServer(level, plainSpear.getDamageSource(wielder), dmg);
             float braceLoss = b0 - braced.getHealth();
             float plainLoss = p0 - plain.getHealth();
             float fleeLoss = f0 - fleeing.getHealth();
@@ -364,6 +456,7 @@ public final class EnchantCombatGameTests {
             helper.assertTrue(braceLoss > plainLoss, "Brace III did no extra damage: " + braceLoss + " vs " + plainLoss);
             near(helper, braceLoss - plainLoss, expectedBonus, 0.05, "Brace bonus damage");
             near(helper, fleeLoss, dmg, 0.01, "Brace damage against a target moving away");
+            area.release();
             helper.succeed();
         });
     }
