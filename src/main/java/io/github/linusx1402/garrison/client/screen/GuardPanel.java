@@ -212,7 +212,7 @@ final class GuardPanel {
         return Component.translatable(switch (guard.role()) {
             case POST, CAMP_POST -> K + "stuck_post";
             case AREA, CAMP -> K + "stuck_area";
-            case PATROL -> K + "stuck_patrol";
+            case PATROL, CAMP_ROUTE -> K + "stuck_patrol";
             default -> K + "stuck_home";
         });
     }
