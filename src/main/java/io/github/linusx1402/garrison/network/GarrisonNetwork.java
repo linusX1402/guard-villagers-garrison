@@ -55,6 +55,8 @@ public final class GarrisonNetwork {
                 (payload, ctx) -> ClientHooks.personalView(payload));
         registrar.playToClient(GuardFocusViewPayload.TYPE, GuardFocusViewPayload.STREAM_CODEC,
                 (payload, ctx) -> ClientHooks.guardFocus(payload));
+        registrar.playToClient(GuardNumbersPayload.TYPE, GuardNumbersPayload.STREAM_CODEC,
+                (payload, ctx) -> ClientHooks.guardNumbers(payload));
         registrar.playToClient(FollowersPayload.TYPE, FollowersPayload.STREAM_CODEC,
                 (payload, ctx) -> ClientHooks.followers(payload));
         registrar.playToClient(ActionResultPayload.TYPE, ActionResultPayload.STREAM_CODEC,

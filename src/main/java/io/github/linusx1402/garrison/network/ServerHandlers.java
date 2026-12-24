@@ -8,7 +8,6 @@ import io.github.linusx1402.garrison.command.CampService;
 import io.github.linusx1402.garrison.command.GuardOrders;
 import io.github.linusx1402.garrison.command.Moving;
 import io.github.linusx1402.garrison.command.PersonalService;
-import io.github.linusx1402.garrison.command.PostHolders;
 import io.github.linusx1402.garrison.command.Recruiting;
 import io.github.linusx1402.garrison.command.TerritoryService;
 import io.github.linusx1402.garrison.command.TrustService;
@@ -486,54 +485,6 @@ public final class ServerHandlers {
     }
 
     // ---- guard gestures ---------------------------------------------------------------------------------------
-
-    /** Orders scroll right-click on a guard: assigns it to the orders scroll's active territory as an area guard. */
-    public static void assignWithOrders(ServerPlayer player, Guard guard) {
-        if (!admit(player)) return;
-        if (player.distanceToSqr(guard) > NetLimits.GUARD_REACH * NetLimits.GUARD_REACH) {
-            tell(player, new GuardOrders.Result(reason("too_far")));
-            return;
-        }
-        net.minecraft.world.item.ItemStack held = TerritoryService.heldOrders(player);
-        UUID active = held.get(io.github.linusx1402.garrison.registry.ModDataComponents.ACTIVE_TERRITORY.get());
-        if (active == null && held.has(io.github.linusx1402.garrison.registry.ModDataComponents.ACTIVE_CAMP.get())) {
-            // M4-S3: a scroll that draws the camp puts the guard on the camp area (camp rules, see CampService.assign).
-            GuardOrders.Result result = CampService.assign(player, guard, Optional.empty());
-            tell(player, result);
-            if (result.success()) {
-                player.sendSystemMessage(Component.translatable("message.guardvillagersgarrison.net.assigned"), true);
-                OrdersSync.pushViews(player.level().getServer(), null, guard.getId(), player);
-            }
-            return;
-        }
-        if (active == null) {
-            tell(player, new GuardOrders.Result(reason("no_active_territory")));
-            return;
-        }
-        Optional<Settlement> settlement = Memberships.actingSettlement(GarrisonData.get(player.level().getServer()), guard);
-        // Role: area, else patrol (a territory with routes but no area still works), else post; none = nothing to guard.
-        GuardOrders.Result result = inSettlement(player, settlement, active).orElseGet(() -> {
-            var territory = GarrisonData.get(player.level().getServer()).territory(active);
-            var role = territory.map(io.github.linusx1402.garrison.model.Coverage::scrollRole).orElse(io.github.linusx1402.garrison.model.GuardRole.AREA);
-            if (role == null) return GuardOrders.Result.refuse("nothing_guard");
-            Optional<UUID> post = role == io.github.linusx1402.garrison.model.GuardRole.POST
-                    ? territory.map(t -> firstFreePost(player, t, guard)) : Optional.empty();
-            return GuardOrders.assign(player, guard, active, role, post);
-        });
-        tell(player, result);
-        if (result.success()) {
-            player.sendSystemMessage(Component.translatable("message.guardvillagersgarrison.net.assigned"), true);
-            OrdersSync.pushViews(player.level().getServer(), settlement.map(Settlement::id).orElse(null), guard.getId(), player);
-        }
-    }
-
-    /** The first post no other guard holds; the first post when all are taken, so the order is refused with its holder. */
-    private static UUID firstFreePost(ServerPlayer player, Territory territory, Guard guard) {
-        for (Post p : territory.posts()) {
-            if (PostHolders.ofTerritory(player.level().getServer(), territory, p.id(), guard.getUUID()).isEmpty()) return p.id();
-        }
-        return territory.posts().getFirst().id();
-    }
 
     /** Sneak + right-click: opens the orders view when the player may give at least one order or is offered to recruit the guard. */
     public static void openOrders(ServerPlayer player, Guard guard) {

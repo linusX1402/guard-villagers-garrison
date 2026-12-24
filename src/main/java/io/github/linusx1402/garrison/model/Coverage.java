@@ -48,13 +48,4 @@ public final class Coverage {
             default -> "nothing_area";
         };
     }
-
-    /** The role a scroll click on a guard uses: area, else patrol, else post; null when nothing can be guarded. */
-    public static GuardRole scrollRole(Territory t) {
-        int missing = missing(t);
-        if ((missing & AREA) == 0) return GuardRole.AREA;
-        if ((missing & PATROL) == 0) return GuardRole.PATROL;
-        if ((missing & POST) == 0) return GuardRole.POST;
-        return null;
-    }
 }

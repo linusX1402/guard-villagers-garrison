@@ -24,6 +24,8 @@ import io.github.linusx1402.garrison.network.GuardAction;
 import io.github.linusx1402.garrison.network.GuardActionPayload;
 import io.github.linusx1402.garrison.network.GuardEntry;
 import io.github.linusx1402.garrison.network.GuardStatus;
+import io.github.linusx1402.garrison.network.OrdersAction;
+import io.github.linusx1402.garrison.network.OrdersActionPayload;
 import io.github.linusx1402.garrison.network.ServerHandlers;
 import io.github.linusx1402.garrison.network.SnapshotFactory;
 import io.github.linusx1402.garrison.registry.ModBlocks;
@@ -340,7 +342,6 @@ public final class MoveConvertGameTests {
         BlockPos boardPos = board(a, s, a.ground(0, 0));
         ServerPlayer player = a.player(a.ground(1, 1), true);
         List<CustomPacketPayload> got = listen(player);
-        List<Component> bar = actionBar(player);
         Territory gate = territoryWithArea(a, s, player.getUUID());
         Guard personal = guard(a, a.ground(3, 2), ownedBy(player));
         GuardDuty before = duty(personal);
@@ -354,8 +355,9 @@ public final class MoveConvertGameTests {
         player.getMainHandItem().set(ModDataComponents.ACTIVE_TERRITORY.get(), gate.id());
         a.check(a.data().settlementAt(a.level.dimension(), personal.blockPosition()).map(Settlement::id).equals(Optional.of(s.id())),
                 "it stands in S");
-        ServerHandlers.assignWithOrders(player, personal);
-        a.check(lastKey(bar).equals(ORDER + "not_member"), "scroll assign: " + lastKey(bar));
+        got.clear();
+        ServerHandlers.onOrdersAction(player, new OrdersActionPayload(gate.id(), new OrdersAction.AssignArea(personal.getUUID())));
+        a.check(resultKey(got).equals(ORDER + "not_member"), "scroll assign: " + resultKey(got));
         a.check(duty(personal).equals(before), "nothing changes: " + duty(personal));
 
         a.check(SnapshotFactory.orders(player, personal).territories().isEmpty(), "the Guard Orders view lists no territories");

@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.network;
 
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.jetbrains.annotations.Nullable;
@@ -16,6 +17,7 @@ public final class ClientCache {
     private static volatile @Nullable ActionResultPayload lastResult;
     private static volatile Optional<GuardFocus> focus = Optional.empty();
     private static volatile Set<Integer> followers = Set.of();
+    private static volatile Map<Integer, Integer> guardNumbers = Map.of();
 
     private ClientCache() {}
 
@@ -47,6 +49,15 @@ public final class ClientCache {
     /** Entity ids of the loaded guards that follow the viewer now. */
     public static Set<Integer> followers() {
         return followers;
+    }
+
+    /** The fixed number of a guard near the scroll's holder, by entity id; 0 when it has none (or is not theirs to order). */
+    public static int guardNumber(int entityId) {
+        return guardNumbers.getOrDefault(entityId, 0);
+    }
+
+    static void set(GuardNumbersPayload value) {
+        guardNumbers = value.numbers();
     }
 
     static void set(GuardFocusViewPayload value) {
@@ -85,5 +96,6 @@ public final class ClientCache {
         lastResult = null;
         focus = Optional.empty();
         followers = Set.of();
+        guardNumbers = Map.of();
     }
 }

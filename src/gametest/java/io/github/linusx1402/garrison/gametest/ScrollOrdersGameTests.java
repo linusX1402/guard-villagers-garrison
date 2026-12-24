@@ -12,6 +12,7 @@ import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.registry.ModItems;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -460,6 +461,21 @@ public final class ScrollOrdersGameTests {
         a.check(a.data().guardNumber(first.getUUID()) == 1 && a.data().guardNumber(second.getUUID()) == 2, "numbered in order");
         a.check(second.getCustomName().getString().equals("Ulf"), "the name itself stays");
         expect(a, "ok", key(post(owner, second, t, 0)), "post");
+        // The scroll holder is told the numbers of the guards within reach that it may order.
+        List<CustomPacketPayload> box = box(owner);
+        ServerPlayer stranger = holder(a, a.ground(0, 1), false);
+        List<CustomPacketPayload> strangerBox = box(stranger);
+        OrdersSync.sync(owner);
+        OrdersSync.sync(stranger);
+        a.check(new GuardNumbersPayload(Map.of(first.getId(), 1, second.getId(), 2)).equals(last(box, GuardNumbersPayload.class)), "numbers for the scroll: " + box);
+        a.check(last(strangerBox, GuardNumbersPayload.class) == null, "none without authority");
+        box.clear();
+        OrdersSync.sync(owner);
+        a.check(last(box, GuardNumbersPayload.class) == null, "sent on change only");
+        owner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        OrdersSync.sync(owner);
+        a.check(new GuardNumbersPayload(Map.of()).equals(last(box, GuardNumbersPayload.class)), "none without a scroll");
+        owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.ORDERS_SCROLL.get()));
         GuardOrders.Result taken = post(owner, first, t, 0);
         a.check(taken.refusal().getContents() instanceof TranslatableContents c && List.of(c.getArgs()).equals(List.of("Ulf #2")),
                 "refusals name it with its number: " + taken.refusal());

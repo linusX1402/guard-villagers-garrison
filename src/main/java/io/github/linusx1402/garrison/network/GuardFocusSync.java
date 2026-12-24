@@ -23,6 +23,8 @@ import tallestegg.guardvillagers.common.entities.Guard;
  */
 public final class GuardFocusSync {
     private static final Map<UUID, GuardFocus> FOCUS = new HashMap<>();
+    /** The numbers last sent to each player, see {@link GuardNumbersPayload}; no entry means none. */
+    private static final Map<UUID, Map<Integer, Integer>> NUMBERS = new HashMap<>();
 
     private GuardFocusSync() {}
 
@@ -62,6 +64,22 @@ public final class GuardFocusSync {
 
     static void forget(UUID player) {
         FOCUS.remove(player);
+        NUMBERS.remove(player);
+    }
+
+    /** Tells a scroll holder the numbers of the guards around them, so the scroll names the aimed one like the screens do. */
+    static void refreshNumbers(ServerPlayer player) {
+        Map<Integer, Integer> now = new HashMap<>();
+        if (TerritoryService.holdsOrders(player)) {
+            GarrisonData data = GarrisonData.get(player.level().getServer());
+            for (Guard guard : player.level().getEntitiesOfClass(Guard.class, player.getBoundingBox().inflate(NetLimits.GUARD_REACH))) {
+                int number = data.guardNumber(guard.getUUID());
+                if (number > 0 && now.size() < NetLimits.LISTED_GUARDS && Authority.allowed(player, guard) != 0) now.put(guard.getId(), number);
+            }
+        }
+        if (now.equals(NUMBERS.getOrDefault(player.getUUID(), Map.of()))) return;
+        if (now.isEmpty()) NUMBERS.remove(player.getUUID()); else NUMBERS.put(player.getUUID(), now);
+        GarrisonNetwork.send(player, new GuardNumbersPayload(now));
     }
 
     /** Empty when the player holds no scroll, or may give this guard no order (strays are on no roster and take none). */

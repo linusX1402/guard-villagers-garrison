@@ -51,6 +51,10 @@ public final class ClientHooks {
         LISTENERS.forEach(l -> l.onGuardFocus(view));
     }
 
+    static void guardNumbers(GuardNumbersPayload numbers) {
+        ClientCache.set(numbers);
+    }
+
     static void followers(FollowersPayload followers) {
         ClientCache.set(followers);
         LISTENERS.forEach(l -> l.onFollowers(followers));

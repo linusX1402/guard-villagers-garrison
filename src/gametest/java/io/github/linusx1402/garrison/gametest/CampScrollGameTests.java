@@ -235,12 +235,12 @@ public final class CampScrollGameTests {
         a.check(camp(a, owner).view(owner.getUUID()).areas().size() == 1, "still one area");
         a.check(lastOrders(box).camp().camp().orElseThrow().area().equals(second), "the replacement was synced");
 
-        // Right-clicking a personal guard with the camp selected puts it on the camp area.
+        // A personal guard is selected, then the camp area is clicked: it guards the camp area.
         Guard guard = a.guard(a.ground(7, 6), GuardDuty.UNASSIGNED.withCommander(Optional.of(owner.getUUID())), true);
         Rosters.update(guard);
-        ServerHandlers.assignWithOrders(owner, guard);
+        act(owner, new CampAction.AssignGuard(guard.getUUID(), Optional.empty()));
         GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
-        a.check(duty.role() == GuardRole.CAMP, "the scroll gesture assigns the camp: " + duty);
+        a.check(duty.role() == GuardRole.CAMP, "the scroll assigns the camp: " + duty);
         a.finish();
     }
 
