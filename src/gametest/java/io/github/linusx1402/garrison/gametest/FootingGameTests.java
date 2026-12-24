@@ -122,6 +122,7 @@ public final class FootingGameTests {
         helper.assertTrue(Footing.spotFor(level, lower).equals(lower), "tall grass, lower half");
         helper.assertTrue(Footing.spotFor(level, lower.above()).equals(lower), "tall grass, upper half means the lower one");
         helper.assertTrue(Footing.check(level, lower).isEmpty(), "tall grass spot standable");
+        helper.assertTrue(Footing.lowerHalf(level, lower.above()).equals(lower) && Footing.lowerHalf(level, lower).equals(lower), "lowerHalf maps the upper half of tall grass to the lower one, for finding a stored point");
         BlockPos floor7 = helper.absolutePos(floors[7]);
         helper.assertTrue(Footing.spotFor(level, floor7).equals(floor7.above()), "stone: the block above");
         BlockPos snow3Blocked = helper.absolutePos(floors[6].above());

@@ -154,7 +154,8 @@ public final class OrdersClient implements ClientListener {
         ClientLevel level = mc.level;
         BlockPos at = mc.player.blockPosition();
         Territory territory = held.active();
-        Removal.OfPatrolPoint point = block == null ? null : Removal.findPoint(territory, block.getX(), block.getY(), block.getZ());
+        BlockPos aimedPoint = block == null ? null : Footing.lowerHalf(level, block);
+        Removal.OfPatrolPoint point = block == null ? null : Removal.findPoint(territory, aimedPoint.getX(), aimedPoint.getY(), aimedPoint.getZ());
         switch (state.mode()) {
             case RECTANGLE, CIRCLE -> {
                 Area area = null;
@@ -187,7 +188,7 @@ public final class OrdersClient implements ClientListener {
                 return new Eval(held, hit, null, spot, null, invalid, point);
             }
             case REMOVE -> {
-                Removal removal = block == null ? null : Removal.find(territory, block.getX(), block.getY(), block.getZ());
+                Removal removal = block == null ? null : Removal.find(territory, aimedPoint.getX(), aimedPoint.getY(), aimedPoint.getZ());
                 if (mc.player.isShiftKeyDown() && removal instanceof Removal.OfPatrolPoint p) removal = new Removal.OfRoute(p.route());
                 return new Eval(held, hit, null, null, removal, Optional.empty(), point);
             }

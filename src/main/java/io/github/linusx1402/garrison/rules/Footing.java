@@ -58,6 +58,14 @@ public final class Footing {
         return aimed;
     }
 
+    /** The aimed block with the upper half of a double plant replaced by its lower half; used to find existing spots. */
+    public static BlockPos lowerHalf(BlockGetter level, BlockPos aimed) {
+        BlockState state = level.getBlockState(aimed);
+        return state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)
+                && state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER
+                && level.getBlockState(aimed.below()).is(state.getBlock()) ? aimed.below() : aimed;
+    }
+
     public static boolean hasHeadroom(BlockGetter level, BlockPos spot) {
         BlockState state = level.getBlockState(spot);
         if (!isSpotBlock(level, spot, state)) return false;
