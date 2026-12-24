@@ -146,6 +146,24 @@ class RosterTest {
     }
 
     @Test
+    void removeUnownedOfKeepsOwnedMembers() {
+        Roster roster = new Roster();
+        UUID owned = UUID.randomUUID();
+        UUID village = UUID.randomUUID();
+        UUID elsewhere = UUID.randomUUID();
+        roster.put(entry(owned, Optional.of(A), Optional.of(S1), 1));
+        roster.put(entry(village, Optional.empty(), Optional.of(S1), 1));
+        roster.put(entry(elsewhere, Optional.empty(), Optional.of(S2), 1));
+
+        assertTrue(roster.removeUnownedOf(S1));
+        assertEquals(Set.of(owned), ids(roster.members(S1)), "the owned member waits for its guard to load");
+        assertTrue(roster.personal(A).isEmpty(), "and is no personal guard yet");
+        assertTrue(roster.get(village).isEmpty(), "an unowned member leaves the roster");
+        assertEquals(Set.of(elsewhere), ids(roster.members(S2)), "other settlements untouched");
+        assertFalse(roster.removeUnownedOf(S1), "nothing left to change");
+    }
+
+    @Test
     void pruneDropsOnlyStaleUnloaded() {
         Roster roster = new Roster();
         UUID staleGone = UUID.randomUUID();

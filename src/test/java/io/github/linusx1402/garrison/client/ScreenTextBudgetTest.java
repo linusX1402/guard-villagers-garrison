@@ -165,7 +165,7 @@ class ScreenTextBudgetTest {
             if (need > rowText) bad.add(key + " = " + text);
         }
         assertTrue(bad.isEmpty(), "row texts whose fixed words leave no room: " + bad);
-        for (String key : List.of("last_seen", "last_duty", "dimension.the_nether", "seen_dimension", "unloaded_hint", "stuck_when_seen", "owner", "owner_you", "settlement", "origin", "kind", "kind.village", "kind.settlement", "kind.personal", "kind.stray")) {
+        for (String key : List.of("last_seen", "last_duty", "dimension.the_nether", "seen_dimension", "unloaded_hint", "stuck_when_seen", "owner", "owner_you", "settlement", "origin", "kind", "kind.village", "kind.settlement", "kind.personal", "kind.stray", "stray_hint", "stray_pending_hint")) {
             for (String word : lang().get(SCREEN + "guard." + key).getAsString().split("\\s+")) {
                 assertTrue(width(word) <= DETAIL_COLUMN, "guard." + key + ": " + word);
             }

@@ -141,6 +141,8 @@ public final class ServerHandlers {
         boolean refresh = payload.action() instanceof BoardAction.Refresh;
         // The sender has this board open by definition: make sure a dissolve closes their screen too.
         if (payload.action() instanceof BoardAction.DissolveSettlement) OrdersSync.trackBoard(player, payload.boardPos(), settlement.id());
+        // The dissolve's success line with its outcome counts (set by the dissolve case only).
+        Component[] dissolved = {null};
         GuardOrders.Result result = switch (payload.action()) {
             case BoardAction.ConfirmRank x -> ReputationService.confirmRank(player)
                     ? GuardOrders.Result.OK : new GuardOrders.Result(reason("rank_not_ready"));
@@ -154,7 +156,8 @@ public final class ServerHandlers {
             case BoardAction.AddTrust a -> TrustService.add(player, a.name());
             case BoardAction.RemoveTrust a -> TrustService.remove(player, a.player());
             case BoardAction.RenameSettlement a -> io.github.linusx1402.garrison.command.SettlementService.rename(player, settlement, a.name());
-            case BoardAction.DissolveSettlement a -> io.github.linusx1402.garrison.command.SettlementService.dissolve(player, settlement, a.settlement());
+            case BoardAction.DissolveSettlement a -> io.github.linusx1402.garrison.command.SettlementService.dissolve(player, settlement, a.settlement(),
+                    d -> dissolved[0] = io.github.linusx1402.garrison.command.SettlementService.doneMessage(d));
             case BoardAction.MoveIn a -> boardGuard(level, a.entityId()).map(g -> Moving.moveIn(player, g, level, payload.boardPos(), settlement))
                     .orElseGet(() -> new GuardOrders.Result(reason("unknown_guard")));
             case BoardAction.MoveOut a -> boardGuard(level, a.entityId()).map(g -> Moving.moveOut(player, g, level, settlement))
@@ -164,6 +167,7 @@ public final class ServerHandlers {
         if (!refresh) {
             if (result.success() && payload.action() instanceof BoardAction.MoveIn) send(player, true, reason("moved_in"));
             else if (result.success() && payload.action() instanceof BoardAction.MoveOut) send(player, true, reason("moved_out"));
+            else if (result.success() && dissolved[0] != null) send(player, true, dissolved[0]);
             else send(player, result);
         }
         if (result.success() && payload.action() instanceof BoardAction.DissolveSettlement) return; // the settlement is gone: its views were closed

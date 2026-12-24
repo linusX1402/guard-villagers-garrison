@@ -105,6 +105,18 @@ public final class Roster {
         return true;
     }
 
+    /**
+     * The settlement is gone and nothing decided for its members yet (load fix-up): its unowned members are strays and
+     * leave the roster; owned members stay until the guard loads. Returns whether anything changed.
+     */
+    public boolean removeUnownedOf(UUID settlement) {
+        boolean changed = false;
+        for (RosterEntry e : members(settlement)) {
+            if (e.owner().isEmpty()) changed |= remove(e.guard());
+        }
+        return changed;
+    }
+
     /** Settlement ids that entries point to. */
     public Set<UUID> settlements() {
         return Set.copyOf(bySettlement.keySet());

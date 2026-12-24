@@ -2,6 +2,10 @@ package io.github.linusx1402.garrison.ai;
 
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.command.GuardOrders;
+import io.github.linusx1402.garrison.command.SettlementService;
+import io.github.linusx1402.garrison.model.DissolveOutcome;
+import io.github.linusx1402.garrison.rules.DissolveRule;
+import io.github.linusx1402.garrison.rules.SettlementCaps;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardRole;
@@ -307,7 +311,7 @@ public final class DutyState {
     /**
      * A guard without a duty settles: a member at its own settlement's centre (no position lookup), an owned non-member
      * at the settlement it stands in (a place, not a membership: a converted villager settles at its village). A pending
-     * village guard waits for its village; a stray wanders like a base mod guard and adopts nothing.
+     * village guard waits for its village; a stray adopts nothing (it wanders, and StrayDriftGoal may make it join a village).
      */
     private static GuardDuty adoptSettlement(Guard guard, GuardDuty duty, ServerLevel level, GarrisonData data) {
         Optional<Settlement> found = Memberships.settlementOf(data, duty);
@@ -322,14 +326,41 @@ public final class DutyState {
     }
 
     /**
+     * The duty after a dissolve outcome, for a guard that loads after its settlement was dissolved. A stray stops
+     * following and the base-mod patrol here; the caller writes the duty. {@code centre} is only read for PERSONAL.
+     */
+    private static GuardDuty dissolved(Guard guard, GuardDuty duty, DissolveRule.Outcome outcome, @Nullable GlobalPos centre) {
+        if (outcome == DissolveRule.Outcome.STRAY) {
+            guard.setFollowing(false);
+            guard.setPatrolling(false);
+            return SettlementService.outcomeDuty(duty, outcome, null);
+        }
+        return SettlementService.outcomeDuty(duty, outcome, centre);
+    }
+
+    /**
      * Drops references to deleted settlements, territories and posts, keeps invariant I1 (a guard with a territory role
      * is a member of that territory's settlement) and makes sure an assigned guard has a home to fall back to.
      */
     private static GuardDuty repair(GuardDuty duty, Guard guard, ServerLevel level, GarrisonData data) {
-        // The settlement is gone (dissolved while the guard was unloaded): an owned guard becomes personal, an unowned
-        // one a stray. A home at the old centre stays. Interim until M3c-S3.
+        // The settlement is gone (dissolved while the guard was unloaded): the outcome the dissolve saved for it wins;
+        // without one the same rule decides now (DissolveRule.fallback).
+        Optional<DissolveOutcome> saved = data.dissolveOutcome(guard.getUUID());
+        if (saved.isPresent()) {
+            data.removeDissolveOutcome(guard.getUUID());
+            if (Memberships.isMemberOf(duty, saved.get().settlement()) && Memberships.settlementOf(data, duty).isEmpty()) {
+                LOGGER.debug("Guard {} applies the dissolve of settlement {}: {}", guard.getUUID(), saved.get().settlement(), saved.get().outcome());
+                return dissolved(guard, duty, saved.get().outcome(), saved.get().centre());
+            }
+        }
         if (duty.membership().isMember() && Memberships.settlementOf(data, duty).isEmpty()) {
-            LOGGER.debug("Guard {} leaves settlement {}, which is gone", guard.getUUID(), duty.membership().settlement().get());
+            UUID gone = duty.membership().settlement().get();
+            int personal = duty.owner().map(o -> (int) data.personalGuards(o).stream()
+                    .filter(e -> !e.guard().equals(guard.getUUID())).count()).orElse(0);
+            DissolveRule.Outcome outcome = DissolveRule.fallback(duty.owner().isPresent(), personal, SettlementCaps.personalCap());
+            LOGGER.debug("Guard {} leaves settlement {}, which is gone, without a saved outcome: {}", guard.getUUID(), gone, outcome);
+            if (outcome == DissolveRule.Outcome.STRAY) return dissolved(guard, duty, outcome, null);
+            // Personal: it leaves and keeps its owner; a tombstone below may still send it home to the old centre.
             duty = Memberships.left(duty);
         }
         if (duty.role() == GuardRole.UNASSIGNED) return duty;

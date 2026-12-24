@@ -114,7 +114,7 @@ public final class SettlementCommand {
             return 0;
         }
         SettlementService.Dissolved done = SettlementService.dissolve(source.getServer(), settlement);
-        source.sendSuccess(() -> Component.translatable(KEY + "dissolve.done", name, done.territories()), true);
+        source.sendSuccess(() -> Component.translatable(KEY + "dissolve.done", name, done.territories(), done.returned(), done.strays()), true);
         return 1;
     }
 

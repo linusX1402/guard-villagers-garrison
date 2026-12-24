@@ -236,7 +236,11 @@ public final class SettlementDissolveGameTests {
 
     // ---- tests ----------------------------------------------------------------------------------------------
 
-    /** Territories deleted, guards of every role home at the old centre (loaded and unloaded-style), data gone, tombstones kept. */
+    /**
+     * Territories deleted, data gone, tombstones kept (M2-S4), with the Phase 3 dissolve rule (M3c-S3): owned members of
+     * every role go back to their owner, HOME at the old centre; a village guard becomes a stray; non-members keep their
+     * home. Guards that load after the dissolve (no saved outcome) get the same result through repair and the tombstone.
+     */
     private static void guardsHome(Arena a) {
         Settlement home = a.home();
         UUID owner = UUID.randomUUID();
@@ -248,17 +252,19 @@ public final class SettlementDissolveGameTests {
         data.bind(a.level.dimension(), a.at(150, 0), home.id());
         data.recordActivity(owner, home.id(), io.github.linusx1402.garrison.model.LogKind.TRADE, 1, 10);
         data.updateStanding(owner, s -> s.withCommander(true));
-        Guard area = a.guard(a.at(3, 3), assigned(GuardRole.AREA, one));
-        Guard post = a.guard(a.at(4, 3), assigned(GuardRole.POST, one));
-        Guard patrol = a.guard(a.at(5, 3), assigned(GuardRole.PATROL, two));
+        Guard area = a.guard(a.at(3, 3), owned(assigned(GuardRole.AREA, one), owner));
+        Guard post = a.guard(a.at(4, 3), owned(assigned(GuardRole.POST, one), owner));
+        Guard patrol = a.guard(a.at(5, 3), owned(assigned(GuardRole.PATROL, two), owner));
+        Guard village = a.guard(a.at(6, 3), assigned(GuardRole.AREA, two));
         GlobalPos elsewhere = GlobalPos.of(a.level.dimension(), a.at(-30, 0));
         Guard stay = a.guard(a.at(3, 5), GuardDuty.UNASSIGNED.withRole(GuardRole.STAY).withHome(Optional.of(elsewhere)));
         Guard homeGuard = a.guard(a.at(4, 5), GuardDuty.UNASSIGNED.withRole(GuardRole.HOME).withHome(Optional.of(elsewhere)));
-        // Outside the box that territory edits scan: only the duty validation can fix this one.
-        Guard far = a.guard(a.at(OLD_BOX_REACH + 40, 0), assigned(GuardRole.AREA, one));
+        // Far out (it used to be outside the box territory edits scanned); the roster finds it.
+        Guard far = a.guard(a.at(OLD_BOX_REACH + 40, 0), owned(assigned(GuardRole.AREA, one), owner));
 
         SettlementService.Dissolved done = SettlementService.dissolve(a.level.getServer(), home);
         a.check(done.territories() == 2 && done.name().equals("Hohenbrück"), "reports name and count: " + done);
+        a.check(done.returned() == 4 && done.strays() == 1, "four go back to their owner, the village guard strays: " + done);
         a.check(data.settlement(home.id()).isEmpty() && data.settlementAt(a.level.dimension(), a.centre).isEmpty(), "the settlement is gone from the index");
         a.check(data.territory(one.id()).isEmpty() && data.territory(two.id()).isEmpty(), "territories gone");
         a.check(data.names(home.id()).custom().isEmpty(), "its custom name is gone");
@@ -268,17 +274,47 @@ public final class SettlementDissolveGameTests {
         for (Territory t : List.of(one, two)) {
             a.check(data.tombstone(t.id()).filter(ts -> ts.centre().equals(a.globalCentre())).isPresent(), "tombstone with the centre for " + t.name());
         }
-        a.check(homeAt(area, a.globalCentre()) && homeAt(post, a.globalCentre()) && homeAt(patrol, a.globalCentre()),
-                "area, post and patrol guards are home at the old centre: " + duty(area) + duty(post) + duty(patrol));
+        a.check(homeAt(area, a.globalCentre()) && homeAt(post, a.globalCentre()) && homeAt(patrol, a.globalCentre()) && homeAt(far, a.globalCentre()),
+                "owned area, post, patrol and far guards are home at the old centre: " + duty(area) + duty(post) + duty(patrol) + duty(far));
+        for (Guard g : List.of(area, post, patrol, far)) {
+            a.check(duty(g).owner().equals(Optional.of(owner)) && !duty(g).membership().isMember(), "back with its owner: " + duty(g));
+        }
+        a.check(duty(village).owner().isEmpty() && duty(village).role() == GuardRole.UNASSIGNED && duty(village).home().isEmpty()
+                && !duty(village).membership().isMember(), "the village guard is a stray: " + duty(village));
         a.check(duty(stay).role() == GuardRole.STAY && duty(stay).home().equals(Optional.of(elsewhere)), "a STAY guard keeps its home");
         a.check(duty(homeGuard).role() == GuardRole.HOME && duty(homeGuard).home().equals(Optional.of(elsewhere)), "a HOME guard keeps its home");
 
-        // An unloaded-style guard: it still carries a deleted territory and the settlement is gone. Its first tick repairs it.
-        Guard late = a.guard(a.at(OLD_BOX_REACH + 41, 4), assigned(GuardRole.POST, two));
-        a.later(30, () -> {
-            a.check(homeAt(far, a.globalCentre()), "the far guard is repaired through the tombstone: " + duty(far));
-            a.check(homeAt(late, a.globalCentre()), "a guard that loads after the dissolve goes to the stored centre: " + duty(late));
-            a.finish();
+        // Unloaded-style guards: they still carry a deleted territory and the gone settlement, with no saved outcome.
+        // Their first tick repairs them (the owner has free personal slots). Polled with a deadline instead of a fixed
+        // 30-tick wait: a guard added far out may start ticking a few ticks late; the failure message says why.
+        Guard late = a.guard(a.at(OLD_BOX_REACH + 41, 4), owned(assigned(GuardRole.POST, two), owner));
+        Guard lateVillage = a.guard(a.at(OLD_BOX_REACH + 42, 4), assigned(GuardRole.AREA, one));
+        long spawnedAt = a.level.getGameTime();
+        waitFor(a, 200, () -> homeAt(late, a.globalCentre()) && !duty(lateVillage).membership().isMember(),
+                () -> "a guard that loads after the dissolve goes to the stored centre: " + duty(late) + " / " + duty(lateVillage)
+                        + "; alive " + late.isAlive() + ", ticks " + late.tickCount + ", entity ticking "
+                        + a.level.isPositionEntityTicking(late.blockPosition()) + ", at " + late.blockPosition(),
+                () -> {
+                    // Evidence for the old flake (30-tick wait): how long the late guard took, logged on every run.
+                    com.mojang.logging.LogUtils.getLogger().info("dissolve_sends_guards_home: late guard repaired at game time {} (spawned at {}), its tickCount {}",
+                            a.level.getGameTime(), spawnedAt, late.tickCount);
+                    a.check(duty(late).owner().equals(Optional.of(owner)), "it keeps its owner: " + duty(late));
+                    a.check(duty(lateVillage).owner().isEmpty() && duty(lateVillage).role() == GuardRole.UNASSIGNED
+                            && duty(lateVillage).home().isEmpty(), "a late village guard becomes a stray: " + duty(lateVillage));
+                    a.finish();
+                });
+    }
+
+    private static GuardDuty owned(GuardDuty duty, UUID owner) {
+        return duty.withCommander(Optional.of(owner));
+    }
+
+    /** Polls every tick until {@code done}, then runs {@code then}; at the deadline fails with {@code why} (chunks are released either way). */
+    private static void waitFor(Arena a, int ticksLeft, java.util.function.BooleanSupplier done, java.util.function.Supplier<String> why, Runnable then) {
+        a.later(1, () -> {
+            if (done.getAsBoolean()) then.run();
+            else if (ticksLeft <= 0) a.check(false, why.get());
+            else waitFor(a, ticksLeft - 1, done, why, then);
         });
     }
 

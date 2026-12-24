@@ -5,6 +5,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.model.BlockedSpot;
+import io.github.linusx1402.garrison.model.DissolveOutcome;
 import io.github.linusx1402.garrison.model.LogEntry;
 import io.github.linusx1402.garrison.model.LogKind;
 import io.github.linusx1402.garrison.model.PlayerStanding;
@@ -99,7 +100,8 @@ public final class GarrisonData extends SavedData {
                 return out;
             }),
             DissolvedEntry.CODEC.listOf().lenientOptionalFieldOf("dissolved_villages", List.of()).forGetter(d -> List.copyOf(d.dissolved)),
-            RosterEntry.LENIENT_LIST.lenientOptionalFieldOf("roster", List.of()).forGetter(d -> List.copyOf(d.roster.all())))
+            RosterEntry.LENIENT_LIST.lenientOptionalFieldOf("roster", List.of()).forGetter(d -> List.copyOf(d.roster.all())),
+            DissolveOutcome.LENIENT_LIST.lenientOptionalFieldOf("dissolve_outcomes", List.of()).forGetter(d -> List.copyOf(d.dissolveOutcomes.values())))
             .apply(i, GarrisonData::new));
 
     public static final SavedDataType<GarrisonData> TYPE = new SavedDataType<>(
@@ -126,6 +128,8 @@ public final class GarrisonData extends SavedData {
     private final Map<UUID, List<BlockedSpot>> blocked = new LinkedHashMap<>();
     /** Members per settlement and personal guards per player, also while unloaded (spec Phase 3, saved roster). */
     private final Roster roster;
+    /** Dissolve outcomes of members that were not loaded, by guard; applied when they load, pruned after {@code tombstoneDays}. */
+    private final Map<UUID, DissolveOutcome> dissolveOutcomes = new LinkedHashMap<>();
 
     public GarrisonData() {
         roster = new Roster();
@@ -133,7 +137,9 @@ public final class GarrisonData extends SavedData {
 
     private GarrisonData(List<Settlement> settlements, List<Territory> territories, List<StandingEntry> standings,
                          List<ActivityEntry> activityLog, List<Tombstone> tombstones, List<NameEntry> names,
-                         List<BindingEntry> bindings, List<DissolvedEntry> dissolved, List<RosterEntry> roster) {
+                         List<BindingEntry> bindings, List<DissolvedEntry> dissolved, List<RosterEntry> roster,
+                         List<DissolveOutcome> dissolveOutcomes) {
+        dissolveOutcomes.forEach(o -> this.dissolveOutcomes.put(o.guard(), o));
         dissolved.stream().limit(MAX_DISSOLVED).forEach(this.dissolved::add);
         settlements.forEach(s -> {
             this.settlements.put(s.id(), s);
@@ -160,10 +166,13 @@ public final class GarrisonData extends SavedData {
             }
         }
         this.roster = new Roster(roster);
-        // Entries of a settlement that no longer exists are fixed as a dissolve would fix them.
+        // Entries of a settlement that no longer exists (a dissolve normally leaves none): unowned members are strays and
+        // leave the roster; owned members stay as they are, and DutyState.repair applies the dissolve fallback rule
+        // (personal while the owner has a free slot, else stray) when the guard loads. The personal cap is config,
+        // which a saved-data load cannot read safely (DECISIONS.md, M3c-S3).
         boolean fixed = false;
         for (UUID id : this.roster.settlements()) {
-            if (!this.settlements.containsKey(id)) fixed |= this.roster.removeSettlement(id);
+            if (!this.settlements.containsKey(id)) fixed |= this.roster.removeUnownedOf(id);
         }
         if (named || fixed) setDirty();
     }
@@ -179,6 +188,11 @@ public final class GarrisonData extends SavedData {
     /** The nearest settlement centre within {@code radius} horizontal blocks, boundary included. */
     public Optional<Settlement> settlementAt(ResourceKey<Level> dimension, BlockPos pos, int radius) {
         return index.nearest(dimension, pos, radius);
+    }
+
+    /** Every settlement whose centre is within {@code radius} horizontal blocks, nearest first (see SettlementIndex#within). */
+    public List<Settlement> settlementsWithin(ResourceKey<Level> dimension, BlockPos pos, int radius) {
+        return index.within(dimension, pos, radius);
     }
 
     public Settlement registerSettlement(SettlementKind kind, ResourceKey<Level> dimension, BlockPos center) {
@@ -314,6 +328,30 @@ public final class GarrisonData extends SavedData {
 
     public void removeRoster(UUID guard) {
         if (roster.remove(guard)) setDirty();
+    }
+
+    // ---- dissolve outcomes -----------------------------------------------------------------------------------
+
+    /** Remembers what a dissolve decided for a member that was not loaded (replaces an older record of the guard). */
+    public void putDissolveOutcome(DissolveOutcome outcome) {
+        dissolveOutcomes.put(outcome.guard(), outcome);
+        setDirty();
+    }
+
+    public Optional<DissolveOutcome> dissolveOutcome(UUID guard) {
+        return Optional.ofNullable(dissolveOutcomes.get(guard));
+    }
+
+    /** Drops the guard's record once it was applied. */
+    public void removeDissolveOutcome(UUID guard) {
+        if (dissolveOutcomes.remove(guard) != null) setDirty();
+    }
+
+    /** Drops records older than {@code days} in-game days; returns how many went. */
+    public int pruneDissolveOutcomes(long gameTime, int days) {
+        int before = dissolveOutcomes.size();
+        if (dissolveOutcomes.values().removeIf(o -> o.expired(gameTime, days))) setDirty();
+        return before - dissolveOutcomes.size();
     }
 
     /** Forgets entries not seen for more than {@code staleTicks} whose guard is not loaded; returns how many went. */

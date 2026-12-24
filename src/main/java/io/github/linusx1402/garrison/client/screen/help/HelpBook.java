@@ -81,9 +81,9 @@ public final class HelpBook {
     }
 
     private static int guards(Host host, HelpContext c, int x, int y, int w) {
-        y = Ui.text(host, x, y, w, Component.translatable(K + "guards.kinds"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "guards.kinds", c.strayVillageRange()));
         y = Ui.text(host, x, y, w, Component.translatable(K + "guards.join"));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "guards.who"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "guards.who", c.strayRecruitCost()));
         return Ui.text(host, x, y, w, Component.translatable(K + "guards.list", c.rosterStaleDays()));
     }
 

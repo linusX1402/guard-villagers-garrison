@@ -127,4 +127,46 @@ class SettlementIndexTest {
         assertEquals(Optional.of(b), loaded.settlementAt(Level.OVERWORLD, new BlockPos(1000, 64, 90), RADIUS));
         assertEquals(Optional.empty(), loaded.settlementAt(Level.OVERWORLD, new BlockPos(500, 64, 0), RADIUS));
     }
+
+    /** All centres within the radius, nearest first, first registered on a tie: what a stray's drift scan reads. */
+    private static List<Settlement> linearWithin(List<Settlement> all, ResourceKey<Level> dimension, BlockPos pos, int radius) {
+        List<Settlement> found = new ArrayList<>();
+        for (Settlement s : all) {
+            if (s.dimension().equals(dimension) && s.horizontalDistance(pos) <= radius) found.add(s);
+        }
+        // List.sort is stable, so equal distances keep registration order.
+        found.sort(java.util.Comparator.comparingDouble(s -> s.horizontalDistance(pos)));
+        return found;
+    }
+
+    @Test
+    void withinListsEveryCentreNearestFirst() {
+        Random random = new Random(11);
+        List<Settlement> all = new ArrayList<>();
+        SettlementIndex index = new SettlementIndex();
+        List<ResourceKey<Level>> dimensions = List.of(Level.OVERWORLD, Level.NETHER);
+        for (int i = 0; i < 300; i++) {
+            Settlement s = settlement(dimensions.get(random.nextInt(2)), random.nextInt(4000) - 2000, random.nextInt(4000) - 2000);
+            all.add(s);
+            index.add(s);
+        }
+        for (int i = 0; i < 2000; i++) {
+            ResourceKey<Level> dimension = dimensions.get(random.nextInt(2));
+            BlockPos pos = new BlockPos(random.nextInt(4400) - 2200, 64, random.nextInt(4400) - 2200);
+            // 512 is the default drift range; 40000 forces the scan of every settlement.
+            int radius = i % 7 == 0 ? 40000 : i % 2 == 0 ? 512 : RADIUS;
+            assertEquals(linearWithin(all, dimension, pos, radius), index.within(dimension, pos, radius), pos + " r=" + radius);
+        }
+        assertEquals(List.of(), index.within(Level.END, BlockPos.ZERO, 512));
+        // Boundary included, ties in registration order.
+        SettlementIndex small = new SettlementIndex();
+        Settlement first = settlement(Level.OVERWORLD, -10, 0);
+        Settlement second = settlement(Level.OVERWORLD, 10, 0);
+        Settlement far = settlement(Level.OVERWORLD, 0, 30);
+        small.add(far);
+        small.add(first);
+        small.add(second);
+        assertEquals(List.of(first, second, far), small.within(Level.OVERWORLD, BlockPos.ZERO, 30));
+        assertEquals(List.of(first, second), small.within(Level.OVERWORLD, BlockPos.ZERO, 29));
+    }
 }

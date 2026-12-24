@@ -238,7 +238,7 @@ public final class DutyGoal extends Goal {
         return turn.take(now, guard.getId(), budget(guard.level().dimension()), GarrisonConfig.MAX_PATH_SEARCHES_PER_TICK.get());
     }
 
-    private static PathSchedule.Budget budget(ResourceKey<Level> dimension) {
+    static PathSchedule.Budget budget(ResourceKey<Level> dimension) {
         return BUDGETS.computeIfAbsent(dimension, d -> new PathSchedule.Budget());
     }
 

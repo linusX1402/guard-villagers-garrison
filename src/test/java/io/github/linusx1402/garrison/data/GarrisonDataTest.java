@@ -442,11 +442,59 @@ class GarrisonDataTest {
         var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow();
         GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
         assertTrue(back.isDirty(), "fixed on load, so it is saved");
-        assertTrue(back.members(gone).isEmpty());
-        RosterEntry personal = back.rosterEntry(ownedMember.guard()).orElseThrow();
-        assertEquals(GuardKind.PERSONAL, personal.kind());
-        assertEquals(List.of(personal), back.personalGuards(owner));
+        // M3c-S3: unowned members are strays and leave the roster; owned ones stay as they are until the guard loads,
+        // where DutyState.repair applies the dissolve fallback rule. Nothing turns into a personal guard on load.
+        assertEquals(List.of(back.rosterEntry(ownedMember.guard()).orElseThrow()), back.members(gone));
+        assertEquals(ownedMember, back.rosterEntry(ownedMember.guard()).orElseThrow());
+        assertTrue(back.personalGuards(owner).isEmpty());
         assertTrue(back.rosterEntry(villageGuard.guard()).isEmpty());
+    }
+
+    @Test
+    void dissolveOutcomesRoundTripArePrunedAndOldDataLoads() {
+        GarrisonData data = new GarrisonData();
+        UUID settlement = UUID.randomUUID();
+        GlobalPos centre = GlobalPos.of(Level.OVERWORLD, new BlockPos(10, 64, -20));
+        DissolveOutcome old = new DissolveOutcome(UUID.randomUUID(), io.github.linusx1402.garrison.rules.DissolveRule.Outcome.PERSONAL, settlement, centre, 1000);
+        DissolveOutcome recent = new DissolveOutcome(UUID.randomUUID(), io.github.linusx1402.garrison.rules.DissolveRule.Outcome.STRAY, settlement, centre, 1000 + 20 * Tombstone.DAY_TICKS);
+        data.setDirty(false);
+        data.putDissolveOutcome(old);
+        assertTrue(data.isDirty());
+        data.putDissolveOutcome(recent);
+
+        var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow().getAsJsonObject();
+        GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(old, back.dissolveOutcome(old.guard()).orElseThrow());
+        assertEquals(recent, back.dissolveOutcome(recent.guard()).orElseThrow());
+        var nbt = GarrisonData.CODEC.encodeStart(net.minecraft.nbt.NbtOps.INSTANCE, data).getOrThrow();
+        assertEquals(recent, GarrisonData.CODEC.parse(net.minecraft.nbt.NbtOps.INSTANCE, nbt).getOrThrow().dissolveOutcome(recent.guard()).orElseThrow());
+
+        assertEquals(0, back.pruneDissolveOutcomes(1000 + 30 * Tombstone.DAY_TICKS, 30), "exactly 30 days old is kept");
+        assertEquals(1, back.pruneDissolveOutcomes(1000 + 31 * Tombstone.DAY_TICKS, 30));
+        assertTrue(back.dissolveOutcome(old.guard()).isEmpty());
+        back.setDirty(false);
+        back.removeDissolveOutcome(recent.guard());
+        assertTrue(back.isDirty() && back.dissolveOutcome(recent.guard()).isEmpty());
+
+        // A save from before M3c-S3 has no dissolve_outcomes.
+        json.remove("dissolve_outcomes");
+        GarrisonData before = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertTrue(before.dissolveOutcome(old.guard()).isEmpty());
+        // Junk: not a list, or a broken entry (unknown outcome, missing centre) next to a good one. The rest stays.
+        json.add("dissolve_outcomes", new com.google.gson.JsonPrimitive("junk"));
+        assertTrue(GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow().dissolveOutcome(old.guard()).isEmpty());
+        var list = new com.google.gson.JsonArray();
+        var badOutcome = DissolveOutcome.CODEC.encodeStart(JsonOps.INSTANCE, old).getOrThrow().getAsJsonObject();
+        badOutcome.addProperty("outcome", "exploded");
+        list.add(badOutcome);
+        var noCentre = DissolveOutcome.CODEC.encodeStart(JsonOps.INSTANCE, old).getOrThrow().getAsJsonObject();
+        noCentre.remove("centre");
+        list.add(noCentre);
+        list.add(DissolveOutcome.CODEC.encodeStart(JsonOps.INSTANCE, recent).getOrThrow());
+        json.add("dissolve_outcomes", list);
+        GarrisonData partly = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertTrue(partly.dissolveOutcome(old.guard()).isEmpty(), "broken entries are skipped");
+        assertEquals(recent, partly.dissolveOutcome(recent.guard()).orElseThrow());
     }
 
     @Test

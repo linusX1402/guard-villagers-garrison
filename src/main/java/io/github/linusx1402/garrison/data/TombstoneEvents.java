@@ -13,7 +13,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
-/** Forgets old tombstones and roster entries of guards long unseen when the world starts and once per in-game day. */
+/** Forgets old tombstones, old dissolve outcomes and roster entries of guards long unseen when the world starts and once per in-game day. */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID)
 public final class TombstoneEvents {
     private TombstoneEvents() {}
@@ -36,6 +36,8 @@ public final class TombstoneEvents {
         long now = overworld.getGameTime();
         int gone = data.pruneTombstones(now, GarrisonConfig.TOMBSTONE_DAYS.get());
         if (gone > 0) LogUtils.getLogger().debug("Forgot {} old territory tombstones", gone);
+        int outcomes = data.pruneDissolveOutcomes(now, GarrisonConfig.TOMBSTONE_DAYS.get());
+        if (outcomes > 0) LogUtils.getLogger().debug("Forgot {} old dissolve outcomes", outcomes);
         int forgotten = data.pruneRoster(now, GarrisonConfig.ROSTER_STALE_DAYS.get() * Tombstone.DAY_TICKS,
                 guard -> Rosters.loaded(server, guard));
         if (forgotten > 0) LogUtils.getLogger().debug("Forgot {} roster entries of guards not seen for a long time", forgotten);

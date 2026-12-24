@@ -6,6 +6,7 @@ import io.github.linusx1402.garrison.ai.DutyState;
 import io.github.linusx1402.garrison.ai.GuardDuties;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.GuardDuty;
+import io.github.linusx1402.garrison.model.GuardKind;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.network.GuardStatus.RecruitOffer;
@@ -16,6 +17,7 @@ import io.github.linusx1402.garrison.rules.SettlementCaps;
 import io.github.linusx1402.garrison.settlement.Caps;
 import io.github.linusx1402.garrison.settlement.Memberships;
 import java.util.Optional;
+import java.util.UUID;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
@@ -28,7 +30,9 @@ import tallestegg.guardvillagers.common.entities.Guard;
 /**
  * Recruiting a village guard (spec Phase 3, "Village guards"): a player with {@code recruitMinReputation} reputation, a
  * free personal slot and the emeralds makes an unowned member their personal guard. No commander rank is needed. The
- * guard leaves its settlement (which gets no replacement) and remembers it as its origin. The checks run in the order of
+ * guard leaves its settlement (which gets no replacement) and remembers it as its origin. Recruiting a stray (spec
+ * "Personal guards and strays") needs no reputation: a free personal slot and the flat {@code strayRecruitCost}; the
+ * guard has no origin afterwards. A pending worldgen village guard is neither. The checks run in the order of
  * {@link RecruitRules#check}, here and in the snapshot alike.
  */
 public final class Recruiting {
@@ -37,8 +41,8 @@ public final class Recruiting {
     private Recruiting() {}
 
     /** The state of the checks for one player and guard at this moment. {@code from}: the guard's settlement (village guards only). */
-    record Check(Reason reason, int cost, int emeralds, double reputation, double needed, int personal, int cap,
-                 Optional<Settlement> from) {}
+    record Check(Reason reason, RecruitRules.Target target, int cost, int emeralds, double reputation, double needed,
+                 int personal, int cap, Optional<Settlement> from) {}
 
     /** Success or refusal, and the emeralds paid. */
     public record Outcome(GuardOrders.Result result, int paid) {
@@ -55,26 +59,42 @@ public final class Recruiting {
         return Memberships.settlementOf(data, duty);
     }
 
-    static Check check(ServerPlayer player, Guard guard) {
-        GarrisonData data = GarrisonData.get(player.level().getServer());
-        Optional<Settlement> from = Authority.isActing(player) ? villageOf(data, guard) : Optional.empty();
-        boolean creative = player.isCreative();
-        int owned = from.map(s -> data.ownedFrom(player.getUUID(), s.id())).orElse(0);
-        int cost = creative ? 0 : RecruitRules.cost(owned, GarrisonConfig.RECRUIT_BASE_COST.get(), GarrisonConfig.RECRUIT_COST_STEP.get());
-        int emeralds = emeralds(player);
-        double reputation = data.standing(player.getUUID()).reputation();
-        double needed = GarrisonConfig.RECRUIT_MIN_REPUTATION.get();
-        int personal = Caps.personal(data, player.getUUID());
-        int cap = SettlementCaps.personalCap();
-        Reason reason = RecruitRules.check(from.isPresent(), reputation, needed, personal, cap, emeralds, cost, creative);
-        return new Check(reason, cost, emeralds, reputation, needed, personal, cap, from);
+    /**
+     * A stray: loaded, no owner, a member of no existing settlement, and not a worldgen village guard waiting for its
+     * village (that one belongs to its village once found, so it is never recruitable as a stray).
+     */
+    static boolean strayOf(GarrisonData data, Guard guard) {
+        if (!GuardOrders.loaded(guard)) return false;
+        GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
+        return !duty.membership().pendingVillage() && Authority.kindOf(data, duty) == GuardKind.STRAY;
     }
 
-    /** What the viewer's Recruit card shows; {@link RecruitOffer#NONE} for anything but a village guard. */
+    static Check check(ServerPlayer player, Guard guard) {
+        GarrisonData data = GarrisonData.get(player.level().getServer());
+        boolean acting = Authority.isActing(player);
+        Optional<Settlement> from = acting ? villageOf(data, guard) : Optional.empty();
+        RecruitRules.Target target = from.isPresent() ? RecruitRules.Target.VILLAGE
+                : acting && strayOf(data, guard) ? RecruitRules.Target.STRAY : RecruitRules.Target.NONE;
+        boolean creative = player.isCreative();
+        int owned = from.map(s -> data.ownedFrom(player.getUUID(), s.id())).orElse(0);
+        int cost = creative ? 0 : RecruitRules.cost(target, owned, GarrisonConfig.RECRUIT_BASE_COST.get(),
+                GarrisonConfig.RECRUIT_COST_STEP.get(), GarrisonConfig.STRAY_RECRUIT_COST.get());
+        int emeralds = emeralds(player);
+        double reputation = data.standing(player.getUUID()).reputation();
+        // A stray needs no reputation: the card carries 0 so nothing reads as a reputation requirement.
+        double needed = target == RecruitRules.Target.STRAY ? 0 : GarrisonConfig.RECRUIT_MIN_REPUTATION.get();
+        int personal = Caps.personal(data, player.getUUID());
+        int cap = SettlementCaps.personalCap();
+        Reason reason = RecruitRules.check(target, reputation, needed, personal, cap, emeralds, cost, creative);
+        return new Check(reason, target, cost, emeralds, reputation, needed, personal, cap, from);
+    }
+
+    /** What the viewer's Recruit card shows; {@link RecruitOffer#NONE} for anything but a village guard or a stray. */
     public static RecruitOffer offer(ServerPlayer viewer, Guard guard) {
         Check c = check(viewer, guard);
         if (c.reason() == Reason.NOT_RECRUITABLE) return RecruitOffer.NONE;
-        return new RecruitOffer(c.reason(), c.cost(), c.emeralds(), (int) Math.floor(c.reputation()), (int) Math.ceil(c.needed()), c.cap());
+        int reputation = c.target() == RecruitRules.Target.STRAY ? 0 : (int) Math.floor(c.reputation());
+        return new RecruitOffer(c.reason(), c.cost(), c.emeralds(), reputation, (int) Math.ceil(c.needed()), c.cap());
     }
 
     /** True when the viewer sees a Recruit card for this guard (active or greyed out). */
@@ -86,19 +106,20 @@ public final class Recruiting {
      * Recruits the guard for the player after checking everything again. On success the emeralds are taken (counted
      * first, then exactly the cost removed, in this tick) and, in one duty write, the player owns the guard, it leaves its
      * settlement with that settlement as its origin, and it stays where it stands (role STAY) with no territory, post,
-     * route or leader. A refusal changes nothing.
+     * route or leader. A recruited stray gets no origin (released later, it becomes a stray again); a stale membership
+     * of a settlement that is gone is cleared. A refusal changes nothing.
      */
     public static Outcome recruit(ServerPlayer player, Guard guard) {
         Check c = check(player, guard);
         GuardOrders.Result refusal = switch (c.reason()) {
             case OK -> null;
-            case NONE, NOT_RECRUITABLE -> GuardOrders.Result.refuse("recruit_not_village");
+            case NONE, NOT_RECRUITABLE -> GuardOrders.Result.refuse("recruit_not_recruitable");
             case NO_REPUTATION -> GuardOrders.Result.refuse("recruit_reputation", (int) Math.ceil(c.needed()));
             case NO_SLOT -> GuardOrders.Result.refuse("recruit_slot", c.personal(), c.cap());
             case NO_EMERALDS -> GuardOrders.Result.refuse("recruit_emeralds", c.cost(), c.emeralds());
         };
         if (refusal != null) return new Outcome(refusal, 0);
-        Settlement from = c.from().orElseThrow();
+        Optional<UUID> origin = c.target() == RecruitRules.Target.VILLAGE ? Optional.of(c.from().orElseThrow().id()) : Optional.empty();
         if (c.cost() > 0 && !take(player, c.cost())) {
             // Cannot happen after the count above in the same tick; refuse rather than give the guard away.
             return new Outcome(GuardOrders.Result.refuse("recruit_emeralds", c.cost(), emeralds(player)), 0);
@@ -111,9 +132,13 @@ public final class Recruiting {
         GuardDuty next = before.withCommander(Optional.of(player.getUUID())).withLeader(Optional.empty())
                 .withRole(GuardRole.STAY).withHome(Optional.of(here))
                 .withTerritoryId(Optional.empty()).withPostId(Optional.empty()).withRouteId(Optional.empty())
-                .withMembership(before.membership().left().withOrigin(Optional.of(from.id())));
+                .withMembership(before.membership().left().withOrigin(origin));
         GuardDuties.set(guard, next);
-        LOGGER.debug("Player {} recruited guard {} from settlement {} for {} emeralds", player.getUUID(), guard.getUUID(), from.id(), c.cost());
+        if (origin.isPresent()) {
+            LOGGER.debug("Player {} recruited guard {} from settlement {} for {} emeralds", player.getUUID(), guard.getUUID(), origin.get(), c.cost());
+        } else {
+            LOGGER.debug("Player {} recruited stray guard {} for {} emeralds", player.getUUID(), guard.getUUID(), c.cost());
+        }
         return new Outcome(GuardOrders.Result.OK, c.cost());
     }
 

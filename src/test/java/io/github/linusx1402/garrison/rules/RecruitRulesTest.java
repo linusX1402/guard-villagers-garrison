@@ -60,4 +60,44 @@ class RecruitRulesTest {
         assertEquals(Reason.NO_SLOT, check(true, 200, CAP, 0, 8, true));
         assertEquals(Reason.NOT_RECRUITABLE, check(false, 200, 3, 0, 8, true));
     }
+
+    private static Reason stray(double reputation, int personal, int emeralds, boolean creative) {
+        return RecruitRules.check(RecruitRules.Target.STRAY, reputation, MIN, personal, CAP, emeralds, 6, creative);
+    }
+
+    @Test
+    void strayNeedsNoReputation() {
+        assertEquals(Reason.OK, stray(0, 3, 6, false));
+        assertEquals(Reason.OK, stray(-500, 3, 6, false), "negative reputation is fine too");
+    }
+
+    @Test
+    void strayNeedsASlotAndTheEmeralds() {
+        assertEquals(Reason.NO_SLOT, stray(0, CAP, 20, false), "at the cap");
+        assertEquals(Reason.NO_SLOT, stray(0, CAP + 2, 20, false), "over the cap");
+        assertEquals(Reason.NO_EMERALDS, stray(0, 3, 5, false));
+        assertEquals(Reason.NO_SLOT, stray(0, CAP, 0, false), "slot before emeralds");
+        assertEquals(Reason.OK, stray(0, CAP - 1, 6, false), "exactly the cost and one slot left");
+    }
+
+    @Test
+    void strayCreativePaysNothing() {
+        assertEquals(Reason.OK, stray(0, 3, 0, true));
+        assertEquals(Reason.NO_SLOT, stray(0, CAP, 0, true), "the slot still counts");
+    }
+
+    @Test
+    void strayCostIsFlat() {
+        for (int owned : new int[] {0, 1, 5, 100, Integer.MAX_VALUE}) {
+            assertEquals(6, RecruitRules.cost(RecruitRules.Target.STRAY, owned, 8, 4, 6), "owned from: " + owned);
+        }
+        assertEquals(0, RecruitRules.cost(RecruitRules.Target.STRAY, 3, 8, 4, 0), "cost 0: free");
+        assertEquals(20, RecruitRules.cost(RecruitRules.Target.VILLAGE, 3, 8, 4, 6), "a village guard keeps its rising cost");
+        assertEquals(0, RecruitRules.cost(RecruitRules.Target.NONE, 3, 8, 4, 6));
+    }
+
+    @Test
+    void noTargetIsNotRecruitable() {
+        assertEquals(Reason.NOT_RECRUITABLE, RecruitRules.check(RecruitRules.Target.NONE, 200, MIN, 0, CAP, 20, 6, true));
+    }
 }

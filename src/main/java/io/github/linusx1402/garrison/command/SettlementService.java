@@ -1,6 +1,23 @@
 package io.github.linusx1402.garrison.command;
 
 import io.github.linusx1402.garrison.data.GarrisonData;
+import io.github.linusx1402.garrison.ai.DutyState;
+import io.github.linusx1402.garrison.ai.GuardDuties;
+import io.github.linusx1402.garrison.ai.Rosters;
+import io.github.linusx1402.garrison.model.DissolveOutcome;
+import io.github.linusx1402.garrison.model.GuardDuty;
+import io.github.linusx1402.garrison.model.GuardRole;
+import io.github.linusx1402.garrison.registry.ModAttachments;
+import io.github.linusx1402.garrison.rules.DissolveRule;
+import io.github.linusx1402.garrison.rules.SettlementCaps;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Consumer;
+import net.minecraft.core.GlobalPos;
+import tallestegg.guardvillagers.common.entities.Guard;
 import io.github.linusx1402.garrison.model.RosterEntry;
 import io.github.linusx1402.garrison.settlement.Memberships;
 import io.github.linusx1402.garrison.settlement.RosterLookup;
@@ -45,27 +62,39 @@ public final class SettlementService {
         return GuardOrders.Result.OK;
     }
 
-    /** What a dissolve removed: the shown name it had and how many territories went. */
-    public record Dissolved(String name, int territories) {}
+    /**
+     * What a dissolve did: the shown name it had, how many territories went, how many members went back to their
+     * owners and how many became strays (loaded and unloaded members alike).
+     */
+    public record Dissolved(String name, int territories, int returned, int strays) {}
 
     /**
      * Board action: any rank holder may dissolve the board's own settlement (proposed default, DECISIONS.md). The
      * caller has checked the board; {@code id} must be that board's settlement, so a stale or foreign id changes nothing.
+     * Returns the refusal, or the outcome in {@code done}.
      */
-    public static GuardOrders.Result dissolve(ServerPlayer player, Settlement boardSettlement, UUID id) {
+    public static GuardOrders.Result dissolve(ServerPlayer player, Settlement boardSettlement, UUID id, Consumer<Dissolved> done) {
         MinecraftServer server = player.level().getServer();
         if (!Authority.isActing(player) || !Authority.hasRank(server, player.getUUID())) return refuse("no_rank");
         if (!boardSettlement.id().equals(id) || GarrisonData.get(server).settlement(id).isEmpty()) return refuse("foreign_settlement");
-        dissolve(server, boardSettlement);
+        done.accept(dissolve(server, boardSettlement));
         return GuardOrders.Result.OK;
     }
 
+    /** The board's success line: name, territories deleted, guards returned to their owners, guards that became strays. */
+    public static Component doneMessage(Dissolved done) {
+        return Component.translatable(KEY + "dissolve_done", done.name(), done.territories(), done.returned(), done.strays());
+    }
+
     /**
-     * The one dissolve path (board button and operator command; the callers check who may). Territories go through
-     * the territory removal, so every guard assigned to one goes home to the old centre (interim rule until M3c:
-     * every guard of the settlement goes home; DECISIONS.md) and tombstones keep that centre for unloaded guards.
-     * Then the loaded members leave the settlement: owned ones become personal, unowned ones strays (interim until M3c-S3).
-     * Unloaded members leave when they load (DutyState.repair); the roster drops them with the settlement.
+     * The one dissolve path (board button and operator command; the callers check who may), spec Phase 3 "Dissolve".
+     * Territories go through the territory removal, so every guard assigned to one goes home to the old centre and
+     * tombstones keep that centre for unloaded guards. Then {@link DissolveRule} decides for every member on the
+     * roster (the live duty for a loaded one): village guards become strays; owned members go back to their owners as
+     * personal guards (HOME at the old centre) while the owner has free personal slots, oldest membership first; the
+     * rest lose their owner and become strays (UNASSIGNED, no home, so they wander and may drift to a village).
+     * Loaded guards change at once; for unloaded ones the roster changes at once (personal entry or none) and a saved
+     * {@link DissolveOutcome} is applied by {@code DutyState.repair} when they load. Owners who are online get one line.
      * Then the settlement itself goes: record, name, board bindings, activity entries. Standings, trust and
      * tombstones stay. A dissolved village is marked so detection does not register it again on the next guard tick.
      * Open board screens of the settlement are closed; open guard screens get a fresh view.
@@ -76,17 +105,93 @@ public final class SettlementService {
         ServerLevel level = server.getLevel(settlement.dimension());
         List<Territory> territories = List.copyOf(data.territoriesOf(settlement.id()));
         for (Territory t : territories) TerritoryService.remove(server, level, settlement, t.id());
+
+        GlobalPos centre = GlobalPos.of(settlement.dimension(), settlement.center());
+        long now = Rosters.now(server);
+        List<DissolveRule.Member> members = new ArrayList<>();
+        Map<UUID, RosterEntry> entries = new LinkedHashMap<>();
+        Map<UUID, Guard> live = new LinkedHashMap<>();
+        Map<UUID, Integer> personalNow = new HashMap<>();
         for (RosterEntry entry : List.copyOf(data.members(settlement.id()))) {
-            RosterLookup.loaded(server, entry)
-                    .filter(g -> Memberships.isMemberOf(g.getData(io.github.linusx1402.garrison.registry.ModAttachments.GUARD_DUTY), settlement.id()))
-                    .ifPresent(Memberships::leave);
+            Optional<Guard> loaded = RosterLookup.loaded(server, entry);
+            Optional<UUID> owner;
+            long since;
+            if (loaded.isPresent()) {
+                GuardDuty duty = loaded.get().getData(ModAttachments.GUARD_DUTY);
+                // The roster may lag behind the live duty: a guard that is no member here any more is not touched.
+                if (!Memberships.isMemberOf(duty, settlement.id())) continue;
+                owner = duty.owner();
+                since = duty.membership().memberSince();
+                live.put(entry.guard(), loaded.get());
+            } else {
+                owner = entry.owner();
+                since = entry.memberSince();
+            }
+            entries.put(entry.guard(), entry);
+            members.add(new DissolveRule.Member(entry.guard(), owner, since));
+            owner.ifPresent(o -> personalNow.computeIfAbsent(o, k -> data.personalGuards(k).size()));
         }
+        Map<UUID, DissolveRule.Outcome> outcomes = DissolveRule.decide(members, personalNow, SettlementCaps.personalCap());
+
+        int returned = 0;
+        int strays = 0;
+        Map<UUID, int[]> perOwner = new LinkedHashMap<>();
+        for (DissolveRule.Member m : members) {
+            DissolveRule.Outcome outcome = outcomes.get(m.guard());
+            Guard guard = live.get(m.guard());
+            if (guard != null) {
+                applyLive(guard, outcome, centre);
+            } else {
+                RosterEntry entry = entries.get(m.guard());
+                if (outcome == DissolveRule.Outcome.PERSONAL) {
+                    data.putRoster(new RosterEntry(entry.guard(), entry.name(), entry.owner(), Optional.empty(), GuardRole.HOME,
+                            Optional.empty(), entry.lastPos(), entry.lastSeen(), 0L, entry.stuck(), entry.following(), entry.origin()));
+                } else {
+                    data.removeRoster(entry.guard());
+                }
+                data.putDissolveOutcome(new DissolveOutcome(entry.guard(), outcome, settlement.id(), centre, now));
+            }
+            if (outcome == DissolveRule.Outcome.PERSONAL) returned++;
+            else strays++;
+            m.owner().ifPresent(o -> perOwner.computeIfAbsent(o, k -> new int[2])[outcome == DissolveRule.Outcome.PERSONAL ? 0 : 1]++);
+        }
+
         if (settlement.kind() == SettlementKind.VILLAGE) data.markDissolved(settlement.dimension(), settlement.center());
         OrdersSync.closeBoards(server, settlement.id(), Component.translatable(KEY + "dissolved", name));
         data.removeSettlement(settlement.id());
+        perOwner.forEach((owner, counts) -> {
+            ServerPlayer player = server.getPlayerList().getPlayer(owner);
+            if (player != null) player.sendSystemMessage(Component.translatable(KEY + "dissolve_owner", name, counts[0], counts[1]));
+        });
         OrdersSync.pushAllGuardViews(server);
         OrdersSync.refreshAll(server);
-        return new Dissolved(name, territories.size());
+        return new Dissolved(name, territories.size(), returned, strays);
+    }
+
+    /**
+     * Applies a dissolve outcome to a loaded guard (the dissolve itself, and {@code DutyState.repair} through
+     * {@link #outcomeDuty}). A stray also stops following and the base-mod patrol.
+     */
+    public static void applyLive(Guard guard, DissolveRule.Outcome outcome, GlobalPos centre) {
+        if (outcome == DissolveRule.Outcome.STRAY) {
+            guard.setFollowing(false);
+            guard.setPatrolling(false);
+        }
+        DutyState.of(guard).orderGiven();
+        GuardDuties.set(guard, outcomeDuty(guard.getData(ModAttachments.GUARD_DUTY), outcome, centre));
+    }
+
+    /**
+     * The duty after a dissolve outcome. PERSONAL: leaves the settlement, keeps its owner and leader, HOME at the old
+     * centre, no territory, post or route. STRAY: no owner, leader, role, home, territory, post, route or membership
+     * (UNASSIGNED); the origin is kept (recruit costs count owned guards only).
+     */
+    public static GuardDuty outcomeDuty(GuardDuty duty, DissolveRule.Outcome outcome, @Nullable GlobalPos centre) {
+        return switch (outcome) {
+            case PERSONAL -> Memberships.left(duty).withRole(GuardRole.HOME).withHome(Optional.of(centre))
+                    .withTerritoryId(Optional.empty()).withPostId(Optional.empty()).withRouteId(Optional.empty());
+            case STRAY -> GuardDuty.UNASSIGNED.withMembership(duty.membership().left());
+        };
     }
 
     private static GuardOrders.Result refuse(String key) {

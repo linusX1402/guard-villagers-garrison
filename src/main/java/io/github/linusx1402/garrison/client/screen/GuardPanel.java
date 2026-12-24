@@ -302,8 +302,9 @@ final class GuardPanel {
         int orders = guard.status().orders();
         boolean offered = guard.status().recruit().shown() || boardPos.isPresent() && guard.status().move().shown();
         if (orders == 0 && !offered) {
-            // A stray takes no orders from anyone; say so instead of the general "no orders".
-            if (guard.status().kind() == GuardKind.STRAY) return Ui.text(host, x, y, w, Component.translatable(K + "stray_hint"), Theme.MUTED);
+            // A stray takes no orders from anyone. Without a Recruit card (a worldgen guard still waiting for its village)
+            // say so instead of the general "no orders".
+            if (guard.status().kind() == GuardKind.STRAY) return Ui.text(host, x, y, w, Component.translatable(K + "stray_pending_hint"), Theme.MUTED);
             return Ui.text(host, x, y, w, Component.translatable(K + "no_orders"));
         }
         if (state.page == Page.ASSIGN && !Order.ASSIGN.in(orders) || state.page == Page.RENAME && !Order.RENAME.in(orders)
@@ -498,6 +499,8 @@ final class GuardPanel {
         if (Order.RENAME.in(orders)) cards.add(new CardSpec(new ItemStack(Items.NAME_TAG), "rename", b -> go(host, state, Page.RENAME)));
         if (Order.RELEASE.in(orders)) cards.add(new CardSpec(new ItemStack(Items.IRON_DOOR), "release", b -> go(host, state, Page.RELEASE)));
         y = cards(host, x, y, w, cards);
+        // A stray only has the Recruit card: say what it is instead of the general "no orders".
+        if (orders == 0 && guard.status().kind() == GuardKind.STRAY) return Ui.text(host, x, y + 2, w, Component.translatable(K + "stray_hint"), Theme.MUTED);
         if (orders == 0) return Ui.text(host, x, y + 2, w, Component.translatable(K + "no_orders"), Theme.MUTED);
         // An owner without the rank: the full orders need it.
         if ((orders & CommandPolicy.FULL_ORDERS) == 0 && guard.relation() == GuardEntry.Relation.OWN) {

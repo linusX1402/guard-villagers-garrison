@@ -217,7 +217,7 @@ public final class RecruitGameTests {
         a.finish();
     }
 
-    /** Each refusal sends its key and takes nothing: reputation, slots, emeralds, and guards that are no village guards. */
+    /** Each refusal sends its key and takes nothing: reputation, slots, emeralds, and guards that are not recruitable (strays are, see StrayRecruitGameTests). */
     private static void refusals(M3aArena a) {
         Settlement s = settlement(a, a.ground(0, 0));
         Guard village = guard(a, a.ground(3, 2), memberOf(s));
@@ -236,12 +236,10 @@ public final class RecruitGameTests {
         refused(a, poor, village, ORDER + "recruit_emeralds", 7);
 
         ServerPlayer rich = survivor(a, a.ground(1, 1), 200, 20);
-        Guard stray = guard(a, a.ground(-3, 2), GuardDuty.UNASSIGNED);
-        refused(a, rich, stray, ORDER + "recruit_not_village", 20);
         Guard ownedMember = guard(a, a.ground(-3, -2), memberOf(s).withCommander(Optional.of(UUID.randomUUID())));
-        refused(a, rich, ownedMember, ORDER + "recruit_not_village", 20);
+        refused(a, rich, ownedMember, ORDER + "recruit_not_recruitable", 20);
         Guard pending = guard(a, a.ground(3, -2), GuardDuty.UNASSIGNED.withMembership(Membership.PENDING_VILLAGE));
-        refused(a, rich, pending, ORDER + "recruit_not_village", 20);
+        refused(a, rich, pending, ORDER + "recruit_not_recruitable", 20);
         a.finish();
     }
 
@@ -306,7 +304,7 @@ public final class RecruitGameTests {
         a.finish();
     }
 
-    /** A stray within 64 blocks of the viewer is listed (no orders, no offer, listedOnBoard); one 100 blocks away is not. */
+    /** A stray within 64 blocks of the viewer is listed (no orders, a Recruit offer since M3c-S1, listedOnBoard); one 100 blocks away is not. */
     private static void straysListed(M3aArena a) {
         a.forceThen(a.corner.offset(100, 0, 0), () -> {
             Settlement s = settlement(a, a.ground(0, 0));
@@ -316,7 +314,7 @@ public final class RecruitGameTests {
             BoardSnapshot board = SnapshotFactory.board(viewer, a.level, s);
             GuardEntry row = board.guards().stream().filter(g -> g.entityId() == near.getId()).findFirst().orElse(null);
             a.check(row != null && row.status().kind() == GuardKind.STRAY && row.status().orders() == 0
-                    && !row.status().recruit().shown(), "the near stray is listed read-only: " + row);
+                    && row.status().recruit().shown(), "the near stray is listed with only a Recruit offer: " + row);
             a.check(SnapshotFactory.listedOnBoard(viewer, s, near), "listed on the board");
             a.check(board.guards().stream().noneMatch(g -> g.entityId() == far.getId()) && !SnapshotFactory.listedOnBoard(viewer, s, far),
                     "the far stray is not listed");

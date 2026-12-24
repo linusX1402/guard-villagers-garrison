@@ -97,6 +97,16 @@ public record HelpContext(@Nullable RankProgress rank) {
         return LiveConfig.number(GarrisonConfig.RECRUIT_COST_STEP);
     }
 
+    /** Emeralds a stray costs (flat). */
+    public String strayRecruitCost() {
+        return LiveConfig.number(GarrisonConfig.STRAY_RECRUIT_COST);
+    }
+
+    /** Blocks from a village centre within which a stray drifts toward it. */
+    public String strayVillageRange() {
+        return LiveConfig.number(GarrisonConfig.STRAY_VILLAGE_RANGE);
+    }
+
     /** Reputation needed to turn a villager into a guard. */
     public String convertMinReputation() {
         return LiveConfig.number(GarrisonConfig.CONVERT_MIN_REPUTATION);

@@ -32,6 +32,8 @@ public final class HelpKeys {
             Map.entry("settlements.place", List.of("96", "192")),
             Map.entry("settlements.break", List.of("96")),
             Map.entry("guards.list", List.of("30")),
+            Map.entry("guards.kinds", List.of("512")),
+            Map.entry("guards.who", List.of("6")),
             Map.entry("getting.caps", List.of("32", "8")),
             Map.entry("getting.recruit", List.of("150", "8", "4")),
             Map.entry("getting.convert", List.of("200")),

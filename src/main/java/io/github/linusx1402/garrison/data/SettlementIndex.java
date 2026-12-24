@@ -91,6 +91,41 @@ public final class SettlementIndex {
         return Optional.ofNullable(best).map(Entry::settlement);
     }
 
+
+    /**
+     * Every centre within {@code radius} horizontal blocks, boundary included, nearest first (on a tie the one registered
+     * first). Bounded like {@link #nearest}: only the cells the radius touches are looked at, so a stray's scan of 512
+     * blocks visits at most 5 x 5 cells; a radius that would touch more than {@code MAX_CELLS} cells scans every
+     * settlement of the dimension instead.
+     */
+    public List<Settlement> within(ResourceKey<Level> dimension, BlockPos pos, int radius) {
+        Map<Long, List<Entry>> dimensionCells = cells.get(dimension);
+        if (dimensionCells == null || radius < 0) return List.of();
+        long minX = cell((long) pos.getX() - radius);
+        long maxX = cell((long) pos.getX() + radius);
+        long minZ = cell((long) pos.getZ() - radius);
+        long maxZ = cell((long) pos.getZ() + radius);
+        List<Entry> found = new ArrayList<>();
+        if ((maxX - minX + 1) * (maxZ - minZ + 1) > MAX_CELLS) {
+            for (List<Entry> list : dimensionCells.values()) collect(list, pos, radius, found);
+        } else {
+            for (long x = minX; x <= maxX; x++) {
+                for (long z = minZ; z <= maxZ; z++) {
+                    List<Entry> list = dimensionCells.get(key(x, z));
+                    if (list != null) collect(list, pos, radius, found);
+                }
+            }
+        }
+        found.sort(java.util.Comparator.<Entry>comparingDouble(e -> e.settlement().horizontalDistance(pos))
+                .thenComparingLong(Entry::order));
+        return found.stream().map(Entry::settlement).toList();
+    }
+
+    private static void collect(List<Entry> list, BlockPos pos, int radius, List<Entry> found) {
+        for (Entry e : list) {
+            if (e.settlement().horizontalDistance(pos) <= radius) found.add(e);
+        }
+    }
     private static boolean better(double d, Entry e, double bestDistance, Entry best) {
         return best == null || d < bestDistance || (d == bestDistance && e.order() < best.order());
     }
