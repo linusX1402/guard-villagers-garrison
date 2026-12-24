@@ -382,7 +382,7 @@ public final class PersonalViewGameTests {
         PersonalService.Done done = PersonalService.multi(owner, all, PersonalAction.MultiOrder.UNFOLLOW);
         a.check(done.success() && countsOf(done, "1", "3"), "unfollow counts 1 of 3: " + done.message());
         done = PersonalService.multi(owner, all, PersonalAction.MultiOrder.UNFOLLOW);
-        a.check(!done.success() && countsOf(done, "0", "3"), "none following: 0 of 3: " + done.message());
+        a.check(!done.success() && countsOf(done, "0", "3"), "none following: 0 of 3: " + done.result().refusal());
         a.finish();
     }
 
@@ -408,7 +408,9 @@ public final class PersonalViewGameTests {
     }
 
     private static boolean countsOf(PersonalService.Done done, String ok, String total) {
-        return done.message() != null && done.message().getContents() instanceof TranslatableContents t
+        // The text the player gets: the message on success, the refusal when no guard took the order.
+        Component text = done.success() ? done.message() : done.result().refusal();
+        return text != null && text.getContents() instanceof TranslatableContents t
                 && t.getArgs().length == 3 && ok.equals(String.valueOf(t.getArgs()[0])) && total.equals(String.valueOf(t.getArgs()[1]));
     }
 
