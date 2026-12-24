@@ -9,6 +9,7 @@ import io.github.linusx1402.garrison.model.CircleArea;
 import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.model.Names;
 import io.github.linusx1402.garrison.model.PatrolRoute;
+import io.github.linusx1402.garrison.rules.CampRules;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.RectArea;
 import io.github.linusx1402.garrison.model.Territory;
@@ -253,7 +254,8 @@ public final class OrdersClient implements ClientListener {
 
     /**
      * M4-S3: the camp variant of {@link #evaluate}. The single area replaces the old one (no area count), every point must
-     * stay within the camp radius of the centre, posts count against the camp's post limit, and Remove finds posts only.
+     * stay within the camp radius of the centre, posts count against the camp's post limit, and Remove finds posts and
+     * route points (never the area). Patrol works on the camp's single route (P3).
      */
     private Eval evaluateCamp(Held held, @Nullable BlockHitResult hit, @Nullable BlockPos block, ClientLevel level, BlockPos at) {
         Minecraft mc = Minecraft.getInstance();
@@ -261,6 +263,8 @@ public final class OrdersClient implements ClientListener {
         Camp camp = held.camp();
         CampInfo info = held.campInfo();
         BlockPos centre = camp.centre().pos();
+        BlockPos aimedPoint = block == null ? null : Footing.lowerHalf(level, block);
+        Removal.OfPatrolPoint point = block == null ? null : Removal.findPoint(territory, aimedPoint.getX(), aimedPoint.getY(), aimedPoint.getZ());
         switch (state.mode()) {
             case RECTANGLE, CIRCLE -> {
                 Area area = null;
@@ -271,26 +275,52 @@ public final class OrdersClient implements ClientListener {
                 }
                 Optional<String> invalid = area == null ? Optional.empty()
                         : ClientChecks.checkCampArea(area, at.getX(), at.getY(), at.getZ(), level.getMinY(), level.getMaxY(), centre, info.maxRadius());
-                return new Eval(held, hit, area, null, null, invalid, null);
+                return new Eval(held, hit, area, null, null, invalid, point);
             }
             case POST -> {
-                if (block == null) return new Eval(held, hit, null, null, null, Optional.empty(), null);
+                if (block == null) return new Eval(held, hit, null, null, null, Optional.empty(), point);
                 BlockPos spot = Footing.spotFor(level, block);
                 Optional<String> invalid = ClientChecks.checkCampPost(spot.getX(), spot.getY(), spot.getZ(), camp.posts().size(), info.maxPosts(),
                         Math.sqrt(mc.player.distanceToSqr(spot.getX() + 0.5, spot.getY() + 0.5, spot.getZ() + 0.5)),
                         level.getMinY(), level.getMaxY(), centre, info.maxRadius());
                 if (invalid.isEmpty()) invalid = standingRoom(level, spot);
                 if (invalid.isEmpty() && camp.posts().stream().anyMatch(p -> p.pos().equals(spot))) invalid = Optional.of(ClientChecks.CAMP_DUPLICATE);
-                return new Eval(held, hit, null, spot, null, invalid, null);
+                return new Eval(held, hit, null, spot, null, invalid, point);
             }
             case REMOVE -> {
                 BlockPos aimed = block == null ? null : Footing.lowerHalf(level, block);
                 Removal removal = aimed == null ? null : Removal.find(territory, aimed.getX(), aimed.getY(), aimed.getZ(), false);
-                return new Eval(held, hit, null, null, removal, Optional.empty(), null);
+                if (mc.player.isShiftKeyDown() && removal instanceof Removal.OfPatrolPoint p) removal = new Removal.OfRoute(p.route());
+                return new Eval(held, hit, null, null, removal, Optional.empty(), point);
             }
             case PATROL -> {
-                // Not offered for a camp (the mode cycle skips it); nothing to aim at.
-                return new Eval(held, hit, null, null, null, Optional.empty(), null);
+                if (block == null) return new Eval(held, hit, null, null, null, Optional.empty(), point);
+                BlockPos spot = Footing.spotFor(level, block);
+                SelectedPoint selected = selectedPoint(territory);
+                Optional<String> invalid;
+                if (selected == null && point == null && !CampRules.roomForRoute(camp.routes().size())) {
+                    // A second route would be refused: say so before anything else.
+                    invalid = Optional.of(ClientChecks.CAMP_LIMIT_ROUTES);
+                } else {
+                    invalid = ClientChecks.checkCampRoutePoint(spot.getX(), spot.getY(), spot.getZ(),
+                            selected == null ? 0 : selected.route().points().size(),
+                            Math.sqrt(mc.player.distanceToSqr(spot.getX() + 0.5, spot.getY() + 0.5, spot.getZ() + 0.5)),
+                            level.getMinY(), level.getMaxY(), centre, info.maxRadius());
+                }
+                if (invalid.isEmpty()) invalid = standingRoom(level, spot);
+                if (invalid.isEmpty() && selected != null && point == null && selected.route().points().contains(spot)) {
+                    invalid = Optional.of(ClientChecks.CAMP_DUPLICATE);
+                }
+                if (invalid.isEmpty() && selected != null) {
+                    var points = selected.route().points();
+                    BlockPos next = selected.index() + 1 < points.size() ? points.get(selected.index() + 1) : null;
+                    invalid = ClientChecks.checkSpacing(spot, selected.pos(), next, spacing());
+                    if (invalid.isEmpty() && selected.index() == points.size() - 1 && point == null) {
+                        invalid = ClientChecks.checkClosing(selected.route().insertAfter(selected.index(), spot).points(),
+                                selected.route().join(), spacing());
+                    }
+                }
+                return new Eval(held, hit, null, spot, null, invalid, point);
             }
         }
         return null;
@@ -307,6 +337,7 @@ public final class OrdersClient implements ClientListener {
         CampInfo camp = ClientCache.orders().camp();
         if (key.equals(ClientChecks.CAMP_TOO_FAR)) return camp.maxRadius();
         if (key.equals(ClientChecks.CAMP_LIMIT_POSTS)) return camp.maxPosts();
+        if (key.equals(ClientChecks.CAMP_LIMIT_ROUTES)) return 1;
         if (key.equals(ClientChecks.CAMP_OTHER_DIMENSION)) return camp.camp().map(c -> dimensionName(c.dimension().identifier())).orElse("?");
         return spacing();
     }
@@ -664,12 +695,70 @@ public final class OrdersClient implements ClientListener {
     /**
      * M4-S3: a click while the scroll draws the camp. The same gestures as for a territory, sent as {@link CampAction}s: a
      * finished shape replaces the camp area, Post adds a camp post after a name prompt, Remove removes the aimed post.
-     * Sneak + click on a block drops a pending shape. There is no patrol mode for a camp.
+     * Sneak + click on a block drops a pending shape. Patrol works on the camp's single route
+     * (P3), with the territory gestures through {@link PatrolClicks}; the route is started without a name prompt.
      */
     private boolean onCampUse(Minecraft mc, Held held, Eval eval, @Nullable BlockHitResult hit, boolean sneaking) {
-        if (sneaking) {
-            state.clearAll();
-            return true;
+        Territory view = held.active();
+        UUID guard = state.guard(tick);
+        Removal.OfPatrolPoint point = eval.point();
+        SelectedPoint selected = selectedPoint(view);
+        boolean aimedSelected = point != null && state.isSelected(point.route(), point.pos().getX(), point.pos().getY(), point.pos().getZ());
+        PatrolClicks.Kind kind = PatrolClicks.decide(state.mode(), sneaking, point != null, aimedSelected,
+                state.hasRouteSelection(), guard != null, point == null && eval.spot() != null);
+        if (kind == PatrolClicks.Kind.INSERT && selected == null) {
+            // The selected point vanished since the last tick: start a route instead.
+            state.clearRouteSelection();
+            kind = PatrolClicks.Kind.START_ROUTE;
+        }
+        switch (kind) {
+            case CLEAR -> {
+                state.clearAll();
+                return true;
+            }
+            case ASSIGN -> {
+                sent(false, result -> flash(result.message().copy().withStyle(ChatFormatting.GREEN)));
+                ClientPacketDistributor.sendToServer(new CampActionPayload(new CampAction.AssignRoute(guard)));
+                state.forgetGuard();
+                return true;
+            }
+            case SELECT -> {
+                state.selectPoint(point.route(), point.pos().getX(), point.pos().getY(), point.pos().getZ());
+                return true;
+            }
+            case DESELECT -> {
+                state.clearRouteSelection();
+                return true;
+            }
+            case FINISH -> {
+                PatrolRoute route = view.route(point.route()).orElse(null);
+                if (route == null || route.points().size() < 2) {
+                    flash(Component.translatable("message.guardvillagersgarrison.territory.patrol_too_short").withStyle(ChatFormatting.RED));
+                    return true;
+                }
+                PatrolRoute finished = route.finish(point.index());
+                if (ClientChecks.checkClosing(finished.points(), finished.join(), spacing()).isPresent()) {
+                    flash(Component.translatable("message.guardvillagersgarrison.territory.patrol_spacing", spacing()).withStyle(ChatFormatting.RED));
+                    return true;
+                }
+                int number = point.index() + 1;
+                sent(false, result -> flash(Component.translatable("message.guardvillagersgarrison.orders.route_finished",
+                        routeName(view, point.route()), number)));
+                ClientPacketDistributor.sendToServer(new CampActionPayload(new CampAction.FinishRoute(point.index(), point.pos())));
+                state.clearRouteSelection();
+                return true;
+            }
+            case REMOVE_POINT -> {
+                sent(false);
+                ClientPacketDistributor.sendToServer(new CampActionPayload(new CampAction.RemoveRoutePoint(point.index(), point.pos())));
+                return true;
+            }
+            case REMOVE_ROUTE -> {
+                sent(false);
+                ClientPacketDistributor.sendToServer(new CampActionPayload(new CampAction.RemoveRoute()));
+                return true;
+            }
+            case OTHER, START_ROUTE, INSERT -> {}
         }
         if (eval.invalid().isPresent()) {
             flash(refusal(eval.invalid().get()).copy().withStyle(ChatFormatting.RED));
@@ -706,7 +795,27 @@ public final class OrdersClient implements ClientListener {
                     flash(Component.translatable("message.guardvillagersgarrison.orders.nothing_there"));
                 }
             }
-            case PATROL -> {}
+            case PATROL -> {
+                if (eval.spot() == null) flash(Component.translatable("message.guardvillagersgarrison.orders.aim"));
+                else if (kind == PatrolClicks.Kind.INSERT) {
+                    BlockPos spot = eval.spot().immutable();
+                    UUID route = selected.route().id();
+                    sent(false, result -> {
+                        state.selectPoint(route, spot.getX(), spot.getY(), spot.getZ());
+                        selectionGraceUntil = tick + AWAIT_TICKS;
+                    });
+                    ClientPacketDistributor.sendToServer(new CampActionPayload(
+                            new CampAction.InsertRoutePoint(selected.index(), selected.pos(), spot)));
+                } else {
+                    // The camp has one route and it is not named: no prompt.
+                    BlockPos spot = eval.spot().immutable();
+                    sent(false, result -> {
+                        startAt = spot;
+                        startUntil = tick + AWAIT_TICKS;
+                    });
+                    ClientPacketDistributor.sendToServer(new CampActionPayload(new CampAction.StartRoute(spot)));
+                }
+            }
         }
         return true;
     }
@@ -736,7 +845,7 @@ public final class OrdersClient implements ClientListener {
                         ClientPacketDistributor.sendToServer(camp ? new CampActionPayload(new CampAction.RenamePost(p.post().id(), name))
                                 : new OrdersActionPayload(territory, new OrdersAction.RenamePost(p.post().id(), name)));
                     }));
-        } else if (found instanceof Removal.OfPatrolPoint p) {
+        } else if (found instanceof Removal.OfPatrolPoint p && !camp) {
             var routes = held.active().routes();
             int index = 0;
             String current = "";

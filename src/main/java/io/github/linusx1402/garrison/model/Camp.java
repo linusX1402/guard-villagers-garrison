@@ -18,9 +18,9 @@ import net.minecraft.world.level.Level;
  * A player's camp (spec Phase 4): one guard area and a few posts around {@code centre}, in the centre's dimension. One
  * per player, saved by owner in {@code GarrisonData}. It is not a territory and belongs to no settlement, so settlement
  * authority and rank rules never apply to it; {@link #view} gives the guard AI a territory-shaped copy that is never saved
- * or registered.
+ * or registered. Since the camp routes (P3) it also holds at most one patrol route; saves without the field load with none.
  */
-public record Camp(UUID id, GlobalPos centre, Area area, List<Post> posts) {
+public record Camp(UUID id, GlobalPos centre, Area area, List<Post> posts, List<PatrolRoute> routes) {
     /** The name of the in-memory territory view; never shown. */
     public static final String VIEW_NAME = "Camp";
 
@@ -28,7 +28,8 @@ public record Camp(UUID id, GlobalPos centre, Area area, List<Post> posts) {
             UUIDUtil.CODEC.fieldOf("id").forGetter(Camp::id),
             GlobalPos.CODEC.fieldOf("centre").forGetter(Camp::centre),
             Area.CODEC.fieldOf("area").forGetter(Camp::area),
-            RosterEntry.skipBad(Post.CODEC).lenientOptionalFieldOf("posts", List.of()).forGetter(Camp::posts))
+            RosterEntry.skipBad(Post.CODEC).lenientOptionalFieldOf("posts", List.of()).forGetter(Camp::posts),
+            RosterEntry.skipBad(PatrolRoute.CODEC).lenientOptionalFieldOf("routes", List.of()).forGetter(Camp::routes))
             .apply(i, Camp::new));
 
     private record Owned(UUID owner, Camp camp) {
@@ -50,6 +51,12 @@ public record Camp(UUID id, GlobalPos centre, Area area, List<Post> posts) {
 
     public Camp {
         posts = List.copyOf(posts);
+        routes = List.copyOf(routes);
+    }
+
+    /** A camp without routes. */
+    public Camp(UUID id, GlobalPos centre, Area area, List<Post> posts) {
+        this(id, centre, area, posts, List.of());
     }
 
     public ResourceKey<Level> dimension() {
@@ -57,11 +64,19 @@ public record Camp(UUID id, GlobalPos centre, Area area, List<Post> posts) {
     }
 
     public Camp withArea(Area area) {
-        return new Camp(id, centre, area, posts);
+        return new Camp(id, centre, area, posts, routes);
     }
 
     public Camp withPosts(List<Post> posts) {
-        return new Camp(id, centre, area, posts);
+        return new Camp(id, centre, area, posts, routes);
+    }
+
+    public Camp withRoutes(List<PatrolRoute> routes) {
+        return new Camp(id, centre, area, posts, routes);
+    }
+
+    public Optional<PatrolRoute> route(UUID routeId) {
+        return routes.stream().filter(r -> r.id().equals(routeId)).findFirst();
     }
 
     public Optional<Post> post(UUID postId) {
@@ -74,10 +89,10 @@ public record Camp(UUID id, GlobalPos centre, Area area, List<Post> posts) {
     }
 
     /**
-     * The camp as a territory for the guard AI (areas, posts, no routes). Its id is the camp id and its settlement id is
+     * The camp as a territory for the guard AI (areas, posts, routes). Its id is the camp id and its settlement id is
      * the camp id too: it names no settlement. Never saved or registered.
      */
     public Territory view(UUID owner) {
-        return new Territory(id, VIEW_NAME, id, owner, List.of(new AreaEntry(areaId(), area)), posts, List.of());
+        return new Territory(id, VIEW_NAME, id, owner, List.of(new AreaEntry(areaId(), area)), posts, routes);
     }
 }

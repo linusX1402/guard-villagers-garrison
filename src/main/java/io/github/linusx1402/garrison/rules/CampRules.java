@@ -42,6 +42,19 @@ public final class CampRules {
         return ShapeReach.distance(pos, centre) <= maxRadius;
     }
 
+    /** A camp holds at most one patrol route (P3). */
+    public static final int MAX_ROUTES = 1;
+
+    /** True when a route point at {@code pos} lies within {@code maxRadius} of the centre: the same rule as a post. */
+    public static boolean routePointFits(BlockPos pos, BlockPos centre, int maxRadius) {
+        return postFits(pos, centre, maxRadius);
+    }
+
+    /** True while the camp has fewer than {@link #MAX_ROUTES} routes. */
+    public static boolean roomForRoute(int routes) {
+        return routes < MAX_ROUTES;
+    }
+
     /** True while the camp has fewer than {@code maxPosts} posts. */
     public static boolean roomForPost(int posts, int maxPosts) {
         return posts < maxPosts;

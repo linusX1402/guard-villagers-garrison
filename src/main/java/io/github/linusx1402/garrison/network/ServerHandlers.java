@@ -349,6 +349,12 @@ public final class ServerHandlers {
             case CampAction.RemovePost a -> CampService.removePost(player, a.post());
             case CampAction.Select a -> CampService.select(player, a.on());
             case CampAction.RenamePost a -> CampService.renamePost(player, a.post(), a.name());
+            case CampAction.StartRoute a -> CampService.startRoute(player, a.pos());
+            case CampAction.InsertRoutePoint a -> CampService.insertRoutePoint(player, a.after(), a.at(), a.pos());
+            case CampAction.RemoveRoutePoint a -> CampService.removeRoutePoint(player, a.index(), a.at());
+            case CampAction.FinishRoute a -> CampService.finishRoute(player, a.index(), a.at());
+            case CampAction.RemoveRoute a -> CampService.removeRoute(player);
+            case CampAction.AssignRoute a -> assignCampRoute(player, a.guard());
         };
         if (!result.success()) {
             send(player, result);
@@ -362,10 +368,27 @@ public final class ServerHandlers {
             case CampAction.RemovePost a -> "post_removed";
             case CampAction.Select a -> a.on() ? "selected" : "deselected";
             case CampAction.RenamePost a -> "post_renamed";
+            case CampAction.StartRoute a -> "route_started";
+            case CampAction.InsertRoutePoint a -> "route_point_added";
+            case CampAction.RemoveRoutePoint a -> "route_point_removed";
+            case CampAction.FinishRoute a -> "route_finished";
+            case CampAction.RemoveRoute a -> "route_removed";
+            case CampAction.AssignRoute a -> "route_assigned";
         };
         send(player, true, Component.translatable("message.guardvillagersgarrison.camp." + done));
         // Only the owner's scroll shows the camp; a break also clears its now stale selection.
         OrdersSync.sync(player);
+    }
+
+    /** Scroll click on a camp route point with a guard selected: the guard must be near the player; the order checks the rest. */
+    private static GuardOrders.Result assignCampRoute(ServerPlayer player, UUID guardId) {
+        if (!(player.level().getEntity(guardId) instanceof Guard guard) || !guard.isAlive() || guard.isRemoved()) {
+            return new GuardOrders.Result(reason("unknown_guard"));
+        }
+        if (player.distanceToSqr(guard) > NetLimits.ORDERS_REACH * NetLimits.ORDERS_REACH) {
+            return new GuardOrders.Result(reason("too_far"));
+        }
+        return CampService.assignRoute(player, guard);
     }
 
     // ---- personal guards screen ---------------------------------------------------------------------------------------

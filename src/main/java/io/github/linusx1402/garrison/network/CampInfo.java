@@ -2,7 +2,9 @@ package io.github.linusx1402.garrison.network;
 
 import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.model.Camp;
+import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Post;
+import io.github.linusx1402.garrison.rules.CampRules;
 import io.netty.buffer.ByteBuf;
 import java.util.List;
 import java.util.Optional;
@@ -27,6 +29,7 @@ public record CampInfo(Optional<Camp> camp, int maxRadius, int maxPosts, boolean
             GlobalPos.STREAM_CODEC, Camp::centre,
             Area.STREAM_CODEC, Camp::area,
             Post.STREAM_CODEC.apply(ByteBufCodecs.list(MAX_POSTS)), Camp::posts,
+            PatrolRoute.STREAM_CODEC.apply(ByteBufCodecs.list(CampRules.MAX_ROUTES)), Camp::routes,
             Camp::new);
 
     public static final StreamCodec<ByteBuf, CampInfo> STREAM_CODEC = StreamCodec.composite(
@@ -38,7 +41,8 @@ public record CampInfo(Optional<Camp> camp, int maxRadius, int maxPosts, boolean
 
     /** A camp with more posts than the wire cap (only possible through hand-edited data) is sent with the first ones. */
     public CampInfo {
-        camp = camp.map(c -> c.posts().size() > MAX_POSTS ? c.withPosts(c.posts().subList(0, MAX_POSTS)) : c);
+        camp = camp.map(c -> c.posts().size() > MAX_POSTS ? c.withPosts(c.posts().subList(0, MAX_POSTS)) : c)
+                .map(c -> c.routes().size() > CampRules.MAX_ROUTES ? c.withRoutes(c.routes().subList(0, CampRules.MAX_ROUTES)) : c);
         selected = selected && camp.isPresent();
     }
 

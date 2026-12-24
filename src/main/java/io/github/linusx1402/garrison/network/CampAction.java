@@ -10,7 +10,8 @@ import net.minecraft.network.codec.StreamCodec;
 
 /**
  * A change to the sender's own camp (spec Phase 4). The camp is never named: the server looks it up by the sender. Shapes
- * and spots are validated against the camp limits on the server. Tag 7 is still free.
+ * and spots are validated against the camp limits on the server. Tags 7 to 12 (P3) are the camp's single patrol route; it is
+ * never named in them, a camp has at most one. Tag 13 is still free.
  */
 public sealed interface CampAction {
     /** Sets up a camp at the sender's feet (tag 0). */
@@ -37,6 +38,24 @@ public sealed interface CampAction {
     /** M4-S3: renames a post of the camp (tag 6). */
     record RenamePost(UUID post, String name) implements CampAction {}
 
+    /** P3: starts the camp's route with one point (tag 7). */
+    record StartRoute(BlockPos pos) implements CampAction {}
+
+    /** P3: inserts a point after the point {@code after}, which must still be {@code at} (tag 8). */
+    record InsertRoutePoint(int after, BlockPos at, BlockPos pos) implements CampAction {}
+
+    /** P3: removes the point at {@code index}, which must still be {@code at}; the last point takes the route (tag 9). */
+    record RemoveRoutePoint(int index, BlockPos at) implements CampAction {}
+
+    /** P3: links the last point back to the point at {@code index} (tag 10). */
+    record FinishRoute(int index, BlockPos at) implements CampAction {}
+
+    /** P3: removes the route (tag 11). */
+    record RemoveRoute() implements CampAction {}
+
+    /** P3: puts one of the sender's personal guards on the camp route (tag 12). */
+    record AssignRoute(UUID guard) implements CampAction {}
+
     StreamCodec<ByteBuf, CampAction> STREAM_CODEC = ActionCodecs.byTag(
             a -> switch (a) {
                 case SetUp x -> 0;
@@ -46,6 +65,12 @@ public sealed interface CampAction {
                 case RemovePost x -> 4;
                 case Select x -> 5;
                 case RenamePost x -> 6;
+                case StartRoute x -> 7;
+                case InsertRoutePoint x -> 8;
+                case RemoveRoutePoint x -> 9;
+                case FinishRoute x -> 10;
+                case RemoveRoute x -> 11;
+                case AssignRoute x -> 12;
             },
             StreamCodec.unit(new SetUp()),
             StreamCodec.unit(new Break()),
@@ -53,5 +78,13 @@ public sealed interface CampAction {
             StreamCodec.composite(BlockPos.STREAM_CODEC, AddPost::pos, ActionCodecs.NAME, AddPost::name, AddPost::new),
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, RemovePost::post, RemovePost::new),
             StreamCodec.composite(ByteBufCodecs.BOOL, Select::on, Select::new),
-            StreamCodec.composite(UUIDUtil.STREAM_CODEC, RenamePost::post, ActionCodecs.NAME, RenamePost::name, RenamePost::new));
+            StreamCodec.composite(UUIDUtil.STREAM_CODEC, RenamePost::post, ActionCodecs.NAME, RenamePost::name, RenamePost::new),
+            StreamCodec.composite(BlockPos.STREAM_CODEC, StartRoute::pos, StartRoute::new),
+            StreamCodec.composite(ByteBufCodecs.VAR_INT, InsertRoutePoint::after, BlockPos.STREAM_CODEC, InsertRoutePoint::at,
+                    BlockPos.STREAM_CODEC, InsertRoutePoint::pos, InsertRoutePoint::new),
+            StreamCodec.composite(ByteBufCodecs.VAR_INT, RemoveRoutePoint::index, BlockPos.STREAM_CODEC, RemoveRoutePoint::at,
+                    RemoveRoutePoint::new),
+            StreamCodec.composite(ByteBufCodecs.VAR_INT, FinishRoute::index, BlockPos.STREAM_CODEC, FinishRoute::at, FinishRoute::new),
+            StreamCodec.unit(new RemoveRoute()),
+            StreamCodec.composite(UUIDUtil.STREAM_CODEC, AssignRoute::guard, AssignRoute::new));
 }
