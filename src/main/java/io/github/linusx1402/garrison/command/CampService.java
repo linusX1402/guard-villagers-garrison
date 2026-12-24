@@ -292,6 +292,13 @@ public final class CampService {
         return GuardOrders.Result.OK;
     }
 
+    /** The scroll order for the camp route: like {@link #assignOwn}, for the player's own guards only. */
+    public static GuardOrders.Result assignOwnRoute(ServerPlayer player, Guard guard) {
+        Optional<UUID> owner = guard.getData(ModAttachments.GUARD_DUTY).owner();
+        if (owner.isPresent() && !owner.get().equals(player.getUUID()) && Authority.allowed(player, guard) != 0) return refuse("other_owner");
+        return assignRoute(player, guard);
+    }
+
     /** Puts a personal guard on the camp route; see {@link GuardOrders#assignCampRoute}. */
     public static GuardOrders.Result assignRoute(ServerPlayer player, Guard guard) {
         return GuardOrders.assignCampRoute(player, guard);

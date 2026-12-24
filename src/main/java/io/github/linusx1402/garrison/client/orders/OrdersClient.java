@@ -732,7 +732,6 @@ public final class OrdersClient implements ClientListener {
                 state.clearAll();
                 return true;
             }
-            // TODO(Part B): with a scroll-selected guard, a click on a camp route point or line sends CampAction.AssignRoute here.
             case SELECT -> {
                 state.selectPoint(point.route(), point.pos().getX(), point.pos().getY(), point.pos().getZ());
                 return true;

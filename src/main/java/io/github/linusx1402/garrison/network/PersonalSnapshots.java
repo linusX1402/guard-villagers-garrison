@@ -88,6 +88,9 @@ public final class PersonalSnapshots {
         if (place.isEmpty() && duty.postId().isPresent() && duty.role().isCamp()) {
             place = camp.flatMap(c -> c.post(duty.postId().get())).map(Post::name).orElse("");
         }
+        if (place.isEmpty() && duty.role() == GuardRole.CAMP_ROUTE) {
+            place = camp.flatMap(c -> c.routes().stream().filter(r -> duty.routeId().equals(Optional.of(r.id()))).findFirst()).map(r -> io.github.linusx1402.garrison.model.Territory.shown(io.github.linusx1402.garrison.model.Territory.ROUTE_PREFIX, r.name(), 0)).orElse("");
+        }
         String settlement = Memberships.settlementOf(data, duty).map(s -> data.name(s.id())).orElse("");
         boolean moveOut = kind == GuardKind.SETTLEMENT_OWNED && MoveRules.moveOut(personalSlots, personalCap) == MoveRules.Reason.OK;
         return new PersonalRow(g.getUUID(), g.getId(), g.hasCustomName() ? g.getCustomName().getString() : "", kind, duty.role(), place,

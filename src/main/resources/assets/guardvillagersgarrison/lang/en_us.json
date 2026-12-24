@@ -244,6 +244,7 @@
   "screen.guardvillagersgarrison.guard.where.area": "Area: %s",
   "screen.guardvillagersgarrison.guard.where.camp_area": "Camp area",
   "screen.guardvillagersgarrison.guard.where.camp_post": "Camp post: %s",
+  "screen.guardvillagersgarrison.guard.where.camp_route": "Camp route: %s",
   "screen.guardvillagersgarrison.guard.home": "Home: %1$s %2$s %3$s · %4$s blocks",
   "screen.guardvillagersgarrison.guard.home_other": "Home: %s",
   "screen.guardvillagersgarrison.guard.following_you": "Following you",
@@ -875,6 +876,5 @@
   "message.guardvillagersgarrison.camp.route_finished": "Camp patrol route closed.",
   "message.guardvillagersgarrison.camp.route_removed": "Camp patrol route removed.",
   "message.guardvillagersgarrison.camp.route_assigned": "Guard now patrols the camp route.",
-  "message.guardvillagersgarrison.camp.route_beyond_radius": "The camp route has a point beyond the camp radius (%s). Remove the far points before extending or closing it.",
-  "message.guardvillagersgarrison.camp.route_own_guard": "Only your own personal guards can patrol your camp route."
+  "message.guardvillagersgarrison.camp.route_beyond_radius": "The camp route has a point beyond the camp radius (%s). Remove the far points before extending or closing it."
 }

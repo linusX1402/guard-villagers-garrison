@@ -45,7 +45,7 @@ public final class PostRules {
         for (Claim c : claims) {
             switch (c.role()) {
                 case POST, CAMP_POST -> c.post().ifPresent(p -> at.apply(p).add(c.guard()));
-                case PATROL -> c.route().ifPresent(r -> at.apply(r).add(c.guard()));
+                case PATROL, CAMP_ROUTE -> c.route().ifPresent(r -> at.apply(r).add(c.guard()));
                 case AREA -> c.territory().ifPresent(t -> at.apply(t).add(c.guard()));
                 case CAMP -> {
                     if (campId != null) at.apply(campId).add(c.guard());

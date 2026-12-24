@@ -232,7 +232,12 @@ public final class GuardPick {
                 send(new GuardActionPayload(aim.guard().entityId(), Optional.empty(), new GuardAction.MoveHome(aim.homeSpot())));
             }
             case ASSIGN_POST -> assign(aim, new OrdersAction.AssignPost(guard, place), Optional.of(place));
-            case ASSIGN_ROUTE -> assign(aim, new OrdersAction.AssignRoute(guard, place), Optional.empty());
+            case ASSIGN_ROUTE -> {
+                if (aim.held().drawsCamp()) {
+                    client.sent(false, result -> assigned(guard, result));
+                    send(new CampActionPayload(new CampAction.AssignRoute(guard)));
+                } else assign(aim, new OrdersAction.AssignRoute(guard, place), Optional.empty());
+            }
             case ASSIGN_AREA -> assign(aim, new OrdersAction.AssignArea(guard), Optional.empty());
             case NOT_LOADED, DENIED, POST_TAKEN, ROUTE_SHORT -> {}
         }

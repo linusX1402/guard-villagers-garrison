@@ -449,20 +449,12 @@ public final class ServerHandlers {
         OrdersSync.sync(player);
     }
 
-    /** Scroll click on a camp route point with a guard selected: the guard must be near the player; the order checks the rest. */
+    /** Scroll click on a camp route point with a guard selected: the same scroll and range check as {@link CampAction.AssignGuard}. */
     private static GuardOrders.Result assignCampRoute(ServerPlayer player, UUID guardId) {
-        if (!(player.level().getEntity(guardId) instanceof Guard guard) || !guard.isAlive() || guard.isRemoved()) {
-            return new GuardOrders.Result(reason("unknown_guard"));
+        GuardOrders.Result result = toScrollGuard(player, guardId, g -> CampService.assignOwnRoute(player, g));
+        if (result.success() && player.level().getEntity(guardId) instanceof Guard guard) {
+            OrdersSync.pushViews(player.level().getServer(), null, guard.getId(), player);
         }
-        if (player.distanceToSqr(guard) > NetLimits.ORDERS_REACH * NetLimits.ORDERS_REACH) {
-            return new GuardOrders.Result(reason("too_far"));
-        }
-        // The camp is the guard owner's; only the sender's own guards walk the sender's route (texts name "your camp").
-        if (guard.getData(io.github.linusx1402.garrison.registry.ModAttachments.GUARD_DUTY).owner().filter(player.getUUID()::equals).isEmpty()) {
-            return new GuardOrders.Result(Component.translatable("message.guardvillagersgarrison.camp.route_own_guard"));
-        }
-        GuardOrders.Result result = CampService.assignRoute(player, guard);
-        if (result.success()) OrdersSync.pushViews(player.level().getServer(), null, guard.getId(), player);
         return result;
     }
 
