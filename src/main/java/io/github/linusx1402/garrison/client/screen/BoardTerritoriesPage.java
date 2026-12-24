@@ -61,6 +61,9 @@ final class BoardTerritoriesPage {
         if (!commander) createButton.whyNot(Component.translatable(K + "need_rank"));
         host.add(createButton);
         y += Ui.ROW_PITCH + 4;
+        // The map goes under the list when the column has room for a useful one; otherwise it stays in the details.
+        boolean leftMap = !s.territories().isEmpty()
+                && mapSide(host, listW, host.contentBottom() - (y + leftListH(c, y, s.territories().size()) + 4)) >= LEFT_MAP_MIN;
 
         List<ScrollList.Row> rows = new ArrayList<>();
         for (int index = 0; index < s.territories().size(); index++) {
@@ -83,15 +86,26 @@ final class BoardTerritoriesPage {
         if (rows.isEmpty()) {
             y = Ui.text(host, cx, y, listW, Component.translatable(K + "no_territories").withStyle(ChatFormatting.BOLD));
             Ui.text(host, cx, y, listW, Component.translatable(commander ? K + "territory_what" : K + "territory_what_rank"), Theme.MUTED);
+        } else if (leftMap) {
+            // The left column stays put while the details scroll: the list (about 40 % of the column), then the map.
+            int listTop = y;
+            int listH = leftListH(c, y, rows.size());
+            int mapTop = listTop + listH + 4;
+            int mapSide = mapSide(host, listW, host.contentBottom() - mapTop);
+            TerritoryEntry shown = chosenOf(s, c);
+            host.fixed(() -> {
+                c.screen().list("territories", cx, listTop, listW, ROW_H, rows, listH);
+                map(c, s, shown, cx, mapTop, listW, mapSide);
+            });
         } else {
             c.screen().list("territories", cx, y, listW, ROW_H, rows);
         }
-        TerritoryEntry chosen = s.territories().stream().filter(t -> t.territory().id().equals(c.selectedTerritory)).findFirst().orElse(null);
+        TerritoryEntry chosen = chosenOf(s, c);
         int dx = c.detailX();
         int dy0 = c.top();
-        if (chosen == null && !rows.isEmpty()) dy0 = map(c, s, null, dx, dy0, c.detailW());
+        if (chosen == null && !rows.isEmpty() && !leftMap) dy0 = map(c, s, null, dx, dy0, c.detailW());
         if (chosen != null) {
-            detail(c, chosen, s, dx, dy0, c.detailW(), below -> map(c, s, chosen, dx, below, c.detailW()));
+            detail(c, chosen, s, dx, dy0, c.detailW(), leftMap ? below -> below : below -> map(c, s, chosen, dx, below, c.detailW()));
         } else if (!rows.isEmpty()) {
             int dy = Ui.text(host, dx, dy0, c.detailW(), Component.translatable(K + "pick_territory").withStyle(ChatFormatting.BOLD));
             Ui.text(host, dx, dy, c.detailW(), Component.translatable(K + "pick_territory_how"), Theme.MUTED);
@@ -103,6 +117,8 @@ final class BoardTerritoriesPage {
 
     private static final int MAP_MAX = 110;
     private static final int MAP_MIN = 64;
+    /** The least side of the map in the left column; below it the map stays in the details. */
+    private static final int LEFT_MAP_MIN = 64;
 
     /**
      * The read-only map: a square of at most {@link #MAP_MAX} px (less when the column is narrower), or a muted note
@@ -110,8 +126,28 @@ final class BoardTerritoriesPage {
      * Returns the y below it.
      */
     private static int map(BoardContext c, BoardSnapshot s, TerritoryEntry chosen, int x, int top, int w) {
+        return map(c, s, chosen, x, top, w, Math.min(w, MAP_MAX));
+    }
+
+    private static TerritoryEntry chosenOf(BoardSnapshot s, BoardContext c) {
+        return s.territories().stream().filter(t -> t.territory().id().equals(c.selectedTerritory)).findFirst().orElse(null);
+    }
+
+    /** Height of the left list: its rows, at most about 40 % of the column. */
+    private static int leftListH(BoardContext c, int listTop, int rowCount) {
+        int columnH = c.host().contentBottom() - c.top();
+        return Math.max(ROW_H, Math.min(rowCount * ROW_H, columnH * 40 / 100 - (listTop - c.top())));
+    }
+
+    /** The side of the largest square map (legend included) that fits {@code w} wide and {@code room} high. */
+    private static int mapSide(Host host, int w, int room) {
+        int side = Math.min(w, room);
+        while (side > 0 && TerritoryMapWidget.heightFor(host.font(), side) > room) side--;
+        return side;
+    }
+
+    private static int map(BoardContext c, BoardSnapshot s, TerritoryEntry chosen, int x, int top, int w, int size) {
         Host host = c.host();
-        int size = Math.min(w, MAP_MAX);
         if (size < MAP_MIN) {
             return Ui.text(host, x, top, w, Component.translatable(K + "map.too_small"), Theme.MUTED) + 2;
         }
@@ -172,7 +208,7 @@ final class BoardTerritoriesPage {
         y = Ui.buttons(host, x, y, w, List.of(new Ui.Btn(Component.translatable(active ? K + "orders_active" : K + "orders"), mayOrders,
                 Component.translatable(s.hasOrders() ? K + "may_not_edit" : K + "need_orders"), b -> c.act(new BoardAction.SelectTerritory(t.id())))
                 .variant(active ? SpriteButton.Variant.GREEN : SpriteButton.Variant.NORMAL)));
-        y = Ui.text(host, x, y - 2, w, Component.translatable(K + "orders_desc"), Theme.MUTED);
+        y = Ui.text(host, x, Ui.afterButtons(y), w, Component.translatable(K + "orders_desc"), Theme.MUTED);
         y += 2;
 
         // Delete needs a second click; Cancel backs out.
@@ -240,6 +276,7 @@ final class BoardTerritoriesPage {
                             c.confirmRoute = null;
                             host.rebuild();
                         }).variant(SpriteButton.Variant.GREY)));
+                y += Theme.GAP_AFTER_BUTTON - 2;
             }
         }
         return y;
