@@ -28,7 +28,10 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import tallestegg.guardvillagers.common.entities.Guard;
 
 /** M3-S1: one guard per post, unassign, move home, scroll orders by guard, the scroll's selected guard, followers and fixed numbers. */
@@ -49,6 +52,9 @@ public final class ScrollOrdersGameTests {
         M3aArena.register(event, "orders_guard_focus", 200, 10_000, Z, ScrollOrdersGameTests::focus);
         M3aArena.register(event, "orders_followers", 200, 12_000, Z, ScrollOrdersGameTests::followers);
         M3aArena.register(event, "orders_guard_numbers", 200, 14_000, Z, ScrollOrdersGameTests::numbers);
+        M3aArena.register(event, "orders_focus_logout", 200, 16_000, Z, ScrollOrdersGameTests::focusLogout);
+        M3aArena.register(event, "orders_focus_dimension", 200, 18_000, Z, ScrollOrdersGameTests::focusDimension);
+        M3aArena.register(event, "orders_home_dimension", 200, 20_000, Z, ScrollOrdersGameTests::homeDimension);
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------
@@ -497,6 +503,58 @@ public final class ScrollOrdersGameTests {
         a.check(a.data().guardNumber(second.getUUID()) == 2, "never reshuffled");
         expect(a, "ok", key(GuardOrders.rename(owner, second, "Rex")), "rename");
         a.check(a.data().guardNumber(second.getUUID()) == 0, "a rename drops the number");
+        a.finish();
+    }
+
+    // ---- focus lifetime and the home's dimension ------------------------------------------------------------------
+
+    /** Logging out forgets the selection: a later change of the guard reaches nobody. Posts the real logout event. */
+    private static void focusLogout(M3aArena a) {
+        Settlement s = settlement(a);
+        ServerPlayer owner = holder(a, a.ground(0, 0), true);
+        List<CustomPacketPayload> box = box(owner);
+        Territory t = territory(a, s, owner);
+        Guard ulf = member(a, s, a.ground(1, 1), "Ulf");
+        select(owner, ulf.getUUID());
+        a.check(focusOf(box).isPresent(), "selected");
+        box.clear();
+        NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(owner));
+        orders(owner, t.id(), new OrdersAction.AssignPost(ulf.getUUID(), t.posts().get(0).id()));
+        OrdersSync.sync(owner);
+        a.check(M3aArena.duty(ulf).role() == GuardRole.POST, "the order itself went through");
+        a.check(last(box, GuardFocusViewPayload.class) == null, "nothing about the guard is sent after the logout: " + box);
+        a.finish();
+    }
+
+    /** A dimension change ends the selection and tells the client so. */
+    private static void focusDimension(M3aArena a) {
+        Settlement s = settlement(a);
+        ServerPlayer owner = holder(a, a.ground(0, 0), true);
+        List<CustomPacketPayload> box = box(owner);
+        Territory t = territory(a, s, owner);
+        Guard ulf = member(a, s, a.ground(1, 1), "Ulf");
+        select(owner, ulf.getUUID());
+        a.check(focusOf(box).isPresent(), "selected");
+        box.clear();
+        NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerChangedDimensionEvent(owner, Level.OVERWORLD, Level.NETHER));
+        a.check(focusOf(box).isEmpty(), "the client is told to drop it");
+        box.clear();
+        orders(owner, t.id(), new OrdersAction.AssignPost(ulf.getUUID(), t.posts().get(0).id()));
+        OrdersSync.sync(owner);
+        a.check(last(box, GuardFocusViewPayload.class) == null, "and it stays dropped: " + box);
+        a.finish();
+    }
+
+    /** A member of a settlement in another dimension cannot get its home moved here. */
+    private static void homeDimension(M3aArena a) {
+        Settlement far = a.data().registerSettlement(SettlementKind.BOARD, Level.NETHER, a.ground(0, 0));
+        a.onRelease(() -> a.data().removeSettlement(far.id()));
+        ServerPlayer owner = holder(a, a.ground(0, 0), true);
+        List<CustomPacketPayload> box = box(owner);
+        Guard ulf = member(a, far, a.ground(1, 1), "Ulf");
+        GuardDuty before = M3aArena.duty(ulf);
+        expect(a, "order.home_dimension", answer(box, () -> guardAction(owner, ulf, new GuardAction.MoveHome(a.ground(3, 3)))), "over the packet");
+        a.check(M3aArena.duty(ulf).equals(before), "nothing changed");
         a.finish();
     }
 }
