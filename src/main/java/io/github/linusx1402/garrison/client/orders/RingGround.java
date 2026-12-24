@@ -87,11 +87,24 @@ final class RingGround implements PreviewBuilder.Ground {
         return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
     }
 
-    /** Something to stand on: water or a block with a collision shape that is not foliage. */
+    /** Something to stand on: water or a solid block that is not foliage or a tree trunk. */
     private boolean ground(BlockPos pos) {
         BlockState state = level.getBlockState(pos);
         if (state.isAir()) return false;
         if (!state.getFluidState().isEmpty()) return true;
-        return !state.is(BlockTags.LEAVES) && !state.getCollisionShape(level, pos).isEmpty();
+        if (state.is(BlockTags.LEAVES) || state.getCollisionShape(level, pos).isEmpty()) return false;
+        return !state.is(BlockTags.LOGS) || builtLog(pos);
+    }
+
+    /**
+     * A log is a floor or bridge, not a trunk, when logs continue on both opposite sides of it. A trunk (1x1, or a 2x2
+     * dark oak one, which has logs on one side of each axis only) is ignored like leaves, so the ring does not spike.
+     */
+    private boolean builtLog(BlockPos pos) {
+        return (log(pos.east()) && log(pos.west())) || (log(pos.north()) && log(pos.south()));
+    }
+
+    private boolean log(BlockPos p) {
+        return level.getBlockState(p).is(BlockTags.LOGS);
     }
 }
