@@ -162,10 +162,17 @@ final class GuardPanel {
     /** The lines of a list row: name, territory, kind and owner. Short, so the fixed words never get cut. */
     static List<Component> rowLines(GuardEntry guard, List<TerritoryEntry> territories, int number) {
         Component commander = kindLine(guard.status().kind(), commanderName(guard), guard.status().ownership().ownerIsViewer());
-        Component territory = territoryName(guard, territories);
+        // A stray or a personal guard has no territory to name: the second line says what it does instead.
+        Component territory = outsideTerritories(guard) ? roleText(guard) : territoryName(guard, territories);
         // The fixed word goes first, so a long territory name is what gets cut.
         if (guard.status().stuck()) territory = Component.translatable(K + "row_stuck").withColor(Theme.WARNING).append(territory);
         return List.of(rowName(guard, number), territory, commander);
+    }
+
+    /** A stray or a personal guard with no territory: "No territory" would only be noise, so the screens leave the line out. */
+    static boolean outsideTerritories(GuardEntry guard) {
+        GuardKind kind = guard.status().kind();
+        return guard.territoryId().isEmpty() && (kind == GuardKind.STRAY || kind == GuardKind.PERSONAL);
     }
 
     /** Home and no role are not duties; the screens say "No duty" for both and show no role icon. */
@@ -191,8 +198,9 @@ final class GuardPanel {
     static List<Component> rowTooltip(GuardEntry guard, List<TerritoryEntry> territories, int number) {
         Component territory = Component.translatable(K + "territory", territoryName(guard, territories));
         if (guard.away()) territory = Component.translatable(K + "territory_away", territory);
-        List<Component> lines = new ArrayList<>(List.of(rowName(guard, number), Component.translatable(K + "role", roleText(guard)),
-                territory, Component.translatable(K + "kind", kindName(guard.status().kind()))));
+        List<Component> lines = new ArrayList<>(List.of(rowName(guard, number), Component.translatable(K + "role", roleText(guard))));
+        if (!outsideTerritories(guard)) lines.add(territory);
+        lines.add(Component.translatable(K + "kind", kindName(guard.status().kind())));
         if (!guard.status().ownership().settlementName().isEmpty()) lines.add(settlementLine(guard));
         lines.add(ownerLine(guard));
         if (hasOrigin(guard)) lines.add(originLine(guard));
@@ -323,19 +331,21 @@ final class GuardPanel {
     static int build(Host host, int x, int y, int w, GuardEntry guard, List<TerritoryEntry> territories,
                      Optional<BlockPos> boardPos, State state) {
         state.sync(guard, territories);
-        y = header(host, x, y, w, guard, territories);
-        y += 2;
         int orders = guard.status().orders();
+        if (state.page == Page.ASSIGN && !Order.ASSIGN.in(orders) || state.page == Page.RENAME && !Order.RENAME.in(orders)
+                || state.page == Page.RELEASE && !Order.RELEASE.in(orders)) {
+            state.page = Page.MAIN;
+        }
+        // A sub-page on a short panel gets the guard's name only, so its own controls (territories, buttons) have room.
+        boolean compact = state.page != Page.MAIN && host.contentBottom() - y < COMPACT_BELOW;
+        y = compact ? compactHeader(host, x, y, w, guard) : header(host, x, y, w, guard, territories);
+        y += 2;
         boolean offered = guard.status().recruit().shown() || boardPos.isPresent() && guard.status().move().shown();
         if (orders == 0 && !offered) {
             // A stray takes no orders from anyone. Without a Recruit card (a worldgen guard still waiting for its village)
             // say so instead of the general "no orders".
             if (guard.status().kind() == GuardKind.STRAY) return Ui.text(host, x, y, w, Component.translatable(K + "stray_pending_hint"), Theme.MUTED);
             return Ui.text(host, x, y, w, Component.translatable(K + "no_orders"));
-        }
-        if (state.page == Page.ASSIGN && !Order.ASSIGN.in(orders) || state.page == Page.RENAME && !Order.RENAME.in(orders)
-                || state.page == Page.RELEASE && !Order.RELEASE.in(orders)) {
-            state.page = Page.MAIN;
         }
         return switch (state.page) {
             case MAIN -> main(host, x, y, w, guard, boardPos, state);
@@ -372,6 +382,21 @@ final class GuardPanel {
         int h = Math.max(PREVIEW_MIN_H, end - top - 2);
         host.add(new GuardPreviewWidget(x + w - pw, top, pw, h, guard));
         return Math.max(end, top + h);
+    }
+
+    /** Panels whose content area is shorter than this show only the guard's name above a sub-page. */
+    private static final int COMPACT_BELOW = 300;
+
+    /** The guard's name alone (cut with a tooltip when long): the header of a sub-page on a short panel. */
+    private static int compactHeader(Host host, int x, int y, int w, GuardEntry guard) {
+        Font font = host.font();
+        Component full = guardName(guard);
+        Component shown = full;
+        if (font.width(full) > w) shown = Component.literal(font.plainSubstrByWidth(full.getString(), w - font.width("\u2026")) + "\u2026");
+        InkText name = new InkText(font, x, y, w, shown.copy().withStyle(ChatFormatting.BOLD)).maxLines(1);
+        if (shown != full) name.setTooltip(Tooltip.create(full));
+        host.add(name);
+        return y + name.getHeight() + 2;
     }
 
     private static int headerText(Host host, int x, int y, int w, GuardEntry guard, List<TerritoryEntry> territories) {
@@ -415,8 +440,10 @@ final class GuardPanel {
         if (!own.settlementName().isEmpty()) y = Ui.text(host, x, y, w, settlementLine(guard), Theme.TEXT, 2);
         y = Ui.text(host, x, y, w, ownerLine(guard), Theme.TEXT, 2);
         if (hasOrigin(guard)) y = Ui.text(host, x, y, w, originLine(guard), Theme.TEXT, 2);
-        y = Ui.text(host, x, y, w, Component.translatable(K + "territory", territoryName(guard, territories))
-                .append(guard.away() ? Component.translatable(K + "away") : Component.empty()));
+        if (!outsideTerritories(guard)) {
+            y = Ui.text(host, x, y, w, Component.translatable(K + "territory", territoryName(guard, territories))
+                    .append(guard.away() ? Component.translatable(K + "away") : Component.empty()));
+        }
         if (guard.status().stuck()) y = Ui.text(host, x, y, w, stuckText(guard), Theme.WARNING);
         if (guard.role() == GuardRole.PATROL && guard.territoryId().isPresent()) {
             Component route = Component.translatable(K + "route_first");
@@ -527,15 +554,19 @@ final class GuardPanel {
         if (Order.HOME.in(orders)) {
             cards.add(new CardSpec(new ItemStack(Items.BED.red()), "home", b -> act(host, guard, boardPos, new GuardAction.SetHome())));
         }
-        if (Order.ASSIGN.in(orders)) cards.add(new CardSpec(new ItemStack(Items.FILLED_MAP), "assign", b -> go(host, state, Page.ASSIGN)));
+        // A personal guard has no settlement to serve (the server refuses with not_member): move it in first, no Assign card.
+        if (Order.ASSIGN.in(orders) && guard.status().kind() != GuardKind.PERSONAL) cards.add(new CardSpec(new ItemStack(Items.FILLED_MAP), "assign", b -> go(host, state, Page.ASSIGN)));
         if (Order.RENAME.in(orders)) cards.add(new CardSpec(new ItemStack(Items.NAME_TAG), "rename", b -> go(host, state, Page.RENAME)));
         if (Order.RELEASE.in(orders)) cards.add(new CardSpec(new ItemStack(Items.IRON_DOOR), "release", b -> go(host, state, Page.RELEASE)));
-        y = cards(host, x, y, w, cards);
+        // An owner without the rank gets a hint under the cards; the cards go compact early enough to leave it room.
+        boolean simpleOnly = orders != 0 && (orders & CommandPolicy.FULL_ORDERS) == 0 && guard.relation() == GuardEntry.Relation.OWN;
+        int hintH = simpleOnly ? host.font().split(Component.translatable(K + "simple_only"), w).size() * 9 + 4 : 0;
+        y = cards(host, x, y, w, cards, hintH);
         // A stray only has the Recruit card: say what it is instead of the general "no orders".
         if (orders == 0 && guard.status().kind() == GuardKind.STRAY) return Ui.text(host, x, y + 2, w, Component.translatable(K + "stray_hint"), Theme.MUTED);
         if (orders == 0) return Ui.text(host, x, y + 2, w, Component.translatable(K + "no_orders"), Theme.MUTED);
         // An owner without the rank: the full orders need it.
-        if ((orders & CommandPolicy.FULL_ORDERS) == 0 && guard.relation() == GuardEntry.Relation.OWN) {
+        if (simpleOnly) {
             y = Ui.text(host, x, y + 2, w, Component.translatable(K + "simple_only"), Theme.MUTED);
         }
         return y;
@@ -547,7 +578,7 @@ final class GuardPanel {
     }
 
     /** Cards two per row when the column is wide enough, else one per row. Both cards of a row get the same height. */
-    private static int cards(Host host, int x, int y, int w, List<CardSpec> specs) {
+    private static int cards(Host host, int x, int y, int w, List<CardSpec> specs, int reserve) {
         Font font = host.font();
         boolean two = (w - GAP) / 2 >= MIN_CARD_W;
         int per = two ? 2 : 1;
@@ -561,7 +592,7 @@ final class GuardPanel {
             }
             fullH += rowH + GAP;
         }
-        boolean compact = y + fullH > host.contentBottom();
+        boolean compact = y + fullH + reserve > host.contentBottom();
         for (int i = 0; i < specs.size(); i += per) {
             List<MenuCard> row = new ArrayList<>();
             for (int j = i; j < Math.min(specs.size(), i + per); j++) {
@@ -611,10 +642,14 @@ final class GuardPanel {
                               Optional<BlockPos> boardPos, State state) {
         y = pageHeading(host, x, y, w, "assign");
         // A non-member has no settlement to serve yet: say how it gets one (the server refuses with not_member).
-        boolean personal = guard.status().kind() == GuardKind.PERSONAL;
-        if (personal) y = Ui.text(host, x, y + 2, w, Component.translatable(K + "assign_move_in_first"), Theme.MUTED);
+        // Nothing else on the page then: no Territory heading, no Duty row, no Apply.
+        if (guard.status().kind() == GuardKind.PERSONAL) {
+            y = Ui.text(host, x, y + 2, w, Component.translatable(K + "assign_move_in_first"), Theme.MUTED);
+            return Ui.buttons(host, x, y, w, List.of(new Ui.Btn(Component.translatable(K + "back"), b -> go(host, state, Page.MAIN))
+                    .variant(SpriteButton.Variant.GREY)));
+        }
         if (territories.isEmpty()) {
-            if (!personal) y = Ui.text(host, x, y + 2, w, Component.translatable(K + "no_territories"));
+            y = Ui.text(host, x, y + 2, w, Component.translatable(K + "no_territories"));
             return Ui.buttons(host, x, y, w, List.of(new Ui.Btn(Component.translatable(K + "back"), b -> go(host, state, Page.MAIN))
                     .variant(SpriteButton.Variant.GREY)));
         }
@@ -756,9 +791,11 @@ final class GuardPanel {
     private static int release(Host host, int x, int y, int w, GuardEntry guard, Optional<BlockPos> boardPos, State state) {
         y = pageHeading(host, x, y, w, "release", Theme.TEXT);
         y = Ui.text(host, x, y + 2, w, Component.translatable(K + "release_warning"), Theme.NEGATIVE);
-        return withCancel(host, x, y + 2, w, state, new Ui.Btn(Component.translatable(K + "release_confirm"), b -> {
+        // Release and Cancel stay pinned below the scrolling text, so a short panel never hides them.
+        host.footer(fy -> withCancel(host, x, fy + 2, w, state, new Ui.Btn(Component.translatable(K + "release_confirm"), b -> {
             state.page = Page.MAIN;
             act(host, guard, boardPos, new GuardAction.Release());
-        }).variant(SpriteButton.Variant.RED));
+        }).variant(SpriteButton.Variant.RED)));
+        return y;
     }
 }
