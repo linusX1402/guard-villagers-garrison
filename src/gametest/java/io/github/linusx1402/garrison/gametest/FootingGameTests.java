@@ -103,8 +103,11 @@ public final class FootingGameTests {
         helper.setBlock(floors[0].above(), Blocks.SNOW.defaultBlockState());
         helper.setBlock(floors[1].above(), Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS, 3));
         helper.setBlock(floors[2].above(), Blocks.SHORT_GRASS.defaultBlockState());
-        helper.setBlock(floors[3].above(), Blocks.TALL_GRASS.defaultBlockState().setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.LOWER));
-        helper.setBlock(floors[3].above(2), Blocks.TALL_GRASS.defaultBlockState().setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER));
+        // placeAt without neighbour updates: setBlock of one half alone would be broken by the plant's own update.
+        BlockPos tall = helper.absolutePos(floors[3].above());
+        // Flag 16 skips shape updates: a half placed alone would otherwise break itself or its partner.
+        helper.getLevel().setBlock(tall, Blocks.TALL_GRASS.defaultBlockState().setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.LOWER), 18);
+        helper.getLevel().setBlock(tall.above(), Blocks.TALL_GRASS.defaultBlockState().setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER), 18);
         helper.setBlock(floors[4].above(), Blocks.POPPY.defaultBlockState());
         helper.setBlock(floors[5].above(), Blocks.MOSS_CARPET.defaultBlockState());
         helper.setBlock(floors[6].above(), Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS, 3));
@@ -146,21 +149,27 @@ public final class FootingGameTests {
         added = TerritoryService.addPost(player, territory.id(), snow3Blocked, "");
         helper.assertTrue(!added.success(), "server refuses a spot without headroom");
 
-        // A guard walks to a post on snow and counts as arrived.
-        Guard guard = GuardEntityType.GUARD.get().create(level, EntitySpawnReason.COMMAND);
-        BlockPos start = helper.absolutePos(new BlockPos(1, 2, 2));
-        for (int x = 0; x <= 3; x++) for (int z = 1; z <= 3; z++) helper.setBlock(new BlockPos(x, 1, z), stone);
-        guard.setPos(start.getX() + 0.5, start.getY(), start.getZ() + 0.5);
-        guard.setPersistenceRequired();
+        // Guards walk to a post on snow and one in grass and count as arrived.
+        for (int x = 0; x <= 7; x++) for (int z = 1; z <= 3; z++) helper.setBlock(new BlockPos(x, 1, z), stone);
         Territory stored = data.territory(territory.id()).orElseThrow();
-        Post post = stored.posts().getFirst();
-        guard.setData(ModAttachments.GUARD_DUTY, GuardDuty.UNASSIGNED.withRole(GuardRole.POST)
-                .withTerritoryId(Optional.of(stored.id())).withPostId(Optional.of(post.id())));
-        level.addFreshEntity(guard);
+        Post[] posts = {stored.posts().get(0), stored.posts().get(1)};
+        Guard[] guards = new Guard[2];
+        for (int i = 0; i < 2; i++) {
+            guards[i] = GuardEntityType.GUARD.get().create(level, EntitySpawnReason.COMMAND);
+            BlockPos start = helper.absolutePos(new BlockPos(1 + 4 * i, 2, 2));
+            guards[i].setPos(start.getX() + 0.5, start.getY(), start.getZ() + 0.5);
+            guards[i].setPersistenceRequired();
+            guards[i].setData(ModAttachments.GUARD_DUTY, GuardDuty.UNASSIGNED.withRole(GuardRole.POST)
+                    .withTerritoryId(Optional.of(stored.id())).withPostId(Optional.of(posts[i].id())));
+            level.addFreshEntity(guards[i]);
+        }
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(guard.blockPosition().equals(post.pos()), "guard reaches the snow post, at " + guard.blockPosition()))
+                .thenWaitUntil(() -> helper.assertTrue(guards[0].blockPosition().equals(posts[0].pos()) && guards[1].blockPosition().equals(posts[1].pos()),
+                        "guards reach the snow and grass posts: snow guard at " + guards[0].blockPosition() + " want " + posts[0].pos()
+                                + ", grass guard at " + guards[1].blockPosition() + " want " + posts[1].pos()))
                 .thenExecute(() -> {
-                    guard.discard();
+                    guards[0].discard();
+                    guards[1].discard();
                     helper.succeed();
                 });
     }
