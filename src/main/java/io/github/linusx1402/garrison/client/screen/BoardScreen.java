@@ -55,6 +55,12 @@ public final class BoardScreen extends GarrisonScreen {
     }
 
     @Override
+    void onRefused() {
+        ctx.guardState.clearFollow();
+        rebuild();
+    }
+
+    @Override
     public void removed() {
         ctx.terrain.close();
         super.removed();

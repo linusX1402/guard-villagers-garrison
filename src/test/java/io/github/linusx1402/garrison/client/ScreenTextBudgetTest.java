@@ -94,7 +94,8 @@ class ScreenTextBudgetTest {
             String key = e.getKey();
             if (!key.startsWith(p)) continue;
             if (key.contains(".orders.status.") || key.equals(p + "orders.hint") || key.equals(p + "orders.aim")
-                    || key.equals(p + "orders.nothing_there") || key.startsWith(p + "territory.") || key.startsWith(p + "net.")) {
+                    || key.equals(p + "orders.nothing_there") || key.startsWith(p + "territory.") || key.startsWith(p + "net.")
+                    || key.startsWith(p + "camp.")) {
                 String text = e.getValue().getAsString();
                 if (key.contains(".orders.status.")) {
                     text = height.replace("%2$s", text).replace("%1$s", "128").replace("%2$s", "128");
@@ -107,6 +108,34 @@ class ScreenTextBudgetTest {
             }
         }
         assertTrue(bad.isEmpty(), "orders scroll texts that do not fit wrapped at width 320: " + bad);
+    }
+
+    /**
+     * M4-S3: while the scroll draws the camp, the mode is shown as "My camp · Rectangle". Every status line must still fit
+     * four wrapped lines at width 320 with that longer mode, and the two camp-only lines (hint, elsewhere) on their own.
+     */
+    @Test
+    void campOrdersTextsFitWrappedAtWidth320() throws Exception {
+        final int line = 296;
+        Map<String, com.google.gson.JsonElement> lang = lang();
+        List<String> bad = new ArrayList<>();
+        String p = "message.guardvillagersgarrison.orders.";
+        String mode = lang.get(p + "status.camp_mode").getAsString().replace("%s", "Rectangle");
+        String height = lang.get(p + "status_height").getAsString()
+                .replace("%1$s", mode).replace("%3$s", "-128").replace("%4$s", "-65").replace("%5$s", "64");
+        for (var e : lang.entrySet()) {
+            String key = e.getKey();
+            if (!key.startsWith(p + "status.")) continue;
+            String text = e.getValue().getAsString();
+            if (key.endsWith(".hint_camp") || key.endsWith(".camp_elsewhere")) {
+                text = text.replace("%s", "minecraft:the nether");
+            } else {
+                text = height.replace("%2$s", text.replace("%1$s", "128").replace("%2$s", "128"));
+            }
+            if (width(text) > 4 * line) bad.add(key + " (" + width(text) + " px)");
+            for (String word : text.split("\\s+")) if (width(word) > line) bad.add(key + ": " + word);
+        }
+        assertTrue(bad.isEmpty(), "camp orders scroll texts that do not fit wrapped at width 320: " + bad);
     }
 
     /** Menu cards: the label is one line in the text column, the description has no too-wide word and fits two lines. */
@@ -135,7 +164,7 @@ class ScreenTextBudgetTest {
         List<String> bad = new ArrayList<>();
         for (var e : lang().entrySet()) {
             String key = e.getKey();
-            if (!key.matches(SCREEN + "guard\\.(card\\.(follow|stop|stay|home|assign|rename|release|recruit|move_in|move_out)(\\.desc)?|recruit\\.(no_reputation|no_slot|no_emeralds)|move\\.(full|no_slot|too_far))")) continue;
+            if (!key.matches(SCREEN + "guard\\.(card\\.(follow|unfollow|stay|home|assign|rename|release|recruit|move_in|move_out)(\\.desc)?|recruit\\.(no_reputation|no_slot|no_emeralds)|move\\.(full|no_slot|too_far))")) continue;
             String text = e.getValue().getAsString();
             if (key.endsWith(".desc") || key.contains(".guard.recruit.") || key.contains(".guard.move.")) {
                 for (String word : text.split("\\s+")) if (width(word) > column) bad.add(key + ": " + word);
@@ -253,5 +282,28 @@ class ScreenTextBudgetTest {
             if (width(lang.get(SCREEN + key).getAsString()) + PAD > content) bad.add(key);
         }
         assertTrue(bad.isEmpty(), "dissolve buttons wider than the content: " + bad);
+    }
+
+    /**
+     * M4-S4: the Personal Guards screen. Its button labels (three to a row at the narrowest panel, so a third of 284 px
+     * minus the padding) and the state words of a row (this screen's list spans the content: 284 px minus icon, distance and margins, leaving about 200) never get cut, and the server
+     * messages of the screen fit the status line.
+     */
+    @Test
+    void personalGuardsTextsFit() throws Exception {
+        final int thirdOfContent = (284 - 4) / 3;
+        List<String> bad = new ArrayList<>();
+        for (var e : lang().entrySet()) {
+            String key = e.getKey();
+            String text = e.getValue().getAsString();
+            if (key.matches(SCREEN + "personal\\.(cmd\\..*|recall_all|yes|no)") && width(text) + PAD > thirdOfContent) bad.add(key + " = " + text);
+            if (key.matches(SCREEN + "personal\\.state\\..*") && width(text) > 200) bad.add(key + " = " + text);
+            // Help, Set up camp here, Break camp share the grid: two columns of the narrowest content must hold each label.
+            if (key.matches(SCREEN + "personal\\.(help|camp_set_up|camp_break)") && width(text) + PAD > (284 - 2) / 2) bad.add(key + " = " + text);
+            if (key.matches(SCREEN + "personal\\.(break_confirm|map_no_camp)") && width(text) > 3 * 280) bad.add(key + " = " + text);
+            if (key.startsWith("message.guardvillagersgarrison.personal.")
+                    && width("Refused: " + text.replace("%s", "128")) > STATUS_ROWS_PX) bad.add(key);
+        }
+        assertTrue(bad.isEmpty(), "personal guards texts that do not fit: " + bad);
     }
 }

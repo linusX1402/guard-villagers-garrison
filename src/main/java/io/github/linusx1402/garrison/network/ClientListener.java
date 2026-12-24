@@ -20,6 +20,9 @@ public interface ClientListener {
     /** The orders scroll state changed (it may be empty: stop drawing). */
     default void onOrdersTerritory(OrdersTerritoryPayload state) {}
 
+    /** The viewer's Personal Guards view: a reply to the key press that opens the screen, a live refresh, or the push after an action. */
+    default void onPersonalView(PersonalViewPayload view) {}
+
     /** The outcome of the last action; show {@code result.message()} when {@code !result.success()}. */
     default void onActionResult(ActionResultPayload result) {}
 }

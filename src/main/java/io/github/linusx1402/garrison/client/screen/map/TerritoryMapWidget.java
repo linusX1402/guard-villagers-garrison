@@ -72,8 +72,18 @@ public final class TerritoryMapWidget extends AbstractWidget {
     /** The settlement's name; empty when unknown. */
     private String settlementName = "";
     private final int size;
-    private final List<Legend> legend;
+    private List<Legend> legend;
     private final MapZoom zoom;
+    // Options for the Personal Guards map (M4-S5); the defaults leave the board's map as it was.
+    private List<Marker> markers = List.of();
+    private java.util.function.Consumer<UUID> markerClick;
+    private boolean showCentre = true;
+    private boolean fitPlayer;
+    private int colourBase;
+    private Component centreTip;
+
+    /** A clickable guard marker: its world column, tooltip lines and whether it is the selected guard. */
+    public record Marker(UUID id, double x, double z, List<Component> tip, boolean selected) {}
 
     private MapProjection projection;
     private MapProjection.View view;
@@ -117,6 +127,39 @@ public final class TerritoryMapWidget extends AbstractWidget {
     public TerritoryMapWidget named(String name) {
         this.settlementName = name;
         if (!name.isEmpty()) setMessage(Component.translatable(K + "title_named", name));
+        return this;
+    }
+
+    /** No legend under the map: the widget is just the square. */
+    public TerritoryMapWidget compact() {
+        this.legend = List.of();
+        setHeight(size);
+        return this;
+    }
+
+    /** Guard markers on top of the territories; {@code onClick} gets the id of a marker that was clicked. */
+    public TerritoryMapWidget markers(List<Marker> markers, java.util.function.Consumer<UUID> onClick) {
+        this.markers = markers;
+        this.markerClick = onClick;
+        return this;
+    }
+
+    /** Whether the settlement-centre sprite is drawn at the centre point (the personal map draws it for the camp only). */
+    public TerritoryMapWidget showCentre(boolean show, Component tip) {
+        this.showCentre = show;
+        this.centreTip = tip;
+        return this;
+    }
+
+    /** The zoom fit also takes in the player, so the player stays on the map next to a far camp. */
+    public TerritoryMapWidget fitPlayer() {
+        this.fitPlayer = true;
+        return this;
+    }
+
+    /** Shifts the palette index of the territories (the camp has a colour of its own). */
+    public TerritoryMapWidget colourBase(int base) {
+        this.colourBase = base;
         return this;
     }
 
@@ -166,9 +209,12 @@ public final class TerritoryMapWidget extends AbstractWidget {
         if (selected >= 0 && selected < territories.size()) {
             include(box, territories.get(selected));
         } else {
-            box.include(centre.getX(), centre.getZ());
+            if (showCentre) box.include(centre.getX(), centre.getZ());
             for (TerritoryEntry entry : territories) include(box, entry);
         }
+        var player = Minecraft.getInstance().player;
+        if (fitPlayer && player != null) box.include((int) Math.floor(player.getX()), (int) Math.floor(player.getZ()));
+        if (box.isEmpty()) box.include(centre.getX(), centre.getZ());
         return projection.view(box, MARGIN, MIN_SPAN);
     }
 
@@ -198,6 +244,14 @@ public final class TerritoryMapWidget extends AbstractWidget {
 
     @Override
     public void onClick(MouseButtonEvent event, boolean doubleClick) {
+        if (markerClick != null && view != null) {
+            Marker m = markerAt((int) event.x(), (int) event.y());
+            if (m != null) {
+                dragging = false;
+                markerClick.accept(m.id());
+                return;
+            }
+        }
         panX = 0;
         panZ = 0;
         dragging = !doubleClick;
@@ -262,7 +316,8 @@ public final class TerritoryMapWidget extends AbstractWidget {
         if (selected >= 0 && selected < territories.size()) territory(g, selected, true);
         // Warnings on top of every territory, at full strength: blocked spots and shapes with a stuck guard.
         for (TerritoryEntry entry : territories) warnings(g, entry);
-        sprite(g, Theme.MAP_CENTRE, centre.getX() + 0.5, centre.getZ() + 0.5, 7, 1.0F);
+        if (showCentre) sprite(g, Theme.MAP_CENTRE, centre.getX() + 0.5, centre.getZ() + 0.5, 7, 1.0F);
+        for (Marker m : markers) marker(g, m);
         var player = Minecraft.getInstance().player;
         if (player != null) {
             int px = screenX(player.getX());
@@ -272,9 +327,28 @@ public final class TerritoryMapWidget extends AbstractWidget {
         }
     }
 
+    /** A 5 px dot with a dark edge (yellow with a frame when selected); a fixed size, whatever the map zoom. */
+    private void marker(GuiGraphicsExtractor g, Marker m) {
+        int x = screenX(m.x());
+        int y = screenZ(m.z());
+        if (x < ix || y < iy || x >= ix + in || y >= iy + in) return;
+        if (m.selected()) ring(g, x, y, 4, 0xFFFFFFFF);
+        g.fill(x - 3, y - 3, x + 4, y + 4, TerritoryColours.OUTLINE);
+        g.fill(x - 2, y - 2, x + 3, y + 3, m.selected() ? 0xFFFFE04A : 0xFF5BD35B);
+    }
+
+    private Marker markerAt(int mx, int my) {
+        if (view == null || in <= 0 || mx < ix || my < iy || mx >= ix + in || my >= iy + in) return null;
+        for (int i = markers.size() - 1; i >= 0; i--) {
+            Marker m = markers.get(i);
+            if (Math.abs(mx - screenX(m.x())) <= HIT + 1 && Math.abs(my - screenZ(m.z())) <= HIT + 1) return m;
+        }
+        return null;
+    }
+
     private void territory(GuiGraphicsExtractor g, int index, boolean top) {
         var t = territories.get(index).territory();
-        int colour = TerritoryColours.of(index);
+        int colour = TerritoryColours.of(index + colourBase);
         int fill = TerritoryColours.withAlpha(colour, top ? FILL_SELECTED : FILL_DIM);
         int dark = top ? TerritoryColours.OUTLINE : TerritoryColours.withAlpha(TerritoryColours.OUTLINE, DARK_DIM);
         int routeDark = top ? TerritoryColours.OUTLINE : TerritoryColours.withAlpha(TerritoryColours.OUTLINE, DIM_ALPHA);
@@ -549,7 +623,10 @@ public final class TerritoryMapWidget extends AbstractWidget {
 
     /** What is under the mouse: centre, post, patrol point, area (the selected territory first), else nothing. */
     private List<Component> hit(int mx, int my) {
-        if (Math.abs(mx - screenX(centre.getX() + 0.5)) <= 4 && Math.abs(my - screenZ(centre.getZ() + 0.5)) <= 4) {
+        Marker marker = markerAt(mx, my);
+        if (marker != null) return marker.tip();
+        if (showCentre && Math.abs(mx - screenX(centre.getX() + 0.5)) <= 4 && Math.abs(my - screenZ(centre.getZ() + 0.5)) <= 4) {
+            if (centreTip != null) return List.of(centreTip);
             return List.of(settlementName.isEmpty() ? Component.translatable(K + "tip.centre") : Component.translatable(K + "tip.centre_named", settlementName));
         }
         List<Integer> order = new ArrayList<>();
@@ -655,7 +732,7 @@ public final class TerritoryMapWidget extends AbstractWidget {
     }
 
     private void legend(GuiGraphicsExtractor g, int top) {
-        int colour = TerritoryColours.of(Math.max(0, selected));
+        int colour = TerritoryColours.of(Math.max(0, selected) + colourBase);
         int x = 0;
         int y = top;
         for (Legend item : legend) {

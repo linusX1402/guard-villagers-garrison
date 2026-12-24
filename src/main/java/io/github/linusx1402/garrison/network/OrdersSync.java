@@ -17,8 +17,9 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 /**
- * Keeps each ranked orders scroll holder's {@link OrdersTerritoryPayload} current. A payload goes out only when it differs
- * from the last one sent, so polling is cheap; changes to territories also call {@link #refreshAll}.
+ * Keeps each orders scroll holder's {@link OrdersTerritoryPayload} current: territories for ranked holders, the own camp
+ * for every holder. A payload goes out only when it differs from the last one sent, so polling is cheap; changes to
+ * territories also call {@link #refreshAll}, camp actions sync their sender.
  */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID)
 public final class OrdersSync {
@@ -29,6 +30,8 @@ public final class OrdersSync {
     private OrdersSync() {}
 
     public static void sync(ServerPlayer player) {
+        // A camp selection without a camp (broken, or never there) acts as "nothing selected" and is dropped here.
+        io.github.linusx1402.garrison.command.CampService.clearStaleSelection(player);
         OrdersTerritoryPayload now = SnapshotFactory.orders(player);
         OrdersTerritoryPayload before = LAST.getOrDefault(player.getUUID(), OrdersTerritoryPayload.EMPTY);
         if (now.equals(before)) return;

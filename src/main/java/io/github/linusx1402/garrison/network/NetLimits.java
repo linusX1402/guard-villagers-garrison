@@ -14,6 +14,9 @@ public final class NetLimits {
     public static final int STATUS_MARKS = 128;
     /** Names in snapshots are cut to this length. */
     public static final int TEXT = 32;
+    /** Rows of the Personal Guards screen: personal guards, and owned settlement guards. */
+    public static final int PERSONAL_ROWS = 256;
+    public static final int OWNED_ROWS = 128;
 
     private NetLimits() {}
 }

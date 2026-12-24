@@ -23,8 +23,30 @@ public enum OrdersMode {
         return this == RECTANGLE || this == CIRCLE;
     }
 
+    /** M4-S3: a camp has no patrol routes, so the patrol mode is left out while the camp is selected. */
+    public boolean availableFor(boolean camp) {
+        return !camp || this != PATROL;
+    }
+
     public OrdersMode step(int steps) {
         OrdersMode[] all = values();
         return all[Math.floorMod(ordinal() + steps, all.length)];
+    }
+
+    /** Steps like {@link #step(int)}, one mode at a time, skipping the modes not available for the selection. */
+    public OrdersMode step(int steps, boolean camp) {
+        OrdersMode at = this;
+        int dir = Integer.signum(steps);
+        for (int i = 0; i < Math.abs(steps); i++) {
+            do {
+                at = at.step(dir);
+            } while (!at.availableFor(camp));
+        }
+        return at;
+    }
+
+    /** This mode, or the next available one when it is not available for the selection. */
+    public OrdersMode available(boolean camp) {
+        return availableFor(camp) ? this : step(1, camp);
     }
 }

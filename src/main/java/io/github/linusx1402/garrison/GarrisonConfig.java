@@ -80,6 +80,10 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue STRAY_SCAN_TICKS;
     public static final ModConfigSpec.IntValue STRAY_VILLAGE_RANGE;
 
+    // Camp (Phase 4)
+    public static final ModConfigSpec.IntValue CAMP_MAX_RADIUS;
+    public static final ModConfigSpec.IntValue CAMP_MAX_POSTS;
+
     // Village buildings (read when a server starts)
     public static final ModConfigSpec.IntValue COUNT_0;
     public static final ModConfigSpec.IntValue COUNT_1;
@@ -221,6 +225,14 @@ public final class GarrisonConfig {
         STRAY_VILLAGE_RANGE = key(b, "strayVillageRange").comment("Blocks from a stray to a village centre within which the stray drifts toward that village (the nearest with room below its guard cap) and joins it.",
                         "Only while the stray is loaded; no chunk is loaded for it. 0 turns drifting off.")
                 .defineInRange("strayVillageRange", 512, 0, 4096);
+        b.pop();
+
+        enter(b, "camp", "Each player's camp: one guard area and a few posts their personal guards can guard, in any dimension");
+        CAMP_MAX_RADIUS = key(b, "campMaxRadius").comment("Horizontal blocks from the camp centre that every part of the camp area and every camp post must stay within.",
+                        "Lowering it keeps existing camps as they are; the next change to a camp is checked against the new value.")
+                .defineInRange("campMaxRadius", 24, 4, 64);
+        CAMP_MAX_POSTS = key(b, "campMaxPosts").comment("Most guard posts a camp can have. 0 allows none (the camp area only).")
+                .defineInRange("campMaxPosts", 2, 0, 8);
         b.pop();
 
         enter(b, "villageBuildings", "Garrison buildings in new villages (plains, desert, savanna, taiga, snowy; not zombie villages).",

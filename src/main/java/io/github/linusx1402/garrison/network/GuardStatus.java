@@ -14,9 +14,10 @@ import net.minecraft.network.codec.StreamCodec;
  * one bit per {@code CommandPolicy.Order} the viewer may give this guard; it only decides which cards are drawn, the
  * server checks every order again. {@code recruit}: whether this viewer sees a Recruit card, and why it is greyed out.
  * {@code move}: the Move in / Move out card at a board (board snapshots only, the viewer's own guards only).
+ * {@code follow}: whether it follows this viewer, for the Follow / Unfollow toggle.
  */
 public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffer recruit, MoveOffer move,
-                          Ownership ownership) {
+                          Ownership ownership, Follow follow) {
     /** Not stuck, a stray, no orders. */
     public static final GuardStatus NONE = new GuardStatus(false, GuardKind.STRAY, 0);
 
@@ -45,10 +46,16 @@ public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffe
         this(stuck, kind, orders, recruit, move, Ownership.NONE);
     }
 
+    /** No follow state. */
+    public GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffer recruit, MoveOffer move, Ownership ownership) {
+        this(stuck, kind, orders, recruit, move, ownership, Follow.NONE);
+    }
+
     public GuardStatus {
         if (recruit == null) recruit = RecruitOffer.NONE;
         if (move == null) move = MoveOffer.NONE;
         if (ownership == null) ownership = Ownership.NONE;
+        if (follow == null) follow = Follow.NONE;
     }
 
     /**
@@ -128,6 +135,19 @@ public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffe
                 MoveOffer::new);
     }
 
+    /** How this guard follows, for this viewer (see {@link FollowState}); picks Follow or Unfollow on the card. */
+    public record Follow(FollowState state) {
+        public static final Follow NONE = new Follow(FollowState.NONE);
+
+        public Follow {
+            if (state == null) state = FollowState.NONE;
+        }
+
+        public static final StreamCodec<ByteBuf, Follow> STREAM_CODEC = StreamCodec.composite(
+                FollowState.STREAM_CODEC, Follow::state,
+                Follow::new);
+    }
+
     public static final StreamCodec<ByteBuf, GuardStatus> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.BOOL, GuardStatus::stuck,
             GuardKind.STREAM_CODEC, GuardStatus::kind,
@@ -135,5 +155,6 @@ public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffe
             RecruitOffer.STREAM_CODEC, GuardStatus::recruit,
             MoveOffer.STREAM_CODEC, GuardStatus::move,
             Ownership.STREAM_CODEC, GuardStatus::ownership,
+            Follow.STREAM_CODEC, GuardStatus::follow,
             GuardStatus::new);
 }

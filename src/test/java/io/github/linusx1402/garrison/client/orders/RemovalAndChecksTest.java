@@ -135,4 +135,50 @@ class RemovalAndChecksTest {
         assertEquals(Optional.empty(), ClientChecks.checkReach(CircleArea.of(1100, -500, 28, 60, 70), centre, 128));
         assertEquals(Optional.of("shape_far_centre"), ClientChecks.checkReach(CircleArea.of(1100, -500, 29, 60, 70), centre, 128));
     }
+
+    // ---- M4-S3: the camp variants (the same CampRules the server uses) ----
+
+    private static final BlockPos CAMP = new BlockPos(100, 64, 100);
+
+    @Test
+    void campAreaMustStayWithinTheCampRadius() {
+        // Player stands at the centre, so only the camp rule can refuse.
+        assertEquals(Optional.empty(), ClientChecks.checkCampArea(CircleArea.of(100, 100, 24, 62, 70), 100, 64, 100, -64, 320, CAMP, 24));
+        assertEquals(Optional.of("camp.too_far"), ClientChecks.checkCampArea(CircleArea.of(100, 100, 25, 62, 70), 100, 64, 100, -64, 320, CAMP, 24));
+        assertEquals(Optional.of("camp.too_far"), ClientChecks.checkCampArea(CircleArea.of(110, 100, 15, 62, 70), 100, 64, 100, -64, 320, CAMP, 24));
+        // Rectangle corners: (16, 17) is 23.3 from the centre, (15, 20) is 25.
+        assertEquals(Optional.empty(), ClientChecks.checkCampArea(RectArea.of(84, 62, 83, 116, 70, 117), 100, 64, 100, -64, 320, CAMP, 24));
+        assertEquals(Optional.of("camp.too_far"), ClientChecks.checkCampArea(RectArea.of(85, 62, 80, 115, 70, 120), 100, 64, 100, -64, 320, CAMP, 24));
+        // The camp area replaces the old one, so the territory area count never refuses it; the general checks still apply.
+        assertEquals(Optional.of("shape_size"), ClientChecks.checkCampArea(CircleArea.of(100, 100, 4, 0, 100), 100, 64, 100, -64, 320, CAMP, 24));
+        assertEquals(Optional.of("shape_far_player"), ClientChecks.checkCampArea(CircleArea.of(100, 100, 4, 62, 70), 300, 64, 300, -64, 320, CAMP, 24));
+    }
+
+    @Test
+    void campPostsCountAgainstTheCampLimitAndRadius() {
+        assertEquals(Optional.empty(), ClientChecks.checkCampPost(124, 64, 100, 0, 2, 5, -64, 320, CAMP, 24));
+        assertEquals(Optional.empty(), ClientChecks.checkCampPost(124, 64, 100, 1, 2, 5, -64, 320, CAMP, 24));
+        assertEquals(Optional.of("camp.limit_posts"), ClientChecks.checkCampPost(101, 64, 100, 2, 2, 5, -64, 320, CAMP, 24));
+        assertEquals(Optional.of("camp.limit_posts"), ClientChecks.checkCampPost(101, 64, 100, 0, 0, 5, -64, 320, CAMP, 24), "0 posts allowed");
+        assertEquals(Optional.of("camp.too_far"), ClientChecks.checkCampPost(125, 64, 100, 0, 2, 5, -64, 320, CAMP, 24));
+        assertEquals(Optional.of("camp.too_far"), ClientChecks.checkCampPost(118, 64, 118, 0, 2, 5, -64, 320, CAMP, 24), "diagonal 25.5");
+        assertEquals(Optional.of("shape_far_player"), ClientChecks.checkCampPost(110, 64, 100, 0, 2, 80, -64, 320, CAMP, 24));
+        assertEquals(Optional.of("shape_bounds"), ClientChecks.checkCampPost(110, 400, 100, 0, 2, 5, -64, 320, CAMP, 24));
+    }
+
+    @Test
+    void campResultsMapToTheCampTexts() {
+        assertEquals("message.guardvillagersgarrison.camp.too_far", ClientChecks.langKey("camp.too_far"));
+        assertEquals("message.guardvillagersgarrison.camp.camp_other_dimension", ClientChecks.langKey(ClientChecks.CAMP_OTHER_DIMENSION));
+        assertEquals("message.guardvillagersgarrison.territory.shape_size", ClientChecks.langKey("shape_size"));
+    }
+
+    @Test
+    void campRemovalFindsPostsButNeverTheArea() {
+        Post post = new Post(UUID.randomUUID(), new BlockPos(102, 65, 100), "Camp post 1");
+        Territory camp = territory(List.of(new AreaEntry(UUID.randomUUID(), CircleArea.of(100, 100, 12, 62, 70))), List.of(post), List.of());
+        assertInstanceOf(Removal.OfArea.class, Removal.find(camp, 100, 64, 100), "a territory finds the area");
+        assertNull(Removal.find(camp, 100, 64, 100, false), "the camp area is replaced, never removed");
+        assertEquals(post, ((Removal.OfPost) Removal.find(camp, 102, 64, 100, false)).post());
+    }
 }

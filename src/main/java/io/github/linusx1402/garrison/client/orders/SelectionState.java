@@ -74,6 +74,21 @@ public final class SelectionState {
         setMode(mode.step(steps));
     }
 
+    /** M4-S3: cycles over the modes available for the selection (no patrol for a camp). */
+    public void cycleMode(int steps, boolean camp) {
+        setMode(mode.step(steps, camp));
+    }
+
+    /** M4-S3: leaves a mode that is not available for the selection (patrol, once the camp is selected). */
+    public void ensureAvailable(boolean camp) {
+        setMode(mode.available(camp));
+    }
+
+    /** Something belongs to the current context: a pending area, a route selection or a remembered guard. */
+    public boolean busy(long now) {
+        return pending || routeId != null || guard(now) != null;
+    }
+
     public void setMode(OrdersMode next) {
         if (next != mode) clearAll();
         mode = next;

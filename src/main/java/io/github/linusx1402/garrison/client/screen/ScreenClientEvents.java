@@ -59,6 +59,11 @@ public final class ScreenClientEvents {
         }
 
         @Override
+        public void onPersonalView(io.github.linusx1402.garrison.network.PersonalViewPayload view) {
+            PersonalClient.onView(view);
+        }
+
+        @Override
         public void onActionResult(ActionResultPayload result) {
             if (Minecraft.getInstance().gui.screen() instanceof GarrisonScreen screen) screen.showResult(result);
         }

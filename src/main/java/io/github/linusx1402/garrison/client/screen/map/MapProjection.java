@@ -138,6 +138,10 @@ public record MapProjection(int centreX, int centreZ, int halfSize, int blocksPe
         private int maxX = Integer.MIN_VALUE;
         private int maxZ = Integer.MIN_VALUE;
 
+        public boolean isEmpty() {
+            return minX > maxX;
+        }
+
         public void include(int x, int z) {
             minX = Math.min(minX, x);
             minZ = Math.min(minZ, z);

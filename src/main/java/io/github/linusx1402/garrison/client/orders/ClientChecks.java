@@ -72,6 +72,38 @@ public final class ClientChecks {
         return Optional.empty();
     }
 
+    // ---- camp (M4-S3): the camp's own limits through the rule the server uses (CampRules); keys under message.guardvillagersgarrison. ----
+
+    /** The camp area: the general shape checks (as a single area that replaces the old one), then every point within the camp radius. */
+    public static Optional<String> checkCampArea(Area area, int px, int py, int pz, int worldMinY, int worldMaxY,
+                                                 net.minecraft.core.BlockPos centre, int maxRadius) {
+        Optional<String> general = checkArea(area, 0, px, py, pz, worldMinY, worldMaxY);
+        if (general.isPresent()) return general;
+        return io.github.linusx1402.garrison.rules.CampRules.areaFits(area, centre, maxRadius) ? Optional.empty() : Optional.of(CAMP_TOO_FAR);
+    }
+
+    /** A camp post: room for one more, inside the world, near the player, within the camp radius (not necessarily in the area). */
+    public static Optional<String> checkCampPost(int x, int y, int z, int postsSoFar, int maxPosts, double distanceToPlayer,
+                                                 int worldMinY, int worldMaxY, net.minecraft.core.BlockPos centre, int maxRadius) {
+        if (!io.github.linusx1402.garrison.rules.CampRules.roomForPost(postsSoFar, maxPosts)) return Optional.of(CAMP_LIMIT_POSTS);
+        Optional<String> general = checkSpot(x, y, z, 0, Integer.MAX_VALUE, distanceToPlayer, worldMinY, worldMaxY);
+        if (general.isPresent()) return general;
+        return io.github.linusx1402.garrison.rules.CampRules.postFits(new net.minecraft.core.BlockPos(x, y, z), centre, maxRadius)
+                ? Optional.empty() : Optional.of(CAMP_TOO_FAR);
+    }
+
+    /** Camp refusals carry this prefix; {@link #langKey} maps them under {@code camp.}, the rest under {@code territory.}. */
+    public static final String CAMP = "camp.";
+    public static final String CAMP_TOO_FAR = "camp.too_far";
+    public static final String CAMP_LIMIT_POSTS = "camp.limit_posts";
+    public static final String CAMP_DUPLICATE = "camp.duplicate_spot";
+    public static final String CAMP_OTHER_DIMENSION = "camp.camp_other_dimension";
+
+    /** The full translation key of a check result. */
+    public static String langKey(String result) {
+        return "message.guardvillagersgarrison." + (result.startsWith(CAMP) ? result : "territory." + result);
+    }
+
     /** Patrol spacing for a point inserted between {@code previous} and {@code next} (either may be null). */
     public static Optional<String> checkSpacing(net.minecraft.core.BlockPos point, net.minecraft.core.BlockPos previous,
                                                 net.minecraft.core.BlockPos next, int maxSpacing) {

@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
 import io.github.linusx1402.garrison.model.Area;
+import io.github.linusx1402.garrison.model.Camp;
 import io.github.linusx1402.garrison.model.CircleArea;
 import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.model.Names;
@@ -12,6 +13,9 @@ import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.RectArea;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.network.ActionResultPayload;
+import io.github.linusx1402.garrison.network.CampAction;
+import io.github.linusx1402.garrison.network.CampActionPayload;
+import io.github.linusx1402.garrison.network.CampInfo;
 import io.github.linusx1402.garrison.network.OrdersAction;
 import io.github.linusx1402.garrison.network.OrdersActionPayload;
 import io.github.linusx1402.garrison.network.OrdersFrame;
@@ -85,10 +89,34 @@ public final class OrdersClient implements ClientListener {
 
     // ---- what the player holds ----------------------------------------------------------------------------
 
-    /** An orders scroll in a hand, with the territory it draws into when that is known and drawable. */
-    public record Held(InteractionHand hand, ItemStack stack, @Nullable Territory active, java.util.List<Territory> all) {
+    /**
+     * An orders scroll in a hand, with the territory it draws into when that is known and drawable. While the scroll has
+     * the camp selected (M4-S3), {@code active} is the camp as a territory-shaped view (one area, its posts, no routes) and
+     * {@code all} holds only that view; in another dimension than the camp, {@code active} is null.
+     */
+    public record Held(InteractionHand hand, ItemStack stack, @Nullable Territory active, java.util.List<Territory> all,
+                       CampInfo campInfo, boolean campSelected) {
         public boolean ready() {
             return active != null;
+        }
+
+        /** The scroll draws the camp: selected, existing and in the player's dimension. */
+        public boolean drawsCamp() {
+            return campSelected && active != null;
+        }
+
+        /** The camp is selected but lies in another dimension: nothing to draw here. */
+        public boolean campElsewhere() {
+            return campSelected && active == null;
+        }
+
+        /** The holder has a camp (selected or not). */
+        public boolean hasCamp() {
+            return campInfo.camp().isPresent();
+        }
+
+        public @Nullable Camp camp() {
+            return campInfo.camp().orElse(null);
         }
     }
 
@@ -101,8 +129,16 @@ public final class OrdersClient implements ClientListener {
         else if (player.getOffhandItem().is(ModItems.ORDERS_SCROLL.get())) hand = InteractionHand.OFF_HAND;
         else return null;
         ItemStack stack = player.getItemInHand(hand);
-        UUID id = stack.get(ModDataComponents.ACTIVE_TERRITORY.get());
         OrdersTerritoryPayload sync = ClientCache.orders();
+        CampInfo campInfo = sync.camp();
+        if (stack.has(ModDataComponents.ACTIVE_CAMP.get()) && campInfo.camp().isPresent()) {
+            // The camp marker without a synced camp means "nothing selected" (the server drops the marker on its next sync).
+            Camp camp = campInfo.camp().get();
+            Territory view = camp.dimension().equals(player.level().dimension()) ? camp.view(player.getUUID()) : null;
+            return new Held(hand, stack, view, view == null ? java.util.List.of() : java.util.List.of(view), campInfo, true);
+        }
+        if (stack.has(ModDataComponents.ACTIVE_CAMP.get())) return new Held(hand, stack, null, java.util.List.of(), campInfo, false);
+        UUID id = stack.get(ModDataComponents.ACTIVE_TERRITORY.get());
         Territory active = null;
         if (id != null) {
             // Deleted territories stay on the stack; the server's list is the truth, so a missing one is "none".
@@ -110,7 +146,7 @@ public final class OrdersClient implements ClientListener {
                 if (t.id().equals(id)) active = t;
             }
         }
-        return new Held(hand, stack, active, sync.territories());
+        return new Held(hand, stack, active, sync.territories(), campInfo, false);
     }
 
     // ---- evaluation: one pass shared by the tick (action bar) and the render (preview) ----------------------
@@ -157,6 +193,7 @@ public final class OrdersClient implements ClientListener {
         Territory territory = held.active();
         Removal.OfPatrolPoint point = block == null ? null : Removal.findPoint(territory, block.getX(), block.getY(), block.getZ());
         Optional<OrdersFrame> frame = ClientCache.orders().frame();
+        if (held.drawsCamp()) return evaluateCamp(held, hit, block, level, at);
         switch (state.mode()) {
             case RECTANGLE, CIRCLE -> {
                 Area area = null;
@@ -213,12 +250,74 @@ public final class OrdersClient implements ClientListener {
         return null;
     }
 
-    /** The number a refusal text names: the shape reach for the two reach refusals, else the patrol spacing (others ignore it). */
-    private static int argument(String key) {
+    /**
+     * M4-S3: the camp variant of {@link #evaluate}. The single area replaces the old one (no area count), every point must
+     * stay within the camp radius of the centre, posts count against the camp's post limit, and Remove finds posts only.
+     */
+    private Eval evaluateCamp(Held held, @Nullable BlockHitResult hit, @Nullable BlockPos block, ClientLevel level, BlockPos at) {
+        Minecraft mc = Minecraft.getInstance();
+        Territory territory = held.active();
+        Camp camp = held.camp();
+        CampInfo info = held.campInfo();
+        BlockPos centre = camp.centre().pos();
+        switch (state.mode()) {
+            case RECTANGLE, CIRCLE -> {
+                Area area = null;
+                if (state.pending() && state.mode() == OrdersMode.CIRCLE) {
+                    area = state.areaAt(state.anchorX(), state.anchorY(), state.anchorZ());
+                } else if (block != null) {
+                    area = state.areaAt(block.getX(), block.getY(), block.getZ());
+                }
+                Optional<String> invalid = area == null ? Optional.empty()
+                        : ClientChecks.checkCampArea(area, at.getX(), at.getY(), at.getZ(), level.getMinY(), level.getMaxY(), centre, info.maxRadius());
+                return new Eval(held, hit, area, null, null, invalid, null);
+            }
+            case POST -> {
+                if (block == null) return new Eval(held, hit, null, null, null, Optional.empty(), null);
+                BlockPos spot = block.above();
+                Optional<String> invalid = ClientChecks.checkCampPost(spot.getX(), spot.getY(), spot.getZ(), camp.posts().size(), info.maxPosts(),
+                        Math.sqrt(mc.player.distanceToSqr(spot.getX() + 0.5, spot.getY() + 0.5, spot.getZ() + 0.5)),
+                        level.getMinY(), level.getMaxY(), centre, info.maxRadius());
+                if (invalid.isEmpty()) invalid = standingRoom(level, spot);
+                if (invalid.isEmpty() && camp.posts().stream().anyMatch(p -> p.pos().equals(spot))) invalid = Optional.of(ClientChecks.CAMP_DUPLICATE);
+                return new Eval(held, hit, null, spot, null, invalid, null);
+            }
+            case REMOVE -> {
+                Removal removal = block == null ? null : Removal.find(territory, block.getX(), block.getY(), block.getZ(), false);
+                return new Eval(held, hit, null, null, removal, Optional.empty(), null);
+            }
+            case PATROL -> {
+                // Not offered for a camp (the mode cycle skips it); nothing to aim at.
+                return new Eval(held, hit, null, null, null, Optional.empty(), null);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The value a refusal text names: the shape reach for the two reach refusals, the camp radius or post limit for the
+     * camp refusals, else the patrol spacing (others ignore it).
+     */
+    private Object argument(String key) {
         if (key.equals("shape_far_centre") || key.equals("route_beyond_reach")) {
             return ClientCache.orders().frame().map(OrdersFrame::shapeReach).orElse(0);
         }
+        CampInfo camp = ClientCache.orders().camp();
+        if (key.equals(ClientChecks.CAMP_TOO_FAR)) return camp.maxRadius();
+        if (key.equals(ClientChecks.CAMP_LIMIT_POSTS)) return camp.maxPosts();
+        if (key.equals(ClientChecks.CAMP_OTHER_DIMENSION)) return camp.camp().map(c -> dimensionName(c.dimension().identifier())).orElse("?");
         return spacing();
+    }
+
+    /** A dimension as the camp texts name it: "overworld", "the nether"; other mods' dimensions keep their namespace. */
+    static String dimensionName(Identifier id) {
+        String path = id.getPath().replace('_', ' ');
+        return id.getNamespace().equals("minecraft") ? path : id.getNamespace() + ":" + path;
+    }
+
+    /** A refusal from the client checks, with its argument. */
+    private Component refusal(String key) {
+        return Component.translatable(ClientChecks.langKey(key), argument(key));
     }
 
     /** The patrol spacing limit as the refusal text's argument (other refusals ignore it). */
@@ -246,6 +345,7 @@ public final class OrdersClient implements ClientListener {
                         player.getInventory().getSelectedSlot(), held.hand() == InteractionHand.OFF_HAND)
                 : null;
         state.updateContext(context);
+        if (held != null) state.ensureAvailable(held.drawsCamp());
         if (tick > awaitingUntil) {
             awaitingArea = false;
             answers.clear();
@@ -304,17 +404,24 @@ public final class OrdersClient implements ClientListener {
     }
 
     private Component status(Held held, @Nullable Eval eval) {
-        if (!held.ready()) return Component.translatable("message.guardvillagersgarrison.orders.hint");
+        String base = "message.guardvillagersgarrison.orders.status.";
+        if (held.campElsewhere()) {
+            return Component.translatable(base + "camp_elsewhere", argument(ClientChecks.CAMP_OTHER_DIMENSION));
+        }
+        if (!held.ready()) {
+            return Component.translatable(held.hasCamp() ? base + "hint_camp" : "message.guardvillagersgarrison.orders.hint");
+        }
         Component mode = Component.translatable(state.mode().translationKey());
+        // M4-S3: the camp is named in front of the mode, so the line always says what the scroll draws into.
+        if (held.drawsCamp()) mode = Component.translatable(base + "camp_mode", mode);
         if (state.guard(tick) != null) {
             return Component.translatable("message.guardvillagersgarrison.orders.status", mode,
                     Component.translatable("message.guardvillagersgarrison.orders.status.guard_pending"));
         }
         if (eval != null && eval.invalid().isPresent()) {
             return Component.translatable("message.guardvillagersgarrison.orders.invalid", mode,
-                    Component.translatable("message.guardvillagersgarrison.territory." + eval.invalid().get(), argument(eval.invalid().get()))).withStyle(ChatFormatting.RED);
+                    refusal(eval.invalid().get())).withStyle(ChatFormatting.RED);
         }
-        String base = "message.guardvillagersgarrison.orders.status.";
         Component instruction = switch (state.mode()) {
             case RECTANGLE -> {
                 if (!state.pending()) yield Component.translatable(base + "rect_first");
@@ -324,9 +431,10 @@ public final class OrdersClient implements ClientListener {
             }
             case CIRCLE -> state.pending() ? Component.translatable(base + "circle_second", state.radius())
                     : Component.translatable(base + "circle_first", state.radius());
-            case POST -> Component.translatable(base + "post");
+            case POST -> Component.translatable(base + (held.drawsCamp() ? "camp_post" : "post"));
             case PATROL -> patrolText(held.active(), eval);
-            case REMOVE -> removalText(held.active(), eval == null ? null : eval.removal());
+            case REMOVE -> held.drawsCamp() && (eval == null || eval.removal() == null) ? Component.translatable(base + "remove_camp_none")
+                    : removalText(held.active(), eval == null ? null : eval.removal());
         };
         if (state.mode().drawsArea()) {
             Area a = eval == null ? null : eval.area();
@@ -382,28 +490,40 @@ public final class OrdersClient implements ClientListener {
         if (held == null || !held.ready()) return null;
         OrdersMode mode = state.mode();
         if (heightKey && mode.drawsArea()) return () -> state.adjustHeight(wheel > 0 ? 1 : -1, sneaking);
-        if (sneaking) return () -> state.cycleMode(wheel > 0 ? -1 : 1);
+        if (sneaking) return () -> state.cycleMode(wheel > 0 ? -1 : 1, held.drawsCamp());
         if (mode == OrdersMode.CIRCLE && state.pending()) return () -> state.adjustRadius(wheel > 0 ? 1 : -1);
         return null;
     }
 
     /**
-     * A use-key click while a ready orders scroll is held. Returns true when it was ours (the caller cancels the vanilla
-     * action). Entities are left alone: clicks on guards are S08's gestures.
+     * A use-key click while an orders scroll is held. Returns true when it was ours (the caller cancels the vanilla
+     * action). Entities are left alone: clicks on guards are S08's gestures. Sneak + click at the air (no block in reach)
+     * with nothing pending selects or deselects the holder's camp (M4-S3).
      */
     public boolean onUse(float partial) {
         Minecraft mc = Minecraft.getInstance();
         Held held = held();
-        if (mc.player == null || held == null || !held.ready()) return false;
+        if (mc.player == null || held == null) return false;
         if (mc.hitResult != null && mc.hitResult.getType() == HitResult.Type.ENTITY) return false;
         BlockHitResult hit = pick(partial);
         boolean sneaking = mc.player.isShiftKeyDown();
+        if (sneaking && hit == null && held.hasCamp() && !state.busy(tick)) {
+            sent(false, result -> flash(result.message().copy().withStyle(ChatFormatting.GREEN)));
+            ClientPacketDistributor.sendToServer(new CampActionPayload(new CampAction.Select(!held.campSelected())));
+            return true;
+        }
+        if (held.campElsewhere()) {
+            flash(refusal(ClientChecks.CAMP_OTHER_DIMENSION).copy().withStyle(ChatFormatting.RED));
+            return true;
+        }
+        if (!held.ready()) return false;
         if (hit != null && !sneaking && !state.pending() && mc.level != null
                 && mc.level.getBlockState(hit.getBlockPos()).getBlock() instanceof GarrisonBoardBlock) {
             return false;
         }
         Eval eval = evaluate(partial);
         if (eval == null) return true;
+        if (held.drawsCamp()) return onCampUse(mc, held, eval, hit, sneaking);
         Territory active = held.active();
         UUID territory = active.id();
         UUID guard = state.guard(tick);
@@ -472,7 +592,7 @@ public final class OrdersClient implements ClientListener {
             case OTHER, START_ROUTE, INSERT -> {}
         }
         if (eval.invalid().isPresent()) {
-            flash(Component.translatable(lang + "territory." + eval.invalid().get(), argument(eval.invalid().get())).withStyle(ChatFormatting.RED));
+            flash(refusal(eval.invalid().get()).copy().withStyle(ChatFormatting.RED));
             return true;
         }
         switch (state.mode()) {
@@ -539,6 +659,56 @@ public final class OrdersClient implements ClientListener {
         return true;
     }
 
+    /**
+     * M4-S3: a click while the scroll draws the camp. The same gestures as for a territory, sent as {@link CampAction}s: a
+     * finished shape replaces the camp area, Post adds a camp post after a name prompt, Remove removes the aimed post.
+     * Sneak + click on a block drops a pending shape. There is no patrol mode for a camp.
+     */
+    private boolean onCampUse(Minecraft mc, Held held, Eval eval, @Nullable BlockHitResult hit, boolean sneaking) {
+        if (sneaking) {
+            state.clearAll();
+            return true;
+        }
+        if (eval.invalid().isPresent()) {
+            flash(refusal(eval.invalid().get()).copy().withStyle(ChatFormatting.RED));
+            return true;
+        }
+        switch (state.mode()) {
+            case RECTANGLE, CIRCLE -> {
+                if (hit == null && !(state.pending() && state.mode() == OrdersMode.CIRCLE)) {
+                    flash(Component.translatable("message.guardvillagersgarrison.orders.aim"));
+                } else if (!state.pending()) {
+                    state.begin(hit.getBlockPos().getX(), hit.getBlockPos().getY(), hit.getBlockPos().getZ());
+                } else if (!awaitingArea && eval.area() != null) {
+                    sent(true);
+                    ClientPacketDistributor.sendToServer(new CampActionPayload(new CampAction.SetArea(eval.area())));
+                }
+            }
+            case POST -> {
+                if (eval.spot() == null) flash(Component.translatable("message.guardvillagersgarrison.orders.aim"));
+                else {
+                    BlockPos spot = eval.spot().immutable();
+                    String initial = Names.lowestFreeShown(io.github.linusx1402.garrison.command.CampService.POST_NAME,
+                            held.camp().posts().stream().map(Post::name).toList());
+                    mc.gui.setScreen(new NameScreen(Component.translatable("message.guardvillagersgarrison.orders.name_post"), initial, name -> {
+                        sent(false);
+                        ClientPacketDistributor.sendToServer(new CampActionPayload(new CampAction.AddPost(spot, name)));
+                    }));
+                }
+            }
+            case REMOVE -> {
+                if (eval.removal() instanceof Removal.OfPost p) {
+                    sent(false);
+                    ClientPacketDistributor.sendToServer(new CampActionPayload(new CampAction.RemovePost(p.post().id())));
+                } else {
+                    flash(Component.translatable("message.guardvillagersgarrison.orders.nothing_there"));
+                }
+            }
+            case PATROL -> {}
+        }
+        return true;
+    }
+
     /** A guard was right-clicked with the scroll: it waits for a route point click. */
     void onGuardClicked(UUID guard) {
         Held held = held();
@@ -552,14 +722,17 @@ public final class OrdersClient implements ClientListener {
         Held held = held();
         if (mc.player == null || mc.level == null || mc.gui.screen() != null || held == null || !held.ready()) return;
         BlockHitResult hit = pick(1.0F);
-        Removal found = hit == null ? null : Removal.find(held.active(), hit.getBlockPos().getX(), hit.getBlockPos().getY(), hit.getBlockPos().getZ());
+        boolean camp = held.drawsCamp();
+        Removal found = hit == null ? null : Removal.find(held.active(), hit.getBlockPos().getX(), hit.getBlockPos().getY(), hit.getBlockPos().getZ(), !camp);
         UUID territory = held.active().id();
         if (found instanceof Removal.OfPost p) {
             int index = held.active().posts().indexOf(p.post());
             mc.gui.setScreen(new NameScreen(Component.translatable("message.guardvillagersgarrison.orders.rename_post"),
                     DisplayNames.post(p.post().name(), index), name -> {
                         sent(false);
-                        ClientPacketDistributor.sendToServer(new OrdersActionPayload(territory, new OrdersAction.RenamePost(p.post().id(), name)));
+                        // M4-S3: a camp post is renamed through the camp action, never through a territory.
+                        ClientPacketDistributor.sendToServer(camp ? new CampActionPayload(new CampAction.RenamePost(p.post().id(), name))
+                                : new OrdersActionPayload(territory, new OrdersAction.RenamePost(p.post().id(), name)));
                     }));
         } else if (found instanceof Removal.OfPatrolPoint p) {
             var routes = held.active().routes();

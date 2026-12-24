@@ -1,0 +1,88 @@
+package io.github.linusx1402.garrison.network;
+
+import io.github.linusx1402.garrison.model.GuardKind;
+import io.github.linusx1402.garrison.model.GuardRole;
+import io.netty.buffer.ByteBuf;
+import java.util.UUID;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+
+/**
+ * One guard of the viewer on the Personal Guards screen, built from the saved roster plus the live guard when it is loaded.
+ *
+ * @param guard           the guard's entity UUID: every action names the guard by it
+ * @param entityId        the entity id when loaded, else -1
+ * @param name            its custom name, empty for the default name (cut to {@link NetLimits#TEXT})
+ * @param place           the territory name or camp post name of its duty, empty when it has none or it is not known
+ * @param lastPos         where it is (loaded) or was last seen (roster), with the dimension
+ * @param loaded          a live guard was found; unloaded rows are read-only
+ * @param distance        horizontal blocks from the viewer when in the viewer's dimension, else -1
+ * @param follow          the follow state (S1) for loaded guards, {@link FollowState#NONE} for unloaded ones
+ * @param savedFollowing  the roster says it followed someone when last seen (the label of an unloaded row)
+ * @param maySimple       the viewer may give it simple orders (follow, stay, camp); false when unloaded
+ * @param mayFull         the viewer may give it full orders (rename, dismiss: the rank); false when unloaded
+ * @param settlementName  the shown name of its settlement, empty for a personal guard
+ * @param mayMoveOut      a settlement guard that can be moved out now (loaded, a free personal slot)
+ */
+public record PersonalRow(UUID guard, int entityId, String name, GuardKind kind, GuardRole role, String place, GlobalPos lastPos,
+                          boolean loaded, int distance, boolean stuck, FollowState follow, boolean savedFollowing,
+                          boolean maySimple, boolean mayFull, String settlementName, boolean mayMoveOut) {
+    public PersonalRow {
+        name = cut(name);
+        place = cut(place);
+        settlementName = cut(settlementName);
+        if (follow == null) follow = FollowState.NONE;
+        if (!loaded) entityId = -1;
+    }
+
+    public static final StreamCodec<ByteBuf, PersonalRow> STREAM_CODEC = StreamCodec.ofMember(PersonalRow::write, PersonalRow::read);
+
+    private static final StreamCodec<ByteBuf, String> TEXT = ByteBufCodecs.stringUtf8(NetLimits.TEXT);
+
+    private static void write(PersonalRow r, ByteBuf buf) {
+        UUIDUtil.STREAM_CODEC.encode(buf, r.guard);
+        ByteBufCodecs.VAR_INT.encode(buf, r.entityId + 1);
+        TEXT.encode(buf, r.name);
+        GuardKind.STREAM_CODEC.encode(buf, r.kind);
+        GuardRole.STREAM_CODEC.encode(buf, r.role);
+        TEXT.encode(buf, r.place);
+        GlobalPos.STREAM_CODEC.encode(buf, r.lastPos);
+        buf.writeBoolean(r.loaded);
+        ByteBufCodecs.VAR_INT.encode(buf, r.distance + 1);
+        buf.writeBoolean(r.stuck);
+        FollowState.STREAM_CODEC.encode(buf, r.follow);
+        buf.writeBoolean(r.savedFollowing);
+        buf.writeBoolean(r.maySimple);
+        buf.writeBoolean(r.mayFull);
+        TEXT.encode(buf, r.settlementName);
+        buf.writeBoolean(r.mayMoveOut);
+    }
+
+    private static PersonalRow read(ByteBuf buf) {
+        UUID guard = UUIDUtil.STREAM_CODEC.decode(buf);
+        int entityId = ByteBufCodecs.VAR_INT.decode(buf) - 1;
+        String name = TEXT.decode(buf);
+        GuardKind kind = GuardKind.STREAM_CODEC.decode(buf);
+        GuardRole role = GuardRole.STREAM_CODEC.decode(buf);
+        String place = TEXT.decode(buf);
+        GlobalPos pos = GlobalPos.STREAM_CODEC.decode(buf);
+        boolean loaded = buf.readBoolean();
+        int distance = ByteBufCodecs.VAR_INT.decode(buf) - 1;
+        boolean stuck = buf.readBoolean();
+        FollowState follow = FollowState.STREAM_CODEC.decode(buf);
+        boolean savedFollowing = buf.readBoolean();
+        boolean maySimple = buf.readBoolean();
+        boolean mayFull = buf.readBoolean();
+        String settlement = TEXT.decode(buf);
+        boolean mayMoveOut = buf.readBoolean();
+        return new PersonalRow(guard, entityId, name, kind, role, place, pos, loaded, distance, stuck, follow, savedFollowing,
+                maySimple, mayFull, settlement, mayMoveOut);
+    }
+
+    private static String cut(String text) {
+        if (text == null) return "";
+        return text.length() <= NetLimits.TEXT ? text : text.substring(0, NetLimits.TEXT);
+    }
+}

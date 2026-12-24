@@ -94,12 +94,19 @@ public final class SnapshotFactory {
         return new GuardOrdersSnapshot(entry(player, guard, data), territories);
     }
 
-    /** What the orders scroll renderer needs; {@link OrdersTerritoryPayload#EMPTY} when it is not applicable. */
+    /**
+     * What the orders scroll renderer needs; {@link OrdersTerritoryPayload#EMPTY} when it is not applicable. The camp part
+     * goes to every holder who has a camp (no rank needed); the territory part only to ranked players, and not while the
+     * scroll has the camp selected.
+     */
     public static OrdersTerritoryPayload orders(ServerPlayer player) {
         if (!Authority.isActing(player) || !(player.level() instanceof ServerLevel level)) return OrdersTerritoryPayload.EMPTY;
         ItemStack stack = TerritoryService.heldOrders(player);
+        if (stack.isEmpty()) return OrdersTerritoryPayload.EMPTY;
         GarrisonData data = GarrisonData.get(level.getServer());
-        if (stack.isEmpty() || !data.standing(player.getUUID()).commander()) return OrdersTerritoryPayload.EMPTY;
+        CampInfo camp = campInfo(data, player.getUUID(), stack);
+        OrdersTerritoryPayload campOnly = camp.camp().isEmpty() ? OrdersTerritoryPayload.EMPTY : OrdersTerritoryPayload.campOnly(camp);
+        if (camp.drawsCamp() || !data.standing(player.getUUID()).commander()) return campOnly;
 
         UUID activeId = stack.get(ModDataComponents.ACTIVE_TERRITORY.get());
         Optional<Settlement> settlement;
@@ -108,11 +115,18 @@ public final class SnapshotFactory {
         } else {
             settlement = data.territory(activeId).flatMap(t -> data.settlement(t.settlementId()))
                     .filter(s -> s.dimension().equals(level.dimension()));
-            if (settlement.isEmpty()) return OrdersTerritoryPayload.EMPTY;
+            if (settlement.isEmpty()) return campOnly;
         }
-        if (settlement.isEmpty()) return OrdersTerritoryPayload.EMPTY;
+        if (settlement.isEmpty()) return campOnly;
         return new OrdersTerritoryPayload(Optional.ofNullable(activeId), List.copyOf(data.territoriesOf(settlement.get().id())),
-                Optional.of(new OrdersFrame(settlement.get().center(), ShapeReach.of(settlement.get()))));
+                Optional.of(new OrdersFrame(settlement.get().center(), ShapeReach.of(settlement.get()))), camp);
+    }
+
+    /** The holder's own camp with the live limits; selected when {@code stack} carries the camp marker. */
+    static CampInfo campInfo(GarrisonData data, UUID owner, ItemStack stack) {
+        return data.camp(owner).map(c -> new CampInfo(Optional.of(c), io.github.linusx1402.garrison.GarrisonConfig.CAMP_MAX_RADIUS.get(),
+                io.github.linusx1402.garrison.GarrisonConfig.CAMP_MAX_POSTS.get(), stack.has(ModDataComponents.ACTIVE_CAMP.get())))
+                .orElse(CampInfo.NONE);
     }
 
     /**
@@ -233,7 +247,8 @@ public final class SnapshotFactory {
                 DutyState.of(guard).isAway(), GuardEquipment.of(guard), duty.routeId(),
                 new GuardStatus(DutyState.of(guard).isStuck(), Authority.kindOf(data, duty), orders,
                         io.github.linusx1402.garrison.command.Recruiting.offer(player, guard), move,
-                        ownership(player, data, duty)));
+                        ownership(player, data, duty),
+                        new GuardStatus.Follow(io.github.linusx1402.garrison.ai.FollowStates.of(guard, player))));
     }
 
     /** Owner (the stored one), member settlement and origin of a guard, for the viewer. Names only, never ids. */

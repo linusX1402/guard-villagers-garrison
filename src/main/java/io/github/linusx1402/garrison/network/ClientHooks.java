@@ -41,6 +41,11 @@ public final class ClientHooks {
         LISTENERS.forEach(l -> l.onOrdersTerritory(state));
     }
 
+    static void personalView(PersonalViewPayload view) {
+        ClientCache.set(view);
+        LISTENERS.forEach(l -> l.onPersonalView(view));
+    }
+
     static void actionResult(ActionResultPayload result) {
         ClientCache.set(result);
         LISTENERS.forEach(l -> l.onActionResult(result));

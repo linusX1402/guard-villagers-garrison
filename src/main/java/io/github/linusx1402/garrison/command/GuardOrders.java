@@ -147,6 +147,35 @@ public final class GuardOrders {
         return Result.OK;
     }
 
+    /**
+     * Puts a personal guard on its owner's camp (spec Phase 4): the camp area, or the camp post {@code postId}. The camp is
+     * the one of the guard's stored owner, wherever the guard is (its zone comes from the camp's dimension). Clears
+     * territory, route, leader and follow, and sets the home to the camp centre, so a camp that is broken later sends the
+     * guard home there. Settlement members and strays are refused ({@code camp.not_personal}).
+     */
+    public static Result assignCamp(ServerPlayer player, Guard guard, Optional<UUID> postId) {
+        if (!loaded(guard)) return Result.refuse("unavailable");
+        GarrisonData data = GarrisonData.get(player.level().getServer());
+        GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
+        if (Authority.kindOf(data, before) != GuardKind.PERSONAL) return campRefusal("not_personal");
+        Result check = check(player, guard, Order.CAMP);
+        if (!check.success()) return check;
+        Optional<io.github.linusx1402.garrison.model.Camp> camp = before.owner().flatMap(data::camp);
+        if (camp.isEmpty()) return campRefusal("no_camp_for_guard");
+        if (postId.isPresent() && camp.get().post(postId.get()).isEmpty()) return campRefusal("unknown_post");
+        GuardRole role = postId.isPresent() ? GuardRole.CAMP_POST : GuardRole.CAMP;
+        GlobalPos home = camp.get().centre();
+        DutyState.of(guard).orderGiven();
+        endFollowing(guard);
+        update(guard, d -> d.withRole(role).withPostId(postId).withTerritoryId(Optional.empty())
+                .withRouteId(Optional.empty()).withLeader(Optional.empty()).withHome(Optional.of(home)));
+        return Result.OK;
+    }
+
+    private static Result campRefusal(String key) {
+        return new Result(Component.translatable("message.guardvillagersgarrison.camp." + key));
+    }
+
     public static Result rename(ServerPlayer player, Guard guard, String text) {
         Result check = check(player, guard, Order.RENAME);
         if (!check.success()) return check;

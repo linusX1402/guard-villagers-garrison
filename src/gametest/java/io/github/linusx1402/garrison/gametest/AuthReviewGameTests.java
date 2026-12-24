@@ -550,7 +550,7 @@ public final class AuthReviewGameTests {
         // The stored owner decides, whoever leads the guard.
         Guard owned = guard(helper, commandedBy(rival).withLeader(Optional.of(leader.getUUID())));
         owned.setFollowing(true);
-        expect(helper, Authority.allowed(rival, owned) == 0b111111, "the owner gives every order");
+        expect(helper, Authority.allowed(rival, owned) == (io.github.linusx1402.garrison.rules.CommandPolicy.SIMPLE_ORDERS | io.github.linusx1402.garrison.rules.CommandPolicy.FULL_ORDERS), "the owner gives every order (M4-S2: camp included)");
         expect(helper, Authority.allowed(leader, owned) == 0, "the untrusted leader gives none");
         helper.succeed();
     }

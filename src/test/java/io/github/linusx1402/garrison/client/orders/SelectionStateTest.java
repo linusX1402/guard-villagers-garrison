@@ -220,4 +220,25 @@ class SelectionStateTest {
         assertFalse(s.forgetGuard());
         assertNull(s.guard(1001));
     }
+
+    /** M4-S3: with the camp selected the mode cycle skips patrol both ways, and a patrol mode is left for the next one. */
+    @Test
+    void campSelectionSkipsThePatrolMode() {
+        SelectionState s = new SelectionState();
+        s.setMode(OrdersMode.POST);
+        s.cycleMode(1, true);
+        assertEquals(OrdersMode.REMOVE, s.mode());
+        s.cycleMode(-1, true);
+        assertEquals(OrdersMode.POST, s.mode());
+        s.cycleMode(-3, true);
+        assertEquals(OrdersMode.REMOVE, s.mode(), "post, circle, rectangle, (wrap) remove");
+        s.cycleMode(1, false);
+        assertEquals(OrdersMode.RECTANGLE, s.mode());
+        s.setMode(OrdersMode.PATROL);
+        s.ensureAvailable(false);
+        assertEquals(OrdersMode.PATROL, s.mode(), "territories keep patrol");
+        s.ensureAvailable(true);
+        assertEquals(OrdersMode.REMOVE, s.mode());
+        for (OrdersMode m : OrdersMode.values()) assertEquals(m != OrdersMode.PATROL, m.availableFor(true), m.name());
+    }
 }

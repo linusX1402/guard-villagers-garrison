@@ -22,9 +22,9 @@ class CommandPolicyTest {
      */
     private static final Map<String, Set<String>> TABLE = Map.ofEntries(
             Map.entry("VILLAGE/*/rank", Set.of("STAY", "HOME", "ASSIGN", "RENAME")),
-            Map.entry("OWNED/OWNER/rank", Set.of("FOLLOW", "STAY", "HOME", "ASSIGN", "RENAME", "RELEASE")),
-            Map.entry("OWNED/OWNER/none", Set.of("FOLLOW", "STAY", "HOME")),
-            Map.entry("OWNED/TRUSTED/rank", Set.of("FOLLOW", "STAY", "HOME", "ASSIGN", "RENAME", "RELEASE")));
+            Map.entry("OWNED/OWNER/rank", Set.of("FOLLOW", "STAY", "HOME", "ASSIGN", "RENAME", "RELEASE", "CAMP")),
+            Map.entry("OWNED/OWNER/none", Set.of("FOLLOW", "STAY", "HOME", "CAMP")),
+            Map.entry("OWNED/TRUSTED/rank", Set.of("FOLLOW", "STAY", "HOME", "ASSIGN", "RENAME", "RELEASE", "CAMP")));
 
     private static boolean expected(GuardKind kind, Relation relation, boolean rank, Order order) {
         String k = switch (kind) {
@@ -34,6 +34,8 @@ class CommandPolicyTest {
         };
         // An owned kind without an owner is inconsistent and gets nothing.
         if (k.equals("OWNED") && relation == Relation.NO_OWNER) return false;
+        // Only personal guards guard a camp (spec Phase 4, M4-S2): a settlement member serves its settlement.
+        if (order == Order.CAMP && kind != GuardKind.PERSONAL) return false;
         String r = k.equals("OWNED") ? relation.name() : "*";
         return TABLE.getOrDefault(k + "/" + r + "/" + (rank ? "rank" : "none"), Set.of()).contains(order.name());
     }
@@ -81,11 +83,25 @@ class CommandPolicyTest {
     }
 
     @Test void orderBitsAndKinds() {
-        assertEquals(0b111111, CommandPolicy.SIMPLE_ORDERS | CommandPolicy.FULL_ORDERS);
+        assertEquals(0b1111111, CommandPolicy.SIMPLE_ORDERS | CommandPolicy.FULL_ORDERS);
         assertEquals(0, CommandPolicy.SIMPLE_ORDERS & CommandPolicy.FULL_ORDERS);
         for (Order o : Order.values()) {
             assertEquals(o.kind() == CommandKind.SIMPLE, (o.bit() & CommandPolicy.SIMPLE_ORDERS) != 0, o.name());
         }
+    }
+
+    /** M4-S2: the camp order. The owner gives it without the rank, a trusted player with it; strays, village and settlement-owned guards never take it. */
+    @Test void campOrder() {
+        assertTrue(CommandPolicy.mayOrder(Order.CAMP, GuardKind.PERSONAL, ME, false, Optional.of(ME), false), "owner without rank");
+        assertTrue(CommandPolicy.mayOrder(Order.CAMP, GuardKind.PERSONAL, ME, true, Optional.of(OTHER), true), "trusted with rank");
+        assertFalse(CommandPolicy.mayOrder(Order.CAMP, GuardKind.PERSONAL, ME, false, Optional.of(OTHER), true), "trusted without rank");
+        assertFalse(CommandPolicy.mayOrder(Order.CAMP, GuardKind.PERSONAL, ME, true, Optional.of(OTHER), false), "not trusted");
+        assertFalse(CommandPolicy.mayOrder(Order.CAMP, GuardKind.STRAY, ME, true, Optional.empty(), true), "stray");
+        assertFalse(CommandPolicy.mayOrder(Order.CAMP, GuardKind.VILLAGE, ME, true, Optional.empty(), false), "village guard");
+        assertFalse(CommandPolicy.mayOrder(Order.CAMP, GuardKind.SETTLEMENT_OWNED, ME, true, Optional.of(ME), false), "settlement member");
+        assertEquals(CommandKind.SIMPLE, Order.CAMP.kind());
+        assertTrue(Order.CAMP.in(CommandPolicy.SIMPLE_ORDERS));
+        assertEquals(6, Order.CAMP.ordinal(), "appended: the older bits are unchanged");
     }
 
     @Test void territoryEditing() {

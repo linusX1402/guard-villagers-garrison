@@ -357,4 +357,22 @@ class CodecTest {
         list.add(json);
         assertEquals(List.of(messy), RosterEntry.LENIENT_LIST.parse(JsonOps.INSTANCE, list).getOrThrow());
     }
+
+    /** M4-S2: the camp roles are saved by name; a roster entry of a camp guard reads back, a newer unknown role falls back. */
+    @Test
+    void campRolesByName() {
+        assertEquals("camp", GuardRole.CAMP.getSerializedName());
+        assertEquals("camp_post", GuardRole.CAMP_POST.getSerializedName());
+        assertEquals(GuardRole.CAMP_POST, GuardRole.CODEC.parse(JsonOps.INSTANCE, new com.google.gson.JsonPrimitive("camp_post")).getOrThrow());
+        assertTrue(GuardRole.CAMP.isCamp() && GuardRole.CAMP_POST.isCamp() && !GuardRole.POST.isCamp() && !GuardRole.AREA.isCamp());
+        // Appended to the enum: the older ordinals (stream codec) are unchanged.
+        assertEquals(5, GuardRole.PATROL.ordinal());
+        assertEquals(6, GuardRole.CAMP.ordinal());
+        GlobalPos pos = GlobalPos.of(Level.NETHER, new BlockPos(1, 2, 3));
+        RosterEntry entry = new RosterEntry(A, "Ana", Optional.of(B), Optional.empty(), GuardRole.CAMP_POST, Optional.empty(),
+                pos, 10L, 0L, false, false);
+        roundTrip(RosterEntry.CODEC, entry);
+        GuardDuty duty = GuardDuty.UNASSIGNED.withRole(GuardRole.CAMP).withCommander(Optional.of(B)).withHome(Optional.of(pos));
+        roundTrip(GuardDuty.CODEC, duty);
+    }
 }

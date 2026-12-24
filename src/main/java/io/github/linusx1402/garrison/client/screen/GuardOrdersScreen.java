@@ -36,6 +36,12 @@ public final class GuardOrdersScreen extends GarrisonScreen {
     }
 
     @Override
+    void onRefused() {
+        state.clearFollow();
+        rebuild();
+    }
+
+    @Override
     protected boolean hasBack() {
         return state.page != GuardPanel.Page.MAIN;
     }

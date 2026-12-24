@@ -5,6 +5,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.model.BlockedSpot;
+import io.github.linusx1402.garrison.model.Camp;
 import io.github.linusx1402.garrison.model.DissolveOutcome;
 import io.github.linusx1402.garrison.model.LogEntry;
 import io.github.linusx1402.garrison.model.LogKind;
@@ -19,6 +20,7 @@ import io.github.linusx1402.garrison.model.Tombstone;
 import io.github.linusx1402.garrison.model.Territory;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -101,7 +103,8 @@ public final class GarrisonData extends SavedData {
             }),
             DissolvedEntry.CODEC.listOf().lenientOptionalFieldOf("dissolved_villages", List.of()).forGetter(d -> List.copyOf(d.dissolved)),
             RosterEntry.LENIENT_LIST.lenientOptionalFieldOf("roster", List.of()).forGetter(d -> List.copyOf(d.roster.all())),
-            DissolveOutcome.LENIENT_LIST.lenientOptionalFieldOf("dissolve_outcomes", List.of()).forGetter(d -> List.copyOf(d.dissolveOutcomes.values())))
+            DissolveOutcome.LENIENT_LIST.lenientOptionalFieldOf("dissolve_outcomes", List.of()).forGetter(d -> List.copyOf(d.dissolveOutcomes.values())),
+            Camp.LENIENT_MAP.lenientOptionalFieldOf("camps", Map.of()).forGetter(d -> new LinkedHashMap<>(d.camps)))
             .apply(i, GarrisonData::new));
 
     public static final SavedDataType<GarrisonData> TYPE = new SavedDataType<>(
@@ -130,6 +133,13 @@ public final class GarrisonData extends SavedData {
     private final Roster roster;
     /** Dissolve outcomes of members that were not loaded, by guard; applied when they load, pruned after {@code tombstoneDays}. */
     private final Map<UUID, DissolveOutcome> dissolveOutcomes = new LinkedHashMap<>();
+    /** One camp per player, by owner (spec Phase 4). */
+    private final Map<UUID, Camp> camps = new LinkedHashMap<>();
+    /**
+     * The territory-shaped views of the camps for the guard AI, by owner. Runtime only, rebuilt on demand: one object per
+     * camp version, so the duty goal sees an unchanged camp as the same zone.
+     */
+    private final Map<UUID, Territory> campViews = new HashMap<>();
 
     public GarrisonData() {
         roster = new Roster();
@@ -138,7 +148,8 @@ public final class GarrisonData extends SavedData {
     private GarrisonData(List<Settlement> settlements, List<Territory> territories, List<StandingEntry> standings,
                          List<ActivityEntry> activityLog, List<Tombstone> tombstones, List<NameEntry> names,
                          List<BindingEntry> bindings, List<DissolvedEntry> dissolved, List<RosterEntry> roster,
-                         List<DissolveOutcome> dissolveOutcomes) {
+                         List<DissolveOutcome> dissolveOutcomes, Map<UUID, Camp> camps) {
+        this.camps.putAll(camps);
         dissolveOutcomes.forEach(o -> this.dissolveOutcomes.put(o.guard(), o));
         dissolved.stream().limit(MAX_DISSOLVED).forEach(this.dissolved::add);
         settlements.forEach(s -> {
@@ -328,6 +339,43 @@ public final class GarrisonData extends SavedData {
 
     public void removeRoster(UUID guard) {
         if (roster.remove(guard)) setDirty();
+    }
+
+    // ---- camps ------------------------------------------------------------------------------------------------
+
+    /** The player's camp, if they set one up. */
+    public Optional<Camp> camp(UUID owner) {
+        return Optional.ofNullable(camps.get(owner));
+    }
+
+    /** Every camp by owner (a copy). */
+    public Map<UUID, Camp> camps() {
+        return Map.copyOf(camps);
+    }
+
+    /** Sets up or replaces the player's camp. */
+    public void putCamp(UUID owner, Camp camp) {
+        Camp before = camps.put(owner, camp);
+        campViews.remove(owner);
+        if (before != null && !before.id().equals(camp.id())) blocked.remove(before.id());
+        setDirty();
+    }
+
+    /** Deletes the player's camp; returns the camp that was removed. */
+    public Optional<Camp> removeCamp(UUID owner) {
+        Camp removed = camps.remove(owner);
+        campViews.remove(owner);
+        if (removed == null) return Optional.empty();
+        blocked.remove(removed.id());
+        setDirty();
+        return Optional.of(removed);
+    }
+
+    /** The camp as an in-memory territory for the guard AI (see {@link Camp#view}); the same object until the camp changes. */
+    public Optional<Territory> campView(UUID owner) {
+        Camp camp = camps.get(owner);
+        if (camp == null) return Optional.empty();
+        return Optional.of(campViews.computeIfAbsent(owner, camp::view));
     }
 
     // ---- dissolve outcomes -----------------------------------------------------------------------------------

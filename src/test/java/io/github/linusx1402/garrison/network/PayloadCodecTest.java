@@ -279,6 +279,20 @@ class PayloadCodecTest {
         buf.writeByte(io.github.linusx1402.garrison.rules.MoveRules.Kind.values().length);
         assertThrows(DecoderException.class, () -> io.github.linusx1402.garrison.rules.MoveRules.Kind.STREAM_CODEC.decode(buf), "unknown kind");
     }
+
+    @Test
+    void followStateRoundTrip() {
+        assertEquals(FollowState.NONE, new GuardStatus(false, GuardKind.PERSONAL, 3).follow().state(), "old constructors have no follow state");
+        for (FollowState state : FollowState.values()) {
+            GuardStatus status = new GuardStatus(false, GuardKind.PERSONAL, 0b11, GuardStatus.RecruitOffer.NONE, GuardStatus.MoveOffer.NONE,
+                    GuardStatus.Ownership.NONE, new GuardStatus.Follow(state));
+            assertEquals(status, roundTrip(GuardStatus.STREAM_CODEC, status));
+            assertEquals(state, roundTrip(GuardStatus.STREAM_CODEC, status).follow().state());
+        }
+        assertEquals(GuardStatus.Follow.NONE, new GuardStatus.Follow(null), "a missing state is NONE");
+        assertEquals(GuardStatus.Follow.NONE, new GuardStatus(false, GuardKind.PERSONAL, 0, GuardStatus.RecruitOffer.NONE, GuardStatus.MoveOffer.NONE,
+                GuardStatus.Ownership.NONE, null).follow());
+    }
     @Test
     void ownershipRoundTrip() {
         assertEquals(GuardStatus.Ownership.NONE, new GuardStatus(false, GuardKind.PERSONAL, 3, GuardStatus.RecruitOffer.NONE).ownership(),
@@ -428,5 +442,130 @@ class PayloadCodecTest {
         static void write(ByteBuf buf) {
             net.minecraft.core.UUIDUtil.STREAM_CODEC.encode(buf, A);
         }
+    }
+
+    /** M4-S2/S3: every camp action round-trips with its fixed tag (0-6); an unknown tag and an overlong post name fail. */
+    @Test
+    void campActionsRoundTripWithTheirTags() {
+        List<CampAction> actions = List.of(new CampAction.SetUp(), new CampAction.Break(),
+                new CampAction.SetArea(CircleArea.of(1, 2, 12, 60, 70)), new CampAction.AddPost(new BlockPos(1, 64, -3), "Gate"),
+                new CampAction.RemovePost(A), new CampAction.Select(true), new CampAction.RenamePost(B, "North"));
+        for (int tag = 0; tag < actions.size(); tag++) {
+            CampActionPayload p = new CampActionPayload(actions.get(tag));
+            assertEquals(p, roundTrip(CampActionPayload.STREAM_CODEC, p));
+            ByteBuf buf = Unpooled.buffer();
+            CampAction.STREAM_CODEC.encode(buf, actions.get(tag));
+            assertEquals(tag, buf.readUnsignedByte(), "tag of " + actions.get(tag));
+        }
+        CampActionPayload rect = new CampActionPayload(new CampAction.SetArea(RectArea.of(-5, 60, -5, 5, 66, 5)));
+        assertEquals(rect, roundTrip(CampActionPayload.STREAM_CODEC, rect));
+        CampActionPayload blank = new CampActionPayload(new CampAction.AddPost(BlockPos.ZERO, ""));
+        assertEquals(blank, roundTrip(CampActionPayload.STREAM_CODEC, blank));
+
+        ByteBuf unknown = Unpooled.buffer();
+        unknown.writeByte(7);
+        assertThrows(DecoderException.class, () -> CampAction.STREAM_CODEC.decode(unknown), "tag 7 is free, not defined");
+        ByteBuf longName = Unpooled.buffer();
+        longName.writeByte(3);
+        BlockPos.STREAM_CODEC.encode(longName, BlockPos.ZERO);
+        ByteBufCodecs.stringUtf8(1000).encode(longName, "x".repeat(Limits.NAME_LENGTH + 1));
+        assertThrows(DecoderException.class, () -> CampAction.STREAM_CODEC.decode(longName));
+    }
+
+    /** M4-S3: the camp part of the orders payload round-trips; NONE stays NONE; the post list is capped on the wire. */
+    @Test
+    void campInfoRoundTripsInTheOrdersPayload() {
+        io.github.linusx1402.garrison.model.Camp camp = new io.github.linusx1402.garrison.model.Camp(A,
+                GlobalPos.of(Level.NETHER, new BlockPos(10, 70, -4)), CircleArea.of(10, -4, 12, 68, 76),
+                List.of(new Post(B, new BlockPos(12, 70, -4), "Camp post 1")));
+        CampInfo info = new CampInfo(Optional.of(camp), 24, 2, true);
+        assertEquals(info, roundTrip(CampInfo.STREAM_CODEC, info));
+        assertTrue(info.drawsCamp());
+        assertEquals(CampInfo.NONE, roundTrip(CampInfo.STREAM_CODEC, CampInfo.NONE));
+        assertFalse(new CampInfo(Optional.empty(), 24, 2, true).selected(), "no camp, nothing selected");
+
+        OrdersTerritoryPayload campOnly = OrdersTerritoryPayload.campOnly(info);
+        assertEquals(campOnly, roundTrip(OrdersTerritoryPayload.STREAM_CODEC, campOnly));
+        assertFalse(campOnly.isEmpty(), "a camp alone is something to draw");
+        OrdersTerritoryPayload both = new OrdersTerritoryPayload(Optional.of(A), List.of(territory(1)),
+                Optional.of(new OrdersFrame(new BlockPos(5, 70, -5), 192)), new CampInfo(Optional.of(camp), 24, 2, false));
+        assertEquals(both, roundTrip(OrdersTerritoryPayload.STREAM_CODEC, both));
+        assertEquals(CampInfo.NONE, new OrdersTerritoryPayload(Optional.of(A), List.of()).camp());
+
+        List<Post> many = new ArrayList<>();
+        for (int i = 0; i < CampInfo.MAX_POSTS + 3; i++) many.add(new Post(UUID.randomUUID(), new BlockPos(i, 70, 0), "P" + i));
+        CampInfo capped = new CampInfo(Optional.of(camp.withPosts(many)), 24, 8, false);
+        assertEquals(CampInfo.MAX_POSTS, capped.camp().orElseThrow().posts().size());
+        assertEquals(capped, roundTrip(CampInfo.STREAM_CODEC, capped));
+    }
+
+    // ---- M4-S4: the Personal Guards screen ----------------------------------------------------------------------
+
+    private static PersonalRow personalRow(int n, boolean loaded) {
+        return new PersonalRow(UUID.nameUUIDFromBytes(("g" + n).getBytes()), loaded ? 100 + n : -1, "Guard " + n, GuardKind.PERSONAL,
+                GuardRole.CAMP_POST, "Camp post 1", GlobalPos.of(Level.OVERWORLD, new BlockPos(n, 64, -n)), loaded, loaded ? n : -1,
+                n % 2 == 0, loaded ? FollowState.HOLDING_FOR_YOU : FollowState.NONE, !loaded, loaded, loaded && n % 3 == 0,
+                n % 5 == 0 ? "Oakridge" : "", loaded && n % 5 == 0);
+    }
+
+    /** Every personal action round-trips with its fixed tag (0-9); an unknown tag and an overlong name fail to decode. */
+    @Test
+    void personalActionsRoundTripWithTheirTags() {
+        List<PersonalAction> actions = List.of(new PersonalAction.Refresh(), new PersonalAction.Follow(A), new PersonalAction.Unfollow(B),
+                new PersonalAction.Stay(A), new PersonalAction.GuardCamp(A, Optional.of(B)), new PersonalAction.MoveIn(B, new BlockPos(3, 64, -9)),
+                new PersonalAction.MoveOut(A), new PersonalAction.Dismiss(B), new PersonalAction.Rename(A, "Rex"), new PersonalAction.RecallAll());
+        for (int tag = 0; tag < actions.size(); tag++) {
+            PersonalActionPayload p = new PersonalActionPayload(actions.get(tag));
+            assertEquals(p, roundTrip(PersonalActionPayload.STREAM_CODEC, p));
+            ByteBuf buf = Unpooled.buffer();
+            PersonalAction.STREAM_CODEC.encode(buf, actions.get(tag));
+            assertEquals(tag, buf.readUnsignedByte(), "tag of " + actions.get(tag));
+        }
+        PersonalActionPayload noPost = new PersonalActionPayload(new PersonalAction.GuardCamp(A, Optional.empty()));
+        assertEquals(noPost, roundTrip(PersonalActionPayload.STREAM_CODEC, noPost));
+        ByteBuf unknown = Unpooled.buffer();
+        unknown.writeByte(10);
+        assertThrows(DecoderException.class, () -> PersonalAction.STREAM_CODEC.decode(unknown));
+        ByteBuf longName = Unpooled.buffer();
+        longName.writeByte(8);
+        UUIDUtil.STREAM_CODEC.encode(longName, A);
+        ByteBufCodecs.stringUtf8(1000).encode(longName, "x".repeat(Limits.NAME_LENGTH + 1));
+        assertThrows(DecoderException.class, () -> PersonalAction.STREAM_CODEC.decode(longName));
+    }
+
+    /** The view round-trips full and empty; the lists are capped on the wire and on construction; names are cut. */
+    @Test
+    void personalViewRoundTripsAndIsCapped() {
+        io.github.linusx1402.garrison.model.Camp camp = new io.github.linusx1402.garrison.model.Camp(A,
+                GlobalPos.of(Level.NETHER, new BlockPos(10, 70, -4)), CircleArea.of(10, -4, 12, 68, 76),
+                List.of(new Post(B, new BlockPos(12, 70, -4), "Camp post 1")));
+        GlobalPos here = GlobalPos.of(Level.OVERWORLD, new BlockPos(1, 64, 1));
+        List<PersonalRow> rows = new ArrayList<>();
+        for (int i = 0; i < 12; i++) rows.add(personalRow(i, i % 2 == 0));
+        PersonalView full = new PersonalView(rows, List.of(personalRow(40, true)), Optional.of(CampSummary.of(camp, 24, 2)),
+                Optional.of(new PersonalView.NearBoard(new BlockPos(0, 64, 0), "Oakridge", 3, 8)), here, true, 8, 12, 1);
+        assertEquals(full, roundTrip(PersonalViewPayload.STREAM_CODEC, new PersonalViewPayload(full)).view());
+        PersonalView empty = PersonalView.empty(here, 8);
+        assertEquals(empty, roundTrip(PersonalView.STREAM_CODEC, empty));
+
+        PersonalRow longNames = new PersonalRow(A, 5, "n".repeat(100), GuardKind.SETTLEMENT_OWNED, GuardRole.AREA, "p".repeat(100), here,
+                true, 3, false, FollowState.NONE, false, true, true, "s".repeat(100), true);
+        assertEquals(NetLimits.TEXT, longNames.name().length());
+        assertEquals(NetLimits.TEXT, longNames.settlementName().length());
+        assertEquals(-1, personalRow(1, false).entityId(), "no entity id without a loaded guard");
+
+        List<PersonalRow> many = new ArrayList<>();
+        for (int i = 0; i < NetLimits.PERSONAL_ROWS + 5; i++) many.add(personalRow(i, false));
+        List<PersonalRow> manyOwned = new ArrayList<>();
+        for (int i = 0; i < NetLimits.OWNED_ROWS + 5; i++) manyOwned.add(personalRow(i, false));
+        PersonalView capped = new PersonalView(many, manyOwned, Optional.empty(), Optional.empty(), here, false, 8, many.size(), manyOwned.size());
+        assertEquals(NetLimits.PERSONAL_ROWS, capped.personal().size());
+        assertEquals(NetLimits.OWNED_ROWS, capped.settlementOwned().size());
+        assertEquals(capped, roundTrip(PersonalView.STREAM_CODEC, capped));
+
+        // A hand-made packet with one row too many fails to decode.
+        ByteBuf tooMany = Unpooled.buffer();
+        ByteBufCodecs.VAR_INT.encode(tooMany, NetLimits.PERSONAL_ROWS + 1);
+        assertThrows(DecoderException.class, () -> PersonalView.STREAM_CODEC.decode(tooMany));
     }
 }

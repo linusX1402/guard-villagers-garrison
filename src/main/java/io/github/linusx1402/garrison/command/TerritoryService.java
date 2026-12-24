@@ -4,17 +4,14 @@ import io.github.linusx1402.garrison.ai.GuardDuties;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.model.AreaEntry;
-import io.github.linusx1402.garrison.model.CircleArea;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.model.Names;
 import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Post;
-import io.github.linusx1402.garrison.model.RectArea;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.ShapeReach;
-import io.github.linusx1402.garrison.rules.Footing;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.network.NetLimits;
 import io.github.linusx1402.garrison.registry.ModAttachments;
@@ -35,7 +32,6 @@ import io.github.linusx1402.garrison.model.RosterEntry;
 import io.github.linusx1402.garrison.settlement.Memberships;
 import io.github.linusx1402.garrison.settlement.RosterLookup;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import tallestegg.guardvillagers.common.entities.Guard;
 
@@ -49,9 +45,6 @@ import tallestegg.guardvillagers.common.entities.Guard;
  * board reach). Shapes that already lie beyond it stay, but a route with a far point cannot be extended.
  */
 public final class TerritoryService {
-    /** Coordinates beyond this are never valid in a world; it keeps the arithmetic below far from overflow. */
-    private static final int COORD_LIMIT = 30_000_000;
-
     private TerritoryService() {}
 
     /** Outcome of {@link #create}: the new territory's ID on success. */
@@ -330,6 +323,7 @@ public final class TerritoryService {
         return edit(player, territoryId, (level, settlement, territory) -> {
             ItemStack orders = findOrders(player);
             if (orders.isEmpty()) return refuse("no_scroll");
+            orders.remove(ModDataComponents.ACTIVE_CAMP.get()); // never both: a territory replaces the camp selection
             orders.set(ModDataComponents.ACTIVE_TERRITORY.get(), territoryId);
             return GuardOrders.Result.OK;
         });
@@ -389,57 +383,22 @@ public final class TerritoryService {
     }
 
     private static GuardOrders.Result checkShape(ServerPlayer player, ServerLevel level, Settlement settlement, Area area) {
-        long minX;
-        long minZ;
-        long maxX;
-        long maxZ;
-        long minY;
-        long maxY;
-        double farthest;
-        long cx = settlement.center().getX();
-        long cz = settlement.center().getZ();
-        switch (area) {
-            case RectArea r -> {
-                minX = r.minX(); maxX = r.maxX(); minY = r.minY(); maxY = r.maxY(); minZ = r.minZ(); maxZ = r.maxZ();
-                if (!inCoordRange(minX, maxX, minZ, maxZ)) return refuse("shape_bounds");
-                if (maxX - minX + 1 > Limits.RECT_SIDE || maxZ - minZ + 1 > Limits.RECT_SIDE
-                        || maxY - minY + 1 > Limits.SHAPE_HEIGHT) return refuse("shape_size");
-            }
-            case CircleArea c -> {
-                minX = (long) c.centerX() - c.radius(); maxX = (long) c.centerX() + c.radius();
-                minZ = (long) c.centerZ() - c.radius(); maxZ = (long) c.centerZ() + c.radius();
-                minY = c.minY(); maxY = c.maxY();
-                if (!inCoordRange(minX, maxX, minZ, maxZ)) return refuse("shape_bounds");
-                if (c.radius() < 1 || c.radius() > Limits.CIRCLE_RADIUS || maxY - minY + 1 > Limits.SHAPE_HEIGHT) {
-                    return refuse("shape_size");
-                }
-            }
-        }
-        if (minY < level.getMinY() || maxY > level.getMaxY()) return refuse("shape_bounds");
+        String problem = ShapeChecks.shapeProblem(level, area);
+        if (problem != null) return refuse(problem);
         int reach = ShapeReach.of(settlement);
-        if (ShapeReach.farthest(area, cx, cz) > reach) return tooFar(reach);
-        BlockPos at = player.blockPosition();
-        if (area.distance(at.getX(), at.getY(), at.getZ()) > NetLimits.ORDERS_REACH) return refuse("shape_far_player");
+        if (ShapeReach.farthest(area, settlement.center().getX(), settlement.center().getZ()) > reach) return tooFar(reach);
+        if (ShapeChecks.farFromPlayer(player, area)) return refuse("shape_far_player");
         return GuardOrders.Result.OK;
-    }
-
-    private static boolean inCoordRange(long minX, long maxX, long minZ, long maxZ) {
-        return Math.min(minX, minZ) >= -COORD_LIMIT && Math.max(maxX, maxZ) <= COORD_LIMIT;
     }
 
     /** Posts and patrol points: inside the world and the settlement, near the player, standing room in a loaded chunk. */
     private static GuardOrders.Result checkSpot(ServerPlayer player, ServerLevel level, Settlement settlement, BlockPos pos) {
-        if (Math.abs(pos.getX()) > COORD_LIMIT || Math.abs(pos.getZ()) > COORD_LIMIT
-                || pos.getY() < level.getMinY() || pos.getY() > level.getMaxY()) return refuse("shape_bounds");
+        String bounds = ShapeChecks.spotBounds(level, pos);
+        if (bounds != null) return refuse(bounds);
         int reach = ShapeReach.of(settlement);
         if (settlement.horizontalDistance(pos) > reach) return tooFar(reach);
-        if (player.distanceToSqr(Vec3.atCenterOf(pos)) > NetLimits.ORDERS_REACH * NetLimits.ORDERS_REACH) return refuse("shape_far_player");
-        // Checked before any block read: reading an unloaded chunk would load it.
-        if (!level.isLoaded(pos)) return refuse("unloaded");
-        if (pos.getY() <= level.getMinY()) return refuse("no_floor");
-        Optional<String> footing = Footing.check(level, pos);
-        if (footing.isPresent()) return refuse(footing.get());
-        return GuardOrders.Result.OK;
+        String problem = ShapeChecks.spotProblem(player, level, pos);
+        return problem != null ? refuse(problem) : GuardOrders.Result.OK;
     }
 
     /**

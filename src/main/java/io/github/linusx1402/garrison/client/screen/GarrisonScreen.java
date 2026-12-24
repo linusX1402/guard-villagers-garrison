@@ -215,7 +215,11 @@ abstract class GarrisonScreen extends Screen implements Host {
     }
 
     /** Server answer to the last action: shown in the status line with a text prefix, not only a colour. */
+    /** A refused action: a screen that swapped a card ahead of the answer puts the server state back. */
+    void onRefused() {}
+
     void showResult(ActionResultPayload result) {
+        if (!result.success()) onRefused();
         Component message = result.message();
         status = result.success()
                 ? Component.translatable("screen.guardvillagersgarrison.status.ok", message.getString().isEmpty() ? Component.translatable("screen.guardvillagersgarrison.status.done") : message)

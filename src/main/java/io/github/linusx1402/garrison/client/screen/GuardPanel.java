@@ -14,6 +14,7 @@ import io.github.linusx1402.garrison.client.orders.DisplayNames;
 import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Post;
+import io.github.linusx1402.garrison.network.FollowState;
 import io.github.linusx1402.garrison.network.GuardAction;
 import io.github.linusx1402.garrison.network.GuardActionPayload;
 import io.github.linusx1402.garrison.network.GuardEntry;
@@ -70,6 +71,31 @@ final class GuardPanel {
         GuardRole role = GuardRole.AREA;
         UUID post;
         UUID route;
+
+        /**
+         * Optimistic Follow/Unfollow swap: {@code followFor} is the exact snapshot entry that was showing when the card was
+         * clicked, {@code followExpected} the state the click should produce. A newer snapshot (another entry object) or a
+         * refusal drops it, so a stale override never outlives the next snapshot.
+         */
+        GuardEntry followFor;
+        FollowState followExpected = FollowState.NONE;
+
+        /** The state to draw for {@code guard}: the override while its snapshot is still the one that was clicked. */
+        FollowState follow(GuardEntry guard) {
+            if (followFor != null && followFor != guard) followFor = null;
+            return followFor != null ? followExpected : guard.status().follow().state();
+        }
+
+        /** The card was clicked: show the other half of the toggle at once. */
+        void toggled(GuardEntry guard) {
+            followFor = guard;
+            followExpected = follow(guard).unfollowOffered() ? FollowState.NONE : FollowState.FOLLOWING_YOU;
+        }
+
+        /** The server refused the action: show the snapshot's state again. */
+        void clearFollow() {
+            followFor = null;
+        }
 
         void sync(GuardEntry guard, List<TerritoryEntry> territories) {
             if (forEntity != guard.entityId()) {
@@ -177,8 +203,8 @@ final class GuardPanel {
     /** "Stuck: can't reach its post", by the role the guard cannot get to. */
     static MutableComponent stuckText(GuardEntry guard) {
         return Component.translatable(switch (guard.role()) {
-            case POST -> K + "stuck_post";
-            case AREA -> K + "stuck_area";
+            case POST, CAMP_POST -> K + "stuck_post";
+            case AREA, CAMP -> K + "stuck_area";
             case PATROL -> K + "stuck_patrol";
             default -> K + "stuck_home";
         });
@@ -486,8 +512,14 @@ final class GuardPanel {
                     moveText(move), move.reason() == MoveRules.Reason.OK, true));
         }
         if (Order.FOLLOW.in(orders)) {
-            cards.add(new CardSpec(new ItemStack(Items.LEAD), "follow", b -> act(host, guard, boardPos, new GuardAction.Follow())));
-            cards.add(new CardSpec(new ItemStack(Items.BARRIER), "stop", b -> act(host, guard, boardPos, new GuardAction.StopFollowing())));
+            // One toggle: Unfollow while the guard follows (or holds for) the viewer, Follow otherwise. The click swaps it
+            // at once; the next snapshot or a refusal puts the server's state back.
+            boolean unfollow = state.follow(guard).unfollowOffered();
+            cards.add(new CardSpec(new ItemStack(unfollow ? Items.BARRIER : Items.LEAD), unfollow ? "unfollow" : "follow", b -> {
+                act(host, guard, boardPos, unfollow ? new GuardAction.StopFollowing() : new GuardAction.Follow());
+                state.toggled(guard);
+                host.rebuild();
+            }));
         }
         if (Order.STAY.in(orders)) {
             cards.add(new CardSpec(new ItemStack(Items.SHIELD), "stay", b -> act(host, guard, boardPos, new GuardAction.Stay())));

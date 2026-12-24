@@ -106,6 +106,11 @@ public final class DutyState {
         return stuck.stuck();
     }
 
+    /** True for a guard whose leader is online in another level (or offline): it holds still for them (Follow.HOLDING). */
+    public static boolean isHoldingForLeader(Guard guard) {
+        return follow(guard, guard.getData(ModAttachments.GUARD_DUTY)) == Follow.HOLDING;
+    }
+
     /** The post, route or area a stuck guard cannot reach; empty when it is not stuck or its target is a home. */
     public Optional<UUID> stuckTarget() {
         return stuck.stuck() ? Optional.ofNullable(stuckTarget) : Optional.empty();
@@ -238,7 +243,7 @@ public final class DutyState {
         }
         if (follow == Follow.NONE) {
             // Underway only counts for the assignment it was saved with: the territory may be gone since then.
-            boolean walkingOn = underway && hasTerritoryRole(duty);
+            boolean walkingOn = underway && walksToZone(duty);
             if (first && !walkingOn || wasFollowing) checkDistance = true;
             dismissed = wasFollowing;
             if (awayDuty != null && !sameAssignment(duty, awayDuty)) {
@@ -252,7 +257,7 @@ public final class DutyState {
             clearAway();
         }
         wasFollowing = follow != Follow.NONE;
-        underway = follow == Follow.NONE && awaySpot == null && !checkDistance && hasTerritoryRole(duty);
+        underway = follow == Follow.NONE && awaySpot == null && !checkDistance && walksToZone(duty);
         updateReturning(guard);
         GuardDuty current = guard.getData(ModAttachments.GUARD_DUTY);
         if (!current.equals(rosterDuty) || due(guard, GarrisonConfig.ROSTER_UPDATE_TICKS.get())) Rosters.update(guard);
@@ -274,6 +279,31 @@ public final class DutyState {
 
     private static boolean hasTerritoryRole(GuardDuty duty) {
         return duty.role() == GuardRole.AREA || duty.role() == GuardRole.POST || duty.role() == GuardRole.PATROL;
+    }
+
+    /** An assigned guard that walks to its zone however far it is: a territory role or a camp role. */
+    private static boolean walksToZone(GuardDuty duty) {
+        return hasTerritoryRole(duty) || duty.role().isCamp();
+    }
+
+    /**
+     * A camp guard keeps its role while its owner's camp exists and it is a personal guard (owned, no settlement); a
+     * missing owner or camp, or a membership, sends it HOME to its stored home (the camp centre the order set). A post
+     * guard whose post is gone guards the camp area. Territory and route references never belong to a camp role.
+     */
+    private static GuardDuty repairCamp(GuardDuty duty, GarrisonData data) {
+        Optional<io.github.linusx1402.garrison.model.Camp> camp = duty.owner().flatMap(data::camp);
+        GuardDuty cleared = duty.withTerritoryId(Optional.empty()).withRouteId(Optional.empty());
+        // Without a stored home (a hand-made duty), the camp centre is the place to fall back to.
+        if (cleared.home().isEmpty() && camp.isPresent()) cleared = cleared.withHome(Optional.of(camp.get().centre()));
+        if (camp.isEmpty() || Memberships.isMember(data, duty)) {
+            return cleared.withRole(GuardRole.HOME).withPostId(Optional.empty());
+        }
+        if (duty.role() == GuardRole.CAMP_POST && duty.postId().flatMap(camp.get()::post).isEmpty()) {
+            return cleared.withRole(GuardRole.CAMP).withPostId(Optional.empty());
+        }
+        if (duty.role() == GuardRole.CAMP) return cleared.withPostId(Optional.empty());
+        return cleared;
     }
 
     /** Spreads periodic work of different guards over different ticks. */
@@ -364,6 +394,8 @@ public final class DutyState {
             duty = Memberships.left(duty);
         }
         if (duty.role() == GuardRole.UNASSIGNED) return duty;
+        // A camp role depends on the owner's camp only, never on territories or settlements (M4-S2).
+        if (duty.role().isCamp()) duty = repairCamp(duty, data);
         GuardRole role = duty.role();
         Optional<Territory> territory = duty.territoryId().flatMap(data::territory);
         if (hasTerritoryRole(duty)) {

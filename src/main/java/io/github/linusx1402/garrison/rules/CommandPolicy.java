@@ -13,6 +13,8 @@ import java.util.UUID;
  *   <li>Village guard (member, no owner): any player with the rank gives stay, set home, assign (within its own
  *       settlement, checked by the assign order) and rename. It never follows, and without an owner there is nothing
  *       to release.</li>
+ *   <li>Camp (Phase 4): only personal guards guard a camp; it is a simple order. Village guards and settlement-owned
+ *       members never get it.</li>
  *   <li>Personal and settlement-owned guard: the owner gives every order with the rank and the simple orders without
  *       it; a player the owner trusts gives every order with the rank and nothing without it.</li>
  * </ul>
@@ -23,7 +25,9 @@ public final class CommandPolicy {
     /** One order a player can give a guard. */
     public enum Order {
         FOLLOW(CommandKind.SIMPLE), STAY(CommandKind.SIMPLE), HOME(CommandKind.SIMPLE),
-        ASSIGN(CommandKind.FULL), RENAME(CommandKind.FULL), RELEASE(CommandKind.FULL);
+        ASSIGN(CommandKind.FULL), RENAME(CommandKind.FULL), RELEASE(CommandKind.FULL),
+        /** Guard the owner's camp (area or post); personal guards only (spec Phase 4). Appended: bits follow the ordinal. */
+        CAMP(CommandKind.SIMPLE);
 
         private final CommandKind kind;
 
@@ -46,8 +50,8 @@ public final class CommandPolicy {
         }
     }
 
-    /** Bits of the simple orders (follow, stay, set home). */
-    public static final int SIMPLE_ORDERS = Order.FOLLOW.bit() | Order.STAY.bit() | Order.HOME.bit();
+    /** Bits of the simple orders (follow, stay, set home, guard the camp). */
+    public static final int SIMPLE_ORDERS = Order.FOLLOW.bit() | Order.STAY.bit() | Order.HOME.bit() | Order.CAMP.bit();
     /** Bits of the full orders (assign, rename, release). */
     public static final int FULL_ORDERS = Order.ASSIGN.bit() | Order.RENAME.bit() | Order.RELEASE.bit();
 
@@ -55,9 +59,10 @@ public final class CommandPolicy {
                                    boolean trustedByOwner) {
         return switch (kind) {
             case STRAY -> false;
-            case VILLAGE -> hasRank && order != Order.FOLLOW && order != Order.RELEASE;
+            case VILLAGE -> hasRank && order != Order.FOLLOW && order != Order.RELEASE && order != Order.CAMP;
             case PERSONAL, SETTLEMENT_OWNED -> {
                 if (owner.isEmpty()) yield false; // an owned kind always has an owner; refuse an inconsistent call
+                if (order == Order.CAMP && kind != GuardKind.PERSONAL) yield false; // a member serves its settlement, not a camp
                 if (owner.get().equals(player)) yield hasRank || order.kind() == CommandKind.SIMPLE;
                 yield hasRank && trustedByOwner;
             }

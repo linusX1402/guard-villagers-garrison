@@ -3,8 +3,10 @@ package io.github.linusx1402.garrison.network;
 import io.github.linusx1402.garrison.block.BoardResolution;
 import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
 import io.github.linusx1402.garrison.command.Authority;
+import io.github.linusx1402.garrison.command.CampService;
 import io.github.linusx1402.garrison.command.GuardOrders;
 import io.github.linusx1402.garrison.command.Moving;
+import io.github.linusx1402.garrison.command.PersonalService;
 import io.github.linusx1402.garrison.command.Recruiting;
 import io.github.linusx1402.garrison.command.TerritoryService;
 import io.github.linusx1402.garrison.command.TrustService;
@@ -35,6 +37,8 @@ import tallestegg.guardvillagers.common.entities.Guard;
 public final class ServerHandlers {
     /** A burst of 30 actions, then 10 per second. */
     private static final RateLimiter LIMITER = new RateLimiter(30, 0.5);
+    /** The Personal Guards screen refreshes itself: a burst of 4, then about one per second. A limited refresh is dropped silently. */
+    private static final RateLimiter REFRESH_LIMITER = new RateLimiter(4, 0.05);
 
     private ServerHandlers() {}
 
@@ -56,6 +60,7 @@ public final class ServerHandlers {
 
     static void forget(UUID player) {
         LIMITER.forget(player);
+        REFRESH_LIMITER.forget(player);
     }
 
     // ---- board ----------------------------------------------------------------------------------------------
@@ -325,6 +330,91 @@ public final class ServerHandlers {
         return result;
     }
 
+    // ---- camp -------------------------------------------------------------------------------------------------------
+
+    /**
+     * A change to the sender's own camp. The camp is looked up by the sender's UUID, never by anything the client sends;
+     * {@link CampService} re-checks the live player, the camp, its level, the reach and the config limits. One
+     * {@link ActionResultPayload} answers: a success text or the refusal.
+     */
+    public static void onCampAction(Player sender, CampActionPayload payload) {
+        if (!(sender instanceof ServerPlayer player) || !admit(player)) return;
+        CampAction action = payload.action();
+        GuardOrders.Result result = switch (action) {
+            case CampAction.SetUp a -> CampService.setUp(player);
+            case CampAction.Break a -> CampService.breakCamp(player);
+            case CampAction.SetArea a -> CampService.setArea(player, a.area());
+            case CampAction.AddPost a -> CampService.addPost(player, a.pos(), a.name());
+            case CampAction.RemovePost a -> CampService.removePost(player, a.post());
+            case CampAction.Select a -> CampService.select(player, a.on());
+            case CampAction.RenamePost a -> CampService.renamePost(player, a.post(), a.name());
+        };
+        if (!result.success()) {
+            send(player, result);
+            return;
+        }
+        String done = switch (action) {
+            case CampAction.SetUp a -> "set_up";
+            case CampAction.Break a -> "broken";
+            case CampAction.SetArea a -> "area_set";
+            case CampAction.AddPost a -> "post_added";
+            case CampAction.RemovePost a -> "post_removed";
+            case CampAction.Select a -> a.on() ? "selected" : "deselected";
+            case CampAction.RenamePost a -> "post_renamed";
+        };
+        send(player, true, Component.translatable("message.guardvillagersgarrison.camp." + done));
+        // Only the owner's scroll shows the camp; a break also clears its now stale selection.
+        OrdersSync.sync(player);
+    }
+
+    // ---- personal guards screen ---------------------------------------------------------------------------------------
+
+    /**
+     * An action of the Personal Guards screen (M4-S4). Every guard is named by UUID and resolved against the sender's own roster
+     * by {@link PersonalService}; the services check authority and limits again. {@code Refresh} has its own stricter limiter and
+     * is dropped silently when too frequent. One {@link ActionResultPayload} answers every other action; after a success a
+     * fresh {@link PersonalViewPayload} follows.
+     */
+    public static void onPersonalAction(Player sender, PersonalActionPayload payload) {
+        if (!(sender instanceof ServerPlayer player)) return;
+        PersonalAction action = payload.action();
+        if (action instanceof PersonalAction.Refresh) {
+            if (!Authority.isActing(player) || !REFRESH_LIMITER.tryAcquire(player.getUUID(), player.level().getGameTime())) return;
+            sendPersonalView(player);
+            return;
+        }
+        if (!admit(player)) return;
+        PersonalService.Done done = switch (action) {
+            case PersonalAction.Refresh a -> new PersonalService.Done(GuardOrders.Result.OK, null);
+            case PersonalAction.Follow a -> PersonalService.follow(player, a.guard());
+            case PersonalAction.Unfollow a -> PersonalService.unfollow(player, a.guard());
+            case PersonalAction.Stay a -> PersonalService.stay(player, a.guard());
+            case PersonalAction.GuardCamp a -> PersonalService.guardCamp(player, a.guard(), a.post());
+            case PersonalAction.MoveIn a -> {
+                BoardAccess access = BoardAccess.resolve(player, a.board(), false);
+                yield access.refusal() != null ? new PersonalService.Done(new GuardOrders.Result(access.refusal()), null)
+                        : PersonalService.moveIn(player, a.guard(), access.level(), a.board(), access.settlement());
+            }
+            case PersonalAction.MoveOut a -> PersonalService.moveOut(player, a.guard());
+            case PersonalAction.Dismiss a -> PersonalService.dismiss(player, a.guard());
+            case PersonalAction.Rename a -> PersonalService.rename(player, a.guard(), a.name());
+            case PersonalAction.RecallAll a -> PersonalService.recallAll(player);
+        };
+        if (done.success()) send(player, true, done.message());
+        else send(player, done.result());
+        if (done.success()) {
+            if (action instanceof PersonalAction.MoveIn || action instanceof PersonalAction.MoveOut || action instanceof PersonalAction.Dismiss) {
+                OrdersSync.refreshAll(player.level().getServer());
+            }
+            OrdersSync.pushViews(player.level().getServer(), null, -1, player);
+            sendPersonalView(player);
+        }
+    }
+
+    private static void sendPersonalView(ServerPlayer player) {
+        GarrisonNetwork.send(player, new PersonalViewPayload(PersonalSnapshots.of(player)));
+    }
+
     // ---- guard gestures ---------------------------------------------------------------------------------------
 
     /** Orders scroll right-click on a guard: assigns it to the orders scroll's active territory as an area guard. */
@@ -334,7 +424,18 @@ public final class ServerHandlers {
             tell(player, new GuardOrders.Result(reason("too_far")));
             return;
         }
-        UUID active = TerritoryService.heldOrders(player).get(io.github.linusx1402.garrison.registry.ModDataComponents.ACTIVE_TERRITORY.get());
+        net.minecraft.world.item.ItemStack held = TerritoryService.heldOrders(player);
+        UUID active = held.get(io.github.linusx1402.garrison.registry.ModDataComponents.ACTIVE_TERRITORY.get());
+        if (active == null && held.has(io.github.linusx1402.garrison.registry.ModDataComponents.ACTIVE_CAMP.get())) {
+            // M4-S3: a scroll that draws the camp puts the guard on the camp area (camp rules, see CampService.assign).
+            GuardOrders.Result result = CampService.assign(player, guard, Optional.empty());
+            tell(player, result);
+            if (result.success()) {
+                player.sendSystemMessage(Component.translatable("message.guardvillagersgarrison.net.assigned"), true);
+                OrdersSync.pushViews(player.level().getServer(), null, guard.getId(), player);
+            }
+            return;
+        }
         if (active == null) {
             tell(player, new GuardOrders.Result(reason("no_active_territory")));
             return;

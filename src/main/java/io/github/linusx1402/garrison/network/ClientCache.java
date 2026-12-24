@@ -11,6 +11,7 @@ public final class ClientCache {
     private static volatile @Nullable BoardViewPayload board;
     private static volatile @Nullable GuardOrdersViewPayload guardOrders;
     private static volatile OrdersTerritoryPayload orders = OrdersTerritoryPayload.EMPTY;
+    private static volatile @Nullable PersonalViewPayload personal;
     private static volatile @Nullable ActionResultPayload lastResult;
 
     private ClientCache() {}
@@ -27,6 +28,10 @@ public final class ClientCache {
         return orders;
     }
 
+    public static Optional<PersonalViewPayload> personal() {
+        return Optional.ofNullable(personal);
+    }
+
     public static Optional<ActionResultPayload> lastResult() {
         return Optional.ofNullable(lastResult);
     }
@@ -41,6 +46,10 @@ public final class ClientCache {
 
     static void set(OrdersTerritoryPayload value) {
         orders = value;
+    }
+
+    static void set(PersonalViewPayload value) {
+        personal = value;
     }
 
     static void set(ActionResultPayload value) {

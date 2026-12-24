@@ -33,6 +33,10 @@ public final class GarrisonNetwork {
                 (payload, ctx) -> ServerHandlers.onGuardAction(ctx.player(), payload));
         registrar.playToServer(OrdersActionPayload.TYPE, OrdersActionPayload.STREAM_CODEC,
                 (payload, ctx) -> ServerHandlers.onOrdersAction(ctx.player(), payload));
+        registrar.playToServer(CampActionPayload.TYPE, CampActionPayload.STREAM_CODEC,
+                (payload, ctx) -> ServerHandlers.onCampAction(ctx.player(), payload));
+        registrar.playToServer(PersonalActionPayload.TYPE, PersonalActionPayload.STREAM_CODEC,
+                (payload, ctx) -> ServerHandlers.onPersonalAction(ctx.player(), payload));
         registrar.playToServer(BoardPromptAnswerPayload.TYPE, BoardPromptAnswerPayload.STREAM_CODEC,
                 (payload, ctx) -> ServerHandlers.onPromptAnswer(ctx.player(), payload));
         registrar.playToClient(BoardPromptPayload.TYPE, BoardPromptPayload.STREAM_CODEC,
@@ -45,6 +49,8 @@ public final class GarrisonNetwork {
                 (payload, ctx) -> ClientHooks.guardOrdersView(payload));
         registrar.playToClient(OrdersTerritoryPayload.TYPE, OrdersTerritoryPayload.STREAM_CODEC,
                 (payload, ctx) -> ClientHooks.ordersTerritory(payload));
+        registrar.playToClient(PersonalViewPayload.TYPE, PersonalViewPayload.STREAM_CODEC,
+                (payload, ctx) -> ClientHooks.personalView(payload));
         registrar.playToClient(ActionResultPayload.TYPE, ActionResultPayload.STREAM_CODEC,
                 (payload, ctx) -> ClientHooks.actionResult(payload));
     }

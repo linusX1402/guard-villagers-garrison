@@ -1,0 +1,83 @@
+package io.github.linusx1402.garrison.model;
+
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
+
+/**
+ * A player's camp (spec Phase 4): one guard area and a few posts around {@code centre}, in the centre's dimension. One
+ * per player, saved by owner in {@code GarrisonData}. It is not a territory and belongs to no settlement, so settlement
+ * authority and rank rules never apply to it; {@link #view} gives the guard AI a territory-shaped copy that is never saved
+ * or registered.
+ */
+public record Camp(UUID id, GlobalPos centre, Area area, List<Post> posts) {
+    /** The name of the in-memory territory view; never shown. */
+    public static final String VIEW_NAME = "Camp";
+
+    public static final Codec<Camp> CODEC = RecordCodecBuilder.create(i -> i.group(
+            UUIDUtil.CODEC.fieldOf("id").forGetter(Camp::id),
+            GlobalPos.CODEC.fieldOf("centre").forGetter(Camp::centre),
+            Area.CODEC.fieldOf("area").forGetter(Camp::area),
+            RosterEntry.skipBad(Post.CODEC).lenientOptionalFieldOf("posts", List.of()).forGetter(Camp::posts))
+            .apply(i, Camp::new));
+
+    private record Owned(UUID owner, Camp camp) {
+        static final Codec<Owned> CODEC = RecordCodecBuilder.create(i -> i.group(
+                UUIDUtil.CODEC.fieldOf("owner").forGetter(Owned::owner),
+                Camp.CODEC.fieldOf("camp").forGetter(Owned::camp)).apply(i, Owned::new));
+    }
+
+    /** Camps by owner. An entry that cannot be read is skipped; the others load. */
+    public static final Codec<Map<UUID, Camp>> LENIENT_MAP = RosterEntry.skipBad(Owned.CODEC).xmap(list -> {
+        Map<UUID, Camp> out = new LinkedHashMap<>();
+        list.forEach(o -> out.put(o.owner(), o.camp()));
+        return out;
+    }, map -> {
+        List<Owned> out = new ArrayList<>();
+        map.forEach((owner, camp) -> out.add(new Owned(owner, camp)));
+        return out;
+    });
+
+    public Camp {
+        posts = List.copyOf(posts);
+    }
+
+    public ResourceKey<Level> dimension() {
+        return centre.dimension();
+    }
+
+    public Camp withArea(Area area) {
+        return new Camp(id, centre, area, posts);
+    }
+
+    public Camp withPosts(List<Post> posts) {
+        return new Camp(id, centre, area, posts);
+    }
+
+    public Optional<Post> post(UUID postId) {
+        return posts.stream().filter(p -> p.id().equals(postId)).findFirst();
+    }
+
+    /** The id of the camp's single area in {@link #view}; derived from the camp id, so it stays the same across redraws. */
+    public UUID areaId() {
+        return UUID.nameUUIDFromBytes((id + "/area").getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * The camp as a territory for the guard AI (areas, posts, no routes). Its id is the camp id and its settlement id is
+     * the camp id too: it names no settlement. Never saved or registered.
+     */
+    public Territory view(UUID owner) {
+        return new Territory(id, VIEW_NAME, id, owner, List.of(new AreaEntry(areaId(), area)), posts, List.of());
+    }
+}

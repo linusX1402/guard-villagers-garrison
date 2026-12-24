@@ -221,7 +221,7 @@ public final class CapsAuthorityGameTests {
         ServerPlayer stranger = a.player(a.ground(1, 3), true);
         a.data().updateStanding(owner.getUUID(), st -> st.withTrusted(friend.getUUID(), true));
         Guard guard = guard(a, a.ground(3, 2), ownedBy(owner));
-        a.check(Authority.allowed(friend, guard) == 0b111111, "the trusted player may give every order");
+        a.check(Authority.allowed(friend, guard) == (io.github.linusx1402.garrison.rules.CommandPolicy.SIMPLE_ORDERS | io.github.linusx1402.garrison.rules.CommandPolicy.FULL_ORDERS), "the trusted player may give every order (M4-S2: camp included)");
         a.check(key(GuardOrders.stay(friend, guard)).equals("ok") && key(GuardOrders.follow(friend, guard)).equals("ok"), "and does");
         a.check(duty(guard).owner().equals(Optional.of(owner.getUUID())), "the owner stays the owner");
         GuardDuty before = duty(guard);
@@ -334,7 +334,7 @@ public final class CapsAuthorityGameTests {
         a.check(!listed(forFriend, otherOwnedMember) && !SnapshotFactory.listedOnBoard(friend, s, otherOwnedMember),
                 "not even the viewer's own member of another settlement");
         GuardEntry entry = forFriend.guards().stream().filter(g -> g.entityId() == personal.getId()).findFirst().orElseThrow();
-        a.check(entry.relation() == GuardEntry.Relation.OTHER && entry.status().orders() == 0b111111 && entry.maySimple() && entry.mayFull(),
+        a.check(entry.relation() == GuardEntry.Relation.OTHER && entry.status().orders() == (io.github.linusx1402.garrison.rules.CommandPolicy.SIMPLE_ORDERS | io.github.linusx1402.garrison.rules.CommandPolicy.FULL_ORDERS) && entry.maySimple() && entry.mayFull(),
                 "the row: another player's guard with every order: " + entry);
         a.finish();
     }

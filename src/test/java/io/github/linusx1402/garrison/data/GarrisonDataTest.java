@@ -8,6 +8,7 @@ import io.github.linusx1402.garrison.settlement.SettlementNaming;
 import io.github.linusx1402.garrison.settlement.WaystoneLookup;
 import io.github.linusx1402.garrison.settlement.WaystonesCompat;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
@@ -529,5 +530,59 @@ class GarrisonDataTest {
         assertEquals(1, data.pruneRoster(5000L, 1000L, id -> false));
         assertTrue(data.isDirty());
         assertTrue(data.personalGuards(owner).isEmpty());
+    }
+
+    /** M4-S2: camps are saved by owner; put replaces, remove deletes, the AI view stays the same object until a change. */
+    @Test
+    void campsRoundTripAndViewsFollowChanges() {
+        GarrisonData data = new GarrisonData();
+        UUID owner = UUID.randomUUID();
+        Camp camp = new Camp(UUID.randomUUID(), GlobalPos.of(Level.NETHER, new BlockPos(10, 70, -4)),
+                CircleArea.of(10, -4, 12, 68, 76), List.of(new Post(UUID.randomUUID(), new BlockPos(12, 70, -4), "Camp post 1")));
+        data.setDirty(false);
+        data.putCamp(owner, camp);
+        assertTrue(data.isDirty());
+        assertEquals(camp, data.camp(owner).orElseThrow());
+        Territory view = data.campView(owner).orElseThrow();
+        assertSame(view, data.campView(owner).orElseThrow(), "same object while the camp is unchanged");
+        assertEquals(camp.id(), view.id());
+        assertEquals(camp.posts(), view.posts());
+        assertEquals(List.of(new AreaEntry(camp.areaId(), camp.area())), view.areas());
+        assertTrue(data.territory(camp.id()).isEmpty(), "the view is never registered as a territory");
+
+        var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow();
+        GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(camp, back.camp(owner).orElseThrow());
+
+        Camp moved = camp.withArea(RectArea.of(0, 60, 0, 5, 66, 5));
+        data.putCamp(owner, moved);
+        assertNotSame(view, data.campView(owner).orElseThrow(), "an edited camp is a new zone");
+        assertEquals(Optional.of(moved), data.removeCamp(owner));
+        assertTrue(data.camp(owner).isEmpty() && data.campView(owner).isEmpty());
+        assertTrue(data.removeCamp(owner).isEmpty());
+    }
+
+    @Test
+    void dataWithoutCampsLoadsAndBadCampEntriesAreSkipped() {
+        GarrisonData data = new GarrisonData();
+        UUID good = UUID.randomUUID();
+        Camp camp = new Camp(UUID.randomUUID(), GlobalPos.of(Level.OVERWORLD, BlockPos.ZERO), CircleArea.of(0, 0, 5, 60, 66), List.of());
+        data.putCamp(good, camp);
+        var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow().getAsJsonObject();
+
+        var old = json.deepCopy();
+        old.remove("camps");
+        assertTrue(GarrisonData.CODEC.parse(JsonOps.INSTANCE, old).getOrThrow().camps().isEmpty());
+
+        var bad = new com.google.gson.JsonObject();
+        bad.addProperty("owner", "not-a-uuid");
+        json.getAsJsonArray("camps").add(bad);
+        json.getAsJsonArray("camps").add(new com.google.gson.JsonPrimitive("junk"));
+        GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(java.util.Map.of(good, camp), back.camps());
+
+        var broken = json.deepCopy();
+        broken.addProperty("camps", 42);
+        assertTrue(GarrisonData.CODEC.parse(JsonOps.INSTANCE, broken).getOrThrow().camps().isEmpty(), "a malformed field falls back to none");
     }
 }
