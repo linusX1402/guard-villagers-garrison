@@ -497,6 +497,10 @@
   "screen.guardvillagersgarrison.board.trust_none_how": "Type a player name above and press Add. They need the commander rank too before they can use it.",
   "screen.guardvillagersgarrison.board.trust_none_rank": "Become a commander first (see Standing), then you can add players here.",
 
+  "screen.guardvillagersgarrison.recipe.any_order": "Any order",
+  "screen.guardvillagersgarrison.recipe.any_of": "any %s",
+  "screen.guardvillagersgarrison.recipe.narration": "Recipe for %1$s: %2$s, in the crafting grid as shown",
+  "screen.guardvillagersgarrison.recipe.narration_shapeless": "Recipe for %1$s: %2$s, in any order",
   "screen.guardvillagersgarrison.board.help.h.rank": "Earning the commander rank",
   "screen.guardvillagersgarrison.board.help.rank.earn": "Earn reputation by trading with villagers, curing zombie villagers, killing hostile mobs inside villages and winning raids. Mobs from spawners and spawn eggs give nothing.",
   "screen.guardvillagersgarrison.board.help.rank.repeat": "Doing the same thing again and again earns less for a while. Wait, or do something else.",
