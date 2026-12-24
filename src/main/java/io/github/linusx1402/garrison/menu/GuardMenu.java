@@ -13,6 +13,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -47,7 +48,10 @@ public final class GuardMenu extends AbstractContainerMenu {
     /** What the server said at open time; on the client it only greys the slots. */
     private final boolean editable;
     private long nextRecheck;
-    private boolean stillEditable;
+    /** Server value, synced: 1 while the viewer may edit the gear (a recruit from the screen flips it live). */
+    private final DataSlot editState = DataSlot.standalone();
+    /** The viewer has had edit access at some point; losing it afterwards closes the screen. */
+    private boolean hadAccess;
 
     /** Server side. */
     public GuardMenu(int containerId, Inventory inventory, Guard guard, boolean editable, GuardOrdersSnapshot snapshot) {
@@ -56,7 +60,7 @@ public final class GuardMenu extends AbstractContainerMenu {
         this.guard = guard;
         this.snapshot = snapshot;
         this.editable = editable;
-        this.stillEditable = editable;
+        initEdit(editable);
         addSlots(inventory, guard.guardInventory);
     }
 
@@ -81,9 +85,15 @@ public final class GuardMenu extends AbstractContainerMenu {
         this.guard = guard;
         this.snapshot = snapshot;
         this.editable = editable;
-        this.stillEditable = editable;
+        initEdit(editable);
         // The guard may not be loaded on the client: the slots then show whatever the server sends into a dummy.
         addSlots(inventory, guard != null ? guard.guardInventory : new SimpleContainer(GEAR_SLOTS));
+    }
+
+    private void initEdit(boolean editable) {
+        this.hadAccess = editable;
+        this.editState.set(editable ? 1 : 0);
+        addDataSlot(editState);
     }
 
     private void addSlots(Inventory inventory, Container guardInventory) {
@@ -102,6 +112,16 @@ public final class GuardMenu extends AbstractContainerMenu {
     public static final int INV_X = 8;
     public static final int INV_Y = 31 + 54 + 18 + 14;
 
+    /** The synced edit flag itself (what the client holds); {@link #editableFor} is the same on a client. */
+    public boolean syncedEditable() {
+        return editState.get() == 1;
+    }
+
+    /** The guard this menu shows, on the server (null on a client that has not loaded it). */
+    public @Nullable Guard guard() {
+        return guard;
+    }
+
     public int guardId() {
         return guardId;
     }
@@ -118,7 +138,7 @@ public final class GuardMenu extends AbstractContainerMenu {
     /** The one decision for every gear click. On the server it is live and ignores the client's flag entirely. */
     private boolean canEdit(Player player) {
         if (player instanceof ServerPlayer serverPlayer) return guard != null && GuardAccess.mayEditGear(serverPlayer, guard);
-        return editable;
+        return editState.get() == 1;
     }
 
     private final class GearSlot extends Slot {
@@ -153,18 +173,37 @@ public final class GuardMenu extends AbstractContainerMenu {
 
         @Override
         public int getMaxStackSize() {
-            return 1;
+            return isArmour() ? 1 : super.getMaxStackSize();
         }
 
         @Override
         public int getMaxStackSize(ItemStack stack) {
-            return 1;
+            return isArmour() ? 1 : super.getMaxStackSize(stack);
         }
 
         @Override
         public void set(ItemStack stack) {
             super.set(stack);
-            if (guard != null) guard.setItemSlot(equipment, stack);
+            syncToGuard();
+        }
+
+        /** Partial takes split the stack in place and never call set; drops and collects never call setChanged. */
+        @Override
+        public ItemStack remove(int amount) {
+            ItemStack taken = super.remove(amount);
+            syncToGuard();
+            return taken;
+        }
+
+        @Override
+        public void setChanged() {
+            super.setChanged();
+            syncToGuard();
+        }
+
+        /** The guard keeps gear twice (its inventory and vanilla's equipment map); after a reload they are separate copies. */
+        private void syncToGuard() {
+            if (guard != null && !guard.level().isClientSide()) guard.setItemSlot(equipment, getItem());
         }
     }
 
@@ -208,14 +247,14 @@ public final class GuardMenu extends AbstractContainerMenu {
         if (!(player instanceof ServerPlayer serverPlayer)) return true;
         if (guard == null || !guard.isAlive() || guard.isRemoved() || guard.level() != serverPlayer.level()) return false;
         if (serverPlayer.distanceToSqr(guard) > NetLimits.GUARD_REACH * NetLimits.GUARD_REACH) return false;
-        if (editable) {
-            long now = serverPlayer.level().getGameTime();
-            if (now >= nextRecheck) {
-                nextRecheck = now + RECHECK_TICKS;
-                stillEditable = GuardAccess.mayEditGear(serverPlayer, guard);
-            }
+        long now = serverPlayer.level().getGameTime();
+        if (now >= nextRecheck) {
+            nextRecheck = now + RECHECK_TICKS;
+            boolean live = GuardAccess.mayEditGear(serverPlayer, guard);
+            editState.set(live ? 1 : 0);
+            if (live) hadAccess = true;
             // Trust removed (or the guard changed hands) while the screen was open: close it rather than let it lie.
-            if (!stillEditable) return false;
+            else if (hadAccess) return false;
         }
         return true;
     }

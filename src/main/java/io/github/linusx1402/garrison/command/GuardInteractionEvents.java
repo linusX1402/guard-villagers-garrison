@@ -34,10 +34,13 @@ public final class GuardInteractionEvents {
 
     enum Gesture { ASSIGN, SCREEN, NONE }
 
-    static Gesture gesture(Player player) {
+    static Gesture gesture(Player player, Guard guard) {
         ItemStack held = player.getMainHandItem();
         boolean orders = held.is(ModItems.ORDERS_SCROLL.get());
         if (orders && !player.isShiftKeyDown()) return Gesture.ASSIGN;
+        // Vanilla drops a lead when its holder clicks the mob, and shears cut a lead; both come after this event.
+        if (guard.getLeashHolder() == player) return Gesture.NONE;
+        if (guard.isLeashed() && held.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SHEARS_HARVEST)) return Gesture.NONE;
         // Items with their own entity interaction keep it: vanilla Mob.interact leashes, names and spawns before the guard sees the click.
         if (held.is(Items.LEAD) || held.is(Items.NAME_TAG) || held.getItem() instanceof SpawnEggItem) return Gesture.NONE;
         return Gesture.SCREEN;
@@ -47,7 +50,7 @@ public final class GuardInteractionEvents {
     static void onInteract(PlayerInteractEvent.EntityInteract event) {
         if (event.getHand() != InteractionHand.MAIN_HAND || !(event.getTarget() instanceof Guard guard)) return;
         Player player = event.getEntity();
-        Gesture gesture = gesture(player);
+        Gesture gesture = gesture(player, guard);
         if (gesture == Gesture.NONE) return;
         event.setCanceled(true);
         if (player.level().isClientSide()) {

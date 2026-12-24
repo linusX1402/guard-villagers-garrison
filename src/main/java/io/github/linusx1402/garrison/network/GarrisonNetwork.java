@@ -55,6 +55,17 @@ public final class GarrisonNetwork {
                 (payload, ctx) -> ClientHooks.actionResult(payload));
     }
 
+    /** True for a test player that registered {@link #intercept}: its menus open on the server without a packet. */
+    static boolean isIntercepted(ServerPlayer player) {
+        return INTERCEPTORS.containsKey(player.getUUID());
+    }
+
+    /** Whether the client can be told to open a modded menu (it negotiated the channel). A mock player cannot. */
+    static boolean canOpenMenu(ServerPlayer player) {
+        return player.connection != null
+                && player.connection.hasChannel(net.neoforged.neoforge.network.payload.AdvancedOpenScreenPayload.TYPE);
+    }
+
     public static void send(ServerPlayer player, CustomPacketPayload payload) {
         Consumer<CustomPacketPayload> sink = INTERCEPTORS.get(player.getUUID());
         if (sink != null) {

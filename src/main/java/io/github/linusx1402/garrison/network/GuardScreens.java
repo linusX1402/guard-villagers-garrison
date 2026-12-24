@@ -26,9 +26,13 @@ public final class GuardScreens {
             GarrisonNetwork.actionBar(player, ServerHandlers.reason("too_far"));
             return;
         }
+        // The open-screen payload throws for a connection that never negotiated it (a mock player). Only a test player
+        // with a registered listener goes on, and then without that packet.
+        boolean viaPacket = GarrisonNetwork.canOpenMenu(player);
+        if (!viaPacket && !GarrisonNetwork.isIntercepted(player)) return;
         boolean editable = GuardAccess.mayEditGear(player, guard);
         GuardOrdersSnapshot snapshot = SnapshotFactory.orders(player, guard);
-        player.openMenu(new MenuProvider() {
+        MenuProvider provider = new MenuProvider() {
             @Override
             public Component getDisplayName() {
                 return Component.translatable("screen.guardvillagersgarrison.guard.title");
@@ -43,7 +47,15 @@ public final class GuardScreens {
             public void writeClientSideData(AbstractContainerMenu menu, RegistryFriendlyByteBuf buf) {
                 GuardMenu.write(buf, guard, editable, snapshot);
             }
-        });
+        };
+        if (viaPacket) {
+            player.openMenu(provider);
+        } else {
+            // The server-side state of openMenu (a real GuardMenu as containerMenu), without the client packet and listeners.
+            player.doCloseContainer();
+            int id = player.containerMenu.containerId % 100 + 1;
+            player.containerMenu = provider.createMenu(id, player.getInventory(), player);
+        }
         OrdersSync.trackGuard(player, guard);
     }
 }

@@ -8,6 +8,7 @@ import io.github.linusx1402.garrison.model.Membership;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.SettlementKind;
 import io.github.linusx1402.garrison.model.Territory;
+import io.github.linusx1402.garrison.network.GarrisonNetwork;
 import io.github.linusx1402.garrison.network.GuardScreens;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import java.util.Optional;
@@ -18,7 +19,16 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestData;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
@@ -49,6 +59,12 @@ public final class GuardScreenGameTests {
         register(event, "guard_screen_plain_interact_keeps_owner", GuardScreenGameTests::interactKeepsOwner);
         register(event, "guard_screen_settlement_guard_access", GuardScreenGameTests::settlementAccess);
         register(event, "guard_screen_trusted_cannot_edit_personal", GuardScreenGameTests::trustedPersonal);
+        register(event, "guard_screen_partial_take_survives_reload", GuardScreenGameTests::partialTakeReload);
+        register(event, "guard_screen_hand_stacks", GuardScreenGameTests::handStacks);
+        register(event, "guard_screen_viewer_holds_guard", GuardScreenGameTests::viewerHolds);
+        register(event, "guard_screen_edit_flag_is_live", GuardScreenGameTests::editFlagLive);
+        register(event, "guard_screen_leash_gestures", GuardScreenGameTests::leashGestures);
+        register(event, "guard_screen_join_clears_interacting", GuardScreenGameTests::joinClearsInteracting);
     }
 
     private static void register(RegisterGameTestsEvent event, String name, Consumer<GameTestHelper> body) {
@@ -68,6 +84,8 @@ public final class GuardScreenGameTests {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         Vec3 at = helper.absoluteVec(new Vec3(1.5, 1, 1.5));
         player.setPos(at.x, at.y, at.z);
+        // A mock player never negotiated the open-screen channel; the listener makes the screen open server-side only.
+        GarrisonNetwork.intercept(player.getUUID(), payload -> {});
         return player;
     }
 
@@ -162,6 +180,8 @@ public final class GuardScreenGameTests {
         ServerPlayer other = player(helper);
         Guard guard = guard(helper, ownedBy(owner));
         UUID before = guard.getOwnerId();
+        // mobInteract only reaches openGui with reputation or Hero of the Village, so call the injected method itself.
+        guard.openGui(other);
         guard.interact(other, InteractionHand.MAIN_HAND, other.position());
         helper.assertTrue(java.util.Objects.equals(before, guard.getOwnerId()), "the base owner id is unchanged by a stranger's right-click");
         helper.assertTrue(guard.getData(ModAttachments.GUARD_DUTY).owner().equals(Optional.of(owner.getUUID())), "the stored owner is unchanged");
@@ -206,6 +226,148 @@ public final class GuardScreenGameTests {
         menu.setCarried(new ItemStack(Items.DIAMOND_SWORD));
         click(menu, friend, MAINHAND, 0, ContainerInput.PICKUP);
         helper.assertTrue(guard.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.IRON_SWORD), "a trusted friend cannot change a personal guard's gear");
+        helper.succeed();
+    }
+
+    // ---- S5 review fixes (M1, S1, S2, S3, S4, N2) ---------------------------------------------------------------
+
+    /** Saves and loads a guard into a fresh instance (not added to the world), as a chunk unload and reload does. */
+    private static Guard roundTrip(GameTestHelper helper, Guard source) {
+        var access = helper.getLevel().registryAccess();
+        var out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, access);
+        source.saveWithoutId(out);
+        Guard loaded = GuardEntityType.GUARD.get().create(helper.getLevel(), EntitySpawnReason.LOAD);
+        loaded.load(TagValueInput.create(ProblemReporter.DISCARDING, access, out.buildResult()));
+        return loaded;
+    }
+
+    private static int offhandCount(Guard guard) {
+        int equipment = guard.getItemBySlot(EquipmentSlot.OFFHAND).getCount();
+        int inventory = guard.guardInventory.getItem(Guard.slotToInventoryIndex(EquipmentSlot.OFFHAND)).getCount();
+        return equipment == inventory ? equipment : -1;
+    }
+
+    /** M1: taking half of the off-hand stack must survive save and load; so must merging items back in. */
+    private static void partialTakeReload(GameTestHelper helper) {
+        ServerPlayer owner = player(helper);
+        Guard original = guard(helper, ownedBy(owner));
+        original.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.BREAD, 8));
+        Guard guard = roundTrip(helper, original);
+        helper.assertTrue(offhandCount(guard) == 8, "the loaded guard holds 8 bread in both copies");
+
+        GuardMenu menu = menuOf(helper, owner, guard);
+        click(menu, owner, OFFHAND, 1, ContainerInput.PICKUP);
+        helper.assertTrue(menu.getCarried().getCount() == 4 && offhandCount(guard) == 4, "a right-click takes half: 4 on the cursor, 4 left");
+        Guard reloaded = roundTrip(helper, guard);
+        helper.assertTrue(offhandCount(reloaded) == 4, "after save and load the guard still has 4 bread, not 8 (got " + offhandCount(reloaded) + ")");
+
+        // Merge the cursor's 4 back into the slot's stack.
+        click(menu, owner, OFFHAND, 0, ContainerInput.PICKUP);
+        helper.assertTrue(menu.getCarried().isEmpty() && offhandCount(guard) == 8, "the cursor merges back into the stack");
+        helper.assertTrue(offhandCount(roundTrip(helper, guard)) == 8, "the merged 8 survive save and load");
+
+        // The drop key takes one.
+        click(menu, owner, OFFHAND, 0, ContainerInput.THROW);
+        helper.assertTrue(offhandCount(guard) == 7 && offhandCount(roundTrip(helper, guard)) == 7, "dropping one leaves 7 after a reload");
+        helper.succeed();
+    }
+
+    /** S1: hand slots take a stack, armour slots still one item. */
+    private static void handStacks(GameTestHelper helper) {
+        ServerPlayer owner = player(helper);
+        Guard guard = guard(helper, ownedBy(owner));
+        guard.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        GuardMenu menu = menuOf(helper, owner, guard);
+        menu.setCarried(new ItemStack(Items.BREAD, 16));
+        click(menu, owner, OFFHAND, 0, ContainerInput.PICKUP);
+        helper.assertTrue(guard.getItemBySlot(EquipmentSlot.OFFHAND).getCount() == 16, "16 bread go into the off hand");
+        menu.setCarried(new ItemStack(Items.BREAD, 4));
+        click(menu, owner, OFFHAND, 0, ContainerInput.PICKUP);
+        helper.assertTrue(guard.getItemBySlot(EquipmentSlot.OFFHAND).getCount() == 20, "a stack is topped up");
+        helper.assertTrue(menu.slots.get(HEAD).getMaxStackSize() == 1, "armour slots keep a maximum of 1");
+        helper.succeed();
+    }
+
+    private static Goal holdGoal(Guard guard) {
+        return guard.goalSelector.getAvailableGoals().stream().map(g -> g.getGoal())
+                .filter(g -> g.getClass().getSimpleName().equals("ViewerHoldGoal")).findFirst().orElse(null);
+    }
+
+    /** S2: the guard stays put for an owner with the screen open, not for a stranger, and not once it has a target. */
+    private static void viewerHolds(GameTestHelper helper) {
+        ServerPlayer owner = player(helper);
+        ServerPlayer stranger = player(helper);
+        Guard guard = guard(helper, ownedBy(owner));
+        Goal hold = holdGoal(guard);
+        helper.assertTrue(hold != null, "the hold goal is registered");
+        helper.assertFalse(hold.canUse(), "nobody is looking: no hold");
+        menuOf(helper, stranger, guard);
+        helper.assertFalse(hold.canUse(), "a read-only stranger does not hold the guard");
+        stranger.closeContainer();
+        menuOf(helper, owner, guard);
+        helper.assertTrue(hold.canUse(), "the owner's open screen holds the guard");
+        helper.assertTrue(hold.getFlags().contains(Goal.Flag.MOVE) && hold.getFlags().contains(Goal.Flag.LOOK), "it claims MOVE and LOOK");
+        Zombie zombie = helper.spawn(EntityTypes.ZOMBIE, new BlockPos(4, 1, 4));
+        zombie.setNoAi(true);
+        zombie.setPersistenceRequired();
+        guard.setTarget(zombie);
+        helper.assertTrue(guard.getTarget() == zombie, "the guard has a target");
+        helper.assertFalse(hold.canUse() || hold.canContinueToUse(), "with a target the hold ends at once");
+        guard.setTarget(null);
+        helper.assertTrue(hold.canUse(), "and resumes without one");
+        owner.closeContainer();
+        helper.assertFalse(hold.canUse(), "closing the screen releases the guard");
+        helper.succeed();
+    }
+
+    /** S4: the synced edit flag follows the server's live decision, e.g. after a recruit. */
+    private static void editFlagLive(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        Guard guard = guard(helper, GuardDuty.UNASSIGNED);
+        GuardMenu menu = menuOf(helper, player, guard);
+        helper.assertFalse(menu.syncedEditable(), "a stray is read-only at first");
+        guard.setData(ModAttachments.GUARD_DUTY, ownedBy(player));
+        helper.assertTrue(menu.stillValid(player), "the screen stays open");
+        helper.assertTrue(menu.syncedEditable(), "after the recruit the synced flag turns on");
+        menu.setCarried(new ItemStack(Items.DIAMOND_SWORD));
+        click(menu, player, MAINHAND, 0, ContainerInput.PICKUP);
+        helper.assertTrue(guard.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.DIAMOND_SWORD), "and the click works");
+        helper.succeed();
+    }
+
+    private static boolean consumed(ServerPlayer player, Guard guard) {
+        var event = new PlayerInteractEvent.EntityInteract(player, InteractionHand.MAIN_HAND, guard, Vec3.ZERO);
+        NeoForge.EVENT_BUS.post(event);
+        return event.isCanceled();
+    }
+
+    /** S3: the holder's click and shears on a leashed guard pass through; a stranger's click still opens the screen. */
+    private static void leashGestures(GameTestHelper helper) {
+        ServerPlayer holder = player(helper);
+        ServerPlayer other = player(helper);
+        Guard guard = guard(helper, ownedBy(holder));
+        guard.setLeashedTo(holder, true);
+        holder.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        helper.assertFalse(consumed(holder, guard), "the leash holder's empty hand passes through (vanilla unleashes)");
+        other.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SHEARS));
+        helper.assertFalse(consumed(other, guard), "shears on a leashed guard pass through (vanilla cuts the lead)");
+        other.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        helper.assertTrue(consumed(other, guard), "someone else's empty hand opens the screen");
+        guard.dropLeash();
+        other.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SHEARS));
+        helper.assertTrue(consumed(other, guard), "shears on an unleashed guard open the screen");
+        helper.succeed();
+    }
+
+    /** N2: a saved Interacting=true is cleared when the guard joins a level. */
+    private static void joinClearsInteracting(GameTestHelper helper) {
+        Guard guard = GuardEntityType.GUARD.get().create(helper.getLevel(), EntitySpawnReason.COMMAND);
+        Vec3 at = helper.absoluteVec(new Vec3(2.5, 1, 2.5));
+        guard.setPos(at.x, at.y, at.z);
+        guard.interacting = true;
+        helper.getLevel().addFreshEntity(guard);
+        helper.assertFalse(guard.interacting, "joining the level clears a stale interacting flag");
+        guard.discard();
         helper.succeed();
     }
 }

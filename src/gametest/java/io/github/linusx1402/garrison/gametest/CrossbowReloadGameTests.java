@@ -55,6 +55,7 @@ public final class CrossbowReloadGameTests {
         Zombie zombie = net.minecraft.world.entity.EntityTypes.ZOMBIE.create(a.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         zombie.setPos(guard.getX() + 10, guard.getY(), guard.getZ());
         zombie.setNoAi(true);
+        zombie.setPersistenceRequired();
         a.level.addFreshEntity(zombie);
         a.track(zombie);
         Goal reload = guard.goalSelector.getAvailableGoals().stream().map(g -> g.getGoal())
