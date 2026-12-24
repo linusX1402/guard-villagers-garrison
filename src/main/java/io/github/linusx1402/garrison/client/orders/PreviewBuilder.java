@@ -28,6 +28,8 @@ public final class PreviewBuilder {
     /** M4-S3: the camp's own colour, so it never looks like a territory. */
     public static final int CAMP = 0xFFFF9F43;
     public static final int CAMP_FILL = 0x28FF9F43;
+    /** The edge of what a camp or settlement may reach: red-orange, so it never looks like the camp's own area. */
+    public static final int LIMIT = 0xFFFF5A3C;
 
     /** Shapes farther than this from the player are not drawn. */
     public static final double DRAW_DISTANCE = 96;
@@ -73,11 +75,64 @@ public final class PreviewBuilder {
      * M4-S3: the camp centre, a thin pillar three blocks high standing on the centre block, and a dim ring at its feet
      * that shows how far the camp may reach ({@code maxRadius}).
      */
-    public static void campCentre(Scene scene, BlockPos centre, int maxRadius) {
+    public static void campCentre(Scene scene, BlockPos centre, int maxRadius, double px, double py, double pz) {
         double x = centre.getX(), y = centre.getY(), z = centre.getZ();
         scene.box(x + 0.35, y, z + 0.35, x + 0.65, y + 3, z + 0.65, CAMP, CAMP_FILL);
         if (maxRadius > 0) {
-            CellOutline.ring(CellOutline.circleFootprint(centre.getX(), centre.getZ(), maxRadius), scene, dim(CAMP, 0.45), y);
+            // At the higher of the centre and the player's feet, so the fence is not buried when standing on a hill.
+            limitRing(scene, centre.getX(), centre.getZ(), maxRadius, Math.max(y, py), LIMIT, px, pz);
+        }
+    }
+
+    /** Height of the fence above its base line. */
+    static final double FENCE_HEIGHT = 2;
+    /** Base line lift over the block faces. */
+    static final double FENCE_LIFT = 0.05;
+
+    /**
+     * The outer boundary of the block columns with {@code dx^2 + dz^2 <= radius^2} around (cx, cz): exactly the rule the
+     * camp and settlement checks use ({@link CellOutline#insideDisc}). Drawn as a light fence (a line at {@code y}, one
+     * {@link #FENCE_HEIGHT} higher, ticks every 4 blocks of boundary) so it shows on any terrain. Edges farther than
+     * {@link #DRAW_DISTANCE} from the player (px, pz) are skipped. Costs O(radius): rows, not cells.
+     */
+    public static void limitRing(Scene scene, int cx, int cz, int radius, double y, int argb, double px, double pz) {
+        if (radius <= 0) return;
+        double low = y + FENCE_LIFT;
+        double high = low + FENCE_HEIGHT;
+        double[] run = {0};
+        for (int dz = -radius; dz <= radius + 1; dz++) {
+            // Horizontal edges on the z line between row dz-1 and row dz, and the vertical sides of row dz.
+            int a = CellOutline.halfWidth(dz - 1, radius);
+            int b = CellOutline.halfWidth(dz, radius);
+            int lo = Math.min(a, b);
+            int hi = Math.max(a, b);
+            double z = cz + dz;
+            if (hi >= 0) {
+                if (lo < 0) {
+                    fence(scene, cx - hi, z, cx + hi + 1, z, low, high, argb, px, pz, run);
+                } else if (hi > lo) {
+                    fence(scene, cx + lo + 1, z, cx + hi + 1, z, low, high, argb, px, pz, run);
+                    fence(scene, cx - hi, z, cx - lo, z, low, high, argb, px, pz, run);
+                }
+            }
+            if (b >= 0 && dz <= radius) {
+                fence(scene, cx - b, z, cx - b, z + 1, low, high, argb, px, pz, run);
+                fence(scene, cx + b + 1, z, cx + b + 1, z + 1, low, high, argb, px, pz, run);
+            }
+        }
+    }
+
+    private static void fence(Scene scene, double x1, double z1, double x2, double z2, double low, double high, int argb,
+                              double px, double pz, double[] run) {
+        double mx = (x1 + x2) / 2 - px;
+        double mz = (z1 + z2) / 2 - pz;
+        if (mx * mx + mz * mz > DRAW_DISTANCE * DRAW_DISTANCE) return;
+        scene.line(x1, low, z1, x2, low, z2, argb);
+        scene.line(x1, high, z1, x2, high, z2, argb);
+        run[0] += Math.abs(x2 - x1) + Math.abs(z2 - z1);
+        if (run[0] >= 4) {
+            run[0] = 0;
+            scene.line(x1, low, z1, x1, high, z1, argb);
         }
     }
 
