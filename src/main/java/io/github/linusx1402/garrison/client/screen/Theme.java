@@ -43,6 +43,7 @@ public final class Theme {
     public static final Identifier BAR_FILL = sprite("bar/fill");
     public static final Identifier CHECK = sprite("icon/check");
     public static final Identifier EMPTY = sprite("icon/empty");
+    public static final Identifier LOCK = sprite("icon/lock");
 
     // Map markers (used from M4)
     public static final Identifier MAP_POST = sprite("map/post");

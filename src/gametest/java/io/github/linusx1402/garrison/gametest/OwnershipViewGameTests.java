@@ -39,6 +39,7 @@ public final class OwnershipViewGameTests {
         M3aArena.register(event, "ownership_orders_origin", 100, -92_000, Z, OwnershipViewGameTests::ordersOrigin);
         M3aArena.register(event, "ownership_stray_has_no_owner", 100, -94_000, Z, OwnershipViewGameTests::strayNoOwner);
         M3aArena.register(event, "ownership_members_info", 100, -96_000, Z, OwnershipViewGameTests::membersInfo);
+        M3aArena.register(event, "ownership_board_controllable_first", 100, -98_000, Z, OwnershipViewGameTests::controllableFirst);
     }
 
     private static Settlement settlement(M3aArena a, BlockPos centre) {
@@ -143,6 +144,24 @@ public final class OwnershipViewGameTests {
         } finally {
             GarrisonConfig.SETTLEMENT_GUARD_CAP.set(before);
         }
+        a.finish();
+    }
+
+    /** B3: guards the viewer may order are listed before ones they may not, whatever their distance to the settlement. */
+    private static void controllableFirst(M3aArena a) {
+        Settlement s = settlement(a, a.ground(0, 0));
+        BlockPos boardPos = board(a, s, a.ground(0, 0));
+        ServerPlayer viewer = a.player(a.ground(1, 1), false);
+        Guard stray = guard(a, a.ground(1, 2), GuardDuty.UNASSIGNED);
+        Guard village = guard(a, a.ground(-1, 2), memberOf(s));
+        Guard own = guard(a, a.ground(8, 8), GuardDuty.UNASSIGNED.withCommander(Optional.of(viewer.getUUID())));
+
+        var guards = SnapshotFactory.board(viewer, a.level, s, boardPos).guards();
+        a.check(guards.size() == 3, "all three listed: " + guards.size());
+        a.check(guards.get(0).entityId() == own.getId(), "the own guard, far from the centre, is first");
+        boolean uncontrollableAfter = guards.stream().skip(1).allMatch(g -> g.status().orders() == 0);
+        a.check(uncontrollableAfter, "the guards the viewer cannot order follow");
+        a.check(guards.get(2).entityId() == stray.getId() && guards.get(1).entityId() == village.getId(), "village before stray");
         a.finish();
     }
 }

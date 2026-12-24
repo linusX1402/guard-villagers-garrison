@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.client.screen;
 
+import io.github.linusx1402.garrison.client.BoardGuardSections;
 import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.network.BoardAction;
 import io.github.linusx1402.garrison.network.BoardSnapshot;
@@ -44,7 +45,9 @@ final class BoardSettlementPage {
 
         // Rename: labelled field and button on one row, as for territories. Blank goes back to the automatic name.
         boolean mayRename = s.rank().commander();
-        if (c.settlementName == null) c.settlementName = info.nameSource() == io.github.linusx1402.garrison.model.NameSource.CUSTOM ? info.name() : "";
+        // The field starts with the shown name, generated or custom. Clearing it asks for the automatic name.
+        boolean shownCustom = info.nameSource() == io.github.linusx1402.garrison.model.NameSource.CUSTOM;
+        if (c.settlementName == null) c.settlementName = info.name();
         y = Ui.text(host, x, y, w, Component.translatable(K + "settlement.rename_label"));
         Component renameLabel = Component.translatable(K + "rename");
         int renameW = Ui.widthFor(host.font(), renameLabel);
@@ -52,13 +55,22 @@ final class BoardSettlementPage {
         field.setMaxLength(Limits.NAME_LENGTH);
         field.setHint(Component.translatable(K + "settlement.rename_hint"));
         field.setValue(c.settlementName);
-        field.setResponder(v -> c.settlementName = v);
         field.setEditable(mayRename);
         host.add(field);
         SpriteButton rename = new SpriteButton(host.font(), x + w - renameW, y, renameW, Ui.BUTTON_H, renameLabel,
                 b -> c.act(new BoardAction.RenameSettlement(Limits.clampName(c.settlementName))));
-        rename.active = mayRename;
-        if (!mayRename) rename.whyNot(Component.translatable(K + "need_rank"));
+        // Sending a generated name back unchanged would turn it into a custom one, so that is not an action.
+        Runnable refresh = () -> {
+            boolean unchanged = BoardGuardSections.renameIsNoChange(c.settlementName, info.name(), shownCustom);
+            rename.active = mayRename && !unchanged;
+            rename.whyNot(!mayRename ? Component.translatable(K + "need_rank")
+                    : unchanged ? Component.translatable(K + "settlement.rename_unchanged") : null);
+        };
+        refresh.run();
+        field.setResponder(v -> {
+            c.settlementName = v;
+            refresh.run();
+        });
         host.add(rename);
         host.keepTogether(field, rename);
         y += Ui.ROW_PITCH;
