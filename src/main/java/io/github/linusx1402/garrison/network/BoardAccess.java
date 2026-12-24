@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.network;
 
+import io.github.linusx1402.garrison.block.BoardResolution;
 import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
 import io.github.linusx1402.garrison.model.Settlement;
 import net.minecraft.core.BlockPos;
@@ -12,18 +13,40 @@ import org.jetbrains.annotations.Nullable;
 /**
  * The server-side proof that a player really stands at a board. The position comes from the client, but
  * everything else (the block, the settlement) is read here, so a forged position gains nothing.
+ *
+ * @param prompt set when the board is unanswered (refusal {@code board_unbound}): the join-or-found question
  */
-record BoardAccess(@Nullable ServerLevel level, @Nullable Settlement settlement, @Nullable Component refusal) {
-    static BoardAccess resolve(ServerPlayer player, BlockPos pos) {
-        if (!(player.level() instanceof ServerLevel level)) return refused("no_board");
-        if (!level.isInWorldBounds(pos)) return refused("no_board");
-        if (player.distanceToSqr(Vec3.atCenterOf(pos)) > NetLimits.BOARD_REACH * NetLimits.BOARD_REACH) return refused("too_far");
+record BoardAccess(@Nullable ServerLevel level, @Nullable Settlement settlement, @Nullable Component refusal,
+                   BoardResolution.@Nullable Prompt prompt) {
+    /**
+     * @param mayFound true only on player-driven paths (using the board, board actions other than Refresh): they may
+     *                 found or register a settlement; everything else only reads (DECISIONS.md, Settlements)
+     */
+    static BoardAccess resolve(ServerPlayer player, BlockPos pos, boolean mayFound) {
+        String problem = problem(player, pos);
+        if (problem != null) return refused(problem);
+        ServerLevel level = (ServerLevel) player.level();
+        return switch (GarrisonBoardBlock.resolve(level, pos, mayFound)) {
+            case BoardResolution.Bound b -> new BoardAccess(level, b.settlement(), null, null);
+            case BoardResolution.Prompt p -> new BoardAccess(level, null, ServerHandlers.reason("board_unbound"), p);
+            case BoardResolution.Unbound u -> refused("board_unbound");
+        };
+    }
+
+    /**
+     * Null when a loaded board stands at {@code pos} in the player's level within board reach, else the refusal key
+     * ({@code no_board} or {@code too_far}).
+     */
+    static @Nullable String problem(ServerPlayer player, BlockPos pos) {
+        if (!(player.level() instanceof ServerLevel level)) return "no_board";
+        if (!level.isInWorldBounds(pos)) return "no_board";
+        if (player.distanceToSqr(Vec3.atCenterOf(pos)) > NetLimits.BOARD_REACH * NetLimits.BOARD_REACH) return "too_far";
         // Not loaded means no block to read; reading it would load the chunk.
-        if (!level.isLoaded(pos) || !(level.getBlockState(pos).getBlock() instanceof GarrisonBoardBlock)) return refused("no_board");
-        return new BoardAccess(level, GarrisonBoardBlock.resolveSettlement(level, pos), null);
+        if (!level.isLoaded(pos) || !(level.getBlockState(pos).getBlock() instanceof GarrisonBoardBlock)) return "no_board";
+        return null;
     }
 
     static BoardAccess refused(String key) {
-        return new BoardAccess(null, null, ServerHandlers.reason(key));
+        return new BoardAccess(null, null, ServerHandlers.reason(key), null);
     }
 }

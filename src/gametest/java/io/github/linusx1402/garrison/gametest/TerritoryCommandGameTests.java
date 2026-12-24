@@ -35,6 +35,7 @@ import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.server.players.ServerOpListEntry;
@@ -60,7 +61,7 @@ public final class TerritoryCommandGameTests {
 
     @SubscribeEvent
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
-        register(event, "territory_command_operator_deletes", TerritoryCommandGameTests::operatorDeletes);
+        register(event, "territory_command_operator_deletes", 20_000, TerritoryCommandGameTests::operatorDeletes);
         register(event, "territory_command_refused_without_permission", TerritoryCommandGameTests::refusedWithoutPermission);
         register(event, "territory_command_names", TerritoryCommandGameTests::names);
         register(event, "territory_command_lookalikes", TerritoryCommandGameTests::lookalikes);
@@ -69,10 +70,14 @@ public final class TerritoryCommandGameTests {
     }
 
     private static void register(RegisterGameTestsEvent event, String name, Consumer<GameTestHelper> body) {
+        register(event, name, 60, body);
+    }
+
+    private static void register(RegisterGameTestsEvent event, String name, int ticks, Consumer<GameTestHelper> body) {
         Identifier id = Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, name);
         var env = event.registerEnvironment(id);
         event.registerTest(id, new GarrisonGameTests.LambdaTest(
-                new TestData<>(env, Identifier.withDefaultNamespace("empty"), 60, 1, true), body));
+                new TestData<>(env, Identifier.withDefaultNamespace("empty"), ticks, 1, true), body));
     }
 
     // ---- fixtures -------------------------------------------------------------------------------------------
@@ -191,10 +196,18 @@ public final class TerritoryCommandGameTests {
         ServerPlayer owner = player(helper);
         data(helper).updateStanding(owner.getUUID(), s -> s.withCommander(true));
         Settlement settlement = settlement(helper);
+        BlockPos spot = settlement.center().offset(2, 0, 2);
+        helper.getLevel().setChunkForced(spot.getX() >> 4, spot.getZ() >> 4, true);
+        // Guards are only found in a chunk that is entity-ticking, which takes the server a few ticks to reach.
+        helper.startSequence().thenWaitUntil(() -> expect(helper, helper.getLevel().isPositionEntityTicking(spot), "the settlement's chunk ticks"))
+                .thenExecute(() -> operatorDeletesAt(helper, owner, settlement));
+    }
+
+    private static void operatorDeletesAt(GameTestHelper helper, ServerPlayer owner, Settlement settlement) {
         Territory target = territory(helper, settlement, "Gate", owner.getUUID());
         Territory other = territory(helper, settlement, "Wall", owner.getUUID());
-        Guard guard = guard(helper, owner, target);
-        Guard bystander = guard(helper, owner, other);
+        Guard guard = guard(helper, owner, target, settlement);
+        Guard bystander = guard(helper, owner, other, settlement);
 
         // The owner's client draws the territory through the orders; it must hear about the deletion at once.
         ItemStack orders = new ItemStack(ModItems.ORDERS_SCROLL.get());
@@ -211,19 +224,39 @@ public final class TerritoryCommandGameTests {
                 1, "the operator deletes another player's territory"));
         expect(helper, !exists(helper, target) && exists(helper, other), "only that territory is gone");
         GuardDuty expected = GuardDuty.UNASSIGNED.withCommander(Optional.of(owner.getUUID())).withRole(GuardRole.HOME)
-                .withHome(Optional.of(GlobalPos.of(settlement.dimension(), settlement.center())));
+                .withHome(Optional.of(GlobalPos.of(settlement.dimension(), settlement.center())))
+                .withMembership(io.github.linusx1402.garrison.model.Membership.NONE.joined(settlement.id(), 1L));
         same(helper, guard.getData(ModAttachments.GUARD_DUTY), expected, "its guard goes home and keeps its commander");
         same(helper, bystander.getData(ModAttachments.GUARD_DUTY).territoryId(), Optional.of(other.id()), "other guards are untouched");
         expect(helper, sent.getLast() instanceof OrdersTerritoryPayload p && p.isEmpty(), "the owner's client is updated: " + sent.getLast());
+        release(helper, settlement, guard, bystander);
         helper.succeed();
     }
 
-    private static Guard guard(GameTestHelper helper, ServerPlayer commander, Territory territory) {
-        Guard guard = helper.spawn(GuardEntityType.GUARD.get(), new BlockPos(2, 1, 2));
+    /**
+     * The guard stands at the settlement, as territory edits find guards by a box around it. Its chunk is loaded for
+     * the test and released by {@link #release}.
+     */
+    private static Guard guard(GameTestHelper helper, ServerPlayer commander, Territory territory, Settlement settlement) {
+        ServerLevel level = helper.getLevel();
+        BlockPos at = settlement.center().offset(2, 0, 2);
+        level.setChunkForced(at.getX() >> 4, at.getZ() >> 4, true);
+        level.getChunk(at.getX() >> 4, at.getZ() >> 4);
+        Guard guard = GuardEntityType.GUARD.get().create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        guard.setPos(at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
         guard.setPersistenceRequired();
+        // A member of the territory's settlement, as every assigned guard is (invariant I1, M3a-S3).
         guard.setData(ModAttachments.GUARD_DUTY, GuardDuty.UNASSIGNED.withRole(GuardRole.AREA)
-                .withCommander(Optional.of(commander.getUUID())).withTerritoryId(Optional.of(territory.id())));
+                .withCommander(Optional.of(commander.getUUID())).withTerritoryId(Optional.of(territory.id()))
+                .withMembership(io.github.linusx1402.garrison.model.Membership.NONE.joined(settlement.id(), 1L)));
+        level.addFreshEntity(guard);
         return guard;
+    }
+
+    private static void release(GameTestHelper helper, Settlement settlement, Guard... guards) {
+        for (Guard g : guards) g.discard();
+        BlockPos at = settlement.center().offset(2, 0, 2);
+        helper.getLevel().setChunkForced(at.getX() >> 4, at.getZ() >> 4, false);
     }
 
     private static void refusedWithoutPermission(GameTestHelper helper) {
@@ -241,7 +274,7 @@ public final class TerritoryCommandGameTests {
         expect(helper, commandTree(helper, player) == null, "the client never hears of /garrison");
         // Control: the same player as an operator.
         asOperatorAt(helper, player, settlement, () -> {
-            same(helper, commandTree(helper, player), List.of("commander", "release", "reputation", "territory"), "control: an operator's client knows all of it");
+            same(helper, commandTree(helper, player), List.of("commander", "release", "reputation", "settlement", "territory"), "control: an operator's client knows all of it");
             same(helper, suggest(helper, player, "garrison territory delete "), List.of("Gate"), "control: names are suggested");
             same(helper, run(helper, player.createCommandSourceStack(), "garrison territory delete Gate"), 1, "control: it works");
         });
@@ -312,6 +345,7 @@ public final class TerritoryCommandGameTests {
         CommandSourceStack console = at(console(helper, output), settlement);
         same(helper, run(helper, console, "garrison territory list"), 3, "all three are listed");
         String text = String.join("\n", output.stream().map(Component::getString).toList());
+        expect(helper, text.contains(data(helper).name(settlement.id()) + " ("), "the list names the settlement: " + text);
         expect(helper, text.chars().noneMatch(c -> Character.getType(c) == Character.FORMAT), "no hidden characters in the output");
         expect(helper, text.contains("\"Wall\\\", owner: Nobody\", owner: LookalikeSteve"), "a name cannot close its quotes: " + text);
         expect(helper, text.contains(fake.id().toString()) && text.contains(forged.id().toString()), "names with hidden characters go by ID: " + text);

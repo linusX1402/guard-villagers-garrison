@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.ai;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.AreaEntry;
+import io.github.linusx1402.garrison.model.Camp;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.PatrolRoute;
@@ -38,7 +39,11 @@ public record DutyZone(GuardRole role, ResourceKey<Level> dimension, @Nullable B
     public static Optional<DutyZone> of(GuardDuty duty, GarrisonData data) {
         GuardRole role = duty.role();
         if (role == GuardRole.UNASSIGNED) return Optional.empty();
-        if (role != GuardRole.HOME && role != GuardRole.STAY) {
+        if (role.isCamp()) {
+            Optional<DutyZone> camp = camp(duty, data);
+            if (camp.isPresent()) return camp;
+            role = GuardRole.HOME;
+        } else if (role != GuardRole.HOME && role != GuardRole.STAY) {
             Territory territory = duty.territoryId().flatMap(data::territory).orElse(null);
             Settlement settlement = territory == null ? null : data.settlement(territory.settlementId()).orElse(null);
             if (settlement != null) {
@@ -59,6 +64,25 @@ public record DutyZone(GuardRole role, ResourceKey<Level> dimension, @Nullable B
         }
         GuardRole performed = role;
         return duty.home().map(home -> new DutyZone(performed, home.dimension(), home.pos(), null, null));
+    }
+
+    /**
+     * The zone of a camp guard, from its stored owner's camp: the camp's area (performed as AREA) or its post (performed as
+     * POST), in the camp's dimension, over the camp's in-memory territory view. Saved data only, so the zone stays while
+     * the owner is offline. Empty when the guard has no owner or the camp (or, for an area guard, nothing) is gone: the
+     * caller falls back to HOME at the stored home, which the camp order set to the camp centre.
+     */
+    private static Optional<DutyZone> camp(GuardDuty duty, GarrisonData data) {
+        if (duty.owner().isEmpty()) return Optional.empty();
+        Optional<Camp> camp = data.camp(duty.owner().get());
+        Optional<Territory> view = data.campView(duty.owner().get());
+        if (camp.isEmpty() || view.isEmpty()) return Optional.empty();
+        ResourceKey<Level> dimension = camp.get().dimension();
+        if (duty.role() == GuardRole.CAMP_POST) {
+            Optional<Post> post = duty.postId().flatMap(camp.get()::post);
+            if (post.isPresent()) return Optional.of(new DutyZone(GuardRole.POST, dimension, post.get().pos(), view.get(), null));
+        }
+        return Optional.of(new DutyZone(GuardRole.AREA, dimension, null, view.get(), null));
     }
 
     /** The guard's own route when it has at least two points, else the first such route; null when there is none. */

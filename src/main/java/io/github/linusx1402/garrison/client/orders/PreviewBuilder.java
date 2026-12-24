@@ -25,6 +25,9 @@ public final class PreviewBuilder {
     public static final int BRIGHT_FILL = 0x30B8FFC2;
     public static final int HIGHLIGHT = 0xFFFFFFFF;
     public static final int HIGHLIGHT_FILL = 0x50FFFFFF;
+    /** M4-S3: the camp's own colour, so it never looks like a territory. */
+    public static final int CAMP = 0xFFFF9F43;
+    public static final int CAMP_FILL = 0x28FF9F43;
 
     /** Shapes farther than this from the player are not drawn. */
     public static final double DRAW_DISTANCE = 96;
@@ -64,6 +67,18 @@ public final class PreviewBuilder {
     /** One block outline, used for the first corner and the circle centre. */
     public static void marker(Scene scene, int x, int y, int z, int line, int fill) {
         scene.box(x, y, z, x + 1.0, y + 1.0, z + 1.0, line, fill);
+    }
+
+    /**
+     * M4-S3: the camp centre, a thin pillar three blocks high standing on the centre block, and a dim ring at its feet
+     * that shows how far the camp may reach ({@code maxRadius}).
+     */
+    public static void campCentre(Scene scene, BlockPos centre, int maxRadius) {
+        double x = centre.getX(), y = centre.getY(), z = centre.getZ();
+        scene.box(x + 0.35, y, z + 0.35, x + 0.65, y + 3, z + 0.65, CAMP, CAMP_FILL);
+        if (maxRadius > 0) {
+            CellOutline.ring(CellOutline.circleFootprint(centre.getX(), centre.getZ(), maxRadius), scene, dim(CAMP, 0.45), y);
+        }
     }
 
     /** A colour with its alpha scaled down. */

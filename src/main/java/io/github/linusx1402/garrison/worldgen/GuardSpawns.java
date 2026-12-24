@@ -3,6 +3,9 @@ package io.github.linusx1402.garrison.worldgen;
 import com.mojang.logging.LogUtils;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.ai.GuardDuties;
+import io.github.linusx1402.garrison.model.GuardDuty;
+import io.github.linusx1402.garrison.model.Membership;
 import io.github.linusx1402.garrison.mixin.basemod.GuardAccessor;
 import java.util.HashSet;
 import java.util.Set;
@@ -165,6 +168,8 @@ public final class GuardSpawns {
         // Like the base mod: sets the biome variant and asks for its equipment roll on the first tick.
         guard.finalizeSpawn(level, level.getCurrentDifficultyAt(pos), EntitySpawnReason.STRUCTURE, null);
         if (buildingGear) applyBuildingGear(guard, server, random.nextLong());
+        // A member of its village from the start, with no owner. The village is registered on its first tick (DutyState).
+        GuardDuties.initial(guard, GuardDuty.UNASSIGNED.withMembership(Membership.PENDING_VILLAGE));
         level.addFreshEntityWithPassengers(guard);
         return guard;
     }

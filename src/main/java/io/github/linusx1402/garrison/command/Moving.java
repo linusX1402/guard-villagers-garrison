@@ -1,0 +1,128 @@
+package io.github.linusx1402.garrison.command;
+
+import io.github.linusx1402.garrison.ai.DutyState;
+import io.github.linusx1402.garrison.ai.GuardDuties;
+import io.github.linusx1402.garrison.ai.Rosters;
+import io.github.linusx1402.garrison.data.GarrisonData;
+import io.github.linusx1402.garrison.model.GuardDuty;
+import io.github.linusx1402.garrison.model.GuardKind;
+import io.github.linusx1402.garrison.model.GuardRole;
+import io.github.linusx1402.garrison.model.Settlement;
+import io.github.linusx1402.garrison.network.GuardStatus.MoveOffer;
+import io.github.linusx1402.garrison.network.NetLimits;
+import io.github.linusx1402.garrison.registry.ModAttachments;
+import io.github.linusx1402.garrison.rules.MoveRules;
+import io.github.linusx1402.garrison.rules.SettlementCaps;
+import io.github.linusx1402.garrison.settlement.Caps;
+import io.github.linusx1402.garrison.settlement.Memberships;
+import java.util.Optional;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import tallestegg.guardvillagers.common.entities.Guard;
+
+/**
+ * Moving an owned guard into or out of a settlement at its board (spec Phase 3, "Personal guards and strays"). Only the
+ * owner moves a guard (trust is not enough) and no rank is needed. The guard stays owned either way. The checks run in
+ * the order of {@link MoveRules}, here and in the board snapshot alike; the server checks again at the moment of the move.
+ */
+public final class Moving {
+    private Moving() {}
+
+    /**
+     * True when the personal guard counts as "near the board": within {@link NetLimits#ORDERS_REACH} of the board (the range
+     * in which the board lists the viewer's own guards), or on the owner's personal roster and loaded in the board's level.
+     */
+    static boolean near(GarrisonData data, ServerPlayer owner, Guard guard, ServerLevel level, BlockPos board) {
+        if (guard.level() != level) return false;
+        if (guard.distanceToSqr(board.getX() + 0.5, board.getY() + 0.5, board.getZ() + 0.5) <= NetLimits.ORDERS_REACH * NetLimits.ORDERS_REACH) {
+            return true;
+        }
+        return data.personalGuards(owner.getUUID()).stream().anyMatch(e -> e.guard().equals(guard.getUUID()));
+    }
+
+    private static boolean ownedBy(GuardDuty duty, ServerPlayer player) {
+        return duty.owner().filter(player.getUUID()::equals).isPresent();
+    }
+
+    /**
+     * The board card for one of the viewer's own guards: IN for a personal guard, OUT for an owned member of the board's
+     * settlement, {@link MoveOffer#NONE} for anything else (another player's guard, a village guard, a stray, a member of
+     * another settlement).
+     */
+    public static MoveOffer offer(ServerPlayer viewer, Guard guard, ServerLevel level, BlockPos board, Settlement settlement) {
+        if (!GuardOrders.loaded(guard) || guard.level() != level) return MoveOffer.NONE;
+        GarrisonData data = GarrisonData.get(level.getServer());
+        GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
+        if (!ownedBy(duty, viewer)) return MoveOffer.NONE;
+        GuardKind kind = Authority.kindOf(data, duty);
+        if (kind == GuardKind.PERSONAL) {
+            int members = Caps.members(data, settlement);
+            int cap = SettlementCaps.capFor(settlement);
+            return new MoveOffer(MoveRules.Kind.IN, MoveRules.moveIn(near(data, viewer, guard, level, board), members, cap), members, cap);
+        }
+        if (kind == GuardKind.SETTLEMENT_OWNED && Memberships.isMemberOf(duty, settlement.id())) {
+            int personal = Caps.personal(data, viewer.getUUID());
+            int cap = SettlementCaps.personalCap();
+            return new MoveOffer(MoveRules.Kind.OUT, MoveRules.moveOut(personal, cap), personal, cap);
+        }
+        return MoveOffer.NONE;
+    }
+
+    /**
+     * Moves the sender's own personal guard into the board's settlement. In one duty write it joins (member since now,
+     * still owned, origin unchanged), loses role, home, territory, post, route and leader, and stops following; the usual
+     * member adoption then sends it HOME to the settlement's centre. A refusal changes nothing.
+     */
+    public static GuardOrders.Result moveIn(ServerPlayer player, Guard guard, ServerLevel level, BlockPos board, Settlement settlement) {
+        if (!GuardOrders.loaded(guard) || guard.level() != level) return GuardOrders.Result.refuse("unavailable");
+        GarrisonData data = GarrisonData.get(level.getServer());
+        GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
+        if (Authority.kindOf(data, before) != GuardKind.PERSONAL) return GuardOrders.Result.refuse("move_not_personal");
+        if (!ownedBy(before, player)) return GuardOrders.Result.refuse("move_not_owner");
+        int members = Caps.members(data, settlement);
+        int cap = SettlementCaps.capFor(settlement);
+        switch (MoveRules.moveIn(near(data, player, guard, level, board), members, cap)) {
+            case TOO_FAR -> {
+                return GuardOrders.Result.refuse("move_too_far");
+            }
+            case FULL -> {
+                return GuardOrders.Result.refuse("move_full", data.name(settlement.id()), members, cap);
+            }
+            default -> {}
+        }
+        guard.setFollowing(false);
+        guard.setPatrolling(false);
+        DutyState.of(guard).orderGiven();
+        GuardDuty next = before.withRole(GuardRole.UNASSIGNED).withHome(Optional.empty()).withLeader(Optional.empty())
+                .withTerritoryId(Optional.empty()).withPostId(Optional.empty()).withRouteId(Optional.empty());
+        GuardDuties.set(guard, Memberships.joined(next, settlement.id(), Rosters.now(level.getServer())));
+        return GuardOrders.Result.OK;
+    }
+
+    /**
+     * Moves the sender's own member of the board's settlement out: it becomes their personal guard (origin unchanged) and
+     * waits where it stands (role STAY, home there) with no territory, post, route or leader. A refusal changes nothing.
+     */
+    public static GuardOrders.Result moveOut(ServerPlayer player, Guard guard, ServerLevel level, Settlement settlement) {
+        if (!GuardOrders.loaded(guard) || guard.level() != level) return GuardOrders.Result.refuse("unavailable");
+        GarrisonData data = GarrisonData.get(level.getServer());
+        GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
+        if (!ownedBy(before, player)) return GuardOrders.Result.refuse("move_not_owner");
+        if (Authority.kindOf(data, before) != GuardKind.SETTLEMENT_OWNED || !Memberships.isMemberOf(before, settlement.id())) {
+            return GuardOrders.Result.refuse("move_not_member");
+        }
+        int personal = Caps.personal(data, player.getUUID());
+        int cap = SettlementCaps.personalCap();
+        if (MoveRules.moveOut(personal, cap) != MoveRules.Reason.OK) return GuardOrders.Result.refuse("move_slot", personal, cap);
+        guard.setFollowing(false);
+        guard.setPatrolling(false);
+        DutyState.of(guard).orderGiven();
+        GlobalPos here = GlobalPos.of(level.dimension(), guard.blockPosition().immutable());
+        GuardDuty next = before.withRole(GuardRole.STAY).withHome(Optional.of(here)).withLeader(Optional.empty())
+                .withTerritoryId(Optional.empty()).withPostId(Optional.empty()).withRouteId(Optional.empty());
+        GuardDuties.set(guard, Memberships.left(next));
+        return GuardOrders.Result.OK;
+    }
+}

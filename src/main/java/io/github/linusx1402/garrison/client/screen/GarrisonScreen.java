@@ -121,8 +121,19 @@ abstract class GarrisonScreen extends Screen implements Host {
             add(new IconButton(IconButton.Kind.BACK, titleX, barY + (Theme.TITLE_BAR_H - closeSize) / 2, closeSize,
                     Component.translatable("screen.guardvillagersgarrison.back"), b -> onBack()));
             titleX += closeSize + 4;
+        } else {
+            titleX += 4; // air between the banner and a title with no arrow
         }
-        add(new InkText(font, titleX, barY + (Theme.TITLE_BAR_H - 8) / 2 + 1, closeX - 4 - titleX, titleText(), Theme.TITLE).shadow(true).maxLines(1));
+        int titleW = closeX - 4 - titleX;
+        Component titleFull = titleText();
+        Component titleShown = titleFull;
+        // A long settlement name is cut with an ellipsis; the full title is the tooltip.
+        if (font.width(titleFull) > titleW) {
+            titleShown = Component.literal(font.plainSubstrByWidth(titleFull.getString(), titleW - font.width("\u2026")) + "\u2026");
+        }
+        InkText titleInk = new InkText(font, titleX, barY + (Theme.TITLE_BAR_H - 8) / 2 + 1, titleW, titleShown, Theme.TITLE).shadow(true).maxLines(1);
+        if (titleShown != titleFull) titleInk.setTooltip(net.minecraft.client.gui.components.Tooltip.create(titleFull));
+        add(titleInk);
         contentTop = buildHeader();
         int statusRows = Math.max(1, Math.min(STATUS_ROWS, font.split(status, pw - 16).size()));
         statusRowsShown = statusRows;
@@ -204,7 +215,11 @@ abstract class GarrisonScreen extends Screen implements Host {
     }
 
     /** Server answer to the last action: shown in the status line with a text prefix, not only a colour. */
+    /** A refused action: a screen that swapped a card ahead of the answer puts the server state back. */
+    void onRefused() {}
+
     void showResult(ActionResultPayload result) {
+        if (!result.success()) onRefused();
         Component message = result.message();
         status = result.success()
                 ? Component.translatable("screen.guardvillagersgarrison.status.ok", message.getString().isEmpty() ? Component.translatable("screen.guardvillagersgarrison.status.done") : message)

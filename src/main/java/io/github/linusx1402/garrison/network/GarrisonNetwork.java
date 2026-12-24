@@ -26,19 +26,31 @@ public final class GarrisonNetwork {
 
     @SubscribeEvent
     static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("2");
+        PayloadRegistrar registrar = event.registrar("3");
         registrar.playToServer(BoardActionPayload.TYPE, BoardActionPayload.STREAM_CODEC,
                 (payload, ctx) -> ServerHandlers.onBoardAction(ctx.player(), payload));
         registrar.playToServer(GuardActionPayload.TYPE, GuardActionPayload.STREAM_CODEC,
                 (payload, ctx) -> ServerHandlers.onGuardAction(ctx.player(), payload));
         registrar.playToServer(OrdersActionPayload.TYPE, OrdersActionPayload.STREAM_CODEC,
                 (payload, ctx) -> ServerHandlers.onOrdersAction(ctx.player(), payload));
+        registrar.playToServer(CampActionPayload.TYPE, CampActionPayload.STREAM_CODEC,
+                (payload, ctx) -> ServerHandlers.onCampAction(ctx.player(), payload));
+        registrar.playToServer(PersonalActionPayload.TYPE, PersonalActionPayload.STREAM_CODEC,
+                (payload, ctx) -> ServerHandlers.onPersonalAction(ctx.player(), payload));
+        registrar.playToServer(BoardPromptAnswerPayload.TYPE, BoardPromptAnswerPayload.STREAM_CODEC,
+                (payload, ctx) -> ServerHandlers.onPromptAnswer(ctx.player(), payload));
+        registrar.playToClient(BoardPromptPayload.TYPE, BoardPromptPayload.STREAM_CODEC,
+                (payload, ctx) -> ClientHooks.boardPrompt(payload));
+        registrar.playToClient(BoardClosedPayload.TYPE, BoardClosedPayload.STREAM_CODEC,
+                (payload, ctx) -> ClientHooks.boardClosed(payload));
         registrar.playToClient(BoardViewPayload.TYPE, BoardViewPayload.STREAM_CODEC,
                 (payload, ctx) -> ClientHooks.boardView(payload));
         registrar.playToClient(GuardOrdersViewPayload.TYPE, GuardOrdersViewPayload.STREAM_CODEC,
                 (payload, ctx) -> ClientHooks.guardOrdersView(payload));
         registrar.playToClient(OrdersTerritoryPayload.TYPE, OrdersTerritoryPayload.STREAM_CODEC,
                 (payload, ctx) -> ClientHooks.ordersTerritory(payload));
+        registrar.playToClient(PersonalViewPayload.TYPE, PersonalViewPayload.STREAM_CODEC,
+                (payload, ctx) -> ClientHooks.personalView(payload));
         registrar.playToClient(ActionResultPayload.TYPE, ActionResultPayload.STREAM_CODEC,
                 (payload, ctx) -> ClientHooks.actionResult(payload));
     }
@@ -51,6 +63,21 @@ public final class GarrisonNetwork {
             // A client without the mod (or a test player) never negotiated the channel; sending would throw.
             PacketDistributor.sendToPlayer(player, payload);
         }
+    }
+
+    /** Test seam: action-bar messages for these players also go to the consumer. */
+    private static final Map<UUID, Consumer<net.minecraft.network.chat.Component>> ACTION_BAR = new ConcurrentHashMap<>();
+
+    /** A short message on the player's action bar (refusals of gestures that have no screen to answer in). */
+    public static void actionBar(ServerPlayer player, net.minecraft.network.chat.Component message) {
+        Consumer<net.minecraft.network.chat.Component> sink = ACTION_BAR.get(player.getUUID());
+        if (sink != null) sink.accept(message);
+        if (player.connection != null) player.sendSystemMessage(message, true);
+    }
+
+    /** For tests: capture the action-bar messages sent to {@code player} through {@link #actionBar}. */
+    public static void interceptActionBar(UUID player, Consumer<net.minecraft.network.chat.Component> sink) {
+        ACTION_BAR.put(player, sink);
     }
 
     /** For tests: capture what would be sent to {@code player}. */

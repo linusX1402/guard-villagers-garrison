@@ -34,6 +34,14 @@ public sealed interface Removal {
 
     /** {@code block} is the block the crosshair hit; points stand on top of it, so one above also matches. */
     static @Nullable Removal find(Territory territory, int x, int y, int z) {
+        return find(territory, x, y, z, true);
+    }
+
+    /**
+     * As {@link #find(Territory, int, int, int)}; {@code areas} false leaves areas out (M4-S3: the camp's single area is
+     * replaced by drawing a new one, never removed), so only posts and route points are found.
+     */
+    static @Nullable Removal find(Territory territory, int x, int y, int z, boolean areas) {
         for (Post post : territory.posts()) {
             if (aims(post.pos(), x, y, z)) return new OfPost(post);
         }
@@ -42,6 +50,7 @@ public sealed interface Removal {
                 if (aims(route.points().get(i), x, y, z)) return new OfPatrolPoint(route.id(), i, route.points().get(i));
             }
         }
+        if (!areas) return null;
         AreaEntry best = null;
         double bestVolume = Double.POSITIVE_INFINITY;
         for (AreaEntry entry : territory.areas()) {

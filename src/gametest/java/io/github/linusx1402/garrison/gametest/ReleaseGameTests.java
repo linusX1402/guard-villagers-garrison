@@ -256,7 +256,7 @@ public final class ReleaseGameTests {
                     .thenExecute(() -> {
                         check(board(hero, new BoardAction.DeleteTerritory(territory)), "the owner deletes the territory");
                         for (Guard g : List.of(areaGuard, postGuard, patrolGuard)) {
-                            check(duty(g).role() == GuardRole.HOME && duty(g).territoryId().isEmpty() && duty(g).commander().equals(Optional.of(hero.getUUID()))
+                            check(duty(g).role() == GuardRole.HOME && duty(g).territoryId().isEmpty() && duty(g).commander().equals(g == areaGuard ? Optional.of(hero.getUUID()) : Optional.empty())
                                     && duty(g).home().equals(Optional.of(GlobalPos.of(level.dimension(), settlement.center()))), "a loaded guard goes home: " + duty(g));
                         }
                         check(level.getEntity(remoteGuard) == null, "the remote guard is still unloaded");
@@ -283,7 +283,14 @@ public final class ReleaseGameTests {
             hero.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
             hero.addEffect(new MobEffectInstance(MobEffects.HERO_OF_THE_VILLAGE, 200));
             hero.setPose(Pose.CROUCHING);
-            CommonHooks.onInteractEntity(hero, villager, InteractionHand.MAIN_HAND, villager.position());
+            // M3b-S3: converting needs convertMinReputation; the story's hero has none yet, so the gate is opened for this click.
+            double gate = io.github.linusx1402.garrison.GarrisonConfig.CONVERT_MIN_REPUTATION.get();
+            io.github.linusx1402.garrison.GarrisonConfig.CONVERT_MIN_REPUTATION.set(0.0);
+            try {
+                CommonHooks.onInteractEntity(hero, villager, InteractionHand.MAIN_HAND, villager.position());
+            } finally {
+                io.github.linusx1402.garrison.GarrisonConfig.CONVERT_MIN_REPUTATION.set(gate);
+            }
             hero.setPose(Pose.STANDING);
             hero.removeEffect(MobEffects.HERO_OF_THE_VILLAGE);
             List<Guard> recruits = level.getEntitiesOfClass(Guard.class, new AABB(centre).inflate(10));
@@ -332,6 +339,8 @@ public final class ReleaseGameTests {
         private void twoPlayers() {
             data().updateStanding(rival.getUUID(), s -> s.withCommander(true));
             rival.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.ORDERS_SCROLL.get()));
+            // M3b-S3: only members are assigned; the hero moves the converted guard into the settlement at the board first.
+            check(board(hero, new BoardAction.MoveIn(areaGuard.getId())), "the converted guard moves into the settlement");
             areaGuard.setPos(at(3, 3).getX() + 0.5, centre.getY(), at(3, 3).getZ() + 0.5);
             check(rivalMay() == 0, "a stranger changes nothing, " + rivalMay());
             check(board(hero, new BoardAction.AddTrust("storyrival")), "trust by name");
@@ -345,7 +354,9 @@ public final class ReleaseGameTests {
         private int rivalMay() {
             int allowed = 0;
             if (order(rival, areaGuard, false, new GuardAction.Stay())) allowed++;
-            if (order(rival, areaGuard, true, assign(GuardRole.AREA, -1))) allowed++;
+            // Without the board: the Guard Orders path (the guard is near the rival). Since M3b-S3 the hero's recruit is an owned
+            // member of the settlement (moved in), so a trusted commander may assign it to the settlement's territory.
+            if (order(rival, areaGuard, false, assign(GuardRole.AREA, -1))) allowed++;
             if (board(rival, new BoardAction.RenameTerritory(territory, "North Gate"))) allowed++;
             if (orders(rival, new OrdersAction.RemoveArea(UUID.randomUUID())) || rivalResults.getLast().message().getString().contains("area")) allowed++;
             return allowed;
@@ -354,6 +365,11 @@ public final class ReleaseGameTests {
         private void assignGuards() {
             postGuard = spawn(GuardEntityType.GUARD.get(), at(-5, 5));
             patrolGuard = spawn(GuardEntityType.GUARD.get(), at(5, 5));
+            // Village guards of this settlement (M3a-S3: the board lists members, not guards that merely stand there). Since
+            // M3b-S1 the commander orders them without claiming them: they stay unowned village guards.
+            for (Guard g : List.of(postGuard, patrolGuard)) {
+                g.setData(ModAttachments.GUARD_DUTY, GuardDuty.UNASSIGNED.withMembership(io.github.linusx1402.garrison.model.Membership.NONE.joined(settlement.id(), 1L)));
+            }
             Guard remote = spawn(GuardEntityType.GUARD.get(), at(REMOTE, 0));
             remoteGuard = remote.getUUID();
             check(order(hero, areaGuard, true, assign(GuardRole.AREA, -1)), "area guard");

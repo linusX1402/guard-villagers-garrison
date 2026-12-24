@@ -71,6 +71,37 @@ class RemovalAndChecksTest {
     }
 
     @Test
+    void patrolSpacingChecksBothNeighbours() {
+        net.minecraft.core.BlockPos a = new net.minecraft.core.BlockPos(0, 64, 0);
+        net.minecraft.core.BlockPos b = new net.minecraft.core.BlockPos(40, 64, 0);
+        // Exactly max from the previous neighbour is fine; one block more is refused.
+        assertEquals(Optional.empty(), ClientChecks.checkSpacing(new net.minecraft.core.BlockPos(64, 64, 0), a, null, 64));
+        assertEquals(Optional.of("patrol_spacing"), ClientChecks.checkSpacing(new net.minecraft.core.BlockPos(65, 64, 0), a, null, 64));
+        // Height is ignored.
+        assertEquals(Optional.empty(), ClientChecks.checkSpacing(new net.minecraft.core.BlockPos(64, 200, 0), a, null, 64));
+        // Between two points both neighbours count.
+        assertEquals(Optional.empty(), ClientChecks.checkSpacing(new net.minecraft.core.BlockPos(30, 64, 0), a, b, 64));
+        assertEquals(Optional.of("patrol_spacing"), ClientChecks.checkSpacing(new net.minecraft.core.BlockPos(-35, 64, 0), a, b, 64));
+        assertEquals(Optional.of("patrol_spacing"), ClientChecks.checkSpacing(new net.minecraft.core.BlockPos(105, 64, 0), a, b, 64));
+    }
+
+    @Test
+    void patrolSpacingCoversTheClosingLink() {
+        java.util.List<net.minecraft.core.BlockPos> line = java.util.List.of(new net.minecraft.core.BlockPos(0, 64, 0),
+                new net.minecraft.core.BlockPos(64, 64, 0), new net.minecraft.core.BlockPos(128, 64, 0), new net.minecraft.core.BlockPos(192, 64, 0));
+        // Open route (no join): only consecutive points are checked, the 192 block gap to point 0 is fine (M3d-S4).
+        assertEquals(Optional.empty(), ClientChecks.checkClosing(line, Optional.empty(), 64));
+        // Closed route joined at point 0: the 192 block closing link is refused.
+        assertEquals(Optional.of("patrol_spacing"), ClientChecks.checkClosing(line, Optional.of(0), 64));
+        // Joined at point 2: last point to point 2 is 64 blocks, fine; joined at 1 it is 128.
+        assertEquals(Optional.empty(), ClientChecks.checkClosing(line, Optional.of(2), 64));
+        assertEquals(Optional.of("patrol_spacing"), ClientChecks.checkClosing(line, Optional.of(1), 64));
+        // A join on the last point links to the one before it (RouteMath.cycle).
+        assertEquals(Optional.empty(), ClientChecks.checkClosing(line, Optional.of(3), 64));
+        assertEquals(Optional.empty(), ClientChecks.checkClosing(line.subList(0, 1), Optional.empty(), 64));
+    }
+
+    @Test
     void aRectangleOutlineIsATwelveLineBoxHoweverLarge() {
         Scene scene = new Scene();
         PreviewBuilder.outline(scene, RectArea.of(0, 60, 0, 127, 123, 127), 1);
@@ -86,5 +117,68 @@ class RemovalAndChecksTest {
         assertEquals(flat, ((Removal.OfArea) Removal.find(t, 2, 65, 2)).entry());
         assertNull(Removal.find(t, 2, 63, 2));
         assertNull(Removal.find(t, 2, 66, 2));
+    }
+
+    @Test
+    void reachChecksAreExactAndBlockExtendingFarRoutes() {
+        BlockPos centre = new BlockPos(1000, 64, -500);
+        assertEquals(Optional.empty(), ClientChecks.checkReach(centre.offset(128, 3, 0), null, centre, 128));
+        assertEquals(Optional.of("shape_far_centre"), ClientChecks.checkReach(centre.offset(129, 0, 0), null, centre, 128));
+        io.github.linusx1402.garrison.model.PatrolRoute far = new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "r",
+                List.of(centre.offset(100, 0, 0), centre.offset(150, 0, 0)));
+        assertEquals(Optional.of("route_beyond_reach"), ClientChecks.checkReach(centre.offset(110, 0, 0), far, centre, 128));
+        assertEquals(Optional.of("shape_far_centre"), ClientChecks.checkReach(centre.offset(200, 0, 0), far, centre, 128));
+        io.github.linusx1402.garrison.model.PatrolRoute near = far.removePoint(1);
+        assertEquals(Optional.empty(), ClientChecks.checkReach(centre.offset(110, 0, 0), near, centre, 128));
+        assertEquals(Optional.empty(), ClientChecks.checkReach(RectArea.of(1100, 60, -500, 1127, 70, -485), centre, 128));
+        assertEquals(Optional.of("shape_far_centre"), ClientChecks.checkReach(RectArea.of(1100, 60, -500, 1128, 70, -484), centre, 128));
+        assertEquals(Optional.empty(), ClientChecks.checkReach(CircleArea.of(1100, -500, 28, 60, 70), centre, 128));
+        assertEquals(Optional.of("shape_far_centre"), ClientChecks.checkReach(CircleArea.of(1100, -500, 29, 60, 70), centre, 128));
+    }
+
+    // ---- M4-S3: the camp variants (the same CampRules the server uses) ----
+
+    private static final BlockPos CAMP = new BlockPos(100, 64, 100);
+
+    @Test
+    void campAreaMustStayWithinTheCampRadius() {
+        // Player stands at the centre, so only the camp rule can refuse.
+        assertEquals(Optional.empty(), ClientChecks.checkCampArea(CircleArea.of(100, 100, 24, 62, 70), 100, 64, 100, -64, 320, CAMP, 24));
+        assertEquals(Optional.of("camp.too_far"), ClientChecks.checkCampArea(CircleArea.of(100, 100, 25, 62, 70), 100, 64, 100, -64, 320, CAMP, 24));
+        assertEquals(Optional.of("camp.too_far"), ClientChecks.checkCampArea(CircleArea.of(110, 100, 15, 62, 70), 100, 64, 100, -64, 320, CAMP, 24));
+        // Rectangle corners: (16, 17) is 23.3 from the centre, (15, 20) is 25.
+        assertEquals(Optional.empty(), ClientChecks.checkCampArea(RectArea.of(84, 62, 83, 116, 70, 117), 100, 64, 100, -64, 320, CAMP, 24));
+        assertEquals(Optional.of("camp.too_far"), ClientChecks.checkCampArea(RectArea.of(85, 62, 80, 115, 70, 120), 100, 64, 100, -64, 320, CAMP, 24));
+        // The camp area replaces the old one, so the territory area count never refuses it; the general checks still apply.
+        assertEquals(Optional.of("shape_size"), ClientChecks.checkCampArea(CircleArea.of(100, 100, 4, 0, 100), 100, 64, 100, -64, 320, CAMP, 24));
+        assertEquals(Optional.of("shape_far_player"), ClientChecks.checkCampArea(CircleArea.of(100, 100, 4, 62, 70), 300, 64, 300, -64, 320, CAMP, 24));
+    }
+
+    @Test
+    void campPostsCountAgainstTheCampLimitAndRadius() {
+        assertEquals(Optional.empty(), ClientChecks.checkCampPost(124, 64, 100, 0, 2, 5, -64, 320, CAMP, 24));
+        assertEquals(Optional.empty(), ClientChecks.checkCampPost(124, 64, 100, 1, 2, 5, -64, 320, CAMP, 24));
+        assertEquals(Optional.of("camp.limit_posts"), ClientChecks.checkCampPost(101, 64, 100, 2, 2, 5, -64, 320, CAMP, 24));
+        assertEquals(Optional.of("camp.limit_posts"), ClientChecks.checkCampPost(101, 64, 100, 0, 0, 5, -64, 320, CAMP, 24), "0 posts allowed");
+        assertEquals(Optional.of("camp.too_far"), ClientChecks.checkCampPost(125, 64, 100, 0, 2, 5, -64, 320, CAMP, 24));
+        assertEquals(Optional.of("camp.too_far"), ClientChecks.checkCampPost(118, 64, 118, 0, 2, 5, -64, 320, CAMP, 24), "diagonal 25.5");
+        assertEquals(Optional.of("shape_far_player"), ClientChecks.checkCampPost(110, 64, 100, 0, 2, 80, -64, 320, CAMP, 24));
+        assertEquals(Optional.of("shape_bounds"), ClientChecks.checkCampPost(110, 400, 100, 0, 2, 5, -64, 320, CAMP, 24));
+    }
+
+    @Test
+    void campResultsMapToTheCampTexts() {
+        assertEquals("message.guardvillagersgarrison.camp.too_far", ClientChecks.langKey("camp.too_far"));
+        assertEquals("message.guardvillagersgarrison.camp.camp_other_dimension", ClientChecks.langKey(ClientChecks.CAMP_OTHER_DIMENSION));
+        assertEquals("message.guardvillagersgarrison.territory.shape_size", ClientChecks.langKey("shape_size"));
+    }
+
+    @Test
+    void campRemovalFindsPostsButNeverTheArea() {
+        Post post = new Post(UUID.randomUUID(), new BlockPos(102, 65, 100), "Camp post 1");
+        Territory camp = territory(List.of(new AreaEntry(UUID.randomUUID(), CircleArea.of(100, 100, 12, 62, 70))), List.of(post), List.of());
+        assertInstanceOf(Removal.OfArea.class, Removal.find(camp, 100, 64, 100), "a territory finds the area");
+        assertNull(Removal.find(camp, 100, 64, 100, false), "the camp area is replaced, never removed");
+        assertEquals(post, ((Removal.OfPost) Removal.find(camp, 102, 64, 100, false)).post());
     }
 }

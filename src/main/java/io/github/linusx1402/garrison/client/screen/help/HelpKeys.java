@@ -1,0 +1,46 @@
+package io.github.linusx1402.garrison.client.screen.help;
+
+import java.util.List;
+import java.util.Map;
+
+/** The help sections' keys in display order (lang: {@code screen.guardvillagersgarrison.board.help.h.<key>}). Plain strings, so tests can read them. */
+public final class HelpKeys {
+    public static final String LANG_PREFIX = "screen.guardvillagersgarrison.board.help.";
+    public static final String RANK = "rank";
+    public static final String SETTLEMENTS = "settlements";
+    public static final String GUARDS = "guards";
+    public static final String GETTING = "getting";
+    public static final String PERSONAL = "personal";
+    public static final String ORDERS = "orders";
+    public static final String ROLES = "roles";
+    public static final String STATES = "states";
+    public static final String TRUST = "trust";
+    public static final String ABOUT = "about";
+
+    /** Every section, in the order both screens show them. */
+    public static final List<String> ORDER = List.of(RANK, SETTLEMENTS, GUARDS, GETTING, PERSONAL, ORDERS, ROLES, STATES, TRUST, ABOUT);
+
+    /**
+     * Help paragraphs that quote a config value, with the default numbers each must not contain literally: the lang text
+     * takes them as %s arguments filled from LiveConfig (see HelpNumbersTest).
+     */
+    public static final Map<String, List<String>> CONFIG_NUMBERS = Map.ofEntries(
+            Map.entry("states.stuck", List.of("5", "2")),
+            Map.entry("states.hold", List.of("5")),
+            Map.entry("states.pulled", List.of("160")),
+            Map.entry("orders.spacing", List.of("64")),
+            Map.entry("settlements.reach", List.of("128", "192")),
+            Map.entry("settlements.place", List.of("96", "192")),
+            Map.entry("settlements.break", List.of("96")),
+            Map.entry("guards.list", List.of("30")),
+            Map.entry("guards.kinds", List.of("512")),
+            Map.entry("guards.who", List.of("6")),
+            Map.entry("getting.caps", List.of("32", "8")),
+            Map.entry("getting.recruit", List.of("150", "8", "4")),
+            Map.entry("getting.convert", List.of("200")),
+            Map.entry("getting.move", List.of("64")),
+            Map.entry("personal.camp", List.of("24", "2")),
+            Map.entry("personal.screen", List.of("8")));
+
+    private HelpKeys() {}
+}

@@ -27,7 +27,7 @@ public final class PreviewScenes {
     static final int REBUILD_TICKS = 10;
     private static final double MOVE_REBUILD = 16;
 
-    private record Territorial(Territory territory, boolean active, long generation, long builtAt, double bx, double bz,
+    private record Territorial(Territory territory, boolean active, boolean camp, long generation, long builtAt, double bx, double bz,
                                Scene full, Scene light, int cells) {}
 
     private record Layer(Object key, long generation, Scene scene) {}
@@ -66,9 +66,15 @@ public final class PreviewScenes {
         territories.keySet().retainAll(eval.held().all().stream().map(Territory::id).toList());
         for (Territory t : eval.held().all()) {
             if (t.id().equals(active.id())) continue;
-            used += add(out, t, false, used, gen, now, px, py, pz);
+            used += add(out, t, false, false, used, gen, now, px, py, pz);
         }
-        add(out, active, true, used, gen, now, px, py, pz);
+        boolean camp = eval.held().drawsCamp();
+        add(out, active, true, camp, used, gen, now, px, py, pz);
+        if (camp) {
+            Scene s = new Scene();
+            PreviewBuilder.campCentre(s, eval.held().camp().centre().pos(), eval.held().campInfo().maxRadius());
+            out.add(s);
+        }
 
         OrdersClient.SelectedPoint selected = OrdersClient.INSTANCE.selectedPoint(active);
         if (selected != null) {
@@ -149,15 +155,15 @@ public final class PreviewScenes {
     }
 
     /** Adds the territory's scene to the frame; returns the cells it spends. */
-    private int add(List<Scene> out, Territory t, boolean active, int used, long gen, long now, double px, double py, double pz) {
+    private int add(List<Scene> out, Territory t, boolean active, boolean camp, int used, long gen, long now, double px, double py, double pz) {
         Territorial e = territories.get(t.id());
-        boolean stale = e == null || e.active != active || !(e.territory == t || e.territory.equals(t));
+        boolean stale = e == null || e.active != active || e.camp != camp || !(e.territory == t || e.territory.equals(t));
         if (!stale && now - e.builtAt >= REBUILD_TICKS
                 && (e.generation != gen || Math.hypot(px - e.bx, pz - e.bz) > MOVE_REBUILD)) {
             stale = true;
         }
         if (stale) {
-            e = build(t, active, gen, now, px, py, pz);
+            e = build(t, active, camp, gen, now, px, py, pz);
             territories.put(t.id(), e);
         }
         if (used + e.cells <= FRAME_CELLS) {
@@ -168,9 +174,9 @@ public final class PreviewScenes {
         return 0;
     }
 
-    private Territorial build(Territory t, boolean active, long gen, long now, double px, double py, double pz) {
-        int line = active ? PreviewBuilder.GREEN : PreviewBuilder.DIM;
-        int fill = active ? PreviewBuilder.GREEN_FILL : PreviewBuilder.DIM_FILL;
+    private Territorial build(Territory t, boolean active, boolean camp, long gen, long now, double px, double py, double pz) {
+        int line = camp ? PreviewBuilder.CAMP : active ? PreviewBuilder.GREEN : PreviewBuilder.DIM;
+        int fill = camp ? PreviewBuilder.CAMP_FILL : active ? PreviewBuilder.GREEN_FILL : PreviewBuilder.DIM_FILL;
         int fx = (int) Math.floor(px);
         int fy = (int) Math.floor(py);
         int fz = (int) Math.floor(pz);
@@ -197,7 +203,7 @@ public final class PreviewScenes {
         }
         PreviewBuilder.postsAndRoutes(full, t, line, fill, px, py, pz);
         if (full != light) PreviewBuilder.postsAndRoutes(light, t, line, fill, px, py, pz);
-        return new Territorial(t, active, gen, now, px, pz, full, light, cells.size());
+        return new Territorial(t, active, camp, gen, now, px, pz, full, light, cells.size());
     }
 
     private Scene candidateScene(Area area, boolean bad, int line, int fill, long gen) {

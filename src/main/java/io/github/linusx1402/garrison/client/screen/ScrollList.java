@@ -15,7 +15,17 @@ import org.jspecify.annotations.Nullable;
  */
 final class ScrollList {
     record Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
-               boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape) {
+               boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape, boolean dim) {
+        Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
+            boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape) {
+            this(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, false);
+        }
+
+        /** A greyed row (every line muted, icon and badge dimmed): a guard that is not loaded. Still selectable. */
+        static Row dimmed(List<Component> lines, List<Component> tooltip, boolean selected, Runnable onSelect) {
+            return new Row(lines, tooltip, null, null, null, selected, onSelect, 0, null, true);
+        }
+
         Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
             boolean selected, Runnable onSelect) {
             this(lines, tooltip, icon, item, badge, selected, onSelect, 0, null);

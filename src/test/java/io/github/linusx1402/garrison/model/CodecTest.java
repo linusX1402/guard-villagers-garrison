@@ -182,6 +182,107 @@ class CodecTest {
         assertEquals(Optional.empty(), loaded.routeId());
     }
 
+    private static final GuardDuty FULL_DUTY = new GuardDuty(GuardRole.POST, Optional.of(A), Optional.of(B),
+            Optional.of(A), Optional.of(B), Optional.of(GlobalPos.of(Level.OVERWORLD, new BlockPos(1, 2, 3))),
+            Optional.of(A), new Membership(Optional.of(B), Optional.of(A), 123_456L, false), GuardDuty.MODEL_VERSION);
+
+    @Test
+    void dutyMembershipAndVersionRoundTrip() {
+        roundTrip(GuardDuty.CODEC, FULL_DUTY);
+        roundTrip(GuardDuty.CODEC, GuardDuty.UNASSIGNED.withMembership(Membership.PENDING_VILLAGE));
+        roundTrip(GuardDuty.CODEC, FULL_DUTY.withModelVersion(GuardDuty.LEGACY));
+        roundTrip(GuardDuty.CODEC, GuardDuty.UNASSIGNED);
+        assertEquals(GuardDuty.MODEL_VERSION, GuardDuty.UNASSIGNED.modelVersion());
+        assertEquals(Membership.NONE, GuardDuty.UNASSIGNED.membership());
+
+        var json = GuardDuty.CODEC.encodeStart(JsonOps.INSTANCE, GuardDuty.UNASSIGNED).getOrThrow().getAsJsonObject();
+        assertEquals(GuardDuty.MODEL_VERSION, json.get("model_version").getAsInt(), "current version is written");
+        var full = GuardDuty.CODEC.encodeStart(JsonOps.INSTANCE, FULL_DUTY).getOrThrow().getAsJsonObject();
+        for (String k : List.of("settlement", "origin", "member_since", "model_version")) {
+            assertTrue(full.has(k), "flat key " + k + " in " + full);
+        }
+        assertFalse(full.has("membership"), "membership is flattened, not nested");
+    }
+
+    @Test
+    void legacyDutyLoadsWithoutMembership() {
+        // A duty as 07a3a3c wrote it: no membership keys, no model_version.
+        var json = new com.google.gson.JsonObject();
+        json.addProperty("role", "area");
+        for (String k : List.of("commander", "leader", "territory_id", "post_id", "route_id")) {
+            json.add(k, net.minecraft.core.UUIDUtil.CODEC.encodeStart(JsonOps.INSTANCE, k.equals("leader") ? B : A).getOrThrow());
+        }
+        GlobalPos home = GlobalPos.of(Level.OVERWORLD, new BlockPos(4, 5, 6));
+        json.add("home", GlobalPos.CODEC.encodeStart(JsonOps.INSTANCE, home).getOrThrow());
+        GuardDuty loaded = GuardDuty.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(Membership.NONE, loaded.membership());
+        assertEquals(GuardDuty.LEGACY, loaded.modelVersion());
+        assertEquals(GuardRole.AREA, loaded.role());
+        assertEquals(Optional.of(A), loaded.commander());
+        assertEquals(Optional.of(B), loaded.leader());
+        assertEquals(Optional.of(A), loaded.territoryId());
+        assertEquals(Optional.of(A), loaded.routeId());
+        assertEquals(Optional.of(home), loaded.home());
+    }
+
+    @Test
+    void malformedNewDutyFieldsFallBack() {
+        var json = GuardDuty.CODEC.encodeStart(JsonOps.INSTANCE, FULL_DUTY).getOrThrow().getAsJsonObject();
+        json.addProperty("member_since", "x");
+        json.addProperty("settlement", 5);
+        json.addProperty("origin", "not-a-uuid");
+        json.addProperty("pending_village", "maybe");
+        json.addProperty("model_version", "a");
+        GuardDuty loaded = GuardDuty.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(FULL_DUTY.role(), loaded.role());
+        assertEquals(FULL_DUTY.commander(), loaded.commander());
+        assertEquals(FULL_DUTY.home(), loaded.home());
+        assertEquals(FULL_DUTY.territoryId(), loaded.territoryId());
+        assertEquals(Membership.NONE, loaded.membership());
+        assertEquals(GuardDuty.LEGACY, loaded.modelVersion());
+
+        var nbt = (net.minecraft.nbt.CompoundTag) GuardDuty.CODEC.encodeStart(NbtOps.INSTANCE, FULL_DUTY).getOrThrow();
+        nbt.putString("member_since", "x");
+        nbt.putInt("settlement", 5);
+        nbt.putString("model_version", "a");
+        GuardDuty fromNbt = GuardDuty.CODEC.parse(NbtOps.INSTANCE, nbt).getOrThrow();
+        assertEquals(FULL_DUTY.commander(), fromNbt.commander());
+        assertEquals(FULL_DUTY.home(), fromNbt.home());
+        assertEquals(Optional.empty(), fromNbt.membership().settlement());
+        assertEquals(0L, fromNbt.membership().memberSince());
+        assertEquals(FULL_DUTY.membership().origin(), fromNbt.membership().origin());
+        assertEquals(GuardDuty.LEGACY, fromNbt.modelVersion());
+    }
+
+    @Test
+    void everyWithKeepsMembershipAndVersion() {
+        GuardDuty d = FULL_DUTY.withModelVersion(7);
+        Membership m = d.membership();
+        List<GuardDuty> changed = List.of(
+                d.withRole(GuardRole.AREA), d.withCommander(Optional.empty()), d.withLeader(Optional.empty()),
+                d.withTerritoryId(Optional.empty()), d.withPostId(Optional.empty()), d.withHome(Optional.empty()),
+                d.withRouteId(Optional.empty()));
+        for (GuardDuty c : changed) {
+            assertEquals(m, c.membership(), c.toString());
+            assertEquals(7, c.modelVersion(), c.toString());
+        }
+        assertEquals(7, d.withMembership(Membership.NONE).modelVersion());
+        assertEquals(Membership.NONE, d.withMembership(Membership.NONE).membership());
+        assertEquals(m, d.withModelVersion(3).membership());
+        assertEquals(3, d.withModelVersion(3).modelVersion());
+        assertEquals(d.commander(), d.owner());
+    }
+
+    @Test
+    void compatConstructorsAreCurrent() {
+        GuardDuty six = new GuardDuty(GuardRole.HOME, Optional.of(A), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+        GuardDuty seven = new GuardDuty(GuardRole.HOME, Optional.of(A), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(B));
+        for (GuardDuty d : List.of(six, seven)) {
+            assertEquals(GuardDuty.MODEL_VERSION, d.modelVersion());
+            assertEquals(Membership.NONE, d.membership());
+        }
+    }
+
     @Test
     void withMethodsDoNotMutate() {
         PlayerStanding s = PlayerStanding.EMPTY.withTrusted(A, true);
@@ -190,5 +291,88 @@ class CodecTest {
         assertFalse(s.withTrusted(A, false).trusts(A));
         assertEquals(Map.of(), PlayerStanding.EMPTY.activity());
         assertEquals(Set.of(), PlayerStanding.EMPTY.trusted());
+    }
+
+    @Test
+    void rosterEntryRoundTrip() {
+        GlobalPos pos = GlobalPos.of(Level.NETHER, new BlockPos(-7, 70, 9));
+        RosterEntry full = new RosterEntry(A, "Bertram", Optional.of(B), Optional.of(A), GuardRole.PATROL,
+                Optional.of(B), pos, 123_456L, 99L, true, true);
+        roundTrip(RosterEntry.CODEC, full);
+        roundTrip(RosterEntry.CODEC, new RosterEntry(B, "", Optional.of(A), Optional.empty(), GuardRole.HOME,
+                Optional.empty(), pos, 0L, 0L, false, false));
+        roundTrip(RosterEntry.LENIENT_LIST, List.of(full));
+        RosterEntry recruited = new RosterEntry(B, "", Optional.of(A), Optional.empty(), GuardRole.STAY,
+                Optional.empty(), pos, 5L, 0L, false, false, Optional.of(A));
+        roundTrip(RosterEntry.CODEC, recruited);
+        assertEquals(Optional.of(A), recruited.withSeen(pos, 9L).origin(), "a new sighting keeps the origin");
+        assertEquals(Optional.of(A), recruited.withoutSettlement().origin(), "leaving a settlement keeps the origin");
+    }
+
+    @Test
+    void rosterEntryWithoutOriginDecodes() {
+        GlobalPos pos = GlobalPos.of(Level.OVERWORLD, new BlockPos(1, 2, 3));
+        var json = new com.google.gson.JsonObject();
+        json.add("guard", net.minecraft.core.UUIDUtil.CODEC.encodeStart(JsonOps.INSTANCE, A).getOrThrow());
+        json.add("last_pos", GlobalPos.CODEC.encodeStart(JsonOps.INSTANCE, pos).getOrThrow());
+        json.add("owner", net.minecraft.core.UUIDUtil.CODEC.encodeStart(JsonOps.INSTANCE, B).getOrThrow());
+        assertEquals(Optional.empty(), RosterEntry.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow().origin(), "saves from before M3b-S2");
+        json.addProperty("origin", "not-a-uuid");
+        RosterEntry broken = RosterEntry.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(Optional.empty(), broken.origin(), "a malformed origin falls back to none");
+        assertEquals(Optional.of(B), broken.owner(), "and the rest is kept");
+    }
+
+    @Test
+    void rosterEntryLenientDecoding() {
+        GlobalPos pos = GlobalPos.of(Level.OVERWORLD, new BlockPos(1, 2, 3));
+        var json = new com.google.gson.JsonObject();
+        json.add("guard", net.minecraft.core.UUIDUtil.CODEC.encodeStart(JsonOps.INSTANCE, A).getOrThrow());
+        json.add("last_pos", GlobalPos.CODEC.encodeStart(JsonOps.INSTANCE, pos).getOrThrow());
+        RosterEntry minimal = RosterEntry.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(new RosterEntry(A, "", Optional.empty(), Optional.empty(), GuardRole.UNASSIGNED, Optional.empty(),
+                pos, 0L, 0L, false, false), minimal);
+
+        // Malformed optional fields fall back one by one; the rest is kept.
+        json.add("owner", net.minecraft.core.UUIDUtil.CODEC.encodeStart(JsonOps.INSTANCE, B).getOrThrow());
+        json.addProperty("name", 5);
+        json.addProperty("settlement", "not-a-uuid");
+        json.addProperty("role", "bogus");
+        json.addProperty("last_seen", "x");
+        json.addProperty("stuck", "maybe");
+        RosterEntry messy = RosterEntry.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(Optional.of(B), messy.owner());
+        assertEquals(GuardRole.UNASSIGNED, messy.role());
+        assertEquals(Optional.empty(), messy.settlement());
+        assertEquals(0L, messy.lastSeen());
+        assertFalse(messy.stuck());
+
+        // Required fields: without them the entry is unreadable, and the list skips it.
+        var noPos = new com.google.gson.JsonObject();
+        noPos.add("guard", json.get("guard"));
+        assertTrue(RosterEntry.CODEC.parse(JsonOps.INSTANCE, noPos).isError());
+        var list = new com.google.gson.JsonArray();
+        list.add(noPos);
+        list.add(new com.google.gson.JsonPrimitive("junk"));
+        list.add(json);
+        assertEquals(List.of(messy), RosterEntry.LENIENT_LIST.parse(JsonOps.INSTANCE, list).getOrThrow());
+    }
+
+    /** M4-S2: the camp roles are saved by name; a roster entry of a camp guard reads back, a newer unknown role falls back. */
+    @Test
+    void campRolesByName() {
+        assertEquals("camp", GuardRole.CAMP.getSerializedName());
+        assertEquals("camp_post", GuardRole.CAMP_POST.getSerializedName());
+        assertEquals(GuardRole.CAMP_POST, GuardRole.CODEC.parse(JsonOps.INSTANCE, new com.google.gson.JsonPrimitive("camp_post")).getOrThrow());
+        assertTrue(GuardRole.CAMP.isCamp() && GuardRole.CAMP_POST.isCamp() && !GuardRole.POST.isCamp() && !GuardRole.AREA.isCamp());
+        // Appended to the enum: the older ordinals (stream codec) are unchanged.
+        assertEquals(5, GuardRole.PATROL.ordinal());
+        assertEquals(6, GuardRole.CAMP.ordinal());
+        GlobalPos pos = GlobalPos.of(Level.NETHER, new BlockPos(1, 2, 3));
+        RosterEntry entry = new RosterEntry(A, "Ana", Optional.of(B), Optional.empty(), GuardRole.CAMP_POST, Optional.empty(),
+                pos, 10L, 0L, false, false);
+        roundTrip(RosterEntry.CODEC, entry);
+        GuardDuty duty = GuardDuty.UNASSIGNED.withRole(GuardRole.CAMP).withCommander(Optional.of(B)).withHome(Optional.of(pos));
+        roundTrip(GuardDuty.CODEC, duty);
     }
 }

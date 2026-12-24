@@ -17,7 +17,8 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import tallestegg.guardvillagers.common.entities.Guard;
 
 /**
- * {@code /garrison release <guards>}: operators free guards from any commander. It adds a child to the
+ * {@code /garrison release <guards>}: operators free guards from their owner by the same rule as the Release card (back to
+ * the village they were recruited from while it exists and has room, else strays; no refund). It adds a child to the
  * {@code garrison} root that the reputation commands also use; Brigadier merges the two registrations.
  */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID)

@@ -4,10 +4,14 @@ import io.github.linusx1402.garrison.client.screen.TerritoryColours;
 import io.github.linusx1402.garrison.client.screen.Theme;
 import io.github.linusx1402.garrison.client.screen.widget.Swatch;
 import io.github.linusx1402.garrison.model.AreaEntry;
+import io.github.linusx1402.garrison.model.BlockedSpot;
+import io.github.linusx1402.garrison.network.TerritoryStatus;
+import java.util.UUID;
 import io.github.linusx1402.garrison.model.CircleArea;
 import io.github.linusx1402.garrison.client.orders.DisplayNames;
 import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Post;
+import io.github.linusx1402.garrison.model.ShapeReach;
 import io.github.linusx1402.garrison.model.RectArea;
 import io.github.linusx1402.garrison.network.TerritoryEntry;
 import java.util.ArrayList;
@@ -63,9 +67,23 @@ public final class TerritoryMapWidget extends AbstractWidget {
     private final List<TerritoryEntry> territories;
     private final int selected;
     private final BlockPos centre;
+    /** The settlement's shape reach in blocks; 0 while unknown (then only the first point of a far route is marked). */
+    private int reach;
+    /** The settlement's name; empty when unknown. */
+    private String settlementName = "";
     private final int size;
-    private final List<Legend> legend;
+    private List<Legend> legend;
     private final MapZoom zoom;
+    // Options for the Personal Guards map (M4-S5); the defaults leave the board's map as it was.
+    private List<Marker> markers = List.of();
+    private java.util.function.Consumer<UUID> markerClick;
+    private boolean showCentre = true;
+    private boolean fitPlayer;
+    private int colourBase;
+    private Component centreTip;
+
+    /** A clickable guard marker: its world column, tooltip lines and whether it is the selected guard. */
+    public record Marker(UUID id, double x, double z, List<Component> tip, boolean selected) {}
 
     private MapProjection projection;
     private MapProjection.View view;
@@ -77,7 +95,7 @@ public final class TerritoryMapWidget extends AbstractWidget {
     private double panZ;
     private boolean dragging;
 
-    private enum Mark { AREAS, POST, PATROL }
+    private enum Mark { AREAS, POST, PATROL, BEYOND }
 
     private record Legend(Mark mark, Component text, int width) {}
 
@@ -99,6 +117,52 @@ public final class TerritoryMapWidget extends AbstractWidget {
     }
 
     /** Height of a map of this side with its legend (the legend wraps inside the map's width). */
+    /** Tells the map the shape reach so it can mark exactly the patrol points beyond it. */
+    public TerritoryMapWidget reach(int blocks) {
+        this.reach = blocks;
+        return this;
+    }
+
+    /** The settlement's name for the narration title ("Map of Hohenbrück") and the centre's tooltip. */
+    public TerritoryMapWidget named(String name) {
+        this.settlementName = name;
+        if (!name.isEmpty()) setMessage(Component.translatable(K + "title_named", name));
+        return this;
+    }
+
+    /** No legend under the map: the widget is just the square. */
+    public TerritoryMapWidget compact() {
+        this.legend = List.of();
+        setHeight(size);
+        return this;
+    }
+
+    /** Guard markers on top of the territories; {@code onClick} gets the id of a marker that was clicked. */
+    public TerritoryMapWidget markers(List<Marker> markers, java.util.function.Consumer<UUID> onClick) {
+        this.markers = markers;
+        this.markerClick = onClick;
+        return this;
+    }
+
+    /** Whether the settlement-centre sprite is drawn at the centre point (the personal map draws it for the camp only). */
+    public TerritoryMapWidget showCentre(boolean show, Component tip) {
+        this.showCentre = show;
+        this.centreTip = tip;
+        return this;
+    }
+
+    /** The zoom fit also takes in the player, so the player stays on the map next to a far camp. */
+    public TerritoryMapWidget fitPlayer() {
+        this.fitPlayer = true;
+        return this;
+    }
+
+    /** Shifts the palette index of the territories (the camp has a colour of its own). */
+    public TerritoryMapWidget colourBase(int base) {
+        this.colourBase = base;
+        return this;
+    }
+
     public static int heightFor(Font font, int size) {
         return size + legendHeight(font, size);
     }
@@ -145,9 +209,12 @@ public final class TerritoryMapWidget extends AbstractWidget {
         if (selected >= 0 && selected < territories.size()) {
             include(box, territories.get(selected));
         } else {
-            box.include(centre.getX(), centre.getZ());
+            if (showCentre) box.include(centre.getX(), centre.getZ());
             for (TerritoryEntry entry : territories) include(box, entry);
         }
+        var player = Minecraft.getInstance().player;
+        if (fitPlayer && player != null) box.include((int) Math.floor(player.getX()), (int) Math.floor(player.getZ()));
+        if (box.isEmpty()) box.include(centre.getX(), centre.getZ());
         return projection.view(box, MARGIN, MIN_SPAN);
     }
 
@@ -177,6 +244,14 @@ public final class TerritoryMapWidget extends AbstractWidget {
 
     @Override
     public void onClick(MouseButtonEvent event, boolean doubleClick) {
+        if (markerClick != null && view != null) {
+            Marker m = markerAt((int) event.x(), (int) event.y());
+            if (m != null) {
+                dragging = false;
+                markerClick.accept(m.id());
+                return;
+            }
+        }
         panX = 0;
         panZ = 0;
         dragging = !doubleClick;
@@ -239,7 +314,10 @@ public final class TerritoryMapWidget extends AbstractWidget {
             if (i != selected) territory(g, i, false);
         }
         if (selected >= 0 && selected < territories.size()) territory(g, selected, true);
-        sprite(g, Theme.MAP_CENTRE, centre.getX() + 0.5, centre.getZ() + 0.5, 7, 1.0F);
+        // Warnings on top of every territory, at full strength: blocked spots and shapes with a stuck guard.
+        for (TerritoryEntry entry : territories) warnings(g, entry);
+        if (showCentre) sprite(g, Theme.MAP_CENTRE, centre.getX() + 0.5, centre.getZ() + 0.5, 7, 1.0F);
+        for (Marker m : markers) marker(g, m);
         var player = Minecraft.getInstance().player;
         if (player != null) {
             int px = screenX(player.getX());
@@ -249,9 +327,28 @@ public final class TerritoryMapWidget extends AbstractWidget {
         }
     }
 
+    /** A 5 px dot with a dark edge (yellow with a frame when selected); a fixed size, whatever the map zoom. */
+    private void marker(GuiGraphicsExtractor g, Marker m) {
+        int x = screenX(m.x());
+        int y = screenZ(m.z());
+        if (x < ix || y < iy || x >= ix + in || y >= iy + in) return;
+        if (m.selected()) ring(g, x, y, 4, 0xFFFFFFFF);
+        g.fill(x - 3, y - 3, x + 4, y + 4, TerritoryColours.OUTLINE);
+        g.fill(x - 2, y - 2, x + 3, y + 3, m.selected() ? 0xFFFFE04A : 0xFF5BD35B);
+    }
+
+    private Marker markerAt(int mx, int my) {
+        if (view == null || in <= 0 || mx < ix || my < iy || mx >= ix + in || my >= iy + in) return null;
+        for (int i = markers.size() - 1; i >= 0; i--) {
+            Marker m = markers.get(i);
+            if (Math.abs(mx - screenX(m.x())) <= HIT + 1 && Math.abs(my - screenZ(m.z())) <= HIT + 1) return m;
+        }
+        return null;
+    }
+
     private void territory(GuiGraphicsExtractor g, int index, boolean top) {
         var t = territories.get(index).territory();
-        int colour = TerritoryColours.of(index);
+        int colour = TerritoryColours.of(index + colourBase);
         int fill = TerritoryColours.withAlpha(colour, top ? FILL_SELECTED : FILL_DIM);
         int dark = top ? TerritoryColours.OUTLINE : TerritoryColours.withAlpha(TerritoryColours.OUTLINE, DARK_DIM);
         int routeDark = top ? TerritoryColours.OUTLINE : TerritoryColours.withAlpha(TerritoryColours.OUTLINE, DIM_ALPHA);
@@ -273,6 +370,112 @@ public final class TerritoryMapWidget extends AbstractWidget {
             for (BlockPos p : r.points()) sprite(g, Theme.MAP_PATROL, p.getX() + 0.5, p.getZ() + 0.5, top ? 5 : 4, alpha);
         }
         for (Post p : t.posts()) sprite(g, Theme.MAP_POST, p.pos().getX() + 0.5, p.pos().getZ() + 0.5, 7, alpha);
+    }
+
+    /**
+     * A red cross on each blocked post or patrol point, and an amber "!" badge on each post, route (at its first
+     * point) or area (at its middle) that has a stuck guard. The tooltip says what they mean.
+     */
+    private void warnings(GuiGraphicsExtractor g, TerritoryEntry entry) {
+        TerritoryStatus status = entry.status();
+        if (status.blocked().isEmpty() && status.stuck().isEmpty() && status.beyondReach().isEmpty()) return;
+        beyond(g, entry);
+        for (BlockedSpot b : status.blocked()) cross(g, screenX(b.pos().getX() + 0.5), screenZ(b.pos().getZ() + 0.5));
+        var t = entry.territory();
+        for (Post p : t.posts()) {
+            if (!status.stuckAt(p.id()).isEmpty()) badge(g, p.pos().getX() + 0.5, p.pos().getZ() + 0.5);
+        }
+        for (PatrolRoute r : t.routes()) {
+            if (!r.points().isEmpty() && !status.stuckAt(r.id()).isEmpty()) badge(g, r.points().getFirst().getX() + 0.5, r.points().getFirst().getZ() + 0.5);
+        }
+        for (AreaEntry a : t.areas()) {
+            if (status.stuckAt(a.id()).isEmpty()) continue;
+            int[] b = a.area().bounds();
+            badge(g, (b[0] + b[3]) / 2.0 + 0.5, (b[2] + b[5]) / 2.0 + 0.5);
+        }
+    }
+
+    /** An amber frame around each post, patrol point or area middle beyond the settlement's reach: they still work, but cannot be extended. */
+    private void beyond(GuiGraphicsExtractor g, TerritoryEntry entry) {
+        TerritoryStatus status = entry.status();
+        if (status.beyondReach().isEmpty()) return;
+        var t = entry.territory();
+        for (Post p : t.posts()) {
+            if (status.isBeyondReach(p.id())) frame(g, screenX(p.pos().getX() + 0.5), screenZ(p.pos().getZ() + 0.5));
+        }
+        for (PatrolRoute r : t.routes()) {
+            if (!status.isBeyondReach(r.id())) continue;
+            boolean any = false;
+            for (BlockPos pt : r.points()) {
+                if (reach > 0 && ShapeReach.distance(pt, centre) <= reach) continue;
+                frame(g, screenX(pt.getX() + 0.5), screenZ(pt.getZ() + 0.5));
+                any = true;
+                if (reach <= 0) break;
+            }
+            if (!any && !r.points().isEmpty()) frame(g, screenX(r.points().getFirst().getX() + 0.5), screenZ(r.points().getFirst().getZ() + 0.5));
+        }
+        for (AreaEntry a : t.areas()) {
+            if (!status.isBeyondReach(a.id())) continue;
+            int[] b = a.area().bounds();
+            // The whole area gets the amber outline (clipped to the map), so a far area shows even when its middle is off the map.
+            int x0 = screenX(b[0]);
+            int z0 = screenZ(b[2]);
+            int x1 = screenX(b[3] + 1.0);
+            int z1 = screenZ(b[5] + 1.0);
+            g.fill(x0 - 1, z0 - 1, x1 + 1, z0 + 2, TerritoryColours.OUTLINE);
+            g.fill(x0 - 1, z1 - 2, x1 + 1, z1 + 1, TerritoryColours.OUTLINE);
+            g.fill(x0 - 1, z0 - 1, x0 + 2, z1 + 1, TerritoryColours.OUTLINE);
+            g.fill(x1 - 2, z0 - 1, x1 + 1, z1 + 1, TerritoryColours.OUTLINE);
+            g.fill(x0, z0, x1, z0 + 1, Theme.BEYOND_REACH);
+            g.fill(x0, z1 - 1, x1, z1, Theme.BEYOND_REACH);
+            g.fill(x0, z0, x0 + 1, z1, Theme.BEYOND_REACH);
+            g.fill(x1 - 1, z0, x1, z1, Theme.BEYOND_REACH);
+            frame(g, screenX((b[0] + b[3]) / 2.0 + 0.5), screenZ((b[2] + b[5]) / 2.0 + 0.5));
+        }
+    }
+
+    /** An 11 x 11 px amber square outline, 2 px thick with a dark edge: a fixed size, whatever the map zoom. */
+    private static void frame(GuiGraphicsExtractor g, int cx, int cy) {
+        int r = 5;
+        ring(g, cx, cy, r + 1, TerritoryColours.OUTLINE);
+        ring(g, cx, cy, r, Theme.BEYOND_REACH);
+        ring(g, cx, cy, r - 1, Theme.BEYOND_REACH);
+        ring(g, cx, cy, r - 2, TerritoryColours.OUTLINE);
+    }
+
+    /** A 1 px square outline at distance {@code r} from the centre. */
+    private static void ring(GuiGraphicsExtractor g, int cx, int cy, int r, int colour) {
+        g.fill(cx - r, cy - r, cx + r + 1, cy - r + 1, colour);
+        g.fill(cx - r, cy + r, cx + r + 1, cy + r + 1, colour);
+        g.fill(cx - r, cy - r + 1, cx - r + 1, cy + r, colour);
+        g.fill(cx + r, cy - r + 1, cx + r + 1, cy + r, colour);
+    }
+
+    /** The cross reaches this far from its centre, in GUI px: a fixed size, whatever the map zoom. */
+    private static final int CROSS_RADIUS = 3;
+
+    /** A 7 px red cross, 2 px thick, with a dark edge, centred on the spot. */
+    private static void cross(GuiGraphicsExtractor g, int cx, int cy) {
+        for (int i = -CROSS_RADIUS; i <= CROSS_RADIUS; i++) {
+            g.fill(cx + i - 1, cy + i - 1, cx + i + 3, cy + i + 3, TerritoryColours.OUTLINE);
+            g.fill(cx + i - 1, cy - i - 1, cx + i + 3, cy - i + 3, TerritoryColours.OUTLINE);
+        }
+        for (int i = -CROSS_RADIUS; i <= CROSS_RADIUS; i++) {
+            g.fill(cx + i, cy + i, cx + i + 2, cy + i + 2, Theme.NEGATIVE);
+            g.fill(cx + i, cy - i, cx + i + 2, cy - i + 2, Theme.NEGATIVE);
+        }
+    }
+
+    /** An amber badge (9 x 13 px) with a bold "!" just above and right of the spot, so the marker under it stays visible. */
+    private void badge(GuiGraphicsExtractor g, double worldX, double worldZ) {
+        int x = screenX(worldX) + 2;
+        int y = screenZ(worldZ) - 14;
+        g.fill(x, y, x + 9, y + 13, TerritoryColours.OUTLINE);
+        g.fill(x + 1, y + 1, x + 8, y + 12, 0xFFE8A33A);
+        Component mark = Component.literal("!");
+        int tx = x + 4 - (font.width(mark) + 1) / 2;
+        g.text(font, mark, tx, y + 3, TerritoryColours.OUTLINE, false);
+        g.text(font, mark, tx + 1, y + 3, TerritoryColours.OUTLINE, false);
     }
 
     private void segment(boolean[] core, boolean[] edge, BlockPos a, BlockPos b, boolean top) {
@@ -420,26 +623,33 @@ public final class TerritoryMapWidget extends AbstractWidget {
 
     /** What is under the mouse: centre, post, patrol point, area (the selected territory first), else nothing. */
     private List<Component> hit(int mx, int my) {
-        if (Math.abs(mx - screenX(centre.getX() + 0.5)) <= 4 && Math.abs(my - screenZ(centre.getZ() + 0.5)) <= 4) {
-            return List.of(Component.translatable(K + "tip.centre"));
+        Marker marker = markerAt(mx, my);
+        if (marker != null) return marker.tip();
+        if (showCentre && Math.abs(mx - screenX(centre.getX() + 0.5)) <= 4 && Math.abs(my - screenZ(centre.getZ() + 0.5)) <= 4) {
+            if (centreTip != null) return List.of(centreTip);
+            return List.of(settlementName.isEmpty() ? Component.translatable(K + "tip.centre") : Component.translatable(K + "tip.centre_named", settlementName));
         }
         List<Integer> order = new ArrayList<>();
         if (selected >= 0 && selected < territories.size()) order.add(selected);
         for (int i = 0; i < territories.size(); i++) if (i != selected) order.add(i);
         for (int i : order) {
             var t = territories.get(i).territory();
+            TerritoryStatus status = territories.get(i).status();
             Component name = Component.literal(t.name());
             for (int n = 0; n < t.posts().size(); n++) {
                 Post p = t.posts().get(n);
                 if (near(mx, my, p.pos())) {
-                    return List.of(name, Component.translatable(K + "tip.post", DisplayNames.post(p.name(), n), p.pos().getX(), p.pos().getY(), p.pos().getZ()));
+                    return withWarnings(List.of(name, Component.translatable(K + "tip.post", DisplayNames.post(p.name(), n), p.pos().getX(), p.pos().getY(), p.pos().getZ())),
+                            status.blockedAt(p.id(), BlockedSpot.POST), status.stuckAt(p.id()), beyondLine(status, p.id()));
                 }
             }
             for (int n = 0; n < t.routes().size(); n++) {
                 PatrolRoute r = t.routes().get(n);
                 for (int k = 0; k < r.points().size(); k++) {
                     if (near(mx, my, r.points().get(k))) {
-                        return List.of(name, Component.translatable(K + "tip.patrol", DisplayNames.route(r.name(), n), k + 1, r.points().size()));
+                        return withWarnings(List.of(name, Component.translatable(K + "tip.patrol", DisplayNames.route(r.name(), n), k + 1, r.points().size())),
+                                status.blockedAt(r.id(), k), status.stuckAt(r.id()),
+                                reach > 0 && ShapeReach.distance(r.points().get(k), centre) <= reach ? null : beyondLine(status, r.id()));
                     }
                 }
             }
@@ -455,10 +665,37 @@ public final class TerritoryMapWidget extends AbstractWidget {
                     case RectArea r -> Component.translatable(K + "tip.rect", r.sizeX(), r.sizeY(), r.sizeZ());
                     case CircleArea c -> Component.translatable(K + "tip.circle", c.radius(), c.maxY() - c.minY() + 1);
                 };
-                return List.of(Component.literal(t.name()), Component.literal(DisplayNames.area(entry.name(), n)), what);
+                return withWarnings(List.of(Component.literal(t.name()), Component.literal(DisplayNames.area(entry.name(), n)), what),
+                        null, territories.get(i).status().stuckAt(entry.id()), beyondLine(territories.get(i).status(), entry.id()));
             }
         }
         return null;
+    }
+
+    /** Most stuck guard names listed in one tooltip line; the rest are counted. */
+    private static final int STUCK_NAMES = 3;
+
+    /** Adds "Blocked: no floor" and "Stuck: Bob, Ann" lines to a tooltip when they apply. */
+    private List<Component> withWarnings(List<Component> lines, BlockedSpot blocked, List<String> stuck, Component beyond) {
+        if (blocked == null && stuck.isEmpty() && beyond == null) return lines;
+        List<Component> out = new ArrayList<>(lines);
+        if (blocked != null) {
+            String key = "no_headroom".equals(blocked.reason()) ? K + "tip.blocked_no_headroom" : K + "tip.blocked_no_floor";
+            out.add(Component.translatable(key).withColor(0xFFFF6E5E));
+        }
+        if (!stuck.isEmpty()) {
+            String names = String.join(", ", stuck.subList(0, Math.min(STUCK_NAMES, stuck.size())));
+            Component line = stuck.size() <= STUCK_NAMES ? Component.translatable(K + "tip.stuck", names)
+                    : Component.translatable(K + "tip.stuck_more", names, stuck.size() - STUCK_NAMES);
+            out.add(line.copy().withColor(0xFFFFB347));
+        }
+        if (beyond != null) out.add(beyond);
+        return out;
+    }
+
+    /** "Beyond the settlement's reach (128 blocks)" for a shape in the status's beyond list, else null. */
+    private Component beyondLine(TerritoryStatus status, java.util.UUID shape) {
+        return status.isBeyondReach(shape) ? Component.translatable(K + "tip.beyond", reach).copy().withColor(0xFFFFB347) : null;
     }
 
     private boolean near(int mx, int my, BlockPos p) {
@@ -477,6 +714,8 @@ public final class TerritoryMapWidget extends AbstractWidget {
         items.add(new Legend(Mark.AREAS, areas, Swatch.SIZE + 3 + font.width(areas)));
         items.add(new Legend(Mark.POST, post, Swatch.SIZE + 3 + font.width(post)));
         items.add(new Legend(Mark.PATROL, patrol, PATROL_SAMPLE + 3 + font.width(patrol)));
+        Component beyond = Component.translatable(K + "legend.beyond");
+        items.add(new Legend(Mark.BEYOND, beyond, Swatch.SIZE + 3 + font.width(beyond)));
         return items;
     }
 
@@ -495,7 +734,7 @@ public final class TerritoryMapWidget extends AbstractWidget {
     }
 
     private void legend(GuiGraphicsExtractor g, int top) {
-        int colour = TerritoryColours.of(Math.max(0, selected));
+        int colour = TerritoryColours.of(Math.max(0, selected) + colourBase);
         int x = 0;
         int y = top;
         for (Legend item : legend) {
@@ -512,6 +751,16 @@ public final class TerritoryMapWidget extends AbstractWidget {
                 }
                 case POST -> {
                     Swatch.draw(g, Swatch.Shape.FLAG, left, y, colour);
+                    textX = left + Swatch.SIZE + 3;
+                }
+                case BEYOND -> {
+                    // The map's amber frame, scaled to the swatch.
+                    int cx = left + Swatch.SIZE / 2;
+                    int cy = y + Swatch.SIZE / 2;
+                    ring(g, cx, cy, 4, TerritoryColours.OUTLINE);
+                    ring(g, cx, cy, 3, Theme.BEYOND_REACH);
+                    ring(g, cx, cy, 2, Theme.BEYOND_REACH);
+                    ring(g, cx, cy, 1, TerritoryColours.OUTLINE);
                     textX = left + Swatch.SIZE + 3;
                 }
                 default -> {

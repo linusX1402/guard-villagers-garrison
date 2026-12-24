@@ -1,0 +1,129 @@
+package io.github.linusx1402.garrison.client.screen.help;
+
+import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.config.LiveConfig;
+import io.github.linusx1402.garrison.reputation.RankProgress;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * What some sections need from the screen that shows them. The rank figures come from the player's own progress when
+ * the screen has it (the board's snapshot), otherwise from the live config. Every other number a help text quotes is read
+ * from the live (synced) config here, never written into the lang file.
+ */
+public record HelpContext(@Nullable RankProgress rank) {
+    public static final HelpContext EMPTY = new HelpContext(null);
+
+    /** Reputation needed for the commander rank, as shown. */
+    public String threshold() {
+        return rank != null ? io.github.linusx1402.garrison.client.screen.Ui.whole(rank.threshold()) : LiveConfig.number(GarrisonConfig.REPUTATION_THRESHOLD);
+    }
+
+    public int requiredKills() {
+        return rank != null ? rank.requiredKills() : LiveConfig.get(GarrisonConfig.KILLS_FOR_SERVICE);
+    }
+
+    /** Failed tries after which a guard counts as stuck. */
+    public String stuckAfter() {
+        return LiveConfig.number(GarrisonConfig.STUCK_AFTER_FAILURES);
+    }
+
+    /** Minutes between two tries of a stuck guard. */
+    public String stuckRetryMinutes() {
+        return LiveConfig.minutes(GarrisonConfig.STUCK_RETRY_TICKS);
+    }
+
+    /** Minutes a following guard waits for a leader who is gone. */
+    public String holdMinutes() {
+        return LiveConfig.minutes(GarrisonConfig.FOLLOW_HOLD_TIMEOUT_TICKS);
+    }
+
+    /** Blocks from its duty beyond which a guard pulled away settles where it is. */
+    public String returnDistance() {
+        return LiveConfig.number(GarrisonConfig.MAX_RETURN_DISTANCE);
+    }
+
+    /** Largest gap in blocks between two neighbouring route points. */
+    public String patrolSpacing() {
+        return LiveConfig.number(GarrisonConfig.MAX_PATROL_SPACING);
+    }
+
+    /** Blocks from a village's centre within which its territory shapes must lie. */
+    public String villageReach() {
+        return Integer.toString(LiveConfig.get(GarrisonConfig.SETTLEMENT_RADIUS) + LiveConfig.get(GarrisonConfig.VILLAGE_SHAPE_MARGIN));
+    }
+
+    /** Blocks from the centre within which shapes of a board settlement must lie. */
+    public String boardReach() {
+        return LiveConfig.number(GarrisonConfig.BOARD_SHAPE_REACH);
+    }
+
+    /** The settlement radius: a board this close to a settlement centre joins it by itself, and a re-placed board reconnects within it. */
+    public String promptNear() {
+        return LiveConfig.number(GarrisonConfig.SETTLEMENT_RADIUS);
+    }
+
+    /** Twice the settlement radius: the outer edge of the ring in which a new board asks to join or found. */
+    public String promptFar() {
+        return Integer.toString(2 * LiveConfig.get(GarrisonConfig.SETTLEMENT_RADIUS));
+    }
+
+    /** In-game days a roster guard may go unseen before it is forgotten. */
+    public String rosterStaleDays() {
+        return LiveConfig.number(GarrisonConfig.ROSTER_STALE_DAYS);
+    }
+
+    /** Most guards a settlement holds. */
+    public String settlementGuardCap() {
+        return LiveConfig.number(GarrisonConfig.SETTLEMENT_GUARD_CAP);
+    }
+
+    /** Most personal guards a player keeps. */
+    public String personalGuardCap() {
+        return LiveConfig.number(GarrisonConfig.PERSONAL_GUARD_CAP);
+    }
+
+    /** Reputation needed to recruit a village guard. */
+    public String recruitMinReputation() {
+        return LiveConfig.number(GarrisonConfig.RECRUIT_MIN_REPUTATION);
+    }
+
+    /** Emeralds the first guard recruited from a settlement costs. */
+    public String recruitBaseCost() {
+        return LiveConfig.number(GarrisonConfig.RECRUIT_BASE_COST);
+    }
+
+    /** Extra emeralds per guard already recruited from the same settlement. */
+    public String recruitCostStep() {
+        return LiveConfig.number(GarrisonConfig.RECRUIT_COST_STEP);
+    }
+
+    /** Emeralds a stray costs (flat). */
+    public String strayRecruitCost() {
+        return LiveConfig.number(GarrisonConfig.STRAY_RECRUIT_COST);
+    }
+
+    /** Blocks from a village centre within which a stray drifts toward it. */
+    public String strayVillageRange() {
+        return LiveConfig.number(GarrisonConfig.STRAY_VILLAGE_RANGE);
+    }
+
+    /** Reputation needed to turn a villager into a guard. */
+    public String convertMinReputation() {
+        return LiveConfig.number(GarrisonConfig.CONVERT_MIN_REPUTATION);
+    }
+
+    /** Blocks from the camp centre within which its area and posts must lie. */
+    public String campMaxRadius() {
+        return LiveConfig.number(GarrisonConfig.CAMP_MAX_RADIUS);
+    }
+
+    /** Most posts a camp has. */
+    public String campMaxPosts() {
+        return LiveConfig.number(GarrisonConfig.CAMP_MAX_POSTS);
+    }
+
+    /** Whether villages are registered automatically. */
+    public boolean autoDetectVillages() {
+        return LiveConfig.get(GarrisonConfig.AUTO_DETECT_VILLAGES);
+    }
+}

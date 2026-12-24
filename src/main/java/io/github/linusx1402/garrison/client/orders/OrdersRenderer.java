@@ -54,9 +54,13 @@ public final class OrdersRenderer {
      * and routes (first point), within range of the player.
      */
     static List<Label> labels(Territory territory, double px, double py, double pz) {
+        return labels(territory, true, px, py, pz);
+    }
+
+    static List<Label> labels(Territory territory, boolean areaLabels, double px, double py, double pz) {
         List<Label> out = new ArrayList<>();
         double max = LABEL_RANGE * LABEL_RANGE;
-        for (int i = 0; i < territory.areas().size(); i++) {
+        for (int i = 0; areaLabels && i < territory.areas().size(); i++) {
             AreaEntry area = territory.areas().get(i);
             int[] b = area.area().bounds();
             double y = Math.max(b[1], Math.min(b[4], Math.floor(py))) + AREA_LABEL_Y;
@@ -96,7 +100,8 @@ public final class OrdersRenderer {
         Vec3 at = mc.player.position();
         List<Scene> scenes = PreviewScenes.INSTANCE.frame(eval, OrdersClient.INSTANCE.state, mc.level.getGameTime(), at.x, at.y, at.z);
         if (!scenes.isEmpty()) event.getRenderState().setRenderData(SCENE, scenes);
-        List<Label> labels = labels(eval.held().active(), at.x, at.y, at.z);
+        // A camp's one area cannot be renamed, so it gets no "Area 1" label; its posts keep theirs.
+        List<Label> labels = labels(eval.held().active(), !eval.held().drawsCamp(), at.x, at.y, at.z);
         if (!labels.isEmpty()) event.getRenderState().setRenderData(LABELS, labels);
     }
 

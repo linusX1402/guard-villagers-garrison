@@ -13,24 +13,45 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 
 /**
- * S2C, to ranked players holding an orders scroll: the active territory and the territories of its settlement (the active
- * one included) for drawing. Empty means "nothing to draw": no orders, no rank, no active territory here.
+ * S2C, to players holding an orders scroll: the active territory and the territories of its settlement (the active
+ * one included) for drawing (ranked players only), and the holder's own camp ({@link CampInfo}, no rank needed). Empty
+ * means "nothing to draw": no orders, no rank and no camp, no active territory here.
  */
-public record OrdersTerritoryPayload(Optional<UUID> active, List<Territory> territories) implements CustomPacketPayload {
-    public static final OrdersTerritoryPayload EMPTY = new OrdersTerritoryPayload(Optional.empty(), List.of());
+public record OrdersTerritoryPayload(Optional<UUID> active, List<Territory> territories, Optional<OrdersFrame> frame, CampInfo camp)
+        implements CustomPacketPayload {
+    public static final OrdersTerritoryPayload EMPTY = new OrdersTerritoryPayload(Optional.empty(), List.of(), Optional.empty(), CampInfo.NONE);
 
     public static final Type<OrdersTerritoryPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "orders_territory"));
     public static final StreamCodec<ByteBuf, OrdersTerritoryPayload> STREAM_CODEC = StreamCodec.composite(
             ActionCodecs.OPTIONAL_UUID, OrdersTerritoryPayload::active,
             Territory.STREAM_CODEC.apply(ByteBufCodecs.list(Limits.TERRITORIES_PER_SETTLEMENT)), OrdersTerritoryPayload::territories,
+            ByteBufCodecs.optional(OrdersFrame.STREAM_CODEC), OrdersTerritoryPayload::frame,
+            CampInfo.STREAM_CODEC, OrdersTerritoryPayload::camp,
             OrdersTerritoryPayload::new);
+
+    public OrdersTerritoryPayload(Optional<UUID> active, List<Territory> territories) {
+        this(active, territories, Optional.empty());
+    }
+
+    public OrdersTerritoryPayload(Optional<UUID> active, List<Territory> territories, Optional<OrdersFrame> frame) {
+        this(active, territories, frame, CampInfo.NONE);
+    }
 
     public OrdersTerritoryPayload {
         territories = List.copyOf(territories);
     }
 
+    /** Only the camp part, for a holder whose scroll draws no territory. */
+    public static OrdersTerritoryPayload campOnly(CampInfo camp) {
+        return new OrdersTerritoryPayload(Optional.empty(), List.of(), Optional.empty(), camp);
+    }
+
+    public OrdersTerritoryPayload withCamp(CampInfo camp) {
+        return new OrdersTerritoryPayload(active, territories, frame, camp);
+    }
+
     public boolean isEmpty() {
-        return active.isEmpty() && territories.isEmpty();
+        return active.isEmpty() && territories.isEmpty() && camp.camp().isEmpty();
     }
 
     @Override

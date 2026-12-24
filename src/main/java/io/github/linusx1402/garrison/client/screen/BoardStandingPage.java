@@ -49,7 +49,7 @@ final class BoardStandingPage {
         // The empty activity list already says how to earn reputation; do not repeat it.
         if (!c.snap().recent().isEmpty()) y = Ui.text(host, cx, y + 2, cw, Component.translatable(K + "ladder.how"), Theme.MUTED);
         Ui.buttons(host, cx, y, cw, List.of(new Ui.Btn(Component.translatable(K + "ladder.guide"), b -> {
-            c.helpOpen.add(BoardHelpPage.RANK);
+            c.helpState.open(io.github.linusx1402.garrison.client.screen.help.HelpKeys.RANK);
             c.open(BoardScreen.Page.HELP);
         })));
     }

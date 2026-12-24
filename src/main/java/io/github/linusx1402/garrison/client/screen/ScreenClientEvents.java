@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.client.screen;
 
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.network.ActionResultPayload;
+import io.github.linusx1402.garrison.network.BoardPromptPayload;
 import io.github.linusx1402.garrison.network.BoardViewPayload;
 import io.github.linusx1402.garrison.network.ClientHooks;
 import io.github.linusx1402.garrison.network.ClientListener;
@@ -36,6 +37,17 @@ public final class ScreenClientEvents {
         }
 
         @Override
+        public void onBoardClosed(io.github.linusx1402.garrison.network.BoardClosedPayload closed) {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.gui.screen() instanceof BoardScreen board && board.boardPos().equals(closed.board())) board.onClose();
+        }
+
+        @Override
+        public void onBoardPrompt(BoardPromptPayload prompt) {
+            Minecraft.getInstance().gui.setScreen(new BoardPromptScreen(prompt));
+        }
+
+        @Override
         public void onGuardOrdersView(GuardOrdersViewPayload view, boolean open) {
             Minecraft mc = Minecraft.getInstance();
             Screen current = mc.gui.screen();
@@ -44,6 +56,11 @@ public final class ScreenClientEvents {
             } else if (current instanceof GuardOrdersScreen orders && orders.guardId() == view.snapshot().guard().entityId()) {
                 orders.refresh(view);
             }
+        }
+
+        @Override
+        public void onPersonalView(io.github.linusx1402.garrison.network.PersonalViewPayload view) {
+            PersonalClient.onView(view);
         }
 
         @Override

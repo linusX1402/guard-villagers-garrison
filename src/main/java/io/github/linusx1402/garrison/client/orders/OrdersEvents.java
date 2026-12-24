@@ -29,6 +29,7 @@ public final class OrdersEvents {
         event.registerCategory(OrdersClient.CATEGORY);
         event.register(OrdersClient.HEIGHT_KEY);
         event.register(OrdersClient.RENAME_KEY);
+        event.register(io.github.linusx1402.garrison.client.screen.PersonalClient.OPEN_KEY);
     }
 
     @SubscribeEvent
@@ -39,6 +40,7 @@ public final class OrdersEvents {
     @SubscribeEvent
     static void onTick(ClientTickEvent.Post event) {
         OrdersClient.INSTANCE.onClientTick();
+        io.github.linusx1402.garrison.client.screen.PersonalClient.onClientTick();
         while (OrdersClient.RENAME_KEY.consumeClick()) OrdersClient.INSTANCE.onRenameKey();
         scanTick();
     }

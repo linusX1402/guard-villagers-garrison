@@ -1,0 +1,116 @@
+package io.github.linusx1402.garrison.config;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.electronwill.nightconfig.core.CommentedConfig;
+import com.electronwill.nightconfig.core.file.FileNotFoundAction;
+import com.electronwill.nightconfig.toml.TomlFormat;
+import io.github.linusx1402.garrison.GarrisonConfig;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class ConfigMigrationTest {
+    private static final Map<String, ConfigMigration.Entry> ENTRIES = ConfigMigration.entriesOf(GarrisonConfig.SPEC);
+
+    private static Map<String, Object> map(Object... kv) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        for (int i = 0; i < kv.length; i += 2) m.put((String) kv[i], kv[i + 1]);
+        return m;
+    }
+
+    @Test
+    void entriesCoverTheSpec() {
+        assertEquals(100.0, ENTRIES.get("reputation.threshold").def());
+        assertEquals(1.0, ENTRIES.get("reputation.threshold").min());
+        assertEquals(5, ENTRIES.get("duty.stuckAfterFailures").def());
+    }
+
+    @Test
+    void valuesThatDifferFromTheDefaultAreCarriedOver() {
+        var r = ConfigMigration.plan(map("reputation.threshold", 150.0, "distances.homeRadius", 48,
+                "reputation.min", -200.0), Map.of(), ENTRIES);
+        assertEquals(map("reputation.threshold", 150.0, "distances.homeRadius", 48), r.toSet());
+    }
+
+    @Test
+    void numbersAreConvertedToTheSpecType() {
+        // TOML writes 150 for a double set to a whole number, and integers may come back as Long
+        var r = ConfigMigration.plan(map("reputation.threshold", 150, "distances.homeRadius", 48L), Map.of(), ENTRIES);
+        assertEquals(map("reputation.threshold", 150.0, "distances.homeRadius", 48), r.toSet());
+    }
+
+    @Test
+    void unknownKeysAreDropped() {
+        var r = ConfigMigration.plan(map("distances.oldRadius", 10, "gone.section.value", true,
+                "distances.homeRadius", 40), Map.of(), ENTRIES);
+        assertEquals(map("distances.homeRadius", 40), r.toSet());
+        assertEquals(List.of("distances.oldRadius", "gone.section.value"), r.dropped());
+    }
+
+    @Test
+    void outOfRangeValuesAreClamped() {
+        var r = ConfigMigration.plan(map("distances.homeRadius", 1000, "reputation.min", 50.0), Map.of(), ENTRIES);
+        assertEquals(128, r.toSet().get("distances.homeRadius"));
+        assertEquals(0.0, r.toSet().get("reputation.min"));
+        assertEquals(List.of("distances.homeRadius", "reputation.min"), r.clamped());
+    }
+
+    @Test
+    void wrongTypesAreSkipped() {
+        var r = ConfigMigration.plan(map("distances.homeRadius", "forty", "chase.post", 7.5), Map.of(), ENTRIES);
+        assertTrue(r.toSet().isEmpty());
+        assertEquals(List.of("distances.homeRadius", "chase.post"), r.skipped());
+    }
+
+    @Test
+    void valuesAlreadySetInTheNewFileAreKept() {
+        var r = ConfigMigration.plan(map("distances.homeRadius", 40, "chase.post", 12),
+                map("distances.homeRadius", 50, "chase.post", 8), ENTRIES);
+        assertEquals(map("chase.post", 12), r.toSet());
+        assertEquals(List.of("distances.homeRadius"), r.kept());
+    }
+
+    @Test
+    void secondRunDoesNothing(@TempDir Path dir) throws Exception {
+        Files.writeString(dir.resolve("old-local.toml"), """
+                [reputation]
+                threshold = 150.0
+                min = -200.0
+                [distances]
+                homeRadius = 500
+                [removed]
+                thing = 3
+                """);
+        Optional<ConfigMigration.Result> first = ConfigMigrationFiles.migrate(dir, "old-local.toml", "new-synced.toml", ENTRIES);
+        assertTrue(first.isPresent());
+        assertEquals(map("reputation.threshold", 150.0, "distances.homeRadius", 128), first.get().toSet());
+        assertEquals(List.of("removed.thing"), first.get().dropped());
+        assertFalse(Files.exists(dir.resolve("old-local.toml")));
+        assertTrue(Files.exists(dir.resolve("old-local.toml" + ConfigMigrationFiles.MIGRATED_SUFFIX)));
+
+        CommentedConfig written = TomlFormat.instance().createParser().parse(dir.resolve("new-synced.toml"), FileNotFoundAction.THROW_ERROR);
+        assertEquals(150.0, ((Number) written.get("reputation.threshold")).doubleValue());
+        assertEquals(128, ((Number) written.get("distances.homeRadius")).intValue());
+
+        String before = Files.readString(dir.resolve("new-synced.toml"));
+        assertTrue(ConfigMigrationFiles.migrate(dir, "old-local.toml", "new-synced.toml", ENTRIES).isEmpty());
+        assertEquals(before, Files.readString(dir.resolve("new-synced.toml")));
+    }
+
+    @Test
+    void secondPlanOverItsOwnResultSetsNothing() {
+        Map<String, Object> old = map("reputation.threshold", 150.0, "distances.homeRadius", 48);
+        var first = ConfigMigration.plan(old, Map.of(), ENTRIES);
+        var second = ConfigMigration.plan(old, first.toSet(), ENTRIES);
+        assertTrue(second.isEmpty());
+        assertTrue(second.kept().isEmpty());
+    }
+}
