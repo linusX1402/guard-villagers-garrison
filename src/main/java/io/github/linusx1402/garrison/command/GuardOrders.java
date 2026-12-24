@@ -168,6 +168,15 @@ public final class GuardOrders {
      * members and strays are refused ({@code camp.not_personal}).
      */
     public static Result assignCamp(ServerPlayer player, Guard guard, Optional<UUID> postId) {
+        return assignCamp(player, guard, postId, false);
+    }
+
+    /** P3: puts a personal guard on its owner's camp route; the same checks as {@link #assignCamp}, role CAMP_ROUTE. */
+    public static Result assignCampRoute(ServerPlayer player, Guard guard) {
+        return assignCamp(player, guard, Optional.empty(), true);
+    }
+
+    private static Result assignCamp(ServerPlayer player, Guard guard, Optional<UUID> postId, boolean onRoute) {
         if (!loaded(guard)) return Result.refuse("unavailable");
         GarrisonData data = GarrisonData.get(player.level().getServer());
         GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
@@ -177,6 +186,12 @@ public final class GuardOrders {
         Optional<io.github.linusx1402.garrison.model.Camp> camp = before.owner().flatMap(data::camp);
         if (camp.isEmpty()) return campRefusal("no_camp_for_guard");
         if (postId.isPresent() && camp.get().post(postId.get()).isEmpty()) return campRefusal("unknown_post");
+        Optional<UUID> routeId = Optional.empty();
+        if (onRoute) {
+            if (camp.get().routes().isEmpty()) return campRefusal("no_route");
+            if (camp.get().routes().get(0).points().size() < 2) return Result.refuse("route_too_short");
+            routeId = Optional.of(camp.get().routes().get(0).id());
+        }
         // A guard that already holds this post may be ordered to it again, also on a post an older world doubled.
         boolean ownPost = postId.isPresent() && before.role() == GuardRole.CAMP_POST && before.postId().equals(postId);
         if (postId.isPresent() && !ownPost) {
@@ -184,14 +199,15 @@ public final class GuardOrders {
             Optional<UUID> holder = PostHolders.ofCamp(server, before.owner().get(), postId.get(), guard.getUUID());
             if (holder.isPresent()) return postTaken(server, holder.get());
         }
-        GuardRole role = postId.isPresent() ? GuardRole.CAMP_POST : GuardRole.CAMP;
+        GuardRole role = onRoute ? GuardRole.CAMP_ROUTE : postId.isPresent() ? GuardRole.CAMP_POST : GuardRole.CAMP;
         GlobalPos centre = camp.get().centre();
         GlobalPos home = before.role().isCamp()
                 ? CampHome.pick(before.home(), centre, GarrisonConfig.MAX_RETURN_DISTANCE.get()) : centre;
+        Optional<UUID> route = routeId;
         DutyState.of(guard).orderGiven();
         endFollowing(guard);
         update(guard, d -> d.withRole(role).withPostId(postId).withTerritoryId(Optional.empty())
-                .withRouteId(Optional.empty()).withLeader(Optional.empty()).withHome(Optional.of(home)));
+                .withRouteId(route).withLeader(Optional.empty()).withHome(Optional.of(home)));
         return Result.OK;
     }
 

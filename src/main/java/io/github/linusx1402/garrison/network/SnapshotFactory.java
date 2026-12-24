@@ -259,8 +259,12 @@ public final class SnapshotFactory {
             if (found.containsKey(g.getId()) || player.distanceTo(g) > NetLimits.ORDERS_REACH) continue;
             if (nearbyListable(player, settlement, g)) found.put(g.getId(), g);
         }
+        // The viewer's controllable guards come first, so the cap never cuts them for guards they cannot order.
+        Map<Integer, Boolean> controllable = new HashMap<>();
+        for (Guard g : found.values()) controllable.put(g.getId(), Authority.allowed(player, g) != 0);
         return found.values().stream()
-                .sorted(Comparator.comparing((Guard g) -> !isOwn(player, g))
+                .sorted(Comparator.comparing((Guard g) -> !controllable.get(g.getId()))
+                        .thenComparing(g -> !isOwn(player, g))
                         .thenComparing(g -> Authority.kindOf(data, g.getData(ModAttachments.GUARD_DUTY)) == GuardKind.STRAY)
                         .thenComparingDouble(g -> g.distanceToSqr(settlement.center().getX(), settlement.center().getY(), settlement.center().getZ())))
                 .limit(NetLimits.LISTED_GUARDS)

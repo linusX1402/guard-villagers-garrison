@@ -32,4 +32,9 @@ public interface Host {
 
     /** Lowest y (screen pixels, before content scrolling) that content may use. */
     int contentBottom();
+
+    /** False when the screen draws the 3D guard itself and the guard panel's header must not add a second one. */
+    default boolean showsGuardPreview() {
+        return true;
+    }
 }

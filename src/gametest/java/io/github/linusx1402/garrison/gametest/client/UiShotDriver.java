@@ -3292,7 +3292,7 @@ public final class UiShotDriver {
         territoryScene(mc, "territories_place_remove_confirm", "Northern Watch", "Gate Yard", false, LANG + "board.remove");
     }
 
-    /** The Personal Guards screen with a camp: every row state, the control grid, the pages, Help, Recall all, Break camp. */
+    /** The Personal Guards screen with a camp: every row state, the control grid, the pages, Help, Follow all, Break camp. */
     private static void ownAllD(Minecraft mc) {
         add("states", 0, () -> onServer(mc, server -> {
             var sp = viewer(server, mc);
@@ -3329,7 +3329,7 @@ public final class UiShotDriver {
         until("personal screen again", () -> screenIs(mc, "PersonalGuardsScreen"), () -> {});
         shoot(mc, "ownall_personal_after_help", () -> mouseAway(mc), 10);
         add("close personal", 10, () -> mc.gui.setScreen(null));
-        personalScene(mc, "personal_recall_all", null, new String[] {PK + "recall_all"}, 15, null);
+        personalScene(mc, "personal_follow_all", null, new String[] {PK + "follow_all"}, 15, null);
         personalScene(mc, "personal_break_confirm", null, new String[] {PK + "camp_break"}, 5, null);
         personalScene(mc, "personal_after_break", null, new String[] {PK + "camp_break", PK + "yes"}, 40, null);
         personalScene(mc, "personal_nocamp_after_break_sel", "Linde");

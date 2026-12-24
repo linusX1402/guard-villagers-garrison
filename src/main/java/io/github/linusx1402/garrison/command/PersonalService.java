@@ -4,6 +4,7 @@ import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.GuardKind;
 import io.github.linusx1402.garrison.model.RosterEntry;
 import io.github.linusx1402.garrison.model.Settlement;
+import io.github.linusx1402.garrison.network.PersonalAction;
 import io.github.linusx1402.garrison.settlement.Memberships;
 import io.github.linusx1402.garrison.settlement.RosterLookup;
 import java.util.List;
@@ -112,7 +113,7 @@ public final class PersonalService {
         return f.refusal() != null ? Done.of(f.refusal()) : Done.of(GuardOrders.rename(player, f.guard(), name));
     }
 
-    /** Dismiss to stray: {@link GuardOrders#release} (rank needed for the owner, as for every full order). */
+    /** Dismiss to stray: {@link GuardOrders#release} (the owner of a personal guard needs no rank). */
     public static Done dismiss(ServerPlayer player, UUID id) {
         Found f = findPersonal(player, id);
         if (f.refusal() != null) return Done.of(f.refusal());
@@ -172,5 +173,82 @@ public final class PersonalService {
         Recall r = recall(player);
         Component text = Component.translatable(P + "recall_all", r.following(), r.failed());
         return r.following() > 0 ? new Done(GuardOrders.Result.OK, text) : Done.of(new GuardOrders.Result(text));
+    }
+
+    /**
+     * P5: every loaded personal guard that follows the sender (or holds for them, see {@code FollowState}) stops, at any
+     * distance and in any level. Guards that follow nobody or someone else are not counted; a guard that refuses counts as failed.
+     */
+    public static Done stopFollowingAll(ServerPlayer player) {
+        GarrisonData data = GarrisonData.get(player.level().getServer());
+        List<RosterEntry> mine = data.personalGuards(player.getUUID());
+        if (mine.isEmpty()) return Done.of(refuse("no_guards"));
+        int ok = 0;
+        int failed = 0;
+        for (RosterEntry e : List.copyOf(mine)) {
+            Optional<Guard> guard = RosterLookup.loaded(player.level().getServer(), e);
+            if (guard.isEmpty() || Authority.kindOf(guard.get()) != GuardKind.PERSONAL) continue;
+            if (!io.github.linusx1402.garrison.ai.FollowStates.of(guard.get(), player).unfollowOffered()) continue;
+            if (GuardOrders.stopFollowing(player, guard.get()).success()) ok++;
+            else failed++;
+        }
+        if (ok + failed == 0) return Done.of(refuse("none_following"));
+        Component text = Component.translatable(P + "unfollow_all", ok, failed);
+        return ok > 0 ? new Done(GuardOrders.Result.OK, text) : Done.of(new GuardOrders.Result(text));
+    }
+
+    /** FollowAll action: follow = {@link #recallAll}, else {@link #stopFollowingAll}. */
+    public static Done followAll(ServerPlayer player, boolean follow) {
+        return follow ? recallAll(player) : stopFollowingAll(player);
+    }
+
+    // ---- P6: one order for several guards ---------------------------------------------------------------------------
+
+    /** Orders that need no board. */
+    public static Done multi(ServerPlayer player, List<UUID> guards, PersonalAction.MultiOrder order) {
+        return multi(player, guards, order, null, null, null);
+    }
+
+    /** MOVE_IN: the caller resolved the board once; every guard is checked on its own against it. */
+    public static Done multiMoveIn(ServerPlayer player, List<UUID> guards, ServerLevel level, BlockPos board, Settlement settlement) {
+        return multi(player, guards, PersonalAction.MultiOrder.MOVE_IN, level, board, settlement);
+    }
+
+    /**
+     * Runs the single-guard service for each distinct id. Each one checks ownership and authority itself, so a foreign or
+     * unknown id is just counted as failed. OK when at least one succeeded, with the text "n of m guards: order".
+     */
+    private static Done multi(ServerPlayer player, List<UUID> guards, PersonalAction.MultiOrder order,
+                              @Nullable ServerLevel level, @Nullable BlockPos board, @Nullable Settlement settlement) {
+        List<UUID> ids = guards.stream().distinct().toList();
+        if (ids.isEmpty()) return Done.of(refuse("no_guards"));
+        int ok = 0;
+        for (UUID id : ids) {
+            Done d = switch (order) {
+                case FOLLOW -> follow(player, id);
+                case UNFOLLOW -> {
+                    Found f = findPersonal(player, id);
+                    yield f.refusal() != null ? Done.of(f.refusal())
+                            : !io.github.linusx1402.garrison.ai.FollowStates.of(f.guard(), player).unfollowOffered() ? Done.of(refuse("none_following"))
+                            : Done.of(GuardOrders.stopFollowing(player, f.guard()));
+                }
+                case STAY -> stay(player, id);
+                case SET_HOME -> setHome(player, id);
+                case MOVE_IN -> level == null || board == null || settlement == null ? Done.of(refuse("no_guards"))
+                        : moveIn(player, id, level, board, settlement);
+                case MOVE_OUT -> moveOut(player, id);
+                case GUARD_CAMP -> guardCamp(player, id, Optional.empty());
+                case DISMISS -> dismiss(player, id);
+            };
+            if (d.success()) ok++;
+        }
+        Component text = Component.translatable(P + "multi_result", ok, ids.size(), Component.translatable(P + "multi_order." + order.name().toLowerCase(java.util.Locale.ROOT)));
+        if (ok > 0) return new Done(GuardOrders.Result.OK, text);
+        return Done.of(new GuardOrders.Result(text));
+    }
+
+    public static Done setHome(ServerPlayer player, UUID id) {
+        Found f = findPersonal(player, id);
+        return f.refusal() != null ? Done.of(f.refusal()) : Done.of(GuardOrders.setHome(player, f.guard()));
     }
 }

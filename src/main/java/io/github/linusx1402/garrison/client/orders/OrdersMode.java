@@ -23,9 +23,12 @@ public enum OrdersMode {
         return this == RECTANGLE || this == CIRCLE;
     }
 
-    /** M4-S3: a camp has no patrol routes, so the patrol mode is left out while the camp is selected. */
+    /**
+     * Every mode is available for a territory and, since the camp route (P3), for the camp too. Kept as a hook so the mode
+     * cycle can skip a mode again without changing its callers.
+     */
     public boolean availableFor(boolean camp) {
-        return !camp || this != PATROL;
+        return true;
     }
 
     public OrdersMode step(int steps) {

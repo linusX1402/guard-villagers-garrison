@@ -1,16 +1,18 @@
 package io.github.linusx1402.garrison.network;
 
 import io.netty.buffer.ByteBuf;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 
 /**
  * An action of the Personal Guards screen (M4-S4). Guards are addressed by UUID, because the target may be far away or
  * unloaded: the server resolves the UUID against the sender's own roster only, then finds the loaded guard through the
- * roster lookup. Tags 0-10; an unknown tag fails to decode.
+ * roster lookup. Tags 0-12; an unknown tag fails to decode.
  */
 public sealed interface PersonalAction {
     /** Asks for a fresh {@link PersonalView} (tag 0). Rate limited separately and dropped silently when too frequent. */
@@ -40,10 +42,27 @@ public sealed interface PersonalAction {
     /** Renames the guard (tag 8). */
     record Rename(UUID guard, String name) implements PersonalAction {}
 
-    /** Every loaded personal guard in the sender's level follows the sender (tag 9). */
+    /** Every loaded personal guard in the sender's level follows the sender (tag 9). Kept decodable; the screen sends {@link FollowAll}. */
     record RecallAll() implements PersonalAction {}
 
-    /** Takes the guard off the camp; it goes home and stays the sender's (tag 10). */
+    /** All personal guards follow the sender ({@code follow}), or all that follow the sender stop (tag 10). */
+    record FollowAll(boolean follow) implements PersonalAction {}
+
+    /** The orders the multi-select of the Personal Guards screen gives to several guards at once. Append-only: the codec uses the ordinal. */
+    enum MultiOrder {
+        FOLLOW, UNFOLLOW, STAY, SET_HOME, MOVE_IN, MOVE_OUT, GUARD_CAMP, DISMISS;
+
+        public static final StreamCodec<ByteBuf, MultiOrder> STREAM_CODEC = ByteBufCodecs.enumCodec(MultiOrder.class, MultiOrder::ordinal);
+    }
+
+    /** One order for several guards; the server checks each guard on its own. {@code board} is only used by MOVE_IN (tag 11). */
+    record Multi(List<UUID> guards, MultiOrder order, Optional<BlockPos> board) implements PersonalAction {
+        public Multi {
+            guards = List.copyOf(guards);
+        }
+    }
+
+    /** Takes the guard off the camp; it goes home and stays the sender's (tag 12). */
     record Unassign(UUID guard) implements PersonalAction {}
 
     StreamCodec<ByteBuf, PersonalAction> STREAM_CODEC = ActionCodecs.byTag(
@@ -58,7 +77,9 @@ public sealed interface PersonalAction {
                 case Dismiss x -> 7;
                 case Rename x -> 8;
                 case RecallAll x -> 9;
-                case Unassign x -> 10;
+                case FollowAll x -> 10;
+                case Multi x -> 11;
+                case Unassign x -> 12;
             },
             StreamCodec.unit(new Refresh()),
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, Follow::guard, Follow::new),
@@ -70,5 +91,8 @@ public sealed interface PersonalAction {
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, Dismiss::guard, Dismiss::new),
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, Rename::guard, ActionCodecs.NAME, Rename::name, Rename::new),
             StreamCodec.unit(new RecallAll()),
+            StreamCodec.composite(ByteBufCodecs.BOOL, FollowAll::follow, FollowAll::new),
+            StreamCodec.composite(UUIDUtil.STREAM_CODEC.apply(ByteBufCodecs.list(NetLimits.MULTI_GUARDS)), Multi::guards,
+                    MultiOrder.STREAM_CODEC, Multi::order, ByteBufCodecs.optional(BlockPos.STREAM_CODEC), Multi::board, Multi::new),
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, Unassign::guard, Unassign::new));
 }

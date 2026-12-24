@@ -63,6 +63,10 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue FOLLOW_HOLD_TIMEOUT_TICKS;
     public static final ModConfigSpec.IntValue MAX_PATROL_SPACING;
     public static final ModConfigSpec.IntValue MAX_PATH_SEARCHES_PER_TICK;
+    public static final ModConfigSpec.DoubleValue GUARD_REPAIR_THRESHOLD;
+    public static final ModConfigSpec.DoubleValue GUARD_REPAIR_AMOUNT;
+    public static final ModConfigSpec.IntValue GUARD_REPAIR_RANGE;
+    public static final ModConfigSpec.IntValue GUARD_REPAIR_COOLDOWN_TICKS;
 
     // Saved data and caches
     public static final ModConfigSpec.IntValue TOMBSTONE_DAYS;
@@ -77,6 +81,9 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue RECRUIT_BASE_COST;
     public static final ModConfigSpec.IntValue RECRUIT_COST_STEP;
     public static final ModConfigSpec.IntValue STRAY_RECRUIT_COST;
+    public static final ModConfigSpec.IntValue RECRUIT_GEAR_ARMOUR_PERCENT;
+    public static final ModConfigSpec.IntValue RECRUIT_GEAR_WEAPON_PERCENT;
+    public static final ModConfigSpec.IntValue RECRUIT_GEAR_OFFHAND_PERCENT;
     public static final ModConfigSpec.DoubleValue CONVERT_MIN_REPUTATION;
     public static final ModConfigSpec.IntValue STRAY_SCAN_TICKS;
     public static final ModConfigSpec.IntValue STRAY_VILLAGE_RANGE;
@@ -191,6 +198,14 @@ public final class GarrisonConfig {
         MAX_PATH_SEARCHES_PER_TICK = key(b, "maxPathSearchesPerTick").comment("Path searches of guards on duty per dimension and tick. Guards over the limit try again on the next tick.",
                         "Lower it if many guards slow the server down; they then take a little longer to set out.")
                 .defineInRange("maxPathSearchesPerTick", 6, 1, 64);
+        GUARD_REPAIR_THRESHOLD = key(b, "guardRepairThreshold").comment("Fraction of durability below which a guard walks to a grindstone to repair a weapon or worn armour piece (0.25 = 25%).")
+                .defineInRange("guardRepairThreshold", 0.25, 0.01, 1.0);
+        GUARD_REPAIR_AMOUNT = key(b, "guardRepairAmount").comment("Fraction of an item's maximum durability a grindstone visit restores, per worn-out item (0.25 = 25%). Free.")
+                .defineInRange("guardRepairAmount", 0.25, 0.01, 1.0);
+        GUARD_REPAIR_RANGE = key(b, "guardRepairRange").comment("Distance in blocks within which a guard looks for a grindstone to repair its gear.")
+                .defineInRange("guardRepairRange", 16, 4, 48);
+        GUARD_REPAIR_COOLDOWN_TICKS = key(b, "guardRepairCooldownTicks").comment("Ticks a guard waits after a repair before it visits a grindstone again (20 ticks = 1 second; 6000 = 5 minutes).")
+                .defineInRange("guardRepairCooldownTicks", 6000, 200, 72000);
         b.pop();
 
         enter(b, "data", "Saved data and caches");
@@ -221,6 +236,13 @@ public final class GarrisonConfig {
         STRAY_RECRUIT_COST = key(b, "strayRecruitCost").comment("Emeralds recruiting a stray costs (flat, no reputation needed). Taken from the player's inventory.",
                         "The player also needs a free personal guard slot.")
                 .defineInRange("strayRecruitCost", 6, 0, 2304);
+        RECRUIT_GEAR_ARMOUR_PERCENT = key(b, "recruitGearArmourPercent").comment("Percent of the recruit price added per armour piece of iron quality the guard wears (leather counts half, diamond 1.5 times, netherite twice).",
+                        "Applies to village guards and strays. 4 iron pieces and an iron sword with the defaults add 50%.")
+                .defineInRange("recruitGearArmourPercent", 10, 0, 100);
+        RECRUIT_GEAR_WEAPON_PERCENT = key(b, "recruitGearWeaponPercent").comment("Percent of the recruit price added for the weapon in the guard's main hand (iron quality or a bow or crossbow; better material costs more).")
+                .defineInRange("recruitGearWeaponPercent", 10, 0, 100);
+        RECRUIT_GEAR_OFFHAND_PERCENT = key(b, "recruitGearOffhandPercent").comment("Percent of the recruit price added for a shield in the guard's off hand.")
+                .defineInRange("recruitGearOffhandPercent", 5, 0, 100);
         CONVERT_MIN_REPUTATION = key(b, "convertMinReputation").comment("Global reputation a player needs to turn a villager into a guard (sneak and right-click it with a sword or crossbow).",
                         "The player also needs a free personal guard slot. Creative players are checked too.")
                 .defineInRange("convertMinReputation", 200.0, -10000.0, 10000.0);

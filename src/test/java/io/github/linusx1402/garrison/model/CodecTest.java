@@ -377,6 +377,11 @@ class CodecTest {
         // Appended to the enum: the older ordinals (stream codec) are unchanged.
         assertEquals(5, GuardRole.PATROL.ordinal());
         assertEquals(6, GuardRole.CAMP.ordinal());
+        // P3: the route role is appended after the post role, saved by name, and counts as a camp role.
+        assertEquals(8, GuardRole.CAMP_ROUTE.ordinal());
+        assertEquals("camp_route", GuardRole.CAMP_ROUTE.getSerializedName());
+        assertEquals(GuardRole.CAMP_ROUTE, GuardRole.CODEC.parse(JsonOps.INSTANCE, new com.google.gson.JsonPrimitive("camp_route")).getOrThrow());
+        assertTrue(GuardRole.CAMP_ROUTE.isCamp());
         GlobalPos pos = GlobalPos.of(Level.NETHER, new BlockPos(1, 2, 3));
         RosterEntry entry = new RosterEntry(A, "Ana", Optional.of(B), Optional.empty(), GuardRole.CAMP_POST, Optional.empty(),
                 pos, 10L, 0L, false, false);

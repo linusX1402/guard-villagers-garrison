@@ -39,7 +39,7 @@ public final class PersonalRows {
         if (follow == FollowState.HOLDING_FOR_YOU) return State.HOLDING;
         if (follow == FollowState.FOLLOWING_YOU || follow == FollowState.FOLLOWING_OTHER) return State.FOLLOWING;
         return switch (role) {
-            case CAMP, CAMP_POST -> State.CAMP;
+            case CAMP, CAMP_POST, CAMP_ROUTE -> State.CAMP;
             case AREA, POST, PATROL -> State.DUTY;
             case STAY -> State.WAITING;
             default -> State.IDLE;

@@ -155,12 +155,14 @@ public final class OrdersGameTests {
 
     // ---- matrix ---------------------------------------------------------------------------------------------
 
-    private enum Owner { OWN, UNCLAIMED, OTHER, OTHER_TRUSTS }
+    /** OWN is a personal guard (P1: its owner renames and releases without the rank); OWN_MEMBER is an owned settlement guard (full orders need the rank). */
+    private enum Owner { OWN, OWN_MEMBER, UNCLAIMED, OTHER, OTHER_TRUSTS }
 
     /** The permission table (M3b-S1: an unclaimed guard here is a stray, which takes no orders), written out independently of CommandPolicy. */
     private static boolean expected(Owner owner, boolean rank, CommandKind kind) {
         return switch (owner) {
-            case OWN -> rank || kind == CommandKind.SIMPLE;
+            case OWN -> true; // simple orders, and rename and release (P1); mayCommand(FULL) counts any full bit
+            case OWN_MEMBER -> rank || kind == CommandKind.SIMPLE;
             case UNCLAIMED -> false;
             case OTHER -> false;
             case OTHER_TRUSTS -> rank;
@@ -175,6 +177,8 @@ public final class OrdersGameTests {
                     ServerPlayer other = player(helper, true);
                     Guard guard = switch (owner) {
                         case OWN -> guard(helper, commandedBy(actor));
+                        case OWN_MEMBER -> guard(helper, commandedBy(actor).withMembership(
+                                io.github.linusx1402.garrison.model.Membership.NONE.joined(settlementAt(helper).id(), 1L)));
                         case UNCLAIMED -> guard(helper);
                         case OTHER, OTHER_TRUSTS -> guard(helper, commandedBy(other));
                     };
@@ -206,12 +210,20 @@ public final class OrdersGameTests {
         expect(helper, GuardOrders.follow(owner, own).success(), "follows again");
         expect(helper, GuardOrders.stopFollowing(owner, own).success() && !own.isFollowing()
                 && duty(own).leader().isEmpty(), "stop following clears leader");
-        // FULL orders need the rank.
+        // P1: the owner of a personal guard renames and releases it without the rank; assign still needs it (release is last).
         GuardDuty before = duty(own);
-        expectDenied(helper, GuardOrders.rename(owner, own, "Bob"), "rename without rank");
-        expectDenied(helper, GuardOrders.release(owner, own), "release without rank");
         expectDenied(helper, GuardOrders.assign(owner, own, UUID.randomUUID(), GuardRole.AREA, Optional.empty()), "assign without rank");
-        expect(helper, duty(own).equals(before) && own.getCustomName() == null, "denied FULL orders change nothing");
+        expect(helper, duty(own).equals(before) && own.getCustomName() == null, "denied assign changes nothing");
+        // An owned settlement guard still needs the rank for rename and release.
+        Guard member = guard(helper, commandedBy(owner).withMembership(
+                io.github.linusx1402.garrison.model.Membership.NONE.joined(settlementAt(helper).id(), 1L)));
+        GuardDuty memberBefore = duty(member);
+        expectDenied(helper, GuardOrders.rename(owner, member, "Bob"), "member rename without rank");
+        expectDenied(helper, GuardOrders.release(owner, member), "member release without rank");
+        expect(helper, duty(member).equals(memberBefore) && member.getCustomName() == null, "denied member orders change nothing");
+        expect(helper, GuardOrders.rename(owner, own, "Bob").success() && own.getCustomName() != null
+                && own.getCustomName().getString().equals("Bob"), "P1: rename of an own personal guard without rank");
+        expect(helper, GuardOrders.release(owner, own).success() && duty(own).owner().isEmpty(), "P1: release of an own personal guard without rank");
 
         // A stranger without rank on someone else's guard, and on an unclaimed one.
         ServerPlayer stranger = player(helper, false);

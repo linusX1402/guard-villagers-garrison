@@ -68,6 +68,7 @@ public final class RecruitGameTests {
         M3aArena.register(event, "recruit_creative_is_free", 100, -94_000, Z, RecruitGameTests::creativeFree);
         M3aArena.register(event, "recruit_without_rank", 100, -96_000, Z, RecruitGameTests::withoutRank);
         M3aArena.register(event, "recruit_snapshot_offer", 100, -98_000, Z, RecruitGameTests::snapshotOffer);
+        M3aArena.register(event, "recruit_gear_surcharge", 100, -108_000, Z, RecruitGameTests::gearSurcharge);
         M3aArena.register(event, "recruit_strays_listed_nearby", 200, -100_000, Z, RecruitGameTests::straysListed);
         M3aArena.register(event, "recruit_release_back_to_origin", 200, -102_000, Z, RecruitGameTests::releaseBackToOrigin);
         M3aArena.register(event, "recruit_release_origin_full_or_gone", 100, -104_000, Z, RecruitGameTests::releaseFullOrGone);
@@ -281,6 +282,24 @@ public final class RecruitGameTests {
         a.check(resultKey(got).equals("ok:" + NET + "recruited"), "recruited without the rank: " + resultKey(got));
         recruited(a, village, plain, s, a.ground(3, 2));
         a.check(Recruiting.emeralds(plain) == 0, "8 emeralds taken");
+        a.finish();
+    }
+
+    /** A geared village guard costs more than a bare one (iron armour and sword: 8 + 50% = 12), and exactly that is charged. */
+    private static void gearSurcharge(M3aArena a) {
+        Settlement s = settlement(a, a.ground(0, 0));
+        ServerPlayer player = survivor(a, a.ground(1, 1), 150, 12);
+        Guard bare = guard(a, a.ground(3, 2), memberOf(s));
+        Guard geared = guard(a, a.ground(5, 2), memberOf(s));
+        geared.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        geared.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
+        geared.setItemSlot(net.minecraft.world.entity.EquipmentSlot.LEGS, new ItemStack(Items.IRON_LEGGINGS));
+        geared.setItemSlot(net.minecraft.world.entity.EquipmentSlot.FEET, new ItemStack(Items.IRON_BOOTS));
+        geared.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        a.check(Recruiting.offer(player, bare).cost() == 8, "bare costs 8: " + Recruiting.offer(player, bare));
+        a.check(Recruiting.offer(player, geared).cost() == 12, "geared costs 12: " + Recruiting.offer(player, geared));
+        recruit(player, geared, Optional.empty());
+        a.check(Recruiting.emeralds(player) == 0, "exactly 12 emeralds taken: " + Recruiting.emeralds(player));
         a.finish();
     }
 

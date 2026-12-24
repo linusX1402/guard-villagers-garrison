@@ -31,6 +31,8 @@ final class RowButton extends Button.Plain {
     private final int swatchColour;
     private final boolean dim;
     private final boolean following;
+    private final boolean locked;
+    private final boolean header;
 
     RowButton(int x, int y, int width, int height, ScrollList.Row row, Font font, OnPress onPress) {
         super(x, y, width, height, row.narration(), onPress, DEFAULT_NARRATION);
@@ -44,6 +46,8 @@ final class RowButton extends Button.Plain {
         this.swatchColour = row.swatch();
         this.dim = row.dim();
         this.following = row.following();
+        this.locked = row.locked();
+        this.header = row.header();
         Component all = Component.empty();
         for (int i = 0; i < row.tooltip().size(); i++) {
             if (i > 0) all = all.copy().append("\n");
@@ -80,8 +84,11 @@ final class RowButton extends Button.Plain {
         if (swatchShape != null) {
             Swatch.draw(graphics, swatchShape, left, single ? getY() + (getHeight() - Swatch.SIZE) / 2 : getY() + 2, swatchColour);
         }
-        left += swatchShape != null ? Swatch.SIZE + 4 : 15;
+        left += swatchShape != null ? Swatch.SIZE + 4 : header ? 0 : 15;
         int full = getX() + getWidth() - 3 - left;
+        if (locked) {
+            graphics.blitSprite(GuiPipeline.TEXTURED, Theme.LOCK, getX() + getWidth() - 3 - 9, single ? getY() + (getHeight() - 9) / 2 : getY() + getHeight() - 11, 9, 9);
+        }
         int firstRoom = full;
         if (following) {
             // The follow icon sits at the right edge of the first line, left of the badge.

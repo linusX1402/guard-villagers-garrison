@@ -201,24 +201,20 @@ class SelectionStateTest {
         assertFalse(s.hasRouteSelection());
     }
 
-    /** M4-S3: with the camp selected the mode cycle skips patrol both ways, and a patrol mode is left for the next one. */
+    /** P3: a camp has a route, so with the camp selected the mode cycle visits patrol like for a territory. */
     @Test
-    void campSelectionSkipsThePatrolMode() {
+    void campSelectionCyclesThroughThePatrolMode() {
         SelectionState s = new SelectionState();
         s.setMode(OrdersMode.POST);
         s.cycleMode(1, true);
+        assertEquals(OrdersMode.PATROL, s.mode());
+        s.cycleMode(1, true);
         assertEquals(OrdersMode.REMOVE, s.mode());
-        s.cycleMode(-1, true);
+        s.cycleMode(-2, true);
         assertEquals(OrdersMode.POST, s.mode());
-        s.cycleMode(-3, true);
-        assertEquals(OrdersMode.REMOVE, s.mode(), "post, circle, rectangle, (wrap) remove");
-        s.cycleMode(1, false);
-        assertEquals(OrdersMode.RECTANGLE, s.mode());
         s.setMode(OrdersMode.PATROL);
-        s.ensureAvailable(false);
-        assertEquals(OrdersMode.PATROL, s.mode(), "territories keep patrol");
         s.ensureAvailable(true);
-        assertEquals(OrdersMode.REMOVE, s.mode());
-        for (OrdersMode m : OrdersMode.values()) assertEquals(m != OrdersMode.PATROL, m.availableFor(true), m.name());
+        assertEquals(OrdersMode.PATROL, s.mode(), "the camp keeps patrol too");
+        for (OrdersMode m : OrdersMode.values()) assertTrue(m.availableFor(true), m.name());
     }
 }

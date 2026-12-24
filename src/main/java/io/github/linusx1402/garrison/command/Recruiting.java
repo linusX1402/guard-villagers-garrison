@@ -79,6 +79,8 @@ public final class Recruiting {
         int owned = from.map(s -> data.ownedFrom(player.getUUID(), s.id())).orElse(0);
         int cost = creative ? 0 : RecruitRules.cost(target, owned, GarrisonConfig.RECRUIT_BASE_COST.get(),
                 GarrisonConfig.RECRUIT_COST_STEP.get(), GarrisonConfig.STRAY_RECRUIT_COST.get());
+        if (cost > 0) cost = RecruitRules.costWithGear(cost, RecruitGear.pieces(guard), GarrisonConfig.RECRUIT_GEAR_ARMOUR_PERCENT.get(),
+                GarrisonConfig.RECRUIT_GEAR_WEAPON_PERCENT.get(), GarrisonConfig.RECRUIT_GEAR_OFFHAND_PERCENT.get());
         int emeralds = emeralds(player);
         double reputation = data.standing(player.getUUID()).reputation();
         // A stray needs no reputation: the card carries 0 so nothing reads as a reputation requirement.

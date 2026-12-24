@@ -115,12 +115,20 @@ public final class SelectionState {
         radius = Math.clamp((long) radius + delta, MIN_RADIUS, MAX_RADIUS);
     }
 
-    /** Scrolling up moves the chosen edge up: the top edge by default, the bottom edge when {@code bottom}. */
+    /**
+     * Scrolling up moves the chosen edge up: the top edge by default, the bottom edge when {@code bottom}. An edge that
+     * is already at the picked blocks (margin 0) pushes on into the opposite margin, so the height key alone shrinks a
+     * selection all the way down to the picked blocks (1 block high for a one-block pick) without the sneak modifier.
+     */
     public void adjustHeight(int delta, boolean bottom) {
         if (bottom) {
-            below = Math.clamp((long) below - delta, MIN_MARGIN, MAX_MARGIN);
+            long next = (long) below - delta;
+            below = Math.clamp(next, MIN_MARGIN, MAX_MARGIN);
+            if (next < MIN_MARGIN) above = Math.clamp((long) above + next, MIN_MARGIN, MAX_MARGIN);
         } else {
-            above = Math.clamp((long) above + delta, MIN_MARGIN, MAX_MARGIN);
+            long next = (long) above + delta;
+            above = Math.clamp(next, MIN_MARGIN, MAX_MARGIN);
+            if (next < MIN_MARGIN) below = Math.clamp((long) below + next, MIN_MARGIN, MAX_MARGIN);
         }
     }
 

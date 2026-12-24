@@ -53,6 +53,8 @@ public final class ScreenClientEvents {
             Screen current = mc.gui.screen();
             if (open) {
                 mc.gui.setScreen(new GuardOrdersScreen(view));
+            } else if (current instanceof GuardScreen guardScreen && guardScreen.guardId() == view.snapshot().guard().entityId()) {
+                guardScreen.refresh(view);
             } else if (current instanceof GuardOrdersScreen orders && orders.guardId() == view.snapshot().guard().entityId()) {
                 orders.refresh(view);
             }
@@ -65,7 +67,9 @@ public final class ScreenClientEvents {
 
         @Override
         public void onActionResult(ActionResultPayload result) {
-            if (Minecraft.getInstance().gui.screen() instanceof GarrisonScreen screen) screen.showResult(result);
+            Screen shown = Minecraft.getInstance().gui.screen();
+            if (shown instanceof GarrisonScreen screen) screen.showResult(result);
+            else if (shown instanceof GuardScreen guardScreen) guardScreen.showResult(result);
         }
     }
 }
