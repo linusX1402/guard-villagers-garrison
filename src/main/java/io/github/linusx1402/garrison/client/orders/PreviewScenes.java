@@ -67,6 +67,7 @@ public final class PreviewScenes {
         territories.clear();
         candidate = null;
         hover = null;
+        RingGround.INSTANCE.reset();
     }
 
     /** Everything for one frame, bottom to top. */
@@ -81,6 +82,8 @@ public final class PreviewScenes {
             if (t.id().equals(active.id())) continue;
             used += add(out, t, false, false, used, gen, now, px, py, pz);
         }
+        var mcLevel = net.minecraft.client.Minecraft.getInstance().level;
+        if (mcLevel != null) RingGround.INSTANCE.prepare(mcLevel, (int) Math.floor(py), mcLevel.getGameTime());
         boolean camp = eval.held().drawsCamp();
         add(out, active, true, camp, used, gen, now, px, py, pz);
         if (camp) {
@@ -93,7 +96,7 @@ public final class PreviewScenes {
             ClientCache.orders().frame().ifPresent(f -> {
                 if (nearReachEdge(f.centre(), f.shapeReach(), eval.area(), px, pz)) {
                     Scene s = new Scene();
-                    PreviewBuilder.limitRing(s, f.centre().getX(), f.centre().getZ(), f.shapeReach(), py, PreviewBuilder.LIMIT, px, pz);
+                    PreviewBuilder.limitRing(s, f.centre().getX(), f.centre().getZ(), f.shapeReach(), RingGround.INSTANCE, py, PreviewBuilder.LIMIT, px, pz);
                     out.add(s);
                 }
             });
