@@ -2,7 +2,22 @@ package io.github.linusx1402.garrison.gametest;
 
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.rules.Footing;
+import io.github.linusx1402.garrison.command.TerritoryService;
+import io.github.linusx1402.garrison.data.GarrisonData;
+import io.github.linusx1402.garrison.model.*;
+import io.github.linusx1402.garrison.registry.ModAttachments;
+import io.github.linusx1402.garrison.registry.ModItems;
+import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.entity.EntitySpawnReason;
+import tallestegg.guardvillagers.GuardEntityType;
+import tallestegg.guardvillagers.common.entities.Guard;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestData;
@@ -30,6 +45,10 @@ public final class FootingGameTests {
         var env = event.registerEnvironment(id);
         event.registerTest(id, new GarrisonGameTests.LambdaTest(
                 new TestData<>(env, Identifier.withDefaultNamespace("empty"), 40, 1, true), FootingGameTests::floorRule));
+        Identifier spots = Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "footing_replaceable_spots");
+        var spotsEnv = event.registerEnvironment(spots);
+        event.registerTest(spots, new GarrisonGameTests.LambdaTest(
+                new TestData<>(spotsEnv, Identifier.withDefaultNamespace("empty"), 400, 1, true), FootingGameTests::replaceableSpots));
     }
 
     private static void floorRule(GameTestHelper helper) {
@@ -67,5 +86,81 @@ public final class FootingGameTests {
         helper.setBlock(floorPos.above(), inSpot);
         helper.setBlock(floorPos.above(2), Blocks.AIR.defaultBlockState());
         return helper.absolutePos(floorPos.above());
+    }
+
+    private static void replaceableSpots(GameTestHelper helper) {
+        BlockState air = Blocks.AIR.defaultBlockState();
+        BlockState stone = Blocks.STONE.defaultBlockState();
+        // Row of columns along x, each: stone floor at y 1, the case from y 2 on.
+        BlockPos[] floors = new BlockPos[8];
+        for (int i = 0; i < floors.length; i++) {
+            floors[i] = new BlockPos(i * 2, 1, 4);
+            helper.setBlock(floors[i], stone);
+            helper.setBlock(floors[i].above(), air);
+            helper.setBlock(floors[i].above(2), air);
+            helper.setBlock(floors[i].above(3), air);
+        }
+        helper.setBlock(floors[0].above(), Blocks.SNOW.defaultBlockState());
+        helper.setBlock(floors[1].above(), Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS, 3));
+        helper.setBlock(floors[2].above(), Blocks.SHORT_GRASS.defaultBlockState());
+        helper.setBlock(floors[3].above(), Blocks.TALL_GRASS.defaultBlockState().setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.LOWER));
+        helper.setBlock(floors[3].above(2), Blocks.TALL_GRASS.defaultBlockState().setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER));
+        helper.setBlock(floors[4].above(), Blocks.POPPY.defaultBlockState());
+        helper.setBlock(floors[5].above(), Blocks.MOSS_CARPET.defaultBlockState());
+        helper.setBlock(floors[6].above(), Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS, 3));
+        helper.setBlock(floors[6].above(3), stone); // two above the snow is blocked: no room on a raised footing
+        // floors[7]: plain stone, aimed at directly
+
+        var level = helper.getLevel();
+        for (int i : new int[] {0, 1, 2, 4, 5}) {
+            BlockPos block = helper.absolutePos(floors[i].above());
+            helper.assertTrue(Footing.spotFor(level, block).equals(block), "case " + i + ": the replaceable block itself is the spot");
+            helper.assertTrue(Footing.check(level, block).isEmpty(), "case " + i + ": standable, got " + Footing.check(level, block));
+            helper.assertTrue(Footing.spotFor(level, block.below()).equals(block), "case " + i + ": aiming at the floor means the block above");
+        }
+        BlockPos lower = helper.absolutePos(floors[3].above());
+        helper.assertTrue(Footing.spotFor(level, lower).equals(lower), "tall grass, lower half");
+        helper.assertTrue(Footing.spotFor(level, lower.above()).equals(lower), "tall grass, upper half means the lower one");
+        helper.assertTrue(Footing.check(level, lower).isEmpty(), "tall grass spot standable");
+        BlockPos floor7 = helper.absolutePos(floors[7]);
+        helper.assertTrue(Footing.spotFor(level, floor7).equals(floor7.above()), "stone: the block above");
+        BlockPos snow3Blocked = helper.absolutePos(floors[6].above());
+        helper.assertTrue(Footing.check(level, snow3Blocked).equals(Optional.of("no_headroom")), "no room two above 3 layers of snow");
+
+        // The server takes a post on snow and a patrol point-style spot without a floor/headroom refusal.
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        BlockPos snow = helper.absolutePos(floors[1].above());
+        player.setPos(snow.getX() + 0.5, snow.getY(), snow.getZ() + 0.5);
+        GarrisonData data = GarrisonData.get(level.getServer());
+        data.updateStanding(player.getUUID(), s -> s.withCommander(true));
+        Settlement settlement = data.registerSettlement(SettlementKind.BOARD, level.dimension(), snow);
+        Territory territory = Territory.create(UUID.randomUUID(), "Snow", settlement.id(), player.getUUID());
+        data.putTerritory(territory);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.ORDERS_SCROLL.get()));
+        var added = TerritoryService.addPost(player, territory.id(), snow, "");
+        helper.assertTrue(added.success(), "server accepts a post on 3 layers of snow: " + added.refusal());
+        BlockPos grass = helper.absolutePos(floors[2].above());
+        added = TerritoryService.addPost(player, territory.id(), grass, "");
+        helper.assertTrue(added.success(), "server accepts a post in grass: " + added.refusal());
+        added = TerritoryService.addPost(player, territory.id(), snow3Blocked, "");
+        helper.assertTrue(!added.success(), "server refuses a spot without headroom");
+
+        // A guard walks to a post on snow and counts as arrived.
+        Guard guard = GuardEntityType.GUARD.get().create(level, EntitySpawnReason.COMMAND);
+        BlockPos start = helper.absolutePos(new BlockPos(1, 2, 2));
+        for (int x = 0; x <= 3; x++) for (int z = 1; z <= 3; z++) helper.setBlock(new BlockPos(x, 1, z), stone);
+        guard.setPos(start.getX() + 0.5, start.getY(), start.getZ() + 0.5);
+        guard.setPersistenceRequired();
+        Territory stored = data.territory(territory.id()).orElseThrow();
+        Post post = stored.posts().getFirst();
+        guard.setData(ModAttachments.GUARD_DUTY, GuardDuty.UNASSIGNED.withRole(GuardRole.POST)
+                .withTerritoryId(Optional.of(stored.id())).withPostId(Optional.of(post.id())));
+        level.addFreshEntity(guard);
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(guard.blockPosition().equals(post.pos()), "guard reaches the snow post, at " + guard.blockPosition()))
+                .thenExecute(() -> {
+                    guard.discard();
+                    helper.succeed();
+                });
     }
 }

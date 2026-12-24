@@ -169,7 +169,7 @@ public final class OrdersClient implements ClientListener {
             }
             case POST, PATROL -> {
                 if (block == null) return new Eval(held, hit, null, null, null, Optional.empty(), point);
-                BlockPos spot = block.above();
+                BlockPos spot = Footing.spotFor(level, block);
                 boolean post = state.mode() == OrdersMode.POST;
                 SelectedPoint selected = post ? null : selectedPoint(territory);
                 int count = post ? territory.posts().size() : selected != null ? selected.route().points().size() : territory.routes().size();
