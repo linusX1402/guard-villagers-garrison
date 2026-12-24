@@ -170,7 +170,7 @@ class PayloadCodecTest {
     void snapshotsRoundTrip() {
         GuardEntry guard = new GuardEntry(5, "Bob", GuardRole.AREA, Optional.of(A), "Alex", 18.5F, 20F,
                 GuardEntry.Relation.OTHER, true, false, true, armed(), Optional.of(B), new GuardStatus(true));
-        BoardSnapshot snapshot = new BoardSnapshot(new RankProgress(120.5, 100, 7, 25, false, false, true), A,
+        BoardSnapshot snapshot = new BoardSnapshot(new RankProgress(120.5, 100, 7, 25, false, false, true, 150, 200), A,
                 SettlementKind.BOARD, new BlockPos(9, 64, -9), List.of(new TerritoryEntry(territory(1), "Alex", true, status()), new TerritoryEntry(territory(2), "Ann", false)),
                 true, Optional.of(B), List.of(guard), List.of(new TrustEntry(B, "Steve")),
                 List.of(new LogEntry(LogKind.TRADE, 3, 6.5, 123456L), new LogEntry(LogKind.KILL_GUARD, 1, -20, 99L)),
@@ -373,7 +373,7 @@ class PayloadCodecTest {
 
     @Test
     void boardSnapshotWithMembersRoundTrips() {
-        BoardSnapshot plain = new BoardSnapshot(new RankProgress(1, 100, 0, 25, false, false, false), A, SettlementKind.VILLAGE,
+        BoardSnapshot plain = new BoardSnapshot(new RankProgress(1, 100, 0, 25, false, false, false, 150, 200), A, SettlementKind.VILLAGE,
                 BlockPos.ZERO, List.of(), false, Optional.empty(), List.of(), List.of(), List.of(), new SettlementInfo(128));
         assertEquals(MembersInfo.NONE, plain.members(), "the old constructor has no unloaded members");
         assertEquals(plain, roundTripReg(BoardSnapshot.STREAM_CODEC, plain));
@@ -427,7 +427,7 @@ class PayloadCodecTest {
             guards.add(new GuardEntry(i, "", GuardRole.HOME, Optional.empty(), "", 1, 1, GuardEntry.Relation.UNCLAIMED, false, false, false, GuardEquipment.EMPTY, Optional.empty(), GuardStatus.NONE));
         }
         RegistryFriendlyByteBuf board = reg();
-        BoardSnapshot.RANK_CODEC.encode(board, new RankProgress(0, 100, 0, 25, false, false, false));
+        BoardSnapshot.RANK_CODEC.encode(board, new RankProgress(0, 100, 0, 25, false, false, false, 150, 200));
         net.minecraft.core.UUIDUtil.STREAM_CODEC.encode(board, A);
         SettlementKind.STREAM_CODEC.encode(board, SettlementKind.BOARD);
         BlockPos.STREAM_CODEC.encode(board, BlockPos.ZERO);
@@ -508,12 +508,13 @@ class PayloadCodecTest {
                 n % 5 == 0 ? "Oakridge" : "", loaded && n % 5 == 0);
     }
 
-    /** Every personal action round-trips with its fixed tag (0-9); an unknown tag and an overlong name fail to decode. */
+    /** Every personal action round-trips with its fixed tag (0-10); an unknown tag and an overlong name fail to decode. */
     @Test
     void personalActionsRoundTripWithTheirTags() {
         List<PersonalAction> actions = List.of(new PersonalAction.Refresh(), new PersonalAction.Follow(A), new PersonalAction.Unfollow(B),
                 new PersonalAction.Stay(A), new PersonalAction.GuardCamp(A, Optional.of(B)), new PersonalAction.MoveIn(B, new BlockPos(3, 64, -9)),
-                new PersonalAction.MoveOut(A), new PersonalAction.Dismiss(B), new PersonalAction.Rename(A, "Rex"), new PersonalAction.RecallAll());
+                new PersonalAction.MoveOut(A), new PersonalAction.Dismiss(B), new PersonalAction.Rename(A, "Rex"), new PersonalAction.RecallAll(),
+                new PersonalAction.FollowAll(true));
         for (int tag = 0; tag < actions.size(); tag++) {
             PersonalActionPayload p = new PersonalActionPayload(actions.get(tag));
             assertEquals(p, roundTrip(PersonalActionPayload.STREAM_CODEC, p));
@@ -521,10 +522,12 @@ class PayloadCodecTest {
             PersonalAction.STREAM_CODEC.encode(buf, actions.get(tag));
             assertEquals(tag, buf.readUnsignedByte(), "tag of " + actions.get(tag));
         }
+        PersonalActionPayload stopAll = new PersonalActionPayload(new PersonalAction.FollowAll(false));
+        assertEquals(stopAll, roundTrip(PersonalActionPayload.STREAM_CODEC, stopAll));
         PersonalActionPayload noPost = new PersonalActionPayload(new PersonalAction.GuardCamp(A, Optional.empty()));
         assertEquals(noPost, roundTrip(PersonalActionPayload.STREAM_CODEC, noPost));
         ByteBuf unknown = Unpooled.buffer();
-        unknown.writeByte(10);
+        unknown.writeByte(11);
         assertThrows(DecoderException.class, () -> PersonalAction.STREAM_CODEC.decode(unknown));
         ByteBuf longName = Unpooled.buffer();
         longName.writeByte(8);
@@ -543,7 +546,8 @@ class PayloadCodecTest {
         List<PersonalRow> rows = new ArrayList<>();
         for (int i = 0; i < 12; i++) rows.add(personalRow(i, i % 2 == 0));
         PersonalView full = new PersonalView(rows, List.of(personalRow(40, true)), Optional.of(CampSummary.of(camp, 24, 2)),
-                Optional.of(new PersonalView.NearBoard(new BlockPos(0, 64, 0), "Oakridge", 3, 8)), here, true, 8, 12, 1);
+                Optional.of(new PersonalView.NearBoard(new BlockPos(0, 64, 0), "Oakridge", 3, 8)), here, true, 8, 12, 1,
+                new RankProgress(120.5, 100, 7, 25, false, false, true, 150, 200));
         assertEquals(full, roundTrip(PersonalViewPayload.STREAM_CODEC, new PersonalViewPayload(full)).view());
         PersonalView empty = PersonalView.empty(here, 8);
         assertEquals(empty, roundTrip(PersonalView.STREAM_CODEC, empty));
@@ -558,7 +562,7 @@ class PayloadCodecTest {
         for (int i = 0; i < NetLimits.PERSONAL_ROWS + 5; i++) many.add(personalRow(i, false));
         List<PersonalRow> manyOwned = new ArrayList<>();
         for (int i = 0; i < NetLimits.OWNED_ROWS + 5; i++) manyOwned.add(personalRow(i, false));
-        PersonalView capped = new PersonalView(many, manyOwned, Optional.empty(), Optional.empty(), here, false, 8, many.size(), manyOwned.size());
+        PersonalView capped = new PersonalView(many, manyOwned, Optional.empty(), Optional.empty(), here, false, 8, many.size(), manyOwned.size(), PersonalView.NO_RANK);
         assertEquals(NetLimits.PERSONAL_ROWS, capped.personal().size());
         assertEquals(NetLimits.OWNED_ROWS, capped.settlementOwned().size());
         assertEquals(capped, roundTrip(PersonalView.STREAM_CODEC, capped));

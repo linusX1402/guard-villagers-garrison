@@ -7,7 +7,6 @@ import io.github.linusx1402.garrison.client.screen.widget.SpriteButton;
 import io.github.linusx1402.garrison.client.screen.widget.Swatch;
 import io.github.linusx1402.garrison.model.GuardKind;
 import io.github.linusx1402.garrison.model.GuardRole;
-import io.github.linusx1402.garrison.rules.CommandPolicy;
 import io.github.linusx1402.garrison.rules.CommandPolicy.Order;
 import io.github.linusx1402.garrison.network.RosterRow;
 import io.github.linusx1402.garrison.client.orders.DisplayNames;
@@ -534,9 +533,10 @@ final class GuardPanel {
         // A stray only has the Recruit card: say what it is instead of the general "no orders".
         if (orders == 0 && guard.status().kind() == GuardKind.STRAY) return Ui.text(host, x, y + 2, w, Component.translatable(K + "stray_hint"), Theme.MUTED);
         if (orders == 0) return Ui.text(host, x, y + 2, w, Component.translatable(K + "no_orders"), Theme.MUTED);
-        // An owner without the rank: the full orders need it.
-        if ((orders & CommandPolicy.FULL_ORDERS) == 0 && guard.relation() == GuardEntry.Relation.OWN) {
-            y = Ui.text(host, x, y + 2, w, Component.translatable(K + "simple_only"), Theme.MUTED);
+        // An owner without the rank: assigning needs it; for a settlement guard rename and release too.
+        if (!Order.ASSIGN.in(orders) && guard.relation() == GuardEntry.Relation.OWN) {
+            String hint = Order.RENAME.in(orders) ? "assign_only" : "simple_only";
+            y = Ui.text(host, x, y + 2, w, Component.translatable(K + hint), Theme.MUTED);
         }
         return y;
     }

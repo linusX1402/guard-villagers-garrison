@@ -3,7 +3,9 @@ package io.github.linusx1402.garrison.gametest;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.ai.Rosters;
+import io.github.linusx1402.garrison.command.Authority;
 import io.github.linusx1402.garrison.command.CampService;
+import io.github.linusx1402.garrison.command.GuardOrders;
 import io.github.linusx1402.garrison.command.PersonalService;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardKind;
@@ -61,7 +63,8 @@ public final class PersonalViewGameTests {
         M3aArena.register(event, "personal_follow_stay_camp_actions", 200, 4_000, Z, PersonalViewGameTests::followStayCamp);
         M3aArena.register(event, "personal_follow_other_level_refused", 400, 6_000, Z, PersonalViewGameTests::followOtherLevel);
         M3aArena.register(event, "personal_recall_all_counts", 200, 8_000, Z, PersonalViewGameTests::recallAll);
-        M3aArena.register(event, "personal_dismiss_needs_rank", 200, 10_000, Z, PersonalViewGameTests::dismissNeedsRank);
+        M3aArena.register(event, "personal_follow_all_toggle", 200, 22_000, Z, PersonalViewGameTests::followAllToggle);
+        M3aArena.register(event, "personal_dismiss_rename_without_rank", 200, 10_000, Z, PersonalViewGameTests::dismissWithoutRank);
         M3aArena.register(event, "personal_move_in_requires_board", 200, 12_000, Z, PersonalViewGameTests::moveInRequiresBoard);
         M3aArena.register(event, "personal_move_out_from_anywhere", 200, 14_000, Z, PersonalViewGameTests::moveOutFromAnywhere);
         M3aArena.register(event, "personal_foreign_uuid_refused", 200, 16_000, Z, PersonalViewGameTests::foreignUuidRefused);
@@ -173,7 +176,7 @@ public final class PersonalViewGameTests {
                 && view.settlementOwned().getFirst().kind() == GuardKind.SETTLEMENT_OWNED, "my settlement guard in its own section");
         a.check(view.personalCount() == 2 && view.settlementOwnedCount() == 1, "counts: " + view.personalCount() + "/" + view.settlementOwnedCount());
         a.check(row(view, g1).loaded() && row(view, g1).entityId() == g1.getId() && row(view, g1).maySimple(), "a loaded row has its entity id and orders");
-        a.check(!row(view, g1).mayFull(), "no rank, no full orders");
+        a.check(row(view, g1).mayFull(), "P1: the owner of a personal guard may rename and dismiss it without the rank");
         PersonalView theirs = PersonalSnapshots.of(other);
         a.check(theirs.personal().size() == 1 && theirs.personal().getFirst().guard().equals(foreign.getUUID()) && theirs.settlementOwned().isEmpty(),
                 "the other player sees only theirs");
@@ -226,10 +229,7 @@ public final class PersonalViewGameTests {
         a.check(lastView(box).camp().isPresent() && lastView(box).camp().get().posts().size() == 1, "the view carries the camp for the map");
 
         act(owner, new PersonalAction.Rename(guard.getUUID(), "Rex"));
-        a.check(result(box).equals(ORDER + "denied"), "rename needs the rank: " + result(box));
-        a.data().updateStanding(owner.getUUID(), s -> s.withCommander(true));
-        act(owner, new PersonalAction.Rename(guard.getUUID(), "Rex"));
-        a.check(result(box).equals("ok") && guard.getCustomName() != null && guard.getCustomName().getString().equals("Rex"), "rename with the rank");
+        a.check(result(box).equals("ok") && guard.getCustomName() != null && guard.getCustomName().getString().equals("Rex"), "P1: rename without the rank: " + result(box));
         a.check(row(lastView(box), guard).name().equals("Rex"), "the view shows the new name");
         a.finish();
     }
@@ -308,17 +308,37 @@ public final class PersonalViewGameTests {
         a.finish();
     }
 
-    private static void dismissNeedsRank(M3aArena a) {
+    /** P5: FollowAll(true) makes every loaded personal guard follow, FollowAll(false) stops those that follow the sender. */
+    private static void followAllToggle(M3aArena a) {
+        ServerPlayer owner = player(a, a.ground(2, 2), false);
+        List<CustomPacketPayload> box = listen(owner);
+        Guard one = personal(a, a.ground(4, 4), owner);
+        Guard two = personal(a, a.ground(14, 4), owner);
+        Guard idle = personal(a, a.ground(6, 6), owner);
+        act(owner, new PersonalAction.FollowAll(false));
+        a.check(result(box).equals(P + "none_following"), "nobody follows yet: " + result(box));
+        a.check(a.data().personalGuards(owner.getUUID()).size() == 3, "three personal guards");
+        act(owner, new PersonalAction.FollowAll(true));
+        a.check(result(box).equals("ok") && one.isFollowing() && two.isFollowing() && idle.isFollowing(), "all follow: " + result(box));
+        a.check(GuardOrders.stopFollowing(owner, idle).success() && !idle.isFollowing(), "one stops on its own");
+        act(owner, new PersonalAction.FollowAll(false));
+        ActionResultPayload r = lastResult(box);
+        a.check(r != null && r.success(), "stop succeeded: " + result(box));
+        TranslatableContents t = (TranslatableContents) r.message().getContents();
+        a.check(t.getKey().equals(P + "unfollow_all") && t.getArgs()[0].equals(2) && t.getArgs()[1].equals(0),
+                "2 stopped, none failed (the one that stopped is not counted): " + java.util.Arrays.toString(t.getArgs()));
+        a.check(!one.isFollowing() && !two.isFollowing(), "both stopped following");
+        a.check(duty(one).leader().isEmpty() && duty(two).leader().isEmpty(), "no leader left");
+        a.finish();
+    }
+
+    private static void dismissWithoutRank(M3aArena a) {
         ServerPlayer owner = player(a, a.ground(2, 2), false);
         List<CustomPacketPayload> box = listen(owner);
         Guard guard = personal(a, a.ground(4, 4), owner);
+        a.check(!Authority.hasRank(a.level.getServer(), owner.getUUID()), "the owner has no rank");
         act(owner, new PersonalAction.Dismiss(guard.getUUID()));
-        a.check(result(box).equals(ORDER + "denied"), "dismiss without the rank: " + result(box));
-        a.check(duty(guard).owner().equals(Optional.of(owner.getUUID())) && a.data().rosterEntry(guard.getUUID()).isPresent(),
-                "nothing changed");
-        a.data().updateStanding(owner.getUUID(), s -> s.withCommander(true));
-        act(owner, new PersonalAction.Dismiss(guard.getUUID()));
-        a.check(result(box).equals("ok"), "dismiss with the rank: " + result(box));
+        a.check(result(box).equals("ok"), "P1: dismiss without the rank: " + result(box));
         a.check(duty(guard).owner().isEmpty() && io.github.linusx1402.garrison.command.Authority.kindOf(guard) == GuardKind.STRAY, "it is a stray now");
         a.check(a.data().rosterEntry(guard.getUUID()).isEmpty(), "it left the roster");
         a.check(row(lastView(box), guard) == null && lastView(box).personalCount() == 0, "the pushed view no longer lists it");

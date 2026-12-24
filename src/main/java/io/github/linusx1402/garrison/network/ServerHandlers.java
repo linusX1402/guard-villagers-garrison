@@ -400,6 +400,7 @@ public final class ServerHandlers {
             case PersonalAction.Dismiss a -> PersonalService.dismiss(player, a.guard());
             case PersonalAction.Rename a -> PersonalService.rename(player, a.guard(), a.name());
             case PersonalAction.RecallAll a -> PersonalService.recallAll(player);
+            case PersonalAction.FollowAll a -> PersonalService.followAll(player, a.follow());
         };
         if (done.success()) send(player, true, done.message());
         else send(player, done.result());

@@ -106,7 +106,7 @@ public final class PersonalService {
         return f.refusal() != null ? Done.of(f.refusal()) : Done.of(GuardOrders.rename(player, f.guard(), name));
     }
 
-    /** Dismiss to stray: {@link GuardOrders#release} (rank needed for the owner, as for every full order). */
+    /** Dismiss to stray: {@link GuardOrders#release} (the owner of a personal guard needs no rank). */
     public static Done dismiss(ServerPlayer player, UUID id) {
         Found f = findPersonal(player, id);
         if (f.refusal() != null) return Done.of(f.refusal());
@@ -166,5 +166,32 @@ public final class PersonalService {
         Recall r = recall(player);
         Component text = Component.translatable(P + "recall_all", r.following(), r.failed());
         return r.following() > 0 ? new Done(GuardOrders.Result.OK, text) : Done.of(new GuardOrders.Result(text));
+    }
+
+    /**
+     * P5: every loaded personal guard that follows the sender (or holds for them, see {@code FollowState}) stops, at any
+     * distance and in any level. Guards that follow nobody or someone else are not counted; a guard that refuses counts as failed.
+     */
+    public static Done stopFollowingAll(ServerPlayer player) {
+        GarrisonData data = GarrisonData.get(player.level().getServer());
+        List<RosterEntry> mine = data.personalGuards(player.getUUID());
+        if (mine.isEmpty()) return Done.of(refuse("no_guards"));
+        int ok = 0;
+        int failed = 0;
+        for (RosterEntry e : List.copyOf(mine)) {
+            Optional<Guard> guard = RosterLookup.loaded(player.level().getServer(), e);
+            if (guard.isEmpty() || Authority.kindOf(guard.get()) != GuardKind.PERSONAL) continue;
+            if (!io.github.linusx1402.garrison.ai.FollowStates.of(guard.get(), player).unfollowOffered()) continue;
+            if (GuardOrders.stopFollowing(player, guard.get()).success()) ok++;
+            else failed++;
+        }
+        if (ok + failed == 0) return Done.of(refuse("none_following"));
+        Component text = Component.translatable(P + "unfollow_all", ok, failed);
+        return ok > 0 ? new Done(GuardOrders.Result.OK, text) : Done.of(new GuardOrders.Result(text));
+    }
+
+    /** FollowAll action: follow = {@link #recallAll}, else {@link #stopFollowingAll}. */
+    public static Done followAll(ServerPlayer player, boolean follow) {
+        return follow ? recallAll(player) : stopFollowingAll(player);
     }
 }
