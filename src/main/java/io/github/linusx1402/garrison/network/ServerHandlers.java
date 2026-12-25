@@ -413,6 +413,12 @@ public final class ServerHandlers {
             case CampAction.RemovePost a -> CampService.removePost(player, a.post());
             case CampAction.Select a -> CampService.select(player, a.on());
             case CampAction.RenamePost a -> CampService.renamePost(player, a.post(), a.name());
+            case CampAction.StartRoute a -> CampService.startRoute(player, a.pos());
+            case CampAction.InsertRoutePoint a -> CampService.insertRoutePoint(player, a.after(), a.at(), a.pos());
+            case CampAction.RemoveRoutePoint a -> CampService.removeRoutePoint(player, a.index(), a.at());
+            case CampAction.FinishRoute a -> CampService.finishRoute(player, a.index(), a.at());
+            case CampAction.RemoveRoute a -> CampService.removeRoute(player);
+            case CampAction.AssignRoute a -> assignCampRoute(player, a.guard());
             case CampAction.AssignGuard a -> toScrollGuard(player, a.guard(), g -> CampService.assignOwn(player, g, a.post()));
         };
         if (!result.success()) {
@@ -427,6 +433,12 @@ public final class ServerHandlers {
             case CampAction.RemovePost a -> "post_removed";
             case CampAction.Select a -> a.on() ? "selected" : "deselected";
             case CampAction.RenamePost a -> "post_renamed";
+            case CampAction.StartRoute a -> "route_started";
+            case CampAction.InsertRoutePoint a -> "route_point_added";
+            case CampAction.RemoveRoutePoint a -> "route_point_removed";
+            case CampAction.FinishRoute a -> "route_finished";
+            case CampAction.RemoveRoute a -> "route_removed";
+            case CampAction.AssignRoute a -> "route_assigned";
             case CampAction.AssignGuard a -> a.post().isPresent() ? "guard_on_post" : "guard_on_camp";
         };
         send(player, true, Component.translatable("message.guardvillagersgarrison.camp." + done));
@@ -435,6 +447,15 @@ public final class ServerHandlers {
         }
         // Only the owner's scroll shows the camp; a break also clears its now stale selection.
         OrdersSync.sync(player);
+    }
+
+    /** Scroll click on a camp route point with a guard selected: the same scroll and range check as {@link CampAction.AssignGuard}. */
+    private static GuardOrders.Result assignCampRoute(ServerPlayer player, UUID guardId) {
+        GuardOrders.Result result = toScrollGuard(player, guardId, g -> CampService.assignOwnRoute(player, g));
+        if (result.success() && player.level().getEntity(guardId) instanceof Guard guard) {
+            OrdersSync.pushViews(player.level().getServer(), null, guard.getId(), player);
+        }
+        return result;
     }
 
     // ---- personal guards screen ---------------------------------------------------------------------------------------
@@ -469,6 +490,14 @@ public final class ServerHandlers {
             case PersonalAction.Dismiss a -> PersonalService.dismiss(player, a.guard());
             case PersonalAction.Rename a -> PersonalService.rename(player, a.guard(), a.name());
             case PersonalAction.RecallAll a -> PersonalService.recallAll(player);
+            case PersonalAction.FollowAll a -> PersonalService.followAll(player, a.follow());
+            case PersonalAction.Multi a -> {
+                if (a.order() != PersonalAction.MultiOrder.MOVE_IN) yield PersonalService.multi(player, a.guards(), a.order());
+                BoardAccess access = a.board().isPresent() ? BoardAccess.resolve(player, a.board().get(), false) : null;
+                if (access == null) yield new PersonalService.Done(new GuardOrders.Result(net.minecraft.network.chat.Component.translatable("message.guardvillagersgarrison.net.no_board")), null);
+                yield access.refusal() != null ? new PersonalService.Done(new GuardOrders.Result(access.refusal()), null)
+                        : PersonalService.multiMoveIn(player, a.guards(), access.level(), a.board().get(), access.settlement());
+            }
             case PersonalAction.Unassign a -> PersonalService.unassign(player, a.guard());
         };
         if (done.success()) send(player, true, done.message());
@@ -482,28 +511,6 @@ public final class ServerHandlers {
 
     private static void sendPersonalView(ServerPlayer player) {
         GarrisonNetwork.send(player, new PersonalViewPayload(PersonalSnapshots.of(player)));
-    }
-
-    // ---- guard gestures ---------------------------------------------------------------------------------------
-
-    /** Sneak + right-click: opens the orders view when the player may give at least one order or is offered to recruit the guard. */
-    public static void openOrders(ServerPlayer player, Guard guard) {
-        if (!admit(player)) return;
-        if (player.distanceToSqr(guard) > NetLimits.GUARD_REACH * NetLimits.GUARD_REACH) {
-            tell(player, new GuardOrders.Result(reason("too_far")));
-            return;
-        }
-        if (!mayView(player, guard)) {
-            tell(player, new GuardOrders.Result(reason("no_orders")));
-            return;
-        }
-        GarrisonNetwork.send(player, new GuardOrdersViewPayload(SnapshotFactory.orders(player, guard), true));
-        OrdersSync.trackGuard(player, guard);
-    }
-
-    /** Refusals as a short action-bar message; success says nothing. */
-    private static void tell(ServerPlayer player, GuardOrders.Result result) {
-        if (result.refusal() != null) GarrisonNetwork.actionBar(player, result.refusal());
     }
 
     // ---- shared ---------------------------------------------------------------------------------------------

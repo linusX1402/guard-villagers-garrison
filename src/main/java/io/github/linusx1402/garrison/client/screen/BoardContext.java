@@ -26,6 +26,8 @@ final class BoardContext {
     String trustName = "";
     /** The Settlement page's rename field; null until the page first shows the current name. */
     String settlementName;
+    /** The settlement name the rename field was last filled from, to notice when a rename changes it. */
+    String shownSettlementName;
     boolean confirmDelete;
     /** The Settlement page's dissolve confirmation is showing. */
     boolean confirmDissolve;

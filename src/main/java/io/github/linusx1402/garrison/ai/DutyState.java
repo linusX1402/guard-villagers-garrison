@@ -289,11 +289,15 @@ public final class DutyState {
     /**
      * A camp guard keeps its role while its owner's camp exists and it is a personal guard (owned, no settlement); a
      * missing owner or camp, or a membership, sends it HOME to its stored home (the camp centre the order set). A post
-     * guard whose post is gone guards the camp area. Territory and route references never belong to a camp role.
+     * guard whose post is gone, or a route guard whose route is gone or too short, guards the camp area. A territory reference never belongs to a camp role; a route reference only to CAMP_ROUTE.
      */
     private static GuardDuty repairCamp(GuardDuty duty, GarrisonData data) {
         Optional<io.github.linusx1402.garrison.model.Camp> camp = duty.owner().flatMap(data::camp);
         GuardDuty cleared = duty.withTerritoryId(Optional.empty()).withRouteId(Optional.empty());
+        // A route guard keeps its route id while the camp still has that route with two points; else it guards the camp area.
+        boolean routeOk = duty.role() == GuardRole.CAMP_ROUTE && camp.isPresent()
+                && duty.routeId().flatMap(camp.get()::route).filter(r -> r.points().size() >= 2).isPresent();
+        if (routeOk) cleared = cleared.withRouteId(duty.routeId());
         // Without a stored home (a hand-made duty), the camp centre is the place to fall back to.
         if (cleared.home().isEmpty() && camp.isPresent()) cleared = cleared.withHome(Optional.of(camp.get().centre()));
         if (camp.isEmpty() || Memberships.isMember(data, duty)) {
@@ -302,7 +306,10 @@ public final class DutyState {
         if (duty.role() == GuardRole.CAMP_POST && duty.postId().flatMap(camp.get()::post).isEmpty()) {
             return cleared.withRole(GuardRole.CAMP).withPostId(Optional.empty());
         }
-        if (duty.role() == GuardRole.CAMP) return cleared.withPostId(Optional.empty());
+        if (duty.role() == GuardRole.CAMP_ROUTE && !routeOk) {
+            return cleared.withRole(GuardRole.CAMP).withPostId(Optional.empty());
+        }
+        if (duty.role() == GuardRole.CAMP || duty.role() == GuardRole.CAMP_ROUTE) return cleared.withPostId(Optional.empty());
         return cleared;
     }
 
@@ -415,7 +422,8 @@ public final class DutyState {
                 duty = duty.withRole(GuardRole.AREA).withPostId(Optional.empty());
             }
         }
-        if (duty.routeId().isPresent() && (territory.isEmpty() || territory.get().route(duty.routeId().get()).isEmpty())) {
+        // A camp route guard has no territory by design; repairCamp above already validated its route id.
+        if (duty.role() != GuardRole.CAMP_ROUTE && duty.routeId().isPresent() && (territory.isEmpty() || territory.get().route(duty.routeId().get()).isEmpty())) {
             duty = duty.withRouteId(Optional.empty());
         }
         Optional<Settlement> territorySettlement = territory.flatMap(t -> data.settlement(t.settlementId()));

@@ -26,7 +26,7 @@ public final class GarrisonNetwork {
 
     @SubscribeEvent
     static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("4");
+        PayloadRegistrar registrar = event.registrar("5");
         registrar.playToServer(BoardActionPayload.TYPE, BoardActionPayload.STREAM_CODEC,
                 (payload, ctx) -> ServerHandlers.onBoardAction(ctx.player(), payload));
         registrar.playToServer(GuardActionPayload.TYPE, GuardActionPayload.STREAM_CODEC,
@@ -61,6 +61,17 @@ public final class GarrisonNetwork {
                 (payload, ctx) -> ClientHooks.followers(payload));
         registrar.playToClient(ActionResultPayload.TYPE, ActionResultPayload.STREAM_CODEC,
                 (payload, ctx) -> ClientHooks.actionResult(payload));
+    }
+
+    /** True for a test player that registered {@link #intercept}: its menus open on the server without a packet. */
+    static boolean isIntercepted(ServerPlayer player) {
+        return INTERCEPTORS.containsKey(player.getUUID());
+    }
+
+    /** Whether the client can be told to open a modded menu (it negotiated the channel). A mock player cannot. */
+    static boolean canOpenMenu(ServerPlayer player) {
+        return player.connection != null
+                && player.connection.hasChannel(net.neoforged.neoforge.network.payload.AdvancedOpenScreenPayload.TYPE);
     }
 
     public static void send(ServerPlayer player, CustomPacketPayload payload) {

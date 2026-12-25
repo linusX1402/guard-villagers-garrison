@@ -273,6 +273,18 @@ public final class ScrollOrdersGameTests {
         a.check(M3aArena.duty(owned).role() == GuardRole.HOME && M3aArena.duty(owned).owner().equals(Optional.of(owner.getUUID()))
                 && M3aArena.duty(owned).membership().settlement().equals(Optional.of(s.id())), "owner and settlement stay");
 
+        // The same guard on the Personal Guards screen: the owner ends its duty and it stays a member, a stranger is refused.
+        owned.setData(ModAttachments.GUARD_DUTY, M3aArena.duty(owned).withRole(GuardRole.AREA).withTerritoryId(Optional.of(t.id())));
+        Rosters.update(owned);
+        List<CustomPacketPayload> strangerScreen = box(stranger);
+        String strangerScreenAnswer = answer(strangerScreen,
+                () -> ServerHandlers.onPersonalAction(stranger, new PersonalActionPayload(new PersonalAction.Unassign(owned.getUUID()))));
+        a.check(M3aArena.duty(owned).role() == GuardRole.AREA, "a foreign guard stays on its duty: " + strangerScreenAnswer);
+        ServerHandlers.onPersonalAction(owner, new PersonalActionPayload(new PersonalAction.Unassign(owned.getUUID())));
+        a.check(M3aArena.duty(owned).role() == GuardRole.HOME && M3aArena.duty(owned).owner().equals(Optional.of(owner.getUUID()))
+                && M3aArena.duty(owned).membership().settlement().equals(Optional.of(s.id())),
+                "a settlement guard on territory duty is unassigned on the screen and stays a member: " + M3aArena.duty(owned));
+
         // A camp guard, on the Personal Guards screen.
         expect(a, "ok", key(CampService.setUp(owner)), "set up");
         Guard mine = personal(a, owner, a.ground(0, 2), "Bob");

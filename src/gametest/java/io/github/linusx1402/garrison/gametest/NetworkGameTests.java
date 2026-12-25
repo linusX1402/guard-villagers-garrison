@@ -6,6 +6,7 @@ import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
 import io.github.linusx1402.garrison.command.TerritoryService;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.*;
+import io.github.linusx1402.garrison.menu.GuardMenu;
 import io.github.linusx1402.garrison.network.*;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.registry.ModBlocks;
@@ -53,6 +54,12 @@ import tallestegg.guardvillagers.common.entities.Guard;
 // Dedicated-server dist only: the integrated server of runClient would otherwise sync these tests to the client and fail the join.
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
 public final class NetworkGameTests {
+    /** P1: a rankless owner of a personal guard has RENAME and RELEASE bits but not ASSIGN. */
+    private static boolean rankRenameReleaseNoAssign(int orders) {
+        return io.github.linusx1402.garrison.rules.CommandPolicy.Order.RENAME.in(orders) && io.github.linusx1402.garrison.rules.CommandPolicy.Order.RELEASE.in(orders)
+                && !io.github.linusx1402.garrison.rules.CommandPolicy.Order.ASSIGN.in(orders);
+    }
+
     private static int arenas;
 
     private NetworkGameTests() {}
@@ -344,10 +351,10 @@ public final class NetworkGameTests {
         a.check(ss.guards().stream().noneMatch(g -> g.entityId() == ownFaraway.getId()), "own far guard of another player is not listed");
 
         // Orders view.
-        ServerHandlers.openOrders(viewer, free);
-        GuardOrdersViewPayload orders = inbox.last(GuardOrdersViewPayload.class);
-        a.check(orders != null && orders.open() && orders.snapshot().guard().entityId() == free.getId()
-                && orders.snapshot().territories().size() == 2, "orders view of a guard lists its settlement's territories");
+        GuardScreens.open(viewer, free);
+        GuardOrdersSnapshot orders = viewer.containerMenu instanceof GuardMenu m ? m.snapshot() : null;
+        a.check(orders != null && orders.guard().entityId() == free.getId()
+                && orders.territories().size() == 2, "orders view of a guard lists its settlement's territories");
         a.succeed();
     }
 
@@ -395,9 +402,9 @@ public final class NetworkGameTests {
         GuardEntry.STREAM_CODEC.encode(buf, row);
         a.check(GuardEntry.STREAM_CODEC.decode(buf).equipment().equals(eq), "equipment round-trips with the server registries");
 
-        ServerHandlers.openOrders(viewer, armed);
-        GuardOrdersViewPayload orders = inbox.last(GuardOrdersViewPayload.class);
-        a.check(orders.snapshot().guard().equipment().equals(eq), "orders view carries the same equipment");
+        GuardScreens.open(viewer, armed);
+        GuardOrdersSnapshot orders = viewer.containerMenu instanceof GuardMenu m ? m.snapshot() : null;
+        a.check(orders.guard().equipment().equals(eq), "orders view carries the same equipment");
         a.succeed();
     }
 
@@ -1017,14 +1024,27 @@ public final class NetworkGameTests {
         Guard guard = a.guard(a.at(3, 1), owned);
         boolean[] canceled = new boolean[1];
 
-        // Plain right-click and unrelated items pass through (inventory click stays the base mod's).
-        interact(owner, guard, canceled);
-        a.check(!canceled[0] && duty(guard).equals(owned), "empty-handed right-click is left alone");
+        // C1: a plain right-click, sneaking or not, with any item but lead, name tag or spawn egg opens our guard screen
+        // (a real server-side GuardMenu) and consumes the click; duty and base owner stay as they were.
+        var baseOwner = guard.getOwnerId();
+        InteractionResult plain = interact(owner, guard, canceled);
+        a.check(canceled[0] && plain == InteractionResult.SUCCESS_SERVER && owner.containerMenu instanceof io.github.linusx1402.garrison.menu.GuardMenu gm
+                && gm.guardId() == guard.getId(), "empty-handed right-click is consumed and opens the guard screen");
+        a.check(duty(guard).equals(owned) && java.util.Objects.equals(baseOwner, guard.getOwnerId()), "the screen leaves duty and base owner unchanged");
+        owner.closeContainer();
         owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.APPLE));
         owner.setShiftKeyDown(true);
         interact(owner, guard, canceled);
-        a.check(!canceled[0] && box.all(GuardOrdersViewPayload.class).isEmpty(), "sneaking with another item is left alone");
+        a.check(canceled[0] && owner.containerMenu instanceof io.github.linusx1402.garrison.menu.GuardMenu, "sneaking with another item opens the guard screen too");
+        a.check(duty(guard).equals(owned), "sneak-click leaves the duty alone");
+        owner.closeContainer();
         owner.setShiftKeyDown(false);
+        // Lead, name tag and spawn egg keep their own interaction.
+        for (ItemStack passThrough : new ItemStack[] {new ItemStack(Items.LEAD), new ItemStack(Items.NAME_TAG), new ItemStack(Items.VILLAGER_SPAWN_EGG)}) {
+            owner.setItemInHand(InteractionHand.MAIN_HAND, passThrough);
+            interact(owner, guard, canceled);
+            a.check(!canceled[0] && !(owner.containerMenu instanceof io.github.linusx1402.garrison.menu.GuardMenu), passThrough.getItem() + " passes through");
+        }
         hold(owner);
         // Villagers are not guards.
         Entity villager = EntityTypes.VILLAGER.create(a.level, EntitySpawnReason.COMMAND);
@@ -1069,28 +1089,30 @@ public final class NetworkGameTests {
         assignArea(owner, foreign, guard);
         a.check(duty(free).equals(GuardDuty.UNASSIGNED) && duty(guard).equals(before), "territory of another settlement is not applied");
 
-        // Sneak + empty hand: orders view for those with SIMPLE authority, a refusal otherwise.
+        // Sneak + empty hand: the guard screen, whose menu carries the orders snapshot (no separate orders view any more).
         owner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         owner.setShiftKeyDown(true);
         box.clear();
         result = interact(owner, guard, canceled);
-        GuardOrdersViewPayload view = box.last(GuardOrdersViewPayload.class);
-        a.check(canceled[0] && result == InteractionResult.SUCCESS_SERVER && view != null && view.open() && view.snapshot().guard().entityId() == guard.getId(),
-                "sneak + empty hand opens the orders view");
+        a.check(canceled[0] && result == InteractionResult.SUCCESS_SERVER && owner.containerMenu instanceof io.github.linusx1402.garrison.menu.GuardMenu gm
+                && gm.guardId() == guard.getId() && gm.snapshot().guard().entityId() == guard.getId(),
+                "sneak + empty hand opens the guard screen with the guard's orders");
         rankless.setShiftKeyDown(true);
         rankless.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         interact(rankless, guard, canceled);
-        a.check(canceled[0] && ranklessBox.all(GuardOrdersViewPayload.class).isEmpty(), "no authority: no view");
-        // The unranked player's own recruit does open it (simple orders).
+        a.check(canceled[0] && rankless.containerMenu instanceof io.github.linusx1402.garrison.menu.GuardMenu rm
+                && rm.snapshot().guard().status().orders() == 0, "no authority: the screen opens read-only, no orders offered");
+        // The unranked player's own recruit offers simple orders in the same screen.
         Guard recruit = a.guard(a.at(-3, 1), commandedBy(rankless));
         interact(rankless, recruit, canceled);
-        a.check(ranklessBox.last(GuardOrdersViewPayload.class) != null && !ranklessBox.last(GuardOrdersViewPayload.class).snapshot().guard().mayFull(),
-                "own recruit: view opens, full orders not offered");
-        // Sneak + orders scroll also opens the orders view.
+        a.check(rankless.containerMenu instanceof io.github.linusx1402.garrison.menu.GuardMenu om
+                && rankRenameReleaseNoAssign(om.snapshot().guard().status().orders()),
+                "own recruit: screen opens, rename and release offered (P1), assign not");
+        // Sneak + orders scroll opens the screen too.
         hold(owner);
-        box.clear();
+        owner.closeContainer();
         interact(owner, guard, canceled);
-        a.check(box.last(GuardOrdersViewPayload.class) != null, "sneak + orders scroll opens the orders view");
+        a.check(owner.containerMenu instanceof io.github.linusx1402.garrison.menu.GuardMenu, "sneak + orders scroll opens the guard screen");
         owner.setShiftKeyDown(false);
         a.succeed();
     }
@@ -1146,8 +1168,8 @@ public final class NetworkGameTests {
             board(p1, a.centre, new BoardAction.Refresh());
             board(p2, a.centre, new BoardAction.Refresh());
             board(p3, far, new BoardAction.Refresh());
-            ServerHandlers.openOrders(p2, guard);
-            a.check(b2.last(GuardOrdersViewPayload.class) != null, "the trusted player opened the guard's orders view");
+            GuardScreens.open(p2, guard);
+            a.check(p2.containerMenu instanceof GuardMenu, "the trusted player opened the guard screen");
             b1.clear();
             b2.clear();
             b3.clear();

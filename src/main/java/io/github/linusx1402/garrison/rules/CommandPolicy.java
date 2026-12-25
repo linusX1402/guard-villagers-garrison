@@ -15,8 +15,10 @@ import java.util.UUID;
  *       to release.</li>
  *   <li>Camp (Phase 4): only personal guards guard a camp; it is a simple order. Village guards and settlement-owned
  *       members never get it.</li>
- *   <li>Personal and settlement-owned guard: the owner gives every order with the rank and the simple orders without
- *       it; a player the owner trusts gives every order with the rank and nothing without it.</li>
+ *   <li>Personal guard: the owner gives the simple orders, rename and release without the rank and every order with
+ *       it (assign needs it); a player the owner trusts gives every order with the rank and nothing without it.</li>
+ *   <li>Settlement-owned guard: the owner gives every order with the rank and the simple orders without it; a player
+ *       the owner trusts gives every order with the rank and nothing without it.</li>
  * </ul>
  */
 public final class CommandPolicy {
@@ -63,7 +65,11 @@ public final class CommandPolicy {
             case PERSONAL, SETTLEMENT_OWNED -> {
                 if (owner.isEmpty()) yield false; // an owned kind always has an owner; refuse an inconsistent call
                 if (order == Order.CAMP && kind != GuardKind.PERSONAL) yield false; // a member serves its settlement, not a camp
-                if (owner.get().equals(player)) yield hasRank || order.kind() == CommandKind.SIMPLE;
+                if (owner.get().equals(player)) {
+                    // The owner of a personal guard may also rename and dismiss it without the rank; assign still needs it.
+                    boolean ownPersonal = kind == GuardKind.PERSONAL && (order == Order.RENAME || order == Order.RELEASE);
+                    yield hasRank || order.kind() == CommandKind.SIMPLE || ownPersonal;
+                }
                 yield hasRank && trustedByOwner;
             }
         };

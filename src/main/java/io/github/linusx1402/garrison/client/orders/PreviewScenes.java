@@ -3,6 +3,8 @@ package io.github.linusx1402.garrison.client.orders;
 import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.model.AreaEntry;
 import io.github.linusx1402.garrison.model.PatrolRoute;
+import io.github.linusx1402.garrison.model.ShapeReach;
+import io.github.linusx1402.garrison.network.ClientCache;
 import io.github.linusx1402.garrison.model.Territory;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
@@ -50,10 +52,22 @@ public final class PreviewScenes {
         return out;
     }
 
+    /** Distance from the reach edge within which the settlement's edge ring shows. */
+    static final double EDGE_SHOW = 16;
+
+    /** True when the player, or the candidate area's farthest point, is within {@link #EDGE_SHOW} of the reach edge. */
+    static boolean nearReachEdge(BlockPos centre, int reach, @Nullable Area candidate, double px, double pz) {
+        if (reach <= 0) return false;
+        double d = Math.hypot(px - (centre.getX() + 0.5), pz - (centre.getZ() + 0.5));
+        if (Math.abs(d - reach) <= EDGE_SHOW) return true;
+        return candidate != null && ShapeReach.farthest(candidate, centre.getX(), centre.getZ()) >= reach - EDGE_SHOW;
+    }
+
     public void reset() {
         territories.clear();
         candidate = null;
         hover = null;
+        RingGround.INSTANCE.reset();
     }
 
     /** Everything for one frame, bottom to top. */
@@ -68,16 +82,27 @@ public final class PreviewScenes {
             if (t.id().equals(active.id())) continue;
             used += add(out, t, false, false, used, gen, now, px, py, pz);
         }
+        var mcLevel = net.minecraft.client.Minecraft.getInstance().level;
+        if (mcLevel != null) RingGround.INSTANCE.prepare(mcLevel, (int) Math.floor(py), mcLevel.getGameTime());
         boolean camp = eval.held().drawsCamp();
         add(out, active, true, camp, used, gen, now, px, py, pz);
         if (camp) {
             Scene s = new Scene();
-            PreviewBuilder.campCentre(s, eval.held().camp().centre().pos(), eval.held().campInfo().maxRadius());
+            PreviewBuilder.campCentre(s, eval.held().camp().centre().pos(), eval.held().campInfo().maxRadius(), px, py, pz);
             out.add(s);
         }
 
         // A guard is aimed at or selected: nothing of the drawing mode (see GuardPreview).
         if (OrdersClient.INSTANCE.guards.hidesMode()) return out;
+        if (!camp) {
+            ClientCache.orders().frame().ifPresent(f -> {
+                if (nearReachEdge(f.centre(), f.shapeReach(), eval.area(), px, pz)) {
+                    Scene s = new Scene();
+                    PreviewBuilder.limitRing(s, f.centre().getX(), f.centre().getZ(), f.shapeReach(), RingGround.INSTANCE, py, PreviewBuilder.LIMIT, px, pz);
+                    out.add(s);
+                }
+            });
+        }
 
         OrdersClient.SelectedPoint selected = OrdersClient.INSTANCE.selectedPoint(active);
         if (selected != null) {

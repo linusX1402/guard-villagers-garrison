@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.command;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardNumber;
+import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.RosterEntry;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.registry.ModAttachments;
@@ -44,15 +45,16 @@ public final class PostHolders {
             Optional<Guard> live = RosterLookup.loaded(server, e);
             if (live.isPresent()) {
                 GuardDuty d = live.get().getData(ModAttachments.GUARD_DUTY);
-                out.add(new PostRules.Claim(e.guard(), d.role(), d.territoryId(), d.postId(), walked(data, d.territoryId(), d.routeId())));
+                out.add(new PostRules.Claim(e.guard(), d.role(), d.territoryId(), d.postId(), walked(data, d.role(), d.territoryId(), d.routeId())));
             } else {
-                out.add(new PostRules.Claim(e.guard(), e.role(), e.territory(), e.post(), walked(data, e.territory(), e.route())));
+                out.add(new PostRules.Claim(e.guard(), e.role(), e.territory(), e.post(), walked(data, e.role(), e.territory(), e.route())));
             }
         }
         return out;
     }
 
-    private static Optional<UUID> walked(GarrisonData data, Optional<UUID> territory, Optional<UUID> route) {
+    private static Optional<UUID> walked(GarrisonData data, GuardRole role, Optional<UUID> territory, Optional<UUID> route) {
+        if (role == GuardRole.CAMP_ROUTE) return route;
         return territory.flatMap(data::territory).flatMap(t -> t.walkedRoute(route)).map(r -> r.id());
     }
 

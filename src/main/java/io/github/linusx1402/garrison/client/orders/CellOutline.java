@@ -52,13 +52,26 @@ public final class CellOutline {
         edges(sorted, cells, NO_LIFT, scene, lineArgb, y, true);
     }
 
+    /** The one rule for "inside a radius": block offset (dx, dz) from the centre lies within {@code radius}, boundary included. */
+    public static boolean insideDisc(int dx, int dz, int radius) {
+        return (long) dx * dx + (long) dz * dz <= (long) radius * radius;
+    }
+
+    /** Largest {@code dx >= 0} with {@link #insideDisc} for this row {@code dz}, or -1 when the row is outside the disc. */
+    public static int halfWidth(int dz, int radius) {
+        int w = (int) Math.sqrt(Math.max(0.0, (double) radius * radius - (double) dz * dz));
+        while (w >= 0 && !insideDisc(w, dz, radius)) w--;
+        if (w < 0) return -1;
+        while (insideDisc(w + 1, dz, radius)) w++;
+        return w;
+    }
+
     /** The block columns of a circle: every offset within {@code radius} of the centre, boundary included, at height 0. */
     public static LongSet circleFootprint(int cx, int cz, int radius) {
         LongSet out = new LongOpenHashSet();
-        long r2 = (long) radius * radius;
         for (int dx = -radius; dx <= radius; dx++) {
             for (int dz = -radius; dz <= radius; dz++) {
-                if ((long) dx * dx + (long) dz * dz <= r2) out.add(key(cx + dx, 0, cz + dz));
+                if (insideDisc(dx, dz, radius)) out.add(key(cx + dx, 0, cz + dz));
             }
         }
         return out;

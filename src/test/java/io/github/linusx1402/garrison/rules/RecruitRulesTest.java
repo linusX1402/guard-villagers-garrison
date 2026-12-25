@@ -100,4 +100,49 @@ class RecruitRulesTest {
     void noTargetIsNotRecruitable() {
         assertEquals(Reason.NOT_RECRUITABLE, RecruitRules.check(RecruitRules.Target.NONE, 200, MIN, 0, CAP, 20, 6, true));
     }
+
+    private static java.util.List<RecruitRules.Piece> iron(int armour, boolean sword) {
+        java.util.List<RecruitRules.Piece> p = new java.util.ArrayList<>();
+        for (int i = 0; i < armour; i++) p.add(new RecruitRules.Piece(RecruitRules.GearSlot.ARMOUR, RecruitRules.TIER_IRON));
+        if (sword) p.add(new RecruitRules.Piece(RecruitRules.GearSlot.WEAPON, RecruitRules.TIER_IRON));
+        return p;
+    }
+
+    @Test
+    void gearSurchargeFullIronIsHalf() {
+        assertEquals(4, RecruitRules.gearSurcharge(8, iron(4, true), 10, 10, 5));
+        assertEquals(12, RecruitRules.costWithGear(8, iron(4, true), 10, 10, 5));
+    }
+
+    @Test
+    void gearSurchargeLoneCrossbowRoundsUp() {
+        var crossbow = java.util.List.of(new RecruitRules.Piece(RecruitRules.GearSlot.WEAPON, RecruitRules.TIER_IRON));
+        assertEquals(1, RecruitRules.gearSurcharge(8, crossbow, 10, 10, 5), "round(0.8) = 1");
+        assertEquals(9, RecruitRules.costWithGear(8, crossbow, 10, 10, 5));
+    }
+
+    @Test
+    void gearSurchargeBetterMaterialCostsMore() {
+        var dia = new java.util.ArrayList<RecruitRules.Piece>();
+        var neth = new java.util.ArrayList<RecruitRules.Piece>();
+        for (int i = 0; i < 4; i++) {
+            dia.add(new RecruitRules.Piece(RecruitRules.GearSlot.ARMOUR, RecruitRules.TIER_DIAMOND));
+            neth.add(new RecruitRules.Piece(RecruitRules.GearSlot.ARMOUR, RecruitRules.TIER_NETHERITE));
+        }
+        dia.add(new RecruitRules.Piece(RecruitRules.GearSlot.WEAPON, RecruitRules.TIER_DIAMOND));
+        neth.add(new RecruitRules.Piece(RecruitRules.GearSlot.WEAPON, RecruitRules.TIER_NETHERITE));
+        assertEquals(30, RecruitRules.gearSurcharge(40, dia, 10, 10, 5), "+75%");
+        assertEquals(40, RecruitRules.gearSurcharge(40, neth, 10, 10, 5), "+100%");
+    }
+
+    @Test
+    void gearSurchargeEdges() {
+        assertEquals(0, RecruitRules.gearSurcharge(8, java.util.List.of(), 10, 10, 5), "empty gear");
+        assertEquals(0, RecruitRules.gearSurcharge(0, iron(4, true), 10, 10, 5), "free stays free");
+        assertEquals(0, RecruitRules.gearSurcharge(-5, iron(4, true), 10, 10, 5), "negative price");
+        assertEquals(0, RecruitRules.gearSurcharge(8, iron(4, true), -10, -10, -5), "negative percents count 0");
+        assertEquals(0, RecruitRules.gearSurcharge(8, iron(4, true), 0, 0, 0), "weights off");
+        assertEquals(16, RecruitRules.gearSurcharge(8, iron(4, true), 100, 100, 100), "capped at 2x the price");
+        assertEquals(Integer.MAX_VALUE, RecruitRules.costWithGear(Integer.MAX_VALUE - 1, iron(4, true), 100, 100, 100) , "no overflow");
+    }
 }

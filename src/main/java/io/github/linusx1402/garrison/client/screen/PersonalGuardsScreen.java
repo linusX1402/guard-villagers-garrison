@@ -41,7 +41,7 @@ import net.minecraft.network.chat.Component;
  * controls of the selected guard pinned at the bottom. The server builds every view and decides every action; this class
  * only draws and sends. It asks for a fresh view every {@link #REFRESH_TICKS} ticks while it is open.
  *
- * <p>Between the Recall all button and the list: {@link #buildMapSlot} (the map of this dimension with the camp, the player
+ * <p>Between the follow and Standing buttons and the list: {@link #buildMapSlot} (the map of this dimension with the camp, the player
  * and the loaded guards) and {@link #buildCampButtons} (Help, Set up camp here, Break camp). Camp actions push no personal
  * view, so the screen asks for one itself right after sending them.
  */
@@ -50,8 +50,11 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     private static final String K = "screen.guardvillagersgarrison.personal.";
     private static final String G = "screen.guardvillagersgarrison.guard.";
     private static final int ROW_H = 33;
+    /** Two-line rows for small windows (name and state; the place is in the tooltip). */
+    private static final int ROW_H_COMPACT = 23;
+    private int rowH = ROW_H;
 
-    enum Page { MAIN, RENAME, DISMISS, CAMP, BREAK }
+    enum Page { MAIN, RENAME, DISMISS, CAMP, BREAK, STANDING, MULTI_DISMISS }
     private static final int MAP_SIZE = 64;
     /** The map shrinks to this before it makes way for the list; below it the map block is left out. */
     private static final int MIN_MAP_SIZE = 40;
@@ -61,7 +64,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     private static final int CAMP_COLOUR = TerritoryColours.CAMP_INDEX;
 
     private PersonalView view;
-    private UUID selected;
+    private final MultiSelection selection = new MultiSelection();
     private Page page = Page.MAIN;
     private String name = "";
     /** Optimistic Follow/Unfollow swap: the row object that was showing when the card was clicked. */
@@ -88,11 +91,10 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     void refresh(PersonalView fresh) {
         if (fresh.equals(view)) return;
         view = fresh;
-        boolean lost = selected != null && selectedRow() == null;
-        if (lost) {
-            selected = null;
-            page = Page.MAIN;
-        }
+        boolean hadSelection = selection.focus() != null;
+        selection.retain(listedIds());
+        boolean lost = hadSelection && selection.focus() == null;
+        if (lost || (page == Page.MULTI_DISMISS && !selection.isMulti())) page = Page.MAIN;
         if (page == Page.BREAK && fresh.camp().isEmpty()) page = Page.MAIN;
         if (page == Page.RENAME && !lost) return;
         rebuild();
@@ -132,6 +134,11 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
             rebuildFromTop();
             return true;
         }
+        if (event.isEscape() && selection.isMulti()) {
+            selection.collapse();
+            rebuildFromTop();
+            return true;
+        }
         return super.keyPressed(event);
     }
 
@@ -157,7 +164,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         for (PersonalMapModel.GuardMarker m : model.guards()) {
             PersonalRow r = m.row();
             markers.add(new TerritoryMapWidget.Marker(m.guard(), m.x(), m.z(), List.of(displayName(r), stateLine(r)),
-                    m.guard().equals(selected)));
+                    selection.contains(m.guard())));
         }
         add(new TerritoryMapWidget(font, x, y, size, terrain, mapZoom, entries, entries.isEmpty() ? -1 : 0,
                 new BlockPos(model.centreX(), 64, model.centreZ()))
@@ -184,6 +191,20 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         return Math.max(y + size, ty) + 2;
     }
 
+    /** The camp in one line, for windows too small for the map. */
+    private int campLine(int x, int y, int w) {
+        var model = PersonalMapModel.of(view, Component.translatable(K + "map_camp_name").getString());
+        Component line;
+        if (model.campSummary().isPresent()) {
+            var c = model.campSummary().get();
+            var p = c.centre().pos();
+            line = Component.translatable(K + "map_camp", p.getX(), p.getY(), p.getZ());
+        } else {
+            line = Component.translatable(K + "map_no_camp");
+        }
+        return Ui.text(this, x, y, w, line, Theme.TEXT, 1) + 1;
+    }
+
     /** A marker on the map was clicked: that guard's row gets selected, as if its list row had been clicked. */
     private void selectGuard(UUID guard) {
         PersonalRow row = null;
@@ -192,7 +213,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     }
 
     /**
-     * Recall all, Help, Set up camp here and Break camp in one row (two when the labels do not fit). The server decides;
+     * Help, Set up camp here and Break camp in one row (two when the labels do not fit). The server decides;
      * these only grey out what the view already says is refused.
      */
     int buildCampButtons(int x, int y, int w) {
@@ -201,9 +222,6 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         Component radius = Component.literal(view.camp().map(c -> Integer.toString(c.maxRadius())).orElseGet(() -> LiveConfig.number(GarrisonConfig.CAMP_MAX_RADIUS)));
         Component posts = Component.literal(view.camp().map(c -> Integer.toString(c.maxPosts())).orElseGet(() -> LiveConfig.number(GarrisonConfig.CAMP_MAX_POSTS)));
         List<Cmd> cmds = new ArrayList<>();
-        boolean anyLoaded = view.personal().stream().anyMatch(r -> r.loaded() && sameDimension(r));
-        cmds.add(new Cmd(Component.translatable(K + "recall_all"), anyLoaded, Component.translatable(K + "recall_none"),
-                () -> act(new PersonalAction.RecallAll()), SpriteButton.Variant.NORMAL, null));
         cmds.add(new Cmd(Component.translatable(K + "help"), true, null, this::openHelp, SpriteButton.Variant.NORMAL,
                 Component.translatable(K + "help_tip")));
         cmds.add(new Cmd(Component.translatable(K + "camp_set_up"), !hasCamp && alive,
@@ -243,7 +261,11 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     @Override
     protected void buildContent() {
         PersonalRow sel = selectedRow();
-        if (sel == null && page != Page.BREAK) page = Page.MAIN;
+        if (sel == null && page != Page.BREAK && page != Page.STANDING) page = Page.MAIN;
+        if (page == Page.STANDING) {
+            standing();
+            return;
+        }
         PersonalRow chosen = sel;
         footer(fy -> controls(cx, fy, cw, chosen));
         int x = cx;
@@ -253,17 +275,20 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         boolean block = page == Page.MAIN;
         fixed(() -> {
             int y = contentTop;
-            List<ScrollList.Row> rows = none ? List.of() : rows();
-            int listMin = none ? 0 : Math.min(rows.size(), MIN_LIST_ROWS) * ROW_H;
-            if (block) y = campBlock(x, y, w, listMin);
+            int count = view.personal().size() + view.settlementOwned().size();
+            // The list keeps a header and up to MIN_LIST_ROWS compact rows before the map block takes room.
+            int listMin = none ? 0 : ScrollList.HEADER_H + Math.min(count, MIN_LIST_ROWS) * ROW_H_COMPACT;
+            if (block) {
+                y = topButtons(x, y, w);
+                y = campBlock(x, y, w, listMin);
+            }
             if (none) {
                 y = Ui.text(this, x, y + 2, w, header(), personalColour(), 2);
                 Ui.text(this, x, y, w, Component.translatable(K + "empty"), Theme.MUTED);
                 return;
             }
-            // Whole rows only; the list takes what is left and never less than one row.
-            int fit = Math.max(1, (contentBottom - y) / ROW_H);
-            list("personal", x, y, w, ROW_H, rows, fit * ROW_H);
+            rowH = io.github.linusx1402.garrison.client.ListFit.rowHeight(contentBottom - y, ScrollList.HEADER_H, ROW_H, ROW_H_COMPACT, 2);
+            list("personal", x, y, w, rowH, rows());
         });
     }
 
@@ -273,19 +298,45 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
 
     /**
      * The button row and, when the list keeps its {@code listMin} px, the map with the camp state. The map shrinks first
-     * (and loses its hint line), then goes; the buttons always stay. Returns the y below.
+     * (and loses its hint line), then gives way to one camp line; the buttons always stay. Returns the y below.
      */
     private int campBlock(int x, int y, int w, int listMin) {
         y = buildCampButtons(x, y, w);
         int room = contentBottom - y - listMin - 2;
         int size = Math.min(Math.min(MAP_SIZE, w / 3), room);
-        if (size < MIN_MAP_SIZE) return y;
+        if (size < MIN_MAP_SIZE) return campLine(x, y, w);
         return buildMapSlot(x, y, w, size, size >= MAP_SIZE);
+    }
+
+    /**
+     * P5 and P4: one follow toggle for the whole personal guard ("Stop following" while any listed guard follows you, else
+     * "Follow me", greyed out without a loaded personal guard in this dimension) and the Standing button. Hints only; the
+     * server decides. Follow me sends {@code FollowAll(true)} (the same effect as the old RecallAll, tag 9, which stays decodable).
+     */
+    private int topButtons(int x, int y, int w) {
+        boolean stop = view.personal().stream().anyMatch(r -> r.follow().unfollowOffered());
+        boolean any = view.personal().stream().anyMatch(r -> r.loaded() && sameDimension(r));
+        Ui.Btn toggle = stop
+                ? new Ui.Btn(Component.translatable(K + "stop_following_all"), b -> act(new PersonalAction.FollowAll(false)))
+                : new Ui.Btn(Component.translatable(K + "follow_all"), any, Component.translatable(K + "recall_none"),
+                        b -> act(new PersonalAction.FollowAll(true)));
+        return Ui.buttons(this, x, y, w, List.of(toggle, new Ui.Btn(Component.translatable(K + "standing"), b -> {
+            page = Page.STANDING;
+            rebuildFromTop();
+        })));
     }
 
     private int personalColour() {
         return view.personalCount() > view.personalCap() ? Theme.NEGATIVE : Theme.TEXT;
     }
+
+    /** The Standing page: the shared panel without the activity log; the rank is confirmed at a board. Back returns to the list. */
+    private void standing() {
+        footer(fy -> Ui.buttons(this, cx, fy + 2, cw, List.of(new Ui.Btn(Component.translatable("screen.guardvillagersgarrison.back"), b -> back()))));
+        int y = StandingPanel.bar(this, cx, contentTop, cw, view.rank());
+        StandingPanel.body(this, cx, y, cw, view.rank(), null);
+    }
+
 
     private boolean sameDimension(PersonalRow r) {
         return r.lastPos().dimension().equals(view.playerPos().dimension());
@@ -295,11 +346,11 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         List<ScrollList.Row> rows = new ArrayList<>();
         Component personalHeader = Component.translatable(K + "header_personal", view.personalCount(), view.personalCap())
                 .withStyle(ChatFormatting.BOLD).withColor(personalColour());
-        rows.add(ScrollList.Row.dimmed(List.of(personalHeader), List.of(personalHeader), false, () -> {}));
+        rows.add(ScrollList.Row.header(personalHeader, List.of(personalHeader)));
         for (PersonalRow r : view.personal()) rows.add(row(r));
         if (!view.settlementOwned().isEmpty()) {
             Component owned = Component.translatable(K + "header_settlement", view.settlementOwnedCount()).withStyle(ChatFormatting.BOLD);
-            rows.add(ScrollList.Row.dimmed(List.of(owned), List.of(owned, Component.translatable(K + "settlement_note")), false, () -> {}));
+            rows.add(ScrollList.Row.header(owned, List.of(owned, Component.translatable(K + "settlement_note"))));
             for (PersonalRow r : view.settlementOwned()) rows.add(row(r));
         }
         return rows;
@@ -318,8 +369,8 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         GuardPanel.homeLine(r.assignment().home()).ifPresent(tooltip::add);
         if (r.follow().unfollowOffered()) tooltip.add(Component.translatable(G + "following_you"));
         if (!r.loaded()) tooltip.add(Component.translatable(G + "not_loaded"));
-        return new ScrollList.Row(List.of(name, state, where), tooltip, noDuty ? null : Ui.roleIcon(r.role()), null, badge,
-                r.guard().equals(selected), () -> select(r), 0, null, !r.loaded()).following(GuardPanel.showsFollowIcon(r.follow()));
+        return new ScrollList.Row(rowH < ROW_H ? List.of(name, state) : List.of(name, state, where), tooltip, noDuty ? null : Ui.roleIcon(r.role()), null, badge,
+                selection.contains(r.guard()), () -> select(r), 0, null, !r.loaded()).following(GuardPanel.showsFollowIcon(r.follow()));
     }
 
     /** The exact duty: "Camp post: Gate", "Camp area"; for a settlement guard the role's name (the view has no post or route names). */
@@ -331,7 +382,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     }
 
     private void select(PersonalRow r) {
-        selected = r.guard();
+        selection.click(r.guard(), minecraft != null && minecraft.hasShiftDown());
         page = Page.MAIN;
         followFor = null;
         rebuildFromTop();
@@ -348,6 +399,9 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         if (r.kind() == GuardKind.SETTLEMENT_OWNED && !r.settlementName().isEmpty()) {
             return Component.translatable(K + "state_place", state, r.settlementName());
         }
+        if (r.place().isEmpty() && r.loaded() && r.role() == GuardRole.CAMP_ROUTE) {
+            return Component.translatable(K + "state_place", state, Ui.roleName(r.role()));
+        }
         return r.place().isEmpty() ? state : Component.translatable(K + "state_place", state, r.place());
     }
 
@@ -359,16 +413,28 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     }
 
     private PersonalRow selectedRow() {
-        if (selected == null) return null;
-        for (PersonalRow r : view.personal()) if (r.guard().equals(selected)) return r;
-        for (PersonalRow r : view.settlementOwned()) if (r.guard().equals(selected)) return r;
+        return rowOf(selection.focus());
+    }
+
+    private PersonalRow rowOf(UUID id) {
+        if (id == null) return null;
+        for (PersonalRow r : view.personal()) if (r.guard().equals(id)) return r;
+        for (PersonalRow r : view.settlementOwned()) if (r.guard().equals(id)) return r;
         return null;
+    }
+
+    private java.util.Set<UUID> listedIds() {
+        java.util.Set<UUID> ids = new java.util.HashSet<>();
+        for (PersonalRow r : view.personal()) ids.add(r.guard());
+        for (PersonalRow r : view.settlementOwned()) ids.add(r.guard());
+        return ids;
     }
 
     // ---- the controls of the selected guard (pinned at the bottom) -------------------------------------------------
 
     private int controls(int x, int y, int w, PersonalRow sel) {
         if (page == Page.BREAK) return breakConfirm(x, y + 2, w);
+        if (selection.isMulti() && (page == Page.MAIN || page == Page.MULTI_DISMISS)) return multiControls(x, y + 2, w);
         if (sel == null) return Ui.text(this, x, y + 2, w, Component.translatable(K + "pick"), Theme.MUTED);
         y += 2;
         y = Ui.text(this, x, y, w, displayName(sel).copy().withStyle(ChatFormatting.BOLD), Theme.TEXT, 1);
@@ -378,6 +444,8 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
             case DISMISS -> dismiss(x, y, w, sel);
             case CAMP -> camp(x, y, w, sel);
             case BREAK -> breakConfirm(x, y, w);
+            case STANDING -> y; // drawn by buildContent without a selected guard
+            case MULTI_DISMISS -> y; // drawn by multiControls
         };
     }
 
@@ -414,7 +482,6 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         boolean loaded = sel.loaded();
         Component notLoaded = Component.translatable(K + "not_loaded");
         Component noOrders = Component.translatable(K + (loaded ? "no_orders" : "not_loaded"));
-        Component noRank = Component.translatable(K + (loaded ? "no_rank" : "not_loaded"));
         List<Cmd> cmds = new ArrayList<>();
         boolean unfollow = follow(sel).unfollowOffered();
         boolean followOk = loaded && sel.maySimple() && (unfollow || sameDimension(sel));
@@ -442,12 +509,12 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
                 : Component.translatable(K + "settlement_full", board.get().members(), board.get().cap());
         Cmd moveIn = new Cmd("move_in", loaded && room, moveWhy, () -> act(new PersonalAction.MoveIn(id, board.get().pos())));
         cmds.add(board.isPresent() ? moveIn.tip(Component.translatable(K + "move_in_tip", board.get().settlementName())) : moveIn);
-        cmds.add(new Cmd("rename", loaded && sel.mayFull(), noRank, () -> {
+        cmds.add(new Cmd("rename", loaded && sel.mayFull(), noOrders, () -> {
             name = sel.name();
             page = Page.RENAME;
             rebuildFromTop();
         }));
-        cmds.add(new Cmd("dismiss", loaded && sel.mayFull(), noRank, () -> {
+        cmds.add(new Cmd("dismiss", loaded && sel.mayFull(), noOrders, () -> {
             page = Page.DISMISS;
             rebuildFromTop();
         }).red());
@@ -483,11 +550,15 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         return grid(x, y, w, cmds, false);
     }
 
+    private int grid(int x, int y, int w, List<Cmd> cmds, boolean flow) {
+        return grid(x, y, w, cmds, flow, 3);
+    }
+
     /**
      * Buttons in 3 columns when the labels fit, else 2 or 1; each row is as high as a button. With {@code flow}, buttons
      * sized to their labels share one row when they all fit (spare width spread evenly), as {@link Ui#buttons} does.
      */
-    private int grid(int x, int y, int w, List<Cmd> cmds, boolean flow) {
+    private int grid(int x, int y, int w, List<Cmd> cmds, boolean flow, int maxCols) {
         if (flow) {
             int total = 2 * (cmds.size() - 1);
             for (Cmd c : cmds) total += Ui.widthFor(font, c.label());
@@ -505,7 +576,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         }
         int widest = 0;
         for (Cmd c : cmds) widest = Math.max(widest, font.width(c.label()) + 12);
-        int cols = Math.max(1, Math.min(3, Math.min(cmds.size(), (w + 2) / (widest + 2))));
+        int cols = Math.max(1, Math.min(maxCols, Math.min(cmds.size(), (w + 2) / (widest + 2))));
         int bw = (w - 2 * (cols - 1)) / cols;
         for (int i = 0; i < cmds.size(); i++) {
             Cmd c = cmds.get(i);
@@ -548,7 +619,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         return Ui.buttons(this, x, y, w, List.of(
                 new Ui.Btn(Component.translatable(K + "yes"), b -> {
                     page = Page.MAIN;
-                    selected = null;
+                    selection.clearAll();
                     act(new PersonalAction.Dismiss(sel.guard()));
                     rebuildFromTop();
                 }).variant(SpriteButton.Variant.RED),
@@ -583,6 +654,72 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         }
         cmds.add(new Cmd(Component.translatable(G + "cancel"), true, null, this::back, SpriteButton.Variant.GREY, null));
         return grid(x, y, w, cmds);
+    }
+
+
+    // ---- P6: combined orders for the shift-click selection ---------------------------------------------------------
+
+    private List<PersonalRow> selectedRows() {
+        List<PersonalRow> rows = new ArrayList<>();
+        for (UUID id : selection.ids()) {
+            PersonalRow r = rowOf(id);
+            if (r != null) rows.add(r);
+        }
+        return rows;
+    }
+
+    private void sendMulti(PersonalAction.MultiOrder order, Optional<BlockPos> board) {
+        act(new PersonalAction.Multi(new ArrayList<>(selection.ids()), order, board));
+    }
+
+    /**
+     * "n guards selected" and the orders that can apply to at least one of them; the server checks each guard. Move in needs the
+     * board at hand, Guard camp a camp, Dismiss asks first.
+     */
+    private int multiControls(int x, int y, int w) {
+        List<PersonalRow> rows = selectedRows();
+        if (page == Page.MULTI_DISMISS) {
+            y = Ui.text(this, x, y, w, Component.translatable(K + "multi_dismiss_confirm",
+                    rows.stream().filter(r -> r.kind() == GuardKind.PERSONAL && r.loaded() && r.mayFull()).count()), Theme.NEGATIVE, 3);
+            return Ui.buttons(this, x, y, w, List.of(
+                    new Ui.Btn(Component.translatable(K + "yes"), b -> {
+                        page = Page.MAIN;
+                        sendMulti(PersonalAction.MultiOrder.DISMISS, Optional.empty());
+                        selection.clearAll();
+                        rebuildFromTop();
+                    }).variant(SpriteButton.Variant.RED),
+                    new Ui.Btn(Component.translatable(K + "no"), b -> back()).variant(SpriteButton.Variant.GREY)));
+        }
+        y = Ui.text(this, x, y, w, Component.translatable(K + "multi_selected", rows.size()).withStyle(ChatFormatting.BOLD), Theme.TEXT, 1);
+        boolean simple = rows.stream().anyMatch(r -> r.kind() == GuardKind.PERSONAL && r.loaded() && r.maySimple());
+        boolean full = rows.stream().anyMatch(r -> r.kind() == GuardKind.PERSONAL && r.loaded() && r.mayFull());
+        boolean followOk = rows.stream().anyMatch(r -> r.kind() == GuardKind.PERSONAL && r.loaded() && r.maySimple()
+                && (r.follow().unfollowOffered() || sameDimension(r)));
+        boolean unfollowOk = rows.stream().anyMatch(r -> r.kind() == GuardKind.PERSONAL && r.loaded() && r.maySimple()
+                && r.follow().unfollowOffered());
+        boolean outOk = rows.stream().anyMatch(PersonalRow::mayMoveOut);
+        boolean anyLoadedPersonal = rows.stream().anyMatch(r -> r.kind() == GuardKind.PERSONAL && r.loaded());
+        var board = view.nearBoard();
+        boolean room = board.isPresent() && board.get().members() < board.get().cap();
+        Component noOrders = Component.translatable(K + "multi_none");
+        Component moveWhy = board.isEmpty() ? Component.translatable(K + "no_board")
+                : anyLoadedPersonal ? Component.translatable(K + "settlement_full", board.get().members(), board.get().cap()) : noOrders;
+        List<Cmd> cmds = new ArrayList<>();
+        cmds.add(new Cmd("follow", followOk, followOk ? null : simple ? Component.translatable(K + "other_dimension") : noOrders,
+                () -> sendMulti(PersonalAction.MultiOrder.FOLLOW, Optional.empty())));
+        cmds.add(new Cmd("unfollow", unfollowOk, noOrders, () -> sendMulti(PersonalAction.MultiOrder.UNFOLLOW, Optional.empty())));
+        cmds.add(new Cmd("stay", simple, noOrders, () -> sendMulti(PersonalAction.MultiOrder.STAY, Optional.empty())));
+        cmds.add(new Cmd("set_home", simple, noOrders, () -> sendMulti(PersonalAction.MultiOrder.SET_HOME, Optional.empty())));
+        cmds.add(new Cmd("move_in", room && anyLoadedPersonal, moveWhy,
+                () -> sendMulti(PersonalAction.MultiOrder.MOVE_IN, board.map(PersonalView.NearBoard::pos))));
+        cmds.add(new Cmd("move_out", outOk, noOrders, () -> sendMulti(PersonalAction.MultiOrder.MOVE_OUT, Optional.empty())));
+        cmds.add(new Cmd("camp", simple && view.camp().isPresent(), Component.translatable(K + (view.camp().isEmpty() ? "no_camp" : "multi_none")),
+                () -> sendMulti(PersonalAction.MultiOrder.GUARD_CAMP, Optional.empty())));
+        cmds.add(new Cmd("dismiss", full, noOrders, () -> {
+            page = Page.MULTI_DISMISS;
+            rebuildFromTop();
+        }).red());
+        return grid(x, y, w, cmds, false, 4);
     }
 
     private void back() {

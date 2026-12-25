@@ -5,10 +5,12 @@ import io.github.linusx1402.garrison.ai.DutyState;
 import io.github.linusx1402.garrison.ai.FollowStates;
 import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
 import io.github.linusx1402.garrison.command.Authority;
+import io.github.linusx1402.garrison.reputation.ReputationService;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Camp;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardKind;
+import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.RosterEntry;
 import io.github.linusx1402.garrison.model.Settlement;
@@ -56,7 +58,7 @@ public final class PersonalSnapshots {
         List<PersonalRow> memberRows = rows(server, data, player, here, members, camp, personalSlots, personalCap, NetLimits.OWNED_ROWS);
         Optional<CampSummary> summary = camp.map(c -> CampSummary.of(c, GarrisonConfig.CAMP_MAX_RADIUS.get(), GarrisonConfig.CAMP_MAX_POSTS.get()));
         return new PersonalView(personalRows, memberRows, summary, nearBoard(player, data), here, Authority.hasRank(server, owner),
-                personalCap, personal.size(), members.size());
+                personalCap, personal.size(), members.size(), ReputationService.progress(player));
     }
 
     private static List<PersonalRow> rows(MinecraftServer server, GarrisonData data, ServerPlayer player, GlobalPos here,
@@ -85,6 +87,9 @@ public final class PersonalSnapshots {
         String place = duty.territoryId().flatMap(data::territory).map(t -> t.name()).orElse("");
         if (place.isEmpty() && duty.postId().isPresent() && duty.role().isCamp()) {
             place = camp.flatMap(c -> c.post(duty.postId().get())).map(Post::name).orElse("");
+        }
+        if (place.isEmpty() && duty.role() == GuardRole.CAMP_ROUTE) {
+            place = camp.flatMap(c -> c.routes().stream().filter(r -> duty.routeId().equals(Optional.of(r.id()))).findFirst()).map(r -> io.github.linusx1402.garrison.model.Territory.shown(io.github.linusx1402.garrison.model.Territory.ROUTE_PREFIX, r.name(), 0)).orElse("");
         }
         String settlement = Memberships.settlementOf(data, duty).map(s -> data.name(s.id())).orElse("");
         boolean moveOut = kind == GuardKind.SETTLEMENT_OWNED && MoveRules.moveOut(personalSlots, personalCap) == MoveRules.Reason.OK;

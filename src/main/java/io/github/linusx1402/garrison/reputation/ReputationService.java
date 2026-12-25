@@ -101,7 +101,8 @@ public final class ReputationService {
         double threshold = GarrisonConfig.REPUTATION_THRESHOLD.get();
         int required = GarrisonConfig.KILLS_FOR_SERVICE.get();
         boolean ready = !s.commander() && s.reputation() >= threshold && (s.raidWon() || s.defenceKills() >= required);
-        return new RankProgress(s.reputation(), threshold, s.defenceKills(), required, s.raidWon(), ready, s.commander());
+        return new RankProgress(s.reputation(), threshold, s.defenceKills(), required, s.raidWon(), ready, s.commander(),
+                GarrisonConfig.RECRUIT_MIN_REPUTATION.get(), GarrisonConfig.CONVERT_MIN_REPUTATION.get());
     }
 
     /** Checks every condition itself; the caller only has to check that the player stands at a board. */

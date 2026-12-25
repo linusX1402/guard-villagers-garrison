@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.UUID;
 import io.github.linusx1402.garrison.command.Authority;
 import io.github.linusx1402.garrison.data.GarrisonData;
+import io.github.linusx1402.garrison.menu.GuardMenu;
 import net.minecraft.core.BlockPos;
 import org.jetbrains.annotations.Nullable;
 import tallestegg.guardvillagers.common.entities.Guard;
@@ -91,19 +92,35 @@ public final class OrdersSync {
         }
         for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
             if (viewer == sender) continue;
-            GuardView view = GUARDS.get(viewer.getUUID());
-            if (view == null) continue;
-            if (viewer.level().getGameTime() - view.seen() > GUARD_LEASE_TICKS) {
-                GUARDS.remove(viewer.getUUID());
-                continue;
-            }
-            if (!(viewer.level().getEntity(view.guard()) instanceof Guard guard) || !guard.isAlive()) continue;
-            boolean affected = view.guard() == guardId
+            Guard guard = viewedGuard(viewer);
+            if (guard == null) continue;
+            boolean affected = guard.getId() == guardId
                     || settlement != null && io.github.linusx1402.garrison.settlement.Memberships.actingSettlement(GarrisonData.get(server), guard)
                             .filter(s -> s.id().equals(settlement)).isPresent();
-            if (!affected || Authority.allowed(viewer, guard) == 0 && !io.github.linusx1402.garrison.command.Recruiting.offered(viewer, guard)) continue;
+            if (!affected || !mayReceive(viewer, guard)) continue;
             GarrisonNetwork.send(viewer, new GuardOrdersViewPayload(SnapshotFactory.orders(viewer, guard), false));
         }
+    }
+
+    /**
+     * The guard whose screen {@code viewer} has open: the guard of their open {@link GuardMenu} (no lease, it lasts as long
+     * as the screen), else the guard of a fresh orders view lease. Null when there is none or the guard is gone.
+     */
+    private static @Nullable Guard viewedGuard(ServerPlayer viewer) {
+        if (viewer.containerMenu instanceof GuardMenu menu && menu.guard() != null && menu.guard().isAlive()) return menu.guard();
+        GuardView view = GUARDS.get(viewer.getUUID());
+        if (view == null) return null;
+        if (viewer.level().getGameTime() - view.seen() > GUARD_LEASE_TICKS) {
+            GUARDS.remove(viewer.getUUID());
+            return null;
+        }
+        return viewer.level().getEntity(view.guard()) instanceof Guard guard && guard.isAlive() ? guard : null;
+    }
+
+    /** Viewers with orders or a recruit offer, and anyone whose guard screen is open on this guard (a read-only card must not go stale). */
+    private static boolean mayReceive(ServerPlayer viewer, Guard guard) {
+        return Authority.allowed(viewer, guard) != 0 || io.github.linusx1402.garrison.command.Recruiting.offered(viewer, guard)
+                || viewer.containerMenu instanceof GuardMenu menu && menu.guard() == guard;
     }
 
     /**
@@ -126,14 +143,8 @@ public final class OrdersSync {
     /** A fresh orders view for everyone who has a guard's orders screen open (the guards' settlement just changed). */
     public static void pushAllGuardViews(MinecraftServer server) {
         for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
-            GuardView view = GUARDS.get(viewer.getUUID());
-            if (view == null) continue;
-            if (viewer.level().getGameTime() - view.seen() > GUARD_LEASE_TICKS) {
-                GUARDS.remove(viewer.getUUID());
-                continue;
-            }
-            if (!(viewer.level().getEntity(view.guard()) instanceof Guard guard) || !guard.isAlive()) continue;
-            if (Authority.allowed(viewer, guard) == 0 && !io.github.linusx1402.garrison.command.Recruiting.offered(viewer, guard)) continue;
+            Guard guard = viewedGuard(viewer);
+            if (guard == null || !mayReceive(viewer, guard)) continue;
             GarrisonNetwork.send(viewer, new GuardOrdersViewPayload(SnapshotFactory.orders(viewer, guard), false));
         }
     }

@@ -9,7 +9,6 @@ import io.github.linusx1402.garrison.client.screen.widget.SpriteButton;
 import io.github.linusx1402.garrison.client.screen.widget.Swatch;
 import io.github.linusx1402.garrison.model.GuardKind;
 import io.github.linusx1402.garrison.model.GuardRole;
-import io.github.linusx1402.garrison.rules.CommandPolicy;
 import io.github.linusx1402.garrison.rules.CommandPolicy.Order;
 import io.github.linusx1402.garrison.network.RosterRow;
 import io.github.linusx1402.garrison.client.orders.DisplayNames;
@@ -177,6 +176,7 @@ final class GuardPanel {
             case AREA -> label.named() ? Component.translatable(K + "where.area", label.name()) : Ui.roleName(role);
             case CAMP_AREA -> Component.translatable(K + "where.camp_area");
             case CAMP_POST -> label.named() ? Component.translatable(K + "where.camp_post", label.name()) : Ui.roleName(role);
+            case CAMP_ROUTE -> label.named() ? Component.translatable(K + "where.camp_route", label.name()) : Ui.roleName(role);
             case NONE -> Ui.roleName(role);
         };
     }
@@ -304,7 +304,7 @@ final class GuardPanel {
         return Component.translatable(switch (guard.role()) {
             case POST, CAMP_POST -> K + "stuck_post";
             case AREA, CAMP -> K + "stuck_area";
-            case PATROL -> K + "stuck_patrol";
+            case PATROL, CAMP_ROUTE -> K + "stuck_patrol";
             default -> K + "stuck_home";
         });
     }
@@ -478,7 +478,7 @@ final class GuardPanel {
 
     private static int header(Host host, int x, int y, int w, GuardEntry guard, List<TerritoryEntry> territories) {
         boolean wide = w >= PREVIEW_MIN_COLUMN;
-        boolean preview = wide || w >= PREVIEW_NARROW_COLUMN && net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScaledHeight() >= PREVIEW_NARROW_GUI_H;
+        boolean preview = host.showsGuardPreview() && (wide || w >= PREVIEW_NARROW_COLUMN && net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScaledHeight() >= PREVIEW_NARROW_GUI_H);
         int pw = wide ? PREVIEW_W : PREVIEW_NARROW_W;
         int top = wide ? y : y + 2; // the narrow board preview gets a small gap under the header band
         int end = headerText(host, x, y, preview ? w - pw - PREVIEW_GAP : w, guard, territories);
@@ -664,15 +664,16 @@ final class GuardPanel {
         if (Order.RENAME.in(orders)) cards.add(new CardSpec(new ItemStack(Items.NAME_TAG), "rename", b -> go(host, state, Page.RENAME)));
         if (Order.RELEASE.in(orders)) cards.add(new CardSpec(new ItemStack(Items.IRON_DOOR), "release", b -> go(host, state, Page.RELEASE)));
         // An owner without the rank gets a hint under the cards; the cards go compact early enough to leave it room.
-        boolean simpleOnly = orders != 0 && (orders & CommandPolicy.FULL_ORDERS) == 0 && guard.relation() == GuardEntry.Relation.OWN;
-        int hintH = simpleOnly ? host.font().split(Component.translatable(K + "simple_only"), w).size() * 9 + 4 : 0;
+        boolean simpleOnly = orders != 0 && !Order.ASSIGN.in(orders) && guard.relation() == GuardEntry.Relation.OWN;
+        String hintKey = Order.RENAME.in(orders) ? "assign_only" : "simple_only";
+        int hintH = simpleOnly ? host.font().split(Component.translatable(K + hintKey), w).size() * 9 + 4 : 0;
         y = cards(host, x, y, w, cards, hintH);
         // A stray only has the Recruit card: say what it is instead of the general "no orders".
         if (orders == 0 && guard.status().kind() == GuardKind.STRAY) return Ui.text(host, x, y + 2, w, Component.translatable(K + "stray_hint"), Theme.MUTED);
         if (orders == 0) return Ui.text(host, x, y + 2, w, Component.translatable(K + "no_orders"), Theme.MUTED);
-        // An owner without the rank: the full orders need it.
+        // An owner without the rank: assigning needs it; for a settlement guard rename and release too.
         if (simpleOnly) {
-            y = Ui.text(host, x, y + 2, w, Component.translatable(K + "simple_only"), Theme.MUTED);
+            y = Ui.text(host, x, y + 2, w, Component.translatable(K + hintKey), Theme.MUTED);
         }
         return y;
     }

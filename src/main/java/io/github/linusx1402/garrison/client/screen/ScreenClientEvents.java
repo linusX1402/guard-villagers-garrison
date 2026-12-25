@@ -51,10 +51,11 @@ public final class ScreenClientEvents {
         public void onGuardOrdersView(GuardOrdersViewPayload view, boolean open) {
             Minecraft mc = Minecraft.getInstance();
             Screen current = mc.gui.screen();
-            if (open) {
-                mc.gui.setScreen(new GuardOrdersScreen(view));
-            } else if (current instanceof GuardOrdersScreen orders && orders.guardId() == view.snapshot().guard().entityId()) {
-                orders.refresh(view);
+            // The old orders screen is gone: the guard screen (a container) is the only way to give orders. An "open"
+            // view from the server is ignored; refreshes go to the open guard screen.
+            if (open) return;
+            if (current instanceof GuardScreen guardScreen && guardScreen.guardId() == view.snapshot().guard().entityId()) {
+                guardScreen.refresh(view);
             }
         }
 
@@ -65,7 +66,9 @@ public final class ScreenClientEvents {
 
         @Override
         public void onActionResult(ActionResultPayload result) {
-            if (Minecraft.getInstance().gui.screen() instanceof GarrisonScreen screen) screen.showResult(result);
+            Screen shown = Minecraft.getInstance().gui.screen();
+            if (shown instanceof GarrisonScreen screen) screen.showResult(result);
+            else if (shown instanceof GuardScreen guardScreen) guardScreen.showResult(result);
         }
     }
 }

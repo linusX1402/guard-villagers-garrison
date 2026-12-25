@@ -105,7 +105,7 @@ public final class GuardClicks {
     /** The guard walks to a territory or camp zone, so its home only counts while it is off duty. */
     public static boolean homeIsSpare(GuardRole role) {
         return switch (role) {
-            case AREA, POST, PATROL, CAMP, CAMP_POST -> true;
+            case AREA, POST, PATROL, CAMP, CAMP_POST, CAMP_ROUTE -> true;
             case UNASSIGNED, HOME, STAY -> false;
         };
     }

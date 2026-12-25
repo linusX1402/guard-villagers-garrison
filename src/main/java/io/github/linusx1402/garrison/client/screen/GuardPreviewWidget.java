@@ -131,6 +131,8 @@ final class GuardPreviewWidget extends AbstractWidget {
         EntityRenderState state = renderer.createRenderState(s.entity, partial);
         state.shadowPieces.clear();
         state.outlineColor = 0;
+        // The stand-in is no follower: the follow icon never shows above the preview.
+        ((io.github.linusx1402.garrison.client.highlight.MarkerCarrier) state).garrison$setFollowMarker(false);
         float time = mc.level.getGameTime() + partial;
         state.ageInTicks = time;
         if (state instanceof LivingEntityRenderState living) {

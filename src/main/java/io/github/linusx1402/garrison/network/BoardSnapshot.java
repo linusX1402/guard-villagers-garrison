@@ -43,6 +43,8 @@ public record BoardSnapshot(RankProgress rank, UUID settlementId, SettlementKind
             ByteBufCodecs.BOOL, RankProgress::raidWon,
             ByteBufCodecs.BOOL, RankProgress::mayConfirm,
             ByteBufCodecs.BOOL, RankProgress::commander,
+            ByteBufCodecs.DOUBLE, RankProgress::recruitReputation,
+            ByteBufCodecs.DOUBLE, RankProgress::convertReputation,
             RankProgress::new);
 
     public static final StreamCodec<RegistryFriendlyByteBuf, BoardSnapshot> STREAM_CODEC = StreamCodec.composite(

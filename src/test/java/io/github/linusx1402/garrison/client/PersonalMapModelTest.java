@@ -41,7 +41,7 @@ class PersonalMapModelTest {
     }
 
     private static PersonalView view(Optional<CampSummary> camp, List<PersonalRow> rows) {
-        return new PersonalView(rows, List.of(), camp, Optional.empty(), at(OVERWORLD, 3, 7), true, 8, rows.size(), 0);
+        return new PersonalView(rows, List.of(), camp, Optional.empty(), at(OVERWORLD, 3, 7), true, 8, rows.size(), 0, PersonalView.NO_RANK);
     }
 
     @Test
@@ -94,7 +94,7 @@ class PersonalMapModelTest {
     void markersAreCapped() {
         List<PersonalRow> rows = new ArrayList<>();
         for (int i = 0; i < 300; i++) rows.add(row(true, OVERWORLD, i, i));
-        var r = PersonalMapModel.of(new PersonalView(rows, List.of(), Optional.empty(), Optional.empty(), at(OVERWORLD, 0, 0), true, 8, 300, 0), "Camp");
+        var r = PersonalMapModel.of(new PersonalView(rows, List.of(), Optional.empty(), Optional.empty(), at(OVERWORLD, 0, 0), true, 8, 300, 0, PersonalView.NO_RANK), "Camp");
         assertEquals(PersonalMapModel.MAX_MARKERS, r.guards().size());
     }
 

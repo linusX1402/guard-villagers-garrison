@@ -28,6 +28,8 @@ public final class PreviewBuilder {
     /** M4-S3: the camp's own colour, so it never looks like a territory. */
     public static final int CAMP = io.github.linusx1402.garrison.client.screen.TerritoryColours.CAMP;
     public static final int CAMP_FILL = io.github.linusx1402.garrison.client.screen.TerritoryColours.withAlpha(CAMP, 0x28);
+    /** The edge of what a camp or settlement may reach: red-orange, so it never looks like the camp's own area. */
+    public static final int LIMIT = 0xFFFF5A3C;
 
     /** Shapes farther than this from the player are not drawn. */
     public static final double DRAW_DISTANCE = 96;
@@ -73,11 +75,12 @@ public final class PreviewBuilder {
      * M4-S3: the camp centre, a thin pillar three blocks high standing on the centre block, and a dim ring at its feet
      * that shows how far the camp may reach ({@code maxRadius}).
      */
-    public static void campCentre(Scene scene, BlockPos centre, int maxRadius) {
+    public static void campCentre(Scene scene, BlockPos centre, int maxRadius, double px, double py, double pz) {
         double x = centre.getX(), y = centre.getY(), z = centre.getZ();
         scene.box(x + 0.35, y, z + 0.35, x + 0.65, y + 3, z + 0.65, CAMP, CAMP_FILL);
         if (maxRadius > 0) {
-            CellOutline.ring(CellOutline.circleFootprint(centre.getX(), centre.getZ(), maxRadius), scene, dim(CAMP, 0.45), y);
+            // Follows the terrain (RingGround); where the ground is unknown it stands at the higher of centre and player feet.
+            limitRing(scene, centre.getX(), centre.getZ(), maxRadius, RingGround.INSTANCE, Math.max(y, py), LIMIT, px, pz);
         }
     }
 
@@ -96,6 +99,90 @@ public final class PreviewBuilder {
         scene.box(x + 0.4, y + 1, z + 0.4, x + 0.6, y + 3, z + 0.6, line, fill);
         if (radius > 0) CellOutline.ring(CellOutline.circleFootprint(pos.getX(), pos.getZ(), radius), scene, line, y + 0.05);
     }
+
+    /** Height of the fence above its base line. */
+    static final double FENCE_HEIGHT = 2;
+    /** Base line lift over the block faces. */
+    static final double FENCE_LIFT = 0.05;
+
+    /** Ground level (the Y a player stands at) of a block column; NaN when unknown (unloaded). */
+    @FunctionalInterface
+    public interface Ground {
+        double at(int x, int z);
+    }
+
+    /** {@link #limitRing(Scene, int, int, int, Ground, double, int, double, double)} on flat ground at {@code y}. */
+    public static void limitRing(Scene scene, int cx, int cz, int radius, double y, int argb, double px, double pz) {
+        limitRing(scene, cx, cz, radius, (x, z) -> y, y, argb, px, pz);
+    }
+
+    /**
+     * The outer boundary of the block columns with {@code dx^2 + dz^2 <= radius^2} around (cx, cz): exactly the rule the
+     * camp and settlement checks use ({@link CellOutline#insideDisc}). Drawn as a light fence (a line on the ground, one
+     * {@link #FENCE_HEIGHT} higher, ticks every 4 blocks of boundary) so it shows on any terrain. The fence follows
+     * {@code ground}: every boundary vertex stands at the highest ground of the ring columns touching it, so
+     * neighbouring segments join into one continuous edge; unknown ground uses {@code fallback}. Boundary pieces
+     * farther than {@link #DRAW_DISTANCE} from the player (px, pz) are skipped. Costs O(radius): rows, not cells.
+     */
+    public static void limitRing(Scene scene, int cx, int cz, int radius, Ground ground, double fallback, int argb,
+                                 double px, double pz) {
+        if (radius <= 0) return;
+        double[] run = {0};
+        for (int dz = -radius; dz <= radius + 1; dz++) {
+            // Horizontal edges on the z line between row dz-1 and row dz, and the vertical sides of row dz.
+            int a = CellOutline.halfWidth(dz - 1, radius);
+            int b = CellOutline.halfWidth(dz, radius);
+            int lo = Math.min(a, b);
+            int hi = Math.max(a, b);
+            int z = cz + dz;
+            if (hi >= 0) {
+                if (lo < 0) {
+                    fence(scene, cx, cz, radius, ground, fallback, cx - hi, z, cx + hi + 1, z, argb, px, pz, run);
+                } else if (hi > lo) {
+                    fence(scene, cx, cz, radius, ground, fallback, cx + lo + 1, z, cx + hi + 1, z, argb, px, pz, run);
+                    fence(scene, cx, cz, radius, ground, fallback, cx - hi, z, cx - lo, z, argb, px, pz, run);
+                }
+            }
+            if (b >= 0 && dz <= radius) {
+                fence(scene, cx, cz, radius, ground, fallback, cx - b, z, cx - b, z + 1, argb, px, pz, run);
+                fence(scene, cx, cz, radius, ground, fallback, cx + b + 1, z, cx + b + 1, z + 1, argb, px, pz, run);
+            }
+        }
+    }
+
+    /** One straight boundary run, cut into unit pieces so each follows the terrain. */
+    private static void fence(Scene scene, int cx, int cz, int radius, Ground ground, double fallback, int x1, int z1, int x2,
+                              int z2, int argb, double px, double pz, double[] run) {
+        int dx = Integer.compare(x2, x1);
+        int dz = Integer.compare(z2, z1);
+        for (int x = x1, z = z1; x != x2 || z != z2; x += dx, z += dz) {
+            double mx = x + dx / 2.0 - px;
+            double mz = z + dz / 2.0 - pz;
+            if (mx * mx + mz * mz > DRAW_DISTANCE * DRAW_DISTANCE) continue;
+            double h1 = vertex(cx, cz, radius, ground, fallback, x, z) + FENCE_LIFT;
+            double h2 = vertex(cx, cz, radius, ground, fallback, x + dx, z + dz) + FENCE_LIFT;
+            scene.line(x, h1, z, x + dx, h2, z + dz, argb);
+            scene.line(x, h1 + FENCE_HEIGHT, z, x + dx, h2 + FENCE_HEIGHT, z + dz, argb);
+            if (++run[0] >= 4) {
+                run[0] = 0;
+                scene.line(x, h1, z, x, h1 + FENCE_HEIGHT, z, argb);
+            }
+        }
+    }
+
+    /** Ground at a corner: the highest ground of the four columns around it that lie inside the ring. */
+    private static double vertex(int cx, int cz, int radius, Ground ground, double fallback, int x, int z) {
+        double best = Double.NaN;
+        for (int ox = -1; ox <= 0; ox++) {
+            for (int oz = -1; oz <= 0; oz++) {
+                if (!CellOutline.insideDisc(x + ox - cx, z + oz - cz, radius)) continue;
+                double g = ground.at(x + ox, z + oz);
+                if (!Double.isNaN(g) && (Double.isNaN(best) || g > best)) best = g;
+            }
+        }
+        return Double.isNaN(best) ? fallback : best;
+    }
+
 
     /** A colour with its alpha scaled down. */
     public static int dim(int argb, double factor) {

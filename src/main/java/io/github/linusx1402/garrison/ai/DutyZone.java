@@ -67,8 +67,8 @@ public record DutyZone(GuardRole role, ResourceKey<Level> dimension, @Nullable B
     }
 
     /**
-     * The zone of a camp guard, from its stored owner's camp: the camp's area (performed as AREA) or its post (performed as
-     * POST), in the camp's dimension, over the camp's in-memory territory view. Saved data only, so the zone stays while
+     * The zone of a camp guard, from its stored owner's camp: the camp's area (performed as AREA), its post (performed as
+     * POST) or its route (performed as PATROL), in the camp's dimension, over the camp's in-memory territory view. Saved data only, so the zone stays while
      * the owner is offline. Empty when the guard has no owner or the camp (or, for an area guard, nothing) is gone: the
      * caller falls back to HOME at the stored home, which the camp order set to the camp centre.
      */
@@ -78,6 +78,10 @@ public record DutyZone(GuardRole role, ResourceKey<Level> dimension, @Nullable B
         Optional<Territory> view = data.campView(duty.owner().get());
         if (camp.isEmpty() || view.isEmpty()) return Optional.empty();
         ResourceKey<Level> dimension = camp.get().dimension();
+        if (duty.role() == GuardRole.CAMP_ROUTE) {
+            PatrolRoute route = route(view.get(), duty.routeId());
+            if (route != null) return Optional.of(new DutyZone(GuardRole.PATROL, dimension, null, view.get(), route));
+        }
         if (duty.role() == GuardRole.CAMP_POST) {
             Optional<Post> post = duty.postId().flatMap(camp.get()::post);
             if (post.isPresent()) return Optional.of(new DutyZone(GuardRole.POST, dimension, post.get().pos(), view.get(), null));

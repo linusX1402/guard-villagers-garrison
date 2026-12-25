@@ -68,6 +68,10 @@ public final class CampGameTests {
         M3aArena.register(event, "camp_other_dimension_holds", 400, 14_000, Z, CampGameTests::otherDimensionHolds);
         M3aArena.register(event, "camp_persists_across_data_reload", 100, 16_000, Z, CampGameTests::persistsAcrossReload);
         M3aArena.register(event, "camp_action_rejects_foreign_and_garbage", 200, 18_000, Z, CampGameTests::rejectsForeignAndGarbage);
+        M3aArena.register(event, "camp_route_edit_and_limits", 200, 20_000, Z, CampGameTests::routeEditAndLimits);
+        M3aArena.register(event, "camp_route_assign_and_zone", 300, 22_000, Z, CampGameTests::routeAssignAndZone);
+        M3aArena.register(event, "camp_route_guard_keeps_role_after_repair", 300, 24_000, Z, CampGameTests::routeGuardKeepsRole);
+        M3aArena.register(event, "camp_route_beyond_lowered_radius", 200, 26_000, Z, CampGameTests::routeBeyondLoweredRadius);
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------
@@ -299,6 +303,136 @@ public final class CampGameTests {
             a.check(r.role() == GuardRole.HOME && r.home().equals(Optional.of(camp.centre())), "repaired to HOME at the old centre on load: " + r);
             a.finish();
         });
+    }
+
+    /** P3: start, extend and finish the camp route; a point outside the radius, a second route and stale edits are refused. */
+    private static void routeEditAndLimits(M3aArena a) {
+        restoreRadius(a, 24);
+        ServerPlayer owner = camper(a, a.ground(2, 2), false);
+        dropCampAfter(a, owner);
+        refused(a, CampService.startRoute(owner, a.ground(3, 3)), CAMP + "no_camp", "no camp yet");
+        ok(a, CampService.setUp(owner), "set up");
+        BlockPos c = camp(a, owner).centre().pos();
+        refused(a, CampService.insertRoutePoint(owner, 0, a.ground(3, 3), a.ground(4, 4)), CAMP + "no_route", "extend a route that is not there");
+        refused(a, CampService.startRoute(owner, c.offset(25, 0, 0)), CAMP + "too_far", "start 25 blocks out");
+        a.check(camp(a, owner).routes().isEmpty(), "a refused start changes nothing");
+
+        BlockPos p0 = a.ground(3, 3);
+        BlockPos p1 = a.ground(6, 3);
+        BlockPos p2 = a.ground(6, 6);
+        ok(a, CampService.startRoute(owner, p0), "start the route");
+        a.check(camp(a, owner).routes().size() == 1 && camp(a, owner).routes().getFirst().points().equals(List.of(p0)), "one route, one point");
+        refused(a, CampService.startRoute(owner, p1), CAMP + "limit_routes", "a second route");
+        ok(a, CampService.insertRoutePoint(owner, 0, p0, p1), "second point");
+        refused(a, CampService.insertRoutePoint(owner, 0, p2, a.ground(3, 6)), TERRITORY + "stale_patrol", "stale: the point at 0 is not p2");
+        refused(a, CampService.insertRoutePoint(owner, 5, p0, a.ground(3, 6)), TERRITORY + "bad_index", "index past the end");
+        refused(a, CampService.insertRoutePoint(owner, 1, p1, p1), TERRITORY + "duplicate_spot", "the same point twice");
+        refused(a, CampService.insertRoutePoint(owner, 1, p1, c.offset(25, 0, 0)), CAMP + "too_far", "a point outside the camp radius");
+        ok(a, CampService.insertRoutePoint(owner, 1, p1, p2), "third point");
+        a.check(camp(a, owner).routes().getFirst().points().equals(List.of(p0, p1, p2)), "points: " + camp(a, owner).routes());
+        refused(a, CampService.finishRoute(owner, 0, p1), TERRITORY + "stale_patrol", "finish with a stale point");
+        ok(a, CampService.finishRoute(owner, 0, p0), "finish: link the last point back to point 0");
+        a.check(camp(a, owner).routes().getFirst().join().equals(Optional.of(0)), "joined to point 0");
+        ok(a, CampService.removeRoutePoint(owner, 2, p2), "remove the last point");
+        ok(a, CampService.removeRoutePoint(owner, 1, p1), "remove another");
+        ok(a, CampService.removeRoutePoint(owner, 0, p0), "remove the last point of the route takes the route");
+        a.check(camp(a, owner).routes().isEmpty(), "no route left");
+        ok(a, CampService.startRoute(owner, p0), "a new route can be started again");
+        ok(a, CampService.removeRoute(owner), "remove the route");
+        refused(a, CampService.removeRoute(owner), CAMP + "no_route", "remove it again");
+        a.finish();
+    }
+
+    /** P3: a personal guard on the camp route has role CAMP_ROUTE and a PATROL zone; removing the route sends it to CAMP, breaking the camp HOME. */
+    private static void routeAssignAndZone(M3aArena a) {
+        ServerPlayer owner = camper(a, a.ground(2, 2), false);
+        dropCampAfter(a, owner);
+        Guard guard = personal(a, a.ground(4, 4), owner, true);
+        ok(a, CampService.setUp(owner), "set up");
+        refused(a, CampService.assignRoute(owner, guard), CAMP + "no_route", "no route yet");
+        BlockPos p0 = a.ground(3, 3);
+        BlockPos p1 = a.ground(7, 3);
+        ok(a, CampService.startRoute(owner, p0), "start");
+        refused(a, CampService.assignRoute(owner, guard), "message.guardvillagersgarrison.order.route_too_short", "a one-point route");
+        ok(a, CampService.insertRoutePoint(owner, 0, p0, p1), "second point");
+        Camp camp = camp(a, owner);
+        UUID routeId = camp.routes().getFirst().id();
+
+        guard.setFollowing(true);
+        ok(a, CampService.assignRoute(owner, guard), "assign the route, owner without the rank");
+        GuardDuty d = M3aArena.duty(guard);
+        a.check(d.role() == GuardRole.CAMP_ROUTE && d.routeId().equals(Optional.of(routeId)) && d.territoryId().isEmpty()
+                && d.home().equals(Optional.of(camp.centre())) && !guard.isFollowing(), "CAMP_ROUTE on the route, follow ended: " + d);
+        a.check(a.data().rosterEntry(guard.getUUID()).map(e -> e.role() == GuardRole.CAMP_ROUTE).orElse(false), "the roster has the role");
+        DutyZone zone = DutyZone.of(d, a.data()).orElse(null);
+        a.check(zone != null && zone.role() == GuardRole.PATROL && zone.route() != null && zone.route().id().equals(routeId),
+                "the zone is the camp route as a PATROL zone: " + zone);
+
+        // A stranger may not.
+        ServerPlayer stranger = camper(a, a.ground(3, 5), true);
+        refused(a, CampService.assignRoute(stranger, guard), "message.guardvillagersgarrison.order.denied", "a stranger");
+
+        // Removing the route sends the guard to the camp area.
+        ok(a, CampService.removeRoute(owner), "remove the route");
+        d = M3aArena.duty(guard);
+        a.check(d.role() == GuardRole.CAMP && d.routeId().isEmpty(), "back to the camp area: " + d);
+
+        // Re-assign, then break the camp: HOME at the old centre.
+        ok(a, CampService.startRoute(owner, p0), "new route");
+        ok(a, CampService.insertRoutePoint(owner, 0, p0, p1), "its second point");
+        ok(a, CampService.assignRoute(owner, guard), "assign again");
+        a.check(M3aArena.duty(guard).role() == GuardRole.CAMP_ROUTE, "on the route again");
+        ok(a, CampService.breakCamp(owner), "break the camp");
+        d = M3aArena.duty(guard);
+        a.check(d.role() == GuardRole.HOME && d.routeId().isEmpty() && d.home().equals(Optional.of(camp.centre())), "HOME at the old centre: " + d);
+        a.finish();
+    }
+
+    /** Review M1: the duty repair (runs after the assignment and every 20 ticks) must keep CAMP_ROUTE and its route id; a vanished route gives CAMP. */
+    private static void routeGuardKeepsRole(M3aArena a) {
+        ServerPlayer owner = camper(a, a.ground(2, 2), false);
+        dropCampAfter(a, owner);
+        Guard guard = personal(a, a.ground(4, 4), owner, false);
+        ok(a, CampService.setUp(owner), "set up");
+        BlockPos p0 = a.ground(3, 3);
+        BlockPos p1 = a.ground(7, 3);
+        ok(a, CampService.startRoute(owner, p0), "start");
+        ok(a, CampService.insertRoutePoint(owner, 0, p0, p1), "second point");
+        UUID routeId = camp(a, owner).routes().getFirst().id();
+        ok(a, CampService.assignRoute(owner, guard), "assign");
+        a.later(60, () -> {
+            GuardDuty d = M3aArena.duty(guard);
+            a.check(d.role() == GuardRole.CAMP_ROUTE && d.routeId().equals(Optional.of(routeId)), "still CAMP_ROUTE with its route after the repair ran: " + d);
+            DutyZone zone = DutyZone.of(d, a.data()).orElse(null);
+            a.check(zone != null && zone.role() == GuardRole.PATROL && zone.route() != null && zone.route().id().equals(routeId), "PATROL zone: " + zone);
+            // The route vanishes behind the guard's back (as for an unloaded one): the repair makes it a camp guard.
+            a.data().putCamp(owner.getUUID(), camp(a, owner).withRoutes(List.of()));
+            a.later(60, () -> {
+                GuardDuty r = M3aArena.duty(guard);
+                a.check(r.role() == GuardRole.CAMP && r.routeId().isEmpty(), "route gone: back to CAMP: " + r);
+                a.finish();
+            });
+        });
+    }
+
+    /** Review S1: a route with a point outside a lowered radius cannot be extended or closed, but points and the route can be removed. */
+    private static void routeBeyondLoweredRadius(M3aArena a) {
+        restoreRadius(a, 24);
+        ServerPlayer owner = camper(a, a.ground(2, 2), false);
+        dropCampAfter(a, owner);
+        ok(a, CampService.setUp(owner), "set up");
+        BlockPos p0 = a.ground(3, 3);
+        BlockPos p1 = a.ground(7, 3);
+        ok(a, CampService.startRoute(owner, p0), "start");
+        ok(a, CampService.insertRoutePoint(owner, 0, p0, p1), "second point");
+        BlockPos c = camp(a, owner).centre().pos();
+        int dist = (int) Math.ceil(Math.max(Math.hypot(p0.getX() - c.getX(), p0.getZ() - c.getZ()), Math.hypot(p1.getX() - c.getX(), p1.getZ() - c.getZ())));
+        GarrisonConfig.CAMP_MAX_RADIUS.set(Math.max(1, dist - 1));
+        refused(a, CampService.insertRoutePoint(owner, 1, p1, a.ground(4, 4)), CAMP + "route_beyond_radius", "extend");
+        refused(a, CampService.finishRoute(owner, 0, p0), CAMP + "route_beyond_radius", "close");
+        ok(a, CampService.removeRoutePoint(owner, 1, p1), "removing a point stays possible");
+        ok(a, CampService.removeRoute(owner), "removing the route stays possible");
+        a.finish();
     }
 
     private static void ownerOfflineKeepsDuty(M3aArena a) {

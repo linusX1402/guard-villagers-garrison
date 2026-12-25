@@ -131,6 +131,7 @@ public final class Ui {
             // The camp roles look like their territory counterparts (no own sprites yet).
             case CAMP -> Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "role/area");
             case CAMP_POST -> Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "role/post");
+            case CAMP_ROUTE -> Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "role/patrol");
             default -> Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "role/" + role.name().toLowerCase(Locale.ROOT));
         };
     }

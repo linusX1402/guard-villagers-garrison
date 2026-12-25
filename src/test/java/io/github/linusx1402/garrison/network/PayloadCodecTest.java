@@ -10,6 +10,7 @@ import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.model.LogEntry;
 import io.github.linusx1402.garrison.model.LogKind;
+import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.RectArea;
 import io.github.linusx1402.garrison.model.SettlementKind;
@@ -171,7 +172,7 @@ class PayloadCodecTest {
     void snapshotsRoundTrip() {
         GuardEntry guard = new GuardEntry(5, "Bob", GuardRole.AREA, Optional.of(A), "Alex", 18.5F, 20F,
                 GuardEntry.Relation.OTHER, true, false, true, armed(), Optional.of(B), new GuardStatus(true));
-        BoardSnapshot snapshot = new BoardSnapshot(new RankProgress(120.5, 100, 7, 25, false, false, true), A,
+        BoardSnapshot snapshot = new BoardSnapshot(new RankProgress(120.5, 100, 7, 25, false, false, true, 150, 200), A,
                 SettlementKind.BOARD, new BlockPos(9, 64, -9), List.of(new TerritoryEntry(territory(1), "Alex", true, status()), new TerritoryEntry(territory(2), "Ann", false)),
                 true, Optional.of(B), List.of(guard), List.of(new TrustEntry(B, "Steve")),
                 List.of(new LogEntry(LogKind.TRADE, 3, 6.5, 123456L), new LogEntry(LogKind.KILL_GUARD, 1, -20, 99L)),
@@ -374,7 +375,7 @@ class PayloadCodecTest {
 
     @Test
     void boardSnapshotWithMembersRoundTrips() {
-        BoardSnapshot plain = new BoardSnapshot(new RankProgress(1, 100, 0, 25, false, false, false), A, SettlementKind.VILLAGE,
+        BoardSnapshot plain = new BoardSnapshot(new RankProgress(1, 100, 0, 25, false, false, false, 150, 200), A, SettlementKind.VILLAGE,
                 BlockPos.ZERO, List.of(), false, Optional.empty(), List.of(), List.of(), List.of(), new SettlementInfo(128));
         assertEquals(MembersInfo.NONE, plain.members(), "the old constructor has no unloaded members");
         assertEquals(plain, roundTripReg(BoardSnapshot.STREAM_CODEC, plain));
@@ -428,7 +429,7 @@ class PayloadCodecTest {
             guards.add(new GuardEntry(i, "", GuardRole.HOME, Optional.empty(), "", 1, 1, GuardEntry.Relation.UNCLAIMED, false, false, false, GuardEquipment.EMPTY, Optional.empty(), GuardStatus.NONE));
         }
         RegistryFriendlyByteBuf board = reg();
-        BoardSnapshot.RANK_CODEC.encode(board, new RankProgress(0, 100, 0, 25, false, false, false));
+        BoardSnapshot.RANK_CODEC.encode(board, new RankProgress(0, 100, 0, 25, false, false, false, 150, 200));
         net.minecraft.core.UUIDUtil.STREAM_CODEC.encode(board, A);
         SettlementKind.STREAM_CODEC.encode(board, SettlementKind.BOARD);
         BlockPos.STREAM_CODEC.encode(board, BlockPos.ZERO);
@@ -445,13 +446,16 @@ class PayloadCodecTest {
         }
     }
 
-    /** M4-S2/S3: every camp action round-trips with its fixed tag (0-6); an unknown tag and an overlong post name fail. */
+    /** M4-S2/S3: every camp action round-trips with its fixed tag (0-13); an unknown tag and an overlong post name fail. */
     @Test
     void campActionsRoundTripWithTheirTags() {
         List<CampAction> actions = List.of(new CampAction.SetUp(), new CampAction.Break(),
                 new CampAction.SetArea(CircleArea.of(1, 2, 12, 60, 70)), new CampAction.AddPost(new BlockPos(1, 64, -3), "Gate"),
                 new CampAction.RemovePost(A), new CampAction.Select(true), new CampAction.RenamePost(B, "North"),
-                new CampAction.AssignGuard(A, Optional.of(B)));
+                new CampAction.AssignGuard(A, Optional.of(B)),
+                new CampAction.StartRoute(new BlockPos(4, 64, 5)), new CampAction.InsertRoutePoint(2, new BlockPos(1, 64, 1), new BlockPos(2, 64, 3)),
+                new CampAction.RemoveRoutePoint(1, new BlockPos(1, 64, 1)), new CampAction.FinishRoute(0, new BlockPos(-7, 70, 9)),
+                new CampAction.RemoveRoute(), new CampAction.AssignRoute(A));
         for (int tag = 0; tag < actions.size(); tag++) {
             CampActionPayload p = new CampActionPayload(actions.get(tag));
             assertEquals(p, roundTrip(CampActionPayload.STREAM_CODEC, p));
@@ -468,8 +472,8 @@ class PayloadCodecTest {
         assertEquals(area, roundTrip(CampActionPayload.STREAM_CODEC, area));
 
         ByteBuf unknown = Unpooled.buffer();
-        unknown.writeByte(8);
-        assertThrows(DecoderException.class, () -> CampAction.STREAM_CODEC.decode(unknown), "tag 8 is free, not defined");
+        unknown.writeByte(14);
+        assertThrows(DecoderException.class, () -> CampAction.STREAM_CODEC.decode(unknown), "tag 14 is free, not defined");
         ByteBuf longName = Unpooled.buffer();
         longName.writeByte(3);
         BlockPos.STREAM_CODEC.encode(longName, BlockPos.ZERO);
@@ -485,6 +489,17 @@ class PayloadCodecTest {
                 List.of(new Post(B, new BlockPos(12, 70, -4), "Camp post 1")));
         CampInfo info = new CampInfo(Optional.of(camp), 24, 2, true);
         assertEquals(info, roundTrip(CampInfo.STREAM_CODEC, info));
+        // P3: the camp's route travels with it; a second route is cut off on the wire.
+        PatrolRoute route = new PatrolRoute(B, "Camp route", List.of(new BlockPos(10, 70, -4), new BlockPos(14, 70, -4), new BlockPos(14, 70, 0)),
+                Optional.of(0));
+        CampInfo withRoute = new CampInfo(Optional.of(camp.withRoutes(List.of(route))), 24, 2, true);
+        assertEquals(withRoute, roundTrip(CampInfo.STREAM_CODEC, withRoute));
+        CampInfo twoRoutes = new CampInfo(Optional.of(camp.withRoutes(List.of(route, route.withName("Second")))), 24, 2, true);
+        assertEquals(1, twoRoutes.camp().orElseThrow().routes().size());
+        List<BlockPos> many33 = java.util.stream.IntStream.range(0, 40).mapToObj(i -> new BlockPos(i, 70, 0)).toList();
+        CampInfo longRoute = new CampInfo(Optional.of(camp.withRoutes(List.of(new PatrolRoute(B, "Long", many33)))), 24, 2, true);
+        assertEquals(32, longRoute.camp().orElseThrow().routes().getFirst().points().size(), "points are cut to the wire cap");
+        assertEquals(longRoute, roundTrip(CampInfo.STREAM_CODEC, longRoute), "and the encode no longer throws");
         assertTrue(info.drawsCamp());
         assertEquals(CampInfo.NONE, roundTrip(CampInfo.STREAM_CODEC, CampInfo.NONE));
         assertFalse(new CampInfo(Optional.empty(), 24, 2, true).selected(), "no camp, nothing selected");
@@ -574,13 +589,32 @@ class PayloadCodecTest {
                 n % 5 == 0 ? "Oakridge" : "", loaded && n % 5 == 0);
     }
 
-    /** Every personal action round-trips with its fixed tag (0-10); an unknown tag and an overlong name fail to decode. */
+
+    /** P6: the multi-guard order round-trips with and without a board, at the list cap; over the cap or an unknown order fails to decode. */
+    @Test
+    void multiActionRoundTripsAndIsCapped() {
+        PersonalAction.Multi withBoard = new PersonalAction.Multi(List.of(A, B), PersonalAction.MultiOrder.MOVE_IN, Optional.of(new BlockPos(3, 64, -9)));
+        assertEquals(withBoard, roundTrip(PersonalActionPayload.STREAM_CODEC, new PersonalActionPayload(withBoard)).action());
+        PersonalAction.Multi empty = new PersonalAction.Multi(List.of(), PersonalAction.MultiOrder.DISMISS, Optional.empty());
+        assertEquals(empty, roundTrip(PersonalActionPayload.STREAM_CODEC, new PersonalActionPayload(empty)).action());
+        List<UUID> atCap = new ArrayList<>();
+        for (int i = 0; i < NetLimits.MULTI_GUARDS; i++) atCap.add(new UUID(0L, i));
+        PersonalAction.Multi full = new PersonalAction.Multi(atCap, PersonalAction.MultiOrder.STAY, Optional.empty());
+        assertEquals(full, roundTrip(PersonalActionPayload.STREAM_CODEC, new PersonalActionPayload(full)).action());
+        ByteBuf tooMany = Unpooled.buffer();
+        tooMany.writeByte(12);
+        ByteBufCodecs.VAR_INT.encode(tooMany, NetLimits.MULTI_GUARDS + 1);
+        assertThrows(DecoderException.class, () -> PersonalAction.STREAM_CODEC.decode(tooMany));
+    }
+
+    /** Every personal action round-trips with its fixed tag (0-12); an unknown tag and an overlong name fail to decode. */
     @Test
     void personalActionsRoundTripWithTheirTags() {
         List<PersonalAction> actions = List.of(new PersonalAction.Refresh(), new PersonalAction.Follow(A), new PersonalAction.Unfollow(B),
                 new PersonalAction.Stay(A), new PersonalAction.GuardCamp(A, Optional.of(B)), new PersonalAction.MoveIn(B, new BlockPos(3, 64, -9)),
                 new PersonalAction.MoveOut(A), new PersonalAction.Dismiss(B), new PersonalAction.Rename(A, "Rex"), new PersonalAction.RecallAll(),
-                new PersonalAction.Unassign(B));
+                new PersonalAction.Unassign(B), new PersonalAction.FollowAll(true),
+                new PersonalAction.Multi(List.of(A, B), PersonalAction.MultiOrder.STAY, Optional.empty()));
         for (int tag = 0; tag < actions.size(); tag++) {
             PersonalActionPayload p = new PersonalActionPayload(actions.get(tag));
             assertEquals(p, roundTrip(PersonalActionPayload.STREAM_CODEC, p));
@@ -588,10 +622,12 @@ class PayloadCodecTest {
             PersonalAction.STREAM_CODEC.encode(buf, actions.get(tag));
             assertEquals(tag, buf.readUnsignedByte(), "tag of " + actions.get(tag));
         }
+        PersonalActionPayload stopAll = new PersonalActionPayload(new PersonalAction.FollowAll(false));
+        assertEquals(stopAll, roundTrip(PersonalActionPayload.STREAM_CODEC, stopAll));
         PersonalActionPayload noPost = new PersonalActionPayload(new PersonalAction.GuardCamp(A, Optional.empty()));
         assertEquals(noPost, roundTrip(PersonalActionPayload.STREAM_CODEC, noPost));
         ByteBuf unknown = Unpooled.buffer();
-        unknown.writeByte(11);
+        unknown.writeByte(13);
         assertThrows(DecoderException.class, () -> PersonalAction.STREAM_CODEC.decode(unknown));
         ByteBuf longName = Unpooled.buffer();
         longName.writeByte(8);
@@ -610,7 +646,8 @@ class PayloadCodecTest {
         List<PersonalRow> rows = new ArrayList<>();
         for (int i = 0; i < 12; i++) rows.add(personalRow(i, i % 2 == 0));
         PersonalView full = new PersonalView(rows, List.of(personalRow(40, true)), Optional.of(CampSummary.of(camp, 24, 2)),
-                Optional.of(new PersonalView.NearBoard(new BlockPos(0, 64, 0), "Oakridge", 3, 8)), here, true, 8, 12, 1);
+                Optional.of(new PersonalView.NearBoard(new BlockPos(0, 64, 0), "Oakridge", 3, 8)), here, true, 8, 12, 1,
+                new RankProgress(120.5, 100, 7, 25, false, false, true, 150, 200));
         assertEquals(full, roundTrip(PersonalViewPayload.STREAM_CODEC, new PersonalViewPayload(full)).view());
         PersonalView empty = PersonalView.empty(here, 8);
         assertEquals(empty, roundTrip(PersonalView.STREAM_CODEC, empty));
@@ -625,7 +662,7 @@ class PayloadCodecTest {
         for (int i = 0; i < NetLimits.PERSONAL_ROWS + 5; i++) many.add(personalRow(i, false));
         List<PersonalRow> manyOwned = new ArrayList<>();
         for (int i = 0; i < NetLimits.OWNED_ROWS + 5; i++) manyOwned.add(personalRow(i, false));
-        PersonalView capped = new PersonalView(many, manyOwned, Optional.empty(), Optional.empty(), here, false, 8, many.size(), manyOwned.size());
+        PersonalView capped = new PersonalView(many, manyOwned, Optional.empty(), Optional.empty(), here, false, 8, many.size(), manyOwned.size(), PersonalView.NO_RANK);
         assertEquals(NetLimits.PERSONAL_ROWS, capped.personal().size());
         assertEquals(NetLimits.OWNED_ROWS, capped.settlementOwned().size());
         assertEquals(capped, roundTrip(PersonalView.STREAM_CODEC, capped));
