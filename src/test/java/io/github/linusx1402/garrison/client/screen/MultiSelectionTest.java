@@ -10,14 +10,14 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-class GuardSelectionTest {
+class MultiSelectionTest {
     private static final UUID A = new UUID(0, 1);
     private static final UUID B = new UUID(0, 2);
     private static final UUID C = new UUID(0, 3);
 
     @Test
     void plainClickSelectsOneAndClearsTheRest() {
-        GuardSelection s = new GuardSelection();
+        MultiSelection s = new MultiSelection();
         s.click(A, false);
         s.click(B, true);
         assertTrue(s.isMulti());
@@ -29,7 +29,7 @@ class GuardSelectionTest {
 
     @Test
     void firstShiftClickKeepsTheFocusedRow() {
-        GuardSelection s = new GuardSelection();
+        MultiSelection s = new MultiSelection();
         s.click(A, false);
         s.click(B, true);
         assertEquals(List.of(A, B), List.copyOf(s.ids()));
@@ -40,7 +40,7 @@ class GuardSelectionTest {
 
     @Test
     void shiftClickWithNothingSelectedSelectsOne() {
-        GuardSelection s = new GuardSelection();
+        MultiSelection s = new MultiSelection();
         s.click(A, true);
         assertFalse(s.isMulti());
         assertEquals(A, s.focus());
@@ -48,7 +48,7 @@ class GuardSelectionTest {
 
     @Test
     void shiftClickTogglesOffAndFallsBackToSingle() {
-        GuardSelection s = new GuardSelection();
+        MultiSelection s = new MultiSelection();
         s.click(A, false);
         s.click(B, true);
         s.click(B, true);
@@ -58,7 +58,7 @@ class GuardSelectionTest {
 
     @Test
     void refreshDropsVanishedIds() {
-        GuardSelection s = new GuardSelection();
+        MultiSelection s = new MultiSelection();
         s.click(A, false);
         s.click(B, true);
         s.click(C, true);
@@ -75,7 +75,7 @@ class GuardSelectionTest {
 
     @Test
     void collapseKeepsOnlyTheFocus() {
-        GuardSelection s = new GuardSelection();
+        MultiSelection s = new MultiSelection();
         s.click(A, false);
         s.click(B, true);
         s.collapse();

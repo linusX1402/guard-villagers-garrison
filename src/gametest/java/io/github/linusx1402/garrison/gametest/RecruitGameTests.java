@@ -22,6 +22,8 @@ import io.github.linusx1402.garrison.network.GuardActionPayload;
 import io.github.linusx1402.garrison.network.GuardEntry;
 import io.github.linusx1402.garrison.network.GuardOrdersViewPayload;
 import io.github.linusx1402.garrison.network.GuardStatus;
+import io.github.linusx1402.garrison.menu.GuardMenu;
+import io.github.linusx1402.garrison.network.GuardScreens;
 import io.github.linusx1402.garrison.network.ServerHandlers;
 import io.github.linusx1402.garrison.network.SnapshotFactory;
 import io.github.linusx1402.garrison.registry.ModBlocks;
@@ -271,11 +273,9 @@ public final class RecruitGameTests {
         ServerPlayer plain = survivor(a, a.ground(1, 1), 150, 8);
         List<CustomPacketPayload> got = listen(plain);
         Guard village = guard(a, a.ground(3, 2), memberOf(s));
-        ServerHandlers.openOrders(plain, village);
-        GuardOrdersViewPayload view = got.stream().filter(GuardOrdersViewPayload.class::isInstance).map(GuardOrdersViewPayload.class::cast)
-                .reduce((x, y) -> y).orElse(null);
-        a.check(view != null && view.open(), "the Guard Orders view opens without the rank: " + got);
-        GuardStatus status = view.snapshot().guard().status();
+        GuardScreens.open(plain, village);
+        a.check(plain.containerMenu instanceof GuardMenu, "the guard screen opens without the rank: " + got);
+        GuardStatus status = ((GuardMenu) plain.containerMenu).snapshot().guard().status();
         a.check(status.orders() == 0 && status.recruit().reason() == Reason.OK && status.recruit().cost() == 8,
                 "no orders, an active Recruit card for 8: " + status);
         recruit(plain, village, Optional.empty());

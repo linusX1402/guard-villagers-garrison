@@ -59,6 +59,7 @@ public final class CampScrollGameTests {
         M3aArena.register(event, "scroll_select_camp_clears_territory", 200, 0, Z, CampScrollGameTests::selectClearsTerritory);
         M3aArena.register(event, "scroll_camp_without_camp_is_empty", 200, 2_000, Z, CampScrollGameTests::withoutCampIsEmpty);
         M3aArena.register(event, "scroll_camp_area_replaces", 200, 4_000, Z, CampScrollGameTests::areaReplaces);
+        M3aArena.register(event, "scroll_camp_route_assigned", 200, 6_000, Z, CampScrollGameTests::routeAssignedByScroll);
         M3aArena.register(event, "scroll_camp_post_limit", 200, 6_000, Z, CampScrollGameTests::postLimit);
         M3aArena.register(event, "scroll_camp_rejects_outside_radius", 200, 8_000, Z, CampScrollGameTests::rejectsOutsideRadius);
         M3aArena.register(event, "scroll_camp_payload_resync_on_break", 200, 10_000, Z, CampScrollGameTests::resyncOnBreak);
@@ -241,6 +242,33 @@ public final class CampScrollGameTests {
         act(owner, new CampAction.AssignGuard(guard.getUUID(), Optional.empty()));
         GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
         a.check(duty.role() == GuardRole.CAMP, "the scroll assigns the camp: " + duty);
+        a.finish();
+    }
+
+    /** P3: a selected personal guard and a click on the camp route (CampAction.AssignRoute): the guard patrols it; a one-point route is refused. */
+    private static void routeAssignedByScroll(M3aArena a) {
+        config(a, 24, 2);
+        ServerPlayer owner = holder(a, a.ground(6, 6), false);
+        List<CustomPacketPayload> box = box(owner);
+        act(owner, new CampAction.SetUp());
+        act(owner, new CampAction.Select(true));
+        Guard guard = a.guard(a.ground(7, 6), GuardDuty.UNASSIGNED.withCommander(Optional.of(owner.getUUID())), true);
+        Rosters.update(guard);
+        BlockPos p0 = a.ground(4, 4);
+        BlockPos p1 = a.ground(8, 4);
+        act(owner, new CampAction.StartRoute(p0));
+        act(owner, new CampAction.AssignRoute(guard.getUUID()));
+        a.check(!(CAMP + "route_assigned").equals(lastKey(box)) && guard.getData(ModAttachments.GUARD_DUTY).role() != GuardRole.CAMP_ROUTE,
+                "a one-point route is refused: " + lastKey(box));
+        act(owner, new CampAction.InsertRoutePoint(0, p0, p1));
+        act(owner, new CampAction.AssignRoute(guard.getUUID()));
+        GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
+        a.check((CAMP + "route_assigned").equals(lastKey(box)) && duty.role() == GuardRole.CAMP_ROUTE
+                && duty.routeId().equals(Optional.of(camp(a, owner).routes().getFirst().id())), "the scroll assigns the camp route: " + lastKey(box) + " " + duty);
+        // Without the scroll in hand the order is refused, as for AssignGuard.
+        owner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        act(owner, new CampAction.AssignRoute(guard.getUUID()));
+        a.check(lastKey(box) != null && lastKey(box).endsWith("no_scroll"), "no scroll, no order: " + lastKey(box));
         a.finish();
     }
 

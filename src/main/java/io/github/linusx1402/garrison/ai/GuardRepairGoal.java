@@ -75,6 +75,8 @@ final class GuardRepairGoal extends Goal {
         if ((guard.tickCount + guard.getId()) % CHECK_TICKS != 0) return false;
         long now = level.getGameTime();
         if (now < blockedUntil) return false;
+        // A guard in the air or in water has no ground path: try again at the next check instead of failing the trip.
+        if (!guard.onGround() || guard.isInWater()) return false;
         if (guard.getTarget() != null || guard.isPassenger() || guard.isFollowing() || guard.isUsingItem()) return false;
         if (guard.getLastHurtByMobTimestamp() != 0 && guard.tickCount - guard.getLastHurtByMobTimestamp() < RECENTLY_HURT_TICKS) return false;
         if (!anythingWorn()) return false;
@@ -148,8 +150,8 @@ final class GuardRepairGoal extends Goal {
     public void stop() {
         guard.getNavigation().stop();
         if (grindstone != null && guard.level() instanceof ServerLevel level) {
-            // Left unfinished (no way, too slow): retry later, not at once.
-            blockedUntil = Math.max(blockedUntil, level.getGameTime() + FAILED_RETRY_TICKS);
+            // A real failure (no way, too slow) waits a while. An interruption by a higher priority goal does not.
+            if (failed || ticks >= TIMEOUT_TICKS) blockedUntil = Math.max(blockedUntil, level.getGameTime() + FAILED_RETRY_TICKS);
         }
         grindstone = null;
     }

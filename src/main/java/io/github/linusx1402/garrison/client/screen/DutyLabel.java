@@ -19,7 +19,7 @@ import net.minecraft.resources.Identifier;
  * found leaves {@code name} empty, and the screen falls back to the role's own name.
  */
 public final class DutyLabel {
-    public enum Kind { NONE, AREA, POST, ROUTE, CAMP_AREA, CAMP_POST }
+    public enum Kind { NONE, AREA, POST, ROUTE, CAMP_AREA, CAMP_POST, CAMP_ROUTE }
 
     /** {@code name} is the post, route or territory name; empty when it is not known (or the kind has none). */
     public record Label(Kind kind, String name) {
@@ -31,7 +31,7 @@ public final class DutyLabel {
 
         /** True when the territory is already part of the text (an area guard: "Area: Eastwatch"), or there is none (camp). */
         public boolean coversTerritory() {
-            return kind == Kind.AREA || kind == Kind.CAMP_AREA || kind == Kind.CAMP_POST;
+            return kind == Kind.AREA || kind == Kind.CAMP_AREA || kind == Kind.CAMP_POST || kind == Kind.CAMP_ROUTE;
         }
     }
 
@@ -63,6 +63,7 @@ public final class DutyLabel {
             case PATROL -> new Label(Kind.ROUTE, territory.flatMap(t -> t.walkedRoute(route).map(r -> routeName(t, r))).orElse(""));
             case CAMP -> new Label(Kind.CAMP_AREA, "");
             case CAMP_POST -> new Label(Kind.CAMP_POST, post.flatMap(id -> postName(campPosts, id)).orElse(""));
+            case CAMP_ROUTE -> new Label(Kind.CAMP_ROUTE, territoryName);
             default -> Label.NONE;
         };
     }

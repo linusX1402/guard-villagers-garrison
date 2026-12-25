@@ -8,16 +8,16 @@ import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 
 /**
- * Splits the board's loaded guards into its two list sections: settlement guards (village and settlement-owned) and
- * personal guards (own and other players' personal guards, then strays). Inside a section the guards the viewer can
- * control come first; the order the server sent (own first, distance) is kept otherwise. Strays always close the personal
- * section and are not part of its count. No client classes here, so it runs headless.
+ * Splits the board's loaded guards into its three list sections: settlement guards (village and settlement-owned),
+ * personal guards (own and other players' personal guards) and strays. Inside a section the guards the viewer can
+ * control come first; the order the server sent (own first, distance) is kept otherwise. Strays have their own section and
+ * are not part of the personal count. No client classes here, so it runs headless.
  */
 public final class BoardGuardSections {
     private BoardGuardSections() {}
 
     /** {@code personalCount}: the personal guards only, strays not counted. */
-    public record Split<T>(List<T> settlement, List<T> personal, int personalCount) {}
+    public record Split<T>(List<T> settlement, List<T> personal, List<T> strays, int personalCount) {}
 
     public static <T> Split<T> split(List<T> guards, Function<T, GuardKind> kind, Predicate<T> controllable) {
         List<T> settlementCtl = new ArrayList<>();
@@ -36,8 +36,7 @@ public final class BoardGuardSections {
         int personalCount = personalCtl.size() + personalRest.size();
         settlementCtl.addAll(settlementRest);
         personalCtl.addAll(personalRest);
-        personalCtl.addAll(strays);
-        return new Split<>(settlementCtl, personalCtl, personalCount);
+        return new Split<>(settlementCtl, personalCtl, strays, personalCount);
     }
 
     /** Stable "controllable first" for lists that need no split. */

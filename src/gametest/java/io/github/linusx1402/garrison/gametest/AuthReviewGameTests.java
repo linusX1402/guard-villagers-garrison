@@ -15,6 +15,8 @@ import io.github.linusx1402.garrison.model.PlayerStanding;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.SettlementKind;
 import io.github.linusx1402.garrison.model.Territory;
+import io.github.linusx1402.garrison.menu.GuardMenu;
+import io.github.linusx1402.garrison.network.GuardScreens;
 import io.github.linusx1402.garrison.network.ServerHandlers;
 import io.github.linusx1402.garrison.network.GarrisonNetwork;
 import io.github.linusx1402.garrison.network.GuardAction;
@@ -592,14 +594,14 @@ public final class AuthReviewGameTests {
         List<CustomPacketPayload> got = new ArrayList<>();
         GarrisonNetwork.intercept(p.getUUID(), got::add);
         guard.setData(ModAttachments.GUARD_DUTY, owned);
-        ServerHandlers.openOrders(p, guard);
-        expect(helper, got.stream().noneMatch(GuardOrdersViewPayload.class::isInstance), "the orders view does not open from 9 blocks");
+        GuardScreens.open(p, guard);
+        expect(helper, !(p.containerMenu instanceof GuardMenu), "the guard screen does not open from 9 blocks");
         p.setPos(spot.x + 5, spot.y, spot.z);
         guard.setData(ModAttachments.GUARD_DUTY, owned);
         ServerHandlers.onOrdersAction(p, assign);
         expect(helper, duty(guard).role() == GuardRole.AREA, "the same orders scroll assign from 5 blocks works: " + duty(guard));
-        ServerHandlers.openOrders(p, guard);
-        expect(helper, got.stream().anyMatch(GuardOrdersViewPayload.class::isInstance), "and so does the orders view");
+        GuardScreens.open(p, guard);
+        expect(helper, p.containerMenu instanceof GuardMenu, "and so does the guard screen");
         helper.succeed();
     }
 

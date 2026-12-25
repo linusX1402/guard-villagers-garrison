@@ -561,7 +561,7 @@ public final class UiShotDriver {
             mc.player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, g.getEyePosition());
             mc.gameMode.interact(mc.player, g, new EntityHitResult(g), InteractionHand.MAIN_HAND);
         });
-        until("orders screen motion", () -> screenIs(mc, "GuardOrdersScreen"), () -> mc.options.keyShift.setDown(false));
+        until("orders screen motion", () -> screenIs(mc, "GuardScreen"), () -> mc.options.keyShift.setDown(false));
         int[][] one = {{1280, 720, 2}};
         shoot(mc, "m5-motion-a", () -> LOG.info(P + "motion a at game time {}", mc.level.getGameTime()), 10, one);
         add("wait motion", 30, () -> {});
@@ -1519,7 +1519,7 @@ public final class UiShotDriver {
             mc.player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, g.getEyePosition());
             LOG.info(P + "interact guard (sneaking {}) -> {}", mc.player.isShiftKeyDown(), mc.gameMode.interact(mc.player, g, new EntityHitResult(g), InteractionHand.MAIN_HAND));
         });
-        until("orders screen", () -> screenIs(mc, "GuardOrdersScreen"), () -> mc.options.keyShift.setDown(false));
+        until("orders screen", () -> screenIs(mc, "GuardScreen"), () -> mc.options.keyShift.setDown(false));
         for (String tab : tabKeys) {
             until("widget " + tab, () -> present(mc, tab), () -> {});
             add("tab " + tab, 10, () -> click(mc, tab));
@@ -1890,7 +1890,7 @@ public final class UiShotDriver {
             mc.player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, g.getEyePosition());
             LOG.info(P + "interact guard -> {}", mc.gameMode.interact(mc.player, g, new EntityHitResult(g), InteractionHand.MAIN_HAND));
         });
-        until("orders screen", () -> screenIs(mc, "GuardOrdersScreen"), () -> mc.options.keyShift.setDown(false));
+        until("orders screen", () -> screenIs(mc, "GuardScreen"), () -> mc.options.keyShift.setDown(false));
         shoot(mc, "orders-main-before", null, 10, SP4);
         add("assign card", 10, () -> click(mc, "screen." + GarrisonMod.MOD_ID + ".guard.card.assign"));
         add("pick territory", 10, () -> clickRow(mc, "Gate Duty"));
@@ -2426,9 +2426,9 @@ public final class UiShotDriver {
         // The Guard Orders screen of the personal guard, opened on the server like a sneak + right-click.
         add("open orders", 10, () -> onServer(mc, server -> {
             var sp = server.getPlayerList().getPlayer(mc.player.getUUID());
-            io.github.linusx1402.garrison.network.ServerHandlers.openOrders(sp, guardNamed(sp, board, "Ida"));
+            io.github.linusx1402.garrison.network.GuardScreens.open(sp, guardNamed(sp, board, "Ida"));
         }));
-        until("orders screen", () -> screenIs(mc, "GuardOrdersScreen"), () -> {});
+        until("orders screen", () -> screenIs(mc, "GuardScreen"), () -> {});
         shoot(mc, "own3a_guard_orders_personal", null, 10);
         add("close orders", 10, () -> mc.gui.setScreen(null));
 
@@ -2533,9 +2533,9 @@ public final class UiShotDriver {
     private static void ordersScene(Minecraft mc, String shot, String guard, String cardKey) {
         add("open orders " + guard, 10, () -> onServer(mc, server -> {
             var sp = viewer(server, mc);
-            io.github.linusx1402.garrison.network.ServerHandlers.openOrders(sp, guardNamed(sp, board, guard));
+            io.github.linusx1402.garrison.network.GuardScreens.open(sp, guardNamed(sp, board, guard));
         }));
-        until("orders screen " + shot, () -> screenIs(mc, "GuardOrdersScreen"), () -> {});
+        until("orders screen " + shot, () -> screenIs(mc, "GuardScreen"), () -> {});
         if (cardKey != null) {
             until("card " + cardKey, () -> present(mc, cardKey), () -> {});
             add("click " + cardKey, 10, () -> click(mc, cardKey));
@@ -2763,9 +2763,9 @@ public final class UiShotDriver {
     private static void allOrders(Minecraft mc, String shot, String guard, String... cardKeys) {
         add("open orders " + guard, 10, () -> onServer(mc, server -> {
             var sp = viewer(server, mc);
-            io.github.linusx1402.garrison.network.ServerHandlers.openOrders(sp, guardNamed(sp, board, guard));
+            io.github.linusx1402.garrison.network.GuardScreens.open(sp, guardNamed(sp, board, guard));
         }));
-        until("orders screen " + shot, () -> screenIs(mc, "GuardOrdersScreen"), () -> {});
+        until("orders screen " + shot, () -> screenIs(mc, "GuardScreen"), () -> {});
         for (String key : cardKeys) {
             until("card " + key, () -> present(mc, key), () -> {});
             add("click " + key, 10, () -> click(mc, key));

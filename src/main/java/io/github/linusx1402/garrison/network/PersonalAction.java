@@ -45,7 +45,7 @@ public sealed interface PersonalAction {
     /** Every loaded personal guard in the sender's level follows the sender (tag 9). Kept decodable; the screen sends {@link FollowAll}. */
     record RecallAll() implements PersonalAction {}
 
-    /** All personal guards follow the sender ({@code follow}), or all that follow the sender stop (tag 10). */
+    /** All personal guards follow the sender ({@code follow}), or all that follow the sender stop (tag 11). */
     record FollowAll(boolean follow) implements PersonalAction {}
 
     /** The orders the multi-select of the Personal Guards screen gives to several guards at once. Append-only: the codec uses the ordinal. */
@@ -55,14 +55,14 @@ public sealed interface PersonalAction {
         public static final StreamCodec<ByteBuf, MultiOrder> STREAM_CODEC = ByteBufCodecs.enumCodec(MultiOrder.class, MultiOrder::ordinal);
     }
 
-    /** One order for several guards; the server checks each guard on its own. {@code board} is only used by MOVE_IN (tag 11). */
+    /** One order for several guards; the server checks each guard on its own. {@code board} is only used by MOVE_IN (tag 12). */
     record Multi(List<UUID> guards, MultiOrder order, Optional<BlockPos> board) implements PersonalAction {
         public Multi {
             guards = List.copyOf(guards);
         }
     }
 
-    /** Takes the guard off the camp; it goes home and stays the sender's (tag 12). */
+    /** Takes the guard off the camp; it goes home and stays the sender's (tag 10). */
     record Unassign(UUID guard) implements PersonalAction {}
 
     StreamCodec<ByteBuf, PersonalAction> STREAM_CODEC = ActionCodecs.byTag(
@@ -77,9 +77,9 @@ public sealed interface PersonalAction {
                 case Dismiss x -> 7;
                 case Rename x -> 8;
                 case RecallAll x -> 9;
-                case FollowAll x -> 10;
-                case Multi x -> 11;
-                case Unassign x -> 12;
+                case Unassign x -> 10;
+                case FollowAll x -> 11;
+                case Multi x -> 12;
             },
             StreamCodec.unit(new Refresh()),
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, Follow::guard, Follow::new),
@@ -91,8 +91,8 @@ public sealed interface PersonalAction {
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, Dismiss::guard, Dismiss::new),
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, Rename::guard, ActionCodecs.NAME, Rename::name, Rename::new),
             StreamCodec.unit(new RecallAll()),
+            StreamCodec.composite(UUIDUtil.STREAM_CODEC, Unassign::guard, Unassign::new),
             StreamCodec.composite(ByteBufCodecs.BOOL, FollowAll::follow, FollowAll::new),
             StreamCodec.composite(UUIDUtil.STREAM_CODEC.apply(ByteBufCodecs.list(NetLimits.MULTI_GUARDS)), Multi::guards,
-                    MultiOrder.STREAM_CODEC, Multi::order, ByteBufCodecs.optional(BlockPos.STREAM_CODEC), Multi::board, Multi::new),
-            StreamCodec.composite(UUIDUtil.STREAM_CODEC, Unassign::guard, Unassign::new));
+                    MultiOrder.STREAM_CODEC, Multi::order, ByteBufCodecs.optional(BlockPos.STREAM_CODEC), Multi::board, Multi::new));
 }

@@ -11,7 +11,7 @@ import org.jspecify.annotations.Nullable;
  * multi-selection (the first shift-click also keeps the guard that was focused). With two or more selected the combined
  * orders show. Pure logic, no widgets.
  */
-final class GuardSelection {
+final class MultiSelection {
     private @Nullable UUID focus;
     private final Set<UUID> multi = new LinkedHashSet<>();
 

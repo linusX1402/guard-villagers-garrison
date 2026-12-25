@@ -471,16 +471,16 @@ class PayloadCodecTest {
         }
     }
 
-    /** M4-S2/S3: every camp action round-trips with its fixed tag (0-12); an unknown tag and an overlong post name fail. */
+    /** M4-S2/S3: every camp action round-trips with its fixed tag (0-13); an unknown tag and an overlong post name fail. */
     @Test
     void campActionsRoundTripWithTheirTags() {
         List<CampAction> actions = List.of(new CampAction.SetUp(), new CampAction.Break(),
                 new CampAction.SetArea(CircleArea.of(1, 2, 12, 60, 70)), new CampAction.AddPost(new BlockPos(1, 64, -3), "Gate"),
                 new CampAction.RemovePost(A), new CampAction.Select(true), new CampAction.RenamePost(B, "North"),
+                new CampAction.AssignGuard(A, Optional.of(B)),
                 new CampAction.StartRoute(new BlockPos(4, 64, 5)), new CampAction.InsertRoutePoint(2, new BlockPos(1, 64, 1), new BlockPos(2, 64, 3)),
                 new CampAction.RemoveRoutePoint(1, new BlockPos(1, 64, 1)), new CampAction.FinishRoute(0, new BlockPos(-7, 70, 9)),
-                new CampAction.RemoveRoute(), new CampAction.AssignRoute(A),
-                new CampAction.AssignGuard(A, Optional.of(B)));
+                new CampAction.RemoveRoute(), new CampAction.AssignRoute(A));
         for (int tag = 0; tag < actions.size(); tag++) {
             CampActionPayload p = new CampActionPayload(actions.get(tag));
             assertEquals(p, roundTrip(CampActionPayload.STREAM_CODEC, p));
@@ -627,7 +627,7 @@ class PayloadCodecTest {
         PersonalAction.Multi full = new PersonalAction.Multi(atCap, PersonalAction.MultiOrder.STAY, Optional.empty());
         assertEquals(full, roundTrip(PersonalActionPayload.STREAM_CODEC, new PersonalActionPayload(full)).action());
         ByteBuf tooMany = Unpooled.buffer();
-        tooMany.writeByte(11);
+        tooMany.writeByte(12);
         ByteBufCodecs.VAR_INT.encode(tooMany, NetLimits.MULTI_GUARDS + 1);
         assertThrows(DecoderException.class, () -> PersonalAction.STREAM_CODEC.decode(tooMany));
     }
@@ -638,9 +638,8 @@ class PayloadCodecTest {
         List<PersonalAction> actions = List.of(new PersonalAction.Refresh(), new PersonalAction.Follow(A), new PersonalAction.Unfollow(B),
                 new PersonalAction.Stay(A), new PersonalAction.GuardCamp(A, Optional.of(B)), new PersonalAction.MoveIn(B, new BlockPos(3, 64, -9)),
                 new PersonalAction.MoveOut(A), new PersonalAction.Dismiss(B), new PersonalAction.Rename(A, "Rex"), new PersonalAction.RecallAll(),
-                new PersonalAction.FollowAll(true),
-                new PersonalAction.Multi(List.of(A, B), PersonalAction.MultiOrder.STAY, Optional.empty()),
-                new PersonalAction.Unassign(B));
+                new PersonalAction.Unassign(B), new PersonalAction.FollowAll(true),
+                new PersonalAction.Multi(List.of(A, B), PersonalAction.MultiOrder.STAY, Optional.empty()));
         for (int tag = 0; tag < actions.size(); tag++) {
             PersonalActionPayload p = new PersonalActionPayload(actions.get(tag));
             assertEquals(p, roundTrip(PersonalActionPayload.STREAM_CODEC, p));

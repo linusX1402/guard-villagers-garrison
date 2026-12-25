@@ -192,6 +192,7 @@ final class GuardPanel {
             case AREA -> label.named() ? Component.translatable(K + "where.area", label.name()) : Ui.roleName(role);
             case CAMP_AREA -> Component.translatable(K + "where.camp_area");
             case CAMP_POST -> label.named() ? Component.translatable(K + "where.camp_post", label.name()) : Ui.roleName(role);
+            case CAMP_ROUTE -> label.named() ? Component.translatable(K + "where.camp_route", label.name()) : Ui.roleName(role);
             case NONE -> Ui.roleName(role);
         };
     }

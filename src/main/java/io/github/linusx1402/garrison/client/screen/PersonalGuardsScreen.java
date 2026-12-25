@@ -64,7 +64,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     private static final int CAMP_COLOUR = TerritoryColours.CAMP_INDEX;
 
     private PersonalView view;
-    private final GuardSelection selection = new GuardSelection();
+    private final MultiSelection selection = new MultiSelection();
     private Page page = Page.MAIN;
     private String name = "";
     /** Optimistic Follow/Unfollow swap: the row object that was showing when the card was clicked. */
