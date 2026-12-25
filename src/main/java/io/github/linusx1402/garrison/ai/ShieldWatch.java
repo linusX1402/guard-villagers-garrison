@@ -1,5 +1,7 @@
 package io.github.linusx1402.garrison.ai;
 
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.InteractionHand;
 import io.github.linusx1402.garrison.rules.ShieldRule;
 import java.util.List;
 import net.minecraft.world.entity.Entity;
@@ -74,7 +76,19 @@ public final class ShieldWatch {
         if (ShieldRule.faceThreat(raise, strike) && lookAt != null && lookAt.isAlive()) {
             guard.getLookControl().setLookAt(lookAt, 30.0F, 30.0F);
         }
+        if (raise) swapSpearForShield(guard);
         return raise;
+    }
+
+    /**
+     * A lowered spear is an item in use, and vanilla ignores a second startUsingItem: without this the shield of a
+     * charging guard never went up. Only for shots; the base mod's close-range rule must not end every charge.
+     */
+    private static void swapSpearForShield(Guard guard) {
+        if (guard.isPassenger() || !guard.isUsingItem() || !guard.getUseItem().has(DataComponents.KINETIC_WEAPON)) return;
+        if (!guard.getOffhandItem().has(DataComponents.BLOCKS_ATTACKS)) return;
+        guard.stopUsingItem();
+        guard.startUsingItem(InteractionHand.OFF_HAND);
     }
 
     private static boolean meleeWithShield(Guard guard) {
