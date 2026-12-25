@@ -719,6 +719,8 @@
   "screen.guardvillagersgarrison.board.guards_section_personal": "Personal guards (%s)",
   "screen.guardvillagersgarrison.board.guards_section_settlement_short": "Settlement (%s/%s)",
   "screen.guardvillagersgarrison.board.guards_section_personal_short": "Personal (%s)",
+  "screen.guardvillagersgarrison.board.guards_section_strays": "Strays (%s)",
+  "screen.guardvillagersgarrison.board.guards_section_strays_short": "Strays (%s)",
   "screen.guardvillagersgarrison.board.guard_locked": "Locked: you cannot give this guard orders.",
   "guardvillagersgarrison.configuration.camp": "Camp",
   "guardvillagersgarrison.configuration.camp.campMaxRadius": "Camp radius (blocks)",
