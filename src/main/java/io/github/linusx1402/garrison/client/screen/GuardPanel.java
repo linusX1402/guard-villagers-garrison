@@ -165,7 +165,8 @@ final class GuardPanel {
 
     static DutyLabel.Label dutyOf(GuardEntry guard, List<TerritoryEntry> territories) {
         Optional<UUID> route = guard.routeId().isPresent() ? guard.routeId() : guard.status().assignment().route();
-        return DutyLabel.of(guard.role(), guard.status().assignment().post(), route, territoryOf(guard.territoryId(), territories), List.of(), "");
+        return DutyLabel.of(guard.role(), guard.status().assignment().post(), route, territoryOf(guard.territoryId(), territories), List.of(),
+                guard.status().assignment().place());
     }
 
     /** "Post: Gate", "Route: Wall walk", "Area: Eastwatch", "Camp area", "Camp post: Gate"; the role's name when the name is unknown. */
@@ -315,7 +316,7 @@ final class GuardPanel {
     private static Component unloadedRole(RosterRow row, List<TerritoryEntry> territories) {
         boolean none = row.role() == GuardRole.UNASSIGNED || row.role() == GuardRole.HOME;
         DutyLabel.Label duty = DutyLabel.of(row.role(), row.assignment().post(), row.assignment().route(),
-                territoryOf(row.territory(), territories), List.of(), "");
+                territoryOf(row.territory(), territories), List.of(), row.assignment().place());
         Component role = none ? Component.translatable(K + "unclaimed") : dutyText(duty, row.role());
         if (row.territory().isEmpty() || duty.coversTerritory()) return role;
         return Component.translatable(K + "row_role_territory", role, territoryName(row.territory(), territories));

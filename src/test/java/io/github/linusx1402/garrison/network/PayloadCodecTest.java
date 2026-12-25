@@ -300,7 +300,8 @@ class PayloadCodecTest {
         assertEquals(GuardStatus.Ownership.NONE, new GuardStatus(false, GuardKind.PERSONAL, 3, GuardStatus.RecruitOffer.NONE).ownership(),
                 "old constructors have no ownership facts");
         for (var own : List.of(GuardStatus.Ownership.NONE, new GuardStatus.Ownership("Jürgen", false, "Eastbrook", ""),
-                new GuardStatus.Ownership("Alex", true, "", "Weißenfels-Zweite"), new GuardStatus.Ownership("", false, "A".repeat(NetLimits.TEXT), "B".repeat(NetLimits.TEXT)))) {
+                new GuardStatus.Ownership("Alex", true, "", "Weißenfels-Zweite"), new GuardStatus.Ownership("", false, "A".repeat(NetLimits.TEXT), "B".repeat(NetLimits.TEXT)),
+                new GuardStatus.Ownership("Alex", true, "Eastbrook", "", Optional.of(A)))) {
             GuardStatus status = new GuardStatus(false, GuardKind.SETTLEMENT_OWNED, 0b11, GuardStatus.RecruitOffer.NONE, GuardStatus.MoveOffer.NONE, own);
             assertEquals(status, roundTrip(GuardStatus.STREAM_CODEC, status));
         }
@@ -523,6 +524,17 @@ class PayloadCodecTest {
 
     private static final GuardAssignment POSTED = new GuardAssignment(Optional.of(A), Optional.of(B), 3,
             Optional.of(GlobalPos.of(Level.NETHER, new BlockPos(-7, 70, 9))));
+
+    @Test
+    void assignmentPlaceRoundTripsAndOldConstructorHasNone() {
+        assertEquals("", POSTED.place());
+        GuardAssignment named = new GuardAssignment(POSTED.post(), POSTED.route(), 3, POSTED.home(), "Gate");
+        assertEquals(named, roundTrip(GuardAssignment.STREAM_CODEC, named));
+        GuardAssignment longPlace = new GuardAssignment(Optional.empty(), Optional.empty(), 0, Optional.empty(), "P".repeat(NetLimits.TEXT + 50));
+        assertEquals(NetLimits.TEXT, longPlace.place().length());
+        assertEquals(longPlace, roundTrip(GuardAssignment.STREAM_CODEC, longPlace));
+        assertEquals(Optional.empty(), new GuardStatus.Ownership("Alex", true, "Eastbrook", "").settlementId());
+    }
 
     @Test
     void assignmentsRoundTripInEveryView() {

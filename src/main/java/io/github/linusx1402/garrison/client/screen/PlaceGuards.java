@@ -40,12 +40,25 @@ final class PlaceGuards {
         }
     }
 
-    /** The loaded guards that belong to {@code settlementName}, then the roster rows that are not loaded. */
+    /**
+     * The loaded guards that belong to the settlement with this name, then the roster rows that are not loaded.
+     * @deprecated two settlements can share a name; use {@link #members(List, List, UUID)}
+     */
+    @Deprecated
     static List<Member> members(List<GuardEntry> guards, List<RosterRow> unloaded, String settlementName) {
+        return members(guards, unloaded, st -> !st.ownership().settlementName().isEmpty() && st.ownership().settlementName().equals(settlementName));
+    }
+
+    /** The loaded guards that are members of the settlement {@code settlementId}, then the roster rows that are not loaded. */
+    static List<Member> members(List<GuardEntry> guards, List<RosterRow> unloaded, UUID settlementId) {
+        return members(guards, unloaded, st -> st.ownership().settlementId().filter(settlementId::equals).isPresent());
+    }
+
+    private static List<Member> members(List<GuardEntry> guards, List<RosterRow> unloaded, java.util.function.Predicate<GuardStatus> belongs) {
         List<Member> out = new ArrayList<>();
         for (GuardEntry g : guards) {
             GuardStatus st = g.status();
-            if (st.ownership().settlementName().isEmpty() || !st.ownership().settlementName().equals(settlementName)) continue;
+            if (!belongs.test(st)) continue;
             out.add(new Member(st.guard(), g.entityId(), g.name(), st.assignment().number(), g.role(), g.territoryId(),
                     st.assignment().post(), st.assignment().route().or(g::routeId), Order.ASSIGN.in(st.orders())));
         }

@@ -85,7 +85,7 @@ public final class SnapshotFactory {
                 .sorted(Comparator.comparingLong(RosterEntry::lastSeen).reversed().thenComparing(RosterEntry::name).thenComparing(RosterEntry::guard))
                 .limit(Math.max(0, NetLimits.LISTED_GUARDS - loadedRows))
                 .map(e -> RosterRow.of(e, e.owner().map(o -> nameOf(server, data, o)).orElse(""), e.owner().filter(viewer::equals).isPresent(),
-                        data.guardNumber(e.guard())))
+                        data.guardNumber(e.guard()), PlaceNames.of(data, e.owner().flatMap(data::camp), e)))
                 .toList();
         return new MembersInfo(unloaded, all.size(), SettlementCaps.capFor(settlement),
                 new MembersInfo.Personal(Caps.personal(data, viewer), SettlementCaps.personalCap()));
@@ -292,7 +292,8 @@ public final class SnapshotFactory {
                         io.github.linusx1402.garrison.command.Recruiting.offer(player, guard), move,
                         ownership(player, data, duty),
                         new GuardStatus.Follow(io.github.linusx1402.garrison.ai.FollowStates.of(guard, player)), guard.getUUID(),
-                        new GuardAssignment(duty.postId(), duty.routeId(), data.guardNumber(guard.getUUID()), duty.home())));
+                        new GuardAssignment(duty.postId(), duty.routeId(), data.guardNumber(guard.getUUID()), duty.home(),
+                                PlaceNames.of(data, duty.owner().flatMap(data::camp), duty))));
     }
 
     /** Owner (the stored one), member settlement and origin of a guard, for the viewer. Names only, never ids. */
@@ -301,7 +302,8 @@ public final class SnapshotFactory {
         String settlement = Memberships.settlementOf(data, duty).map(s -> cut(data.name(s.id()))).orElse("");
         String origin = duty.membership().origin().flatMap(data::settlement).map(s -> cut(data.name(s.id()))).orElse("");
         return new GuardStatus.Ownership(owner.map(o -> nameOf(player.level().getServer(), data, o)).orElse(""),
-                owner.filter(player.getUUID()::equals).isPresent(), settlement, origin);
+                owner.filter(player.getUUID()::equals).isPresent(), settlement, origin,
+                Memberships.settlementOf(data, duty).map(s -> s.id()));
     }
 
     private static List<TrustEntry> trusted(MinecraftServer server, GarrisonData data, UUID owner) {

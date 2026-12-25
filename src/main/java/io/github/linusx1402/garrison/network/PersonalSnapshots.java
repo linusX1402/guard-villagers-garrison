@@ -73,30 +73,24 @@ public final class PersonalSnapshots {
                            Optional<Camp> camp, int personalSlots, int personalCap) {
         Optional<Guard> live = RosterLookup.loaded(server, e);
         if (live.isEmpty()) {
-            String place = e.territory().flatMap(data::territory).map(t -> t.name()).orElse("");
+            String place = PlaceNames.of(data, camp, e);
             String settlement = e.settlement().filter(id -> data.settlement(id).isPresent()).map(data::name).orElse("");
             return new PersonalRow(e.guard(), -1, e.name(), e.kind(), e.role(), place, e.lastPos(), false,
                     distance(here, e.lastPos()), e.stuck(), FollowState.NONE, e.following(), false, false, settlement, false,
-                    new GuardAssignment(e.post(), e.route(), data.guardNumber(e.guard()), e.home()));
+                    new GuardAssignment(e.post(), e.route(), data.guardNumber(e.guard()), e.home(), place));
         }
         Guard g = live.get();
         GuardDuty duty = g.getData(ModAttachments.GUARD_DUTY);
         GuardKind kind = Authority.kindOf(data, duty);
         int orders = Authority.allowed(player, g);
         GlobalPos at = GlobalPos.of(g.level().dimension(), g.blockPosition());
-        String place = duty.territoryId().flatMap(data::territory).map(t -> t.name()).orElse("");
-        if (place.isEmpty() && duty.postId().isPresent() && duty.role().isCamp()) {
-            place = camp.flatMap(c -> c.post(duty.postId().get())).map(Post::name).orElse("");
-        }
-        if (place.isEmpty() && duty.role() == GuardRole.CAMP_ROUTE) {
-            place = camp.flatMap(c -> c.routes().stream().filter(r -> duty.routeId().equals(Optional.of(r.id()))).findFirst()).map(r -> io.github.linusx1402.garrison.model.Territory.shown(io.github.linusx1402.garrison.model.Territory.ROUTE_PREFIX, r.name(), 0)).orElse("");
-        }
+        String place = PlaceNames.of(data, camp, duty);
         String settlement = Memberships.settlementOf(data, duty).map(s -> data.name(s.id())).orElse("");
         boolean moveOut = kind == GuardKind.SETTLEMENT_OWNED && MoveRules.moveOut(personalSlots, personalCap) == MoveRules.Reason.OK;
         return new PersonalRow(g.getUUID(), g.getId(), g.hasCustomName() ? g.getCustomName().getString() : "", kind, duty.role(), place,
                 at, true, distance(here, at), DutyState.of(g).isStuck(), FollowStates.of(g, player), g.isFollowing(),
                 (orders & CommandPolicy.SIMPLE_ORDERS) != 0, (orders & CommandPolicy.FULL_ORDERS) != 0, settlement, moveOut,
-                new GuardAssignment(duty.postId(), duty.routeId(), data.guardNumber(g.getUUID()), duty.home()));
+                new GuardAssignment(duty.postId(), duty.routeId(), data.guardNumber(g.getUUID()), duty.home(), place));
     }
 
     /** Horizontal blocks when both are in the same dimension, else -1. */
