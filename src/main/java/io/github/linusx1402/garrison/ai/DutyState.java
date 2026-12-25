@@ -200,7 +200,7 @@ public final class DutyState {
             duty = resolvePendingVillage(guard, duty, level);
         }
         if (duty != validated || due(guard, VALIDATE_INTERVAL)) {
-            GuardDuty repaired = repair(duty, guard, level, data);
+            GuardDuty repaired = unassigned(repair(duty, guard, level, data), guard, data);
             if (!repaired.equals(duty)) {
                 duty = repaired;
                 GuardDuties.set(guard, duty);
@@ -373,6 +373,22 @@ public final class DutyState {
             return SettlementService.outcomeDuty(duty, outcome, null);
         }
         return SettlementService.outcomeDuty(duty, outcome, centre);
+    }
+
+    /**
+     * An unassign decided while this guard was unloaded ({@code OfflineUnassign}): applied once on the duty the repair
+     * left, after a dissolve outcome. The record is dropped first, so the roster never flips back.
+     */
+    private static GuardDuty unassigned(GuardDuty duty, Guard guard, GarrisonData data) {
+        if (data.pendingUnassign(guard.getUUID()).isEmpty()) return duty;
+        data.removePendingUnassign(guard.getUUID());
+        if (guard.isFollowing()) {
+            guard.setFollowing(false);
+            guard.setPatrolling(false);
+            of(guard).followRevoked();
+        }
+        return duty.withRole(GuardRole.HOME).withLeader(Optional.empty()).withTerritoryId(Optional.empty())
+                .withPostId(Optional.empty()).withRouteId(Optional.empty());
     }
 
     /**
