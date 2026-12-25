@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.gametest;
 
+import io.github.linusx1402.garrison.rules.SpearFootwork;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.network.SnapshotFactory;
@@ -96,6 +97,7 @@ public final class DutyGameTests {
         register(event, "duty_spear_charges_repeatedly", 800, DutyGameTests::spearChargesRepeatedly);
         register(event, "duty_spear_keeps_distance", 500, DutyGameTests::spearKeepsDistance);
         register(event, "duty_spear_cornered_still_hits", 400, DutyGameTests::spearCorneredStillHits);
+        register(event, "duty_spear_backs_off_from_chaser", 700, DutyGameTests::spearBacksOffFromChaser);
         register(event, "duty_spear_no_backing_off_ledge", 400, DutyGameTests::spearDoesNotBackOffLedge);
         register(event, "duty_spear_aims_level", 200, DutyGameTests::spearAimsLevel);
         register(event, "duty_unstuck_hop_around_wall", 600, DutyGameTests::unstuckAroundWall);
@@ -533,6 +535,49 @@ public final class DutyGameTests {
             a.check(charges[0] >= 2, "guard charges at least twice, charged " + charges[0] + " times");
             a.check(close[0] <= 25, "guard is not inside the enemy for long, " + close[0] + " of " + samples[0] + " ticks");
             a.check(zombie.getHealth() < 1000, "the spear hit");
+            a.succeed();
+        });
+    }
+
+    /** A zombie that chases: the guard backs off at a real pace, gets back to charging distance and charges again. */
+    private static void spearBacksOffFromChaser(Arena a) {
+        spearPlatform(a);
+        Guard guard = spearGuard(a, a.at(0, 0));
+        guard.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+        guard.setHealth(1000);
+        Zombie zombie = a.spawn(EntityTypes.ZOMBIE, a.at(7, 0), z -> {
+            z.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+            z.setHealth(1000);
+            z.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(0);
+        });
+        int[] charges = {0};
+        boolean[] using = {false};
+        boolean[] contact = {false};
+        double[] far = {0};
+        double[] moved = {0};
+        int[] backTicks = {0};
+        double[] last = {Double.NaN, Double.NaN, Double.NaN};
+        a.helper.startSequence().thenExecuteFor(600, () -> {
+            if (guard.getTarget() != zombie) guard.setTarget(zombie);
+            if (zombie.getTarget() != guard) zombie.setTarget(guard);
+            boolean now = guard.isUsingItem() && guard.getUseItem().is(Items.IRON_SPEAR);
+            if (now && !using[0]) charges[0]++;
+            using[0] = now;
+            double d = guard.distanceTo(zombie);
+            if (d < 2.0) contact[0] = true;
+            if (contact[0]) far[0] = Math.max(far[0], d);
+            if (!Double.isNaN(last[0]) && !now && d > last[2] + 0.01) {
+                moved[0] += Math.hypot(guard.getX() - last[0], guard.getZ() - last[1]);
+                backTicks[0]++;
+            }
+            last[0] = guard.getX();
+            last[1] = guard.getZ();
+            last[2] = d;
+        }).thenExecute(() -> {
+            System.out.println("GVG back-off speed while distance grows: " + (backTicks[0] == 0 ? 0 : moved[0] / backTicks[0] * 20)
+                    + " blocks/s over " + backTicks[0] + " ticks");
+            a.check(far[0] >= SpearFootwork.CHARGE_DISTANCE, "guard backs off to charging distance, got to " + far[0]);
+            a.check(charges[0] >= 2, "guard charges at least twice, charged " + charges[0] + " times");
             a.succeed();
         });
     }

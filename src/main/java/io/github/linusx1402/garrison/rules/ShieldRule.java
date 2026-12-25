@@ -36,6 +36,11 @@ public final class ShieldRule {
         return witch;
     }
 
+    /** Against a witch the shield stays down, unless another mob is attacking the guard: then the normal rule decides. */
+    public static boolean shieldDownVsWitch(boolean targetIsWitch, boolean otherAttacker) {
+        return targetIsWitch && !otherAttacker;
+    }
+
     /** A blocking guard turns towards the threat, except when its target is in strike range (it keeps facing that). */
     public static boolean faceThreat(boolean raising, boolean targetInStrikeRange) {
         return raising && !targetInStrikeRange;
