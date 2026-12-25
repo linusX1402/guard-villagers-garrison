@@ -130,4 +130,12 @@ class GuardPlacesTest {
         assertEquals(Optional.empty(), PostSlots.campHolder(post, me, rows.subList(0, 2), "Guard"));
         assertEquals("Ulf #2", PostSlots.label(rows.get(1), "Guard"));
     }
+
+    @Test
+    void fallbackNameCoversPostRouteAndCampWhenTheLookupFindsNothing() {
+        assertEquals("Gate", DutyLabel.of(GuardRole.POST, Optional.of(UUID.randomUUID()), Optional.empty(), Optional.empty(), List.of(), "Gate").name());
+        assertEquals("Wall", DutyLabel.of(GuardRole.PATROL, Optional.empty(), Optional.empty(), Optional.empty(), List.of(), "Wall").name());
+        assertEquals("Gate", DutyLabel.of(GuardRole.CAMP_POST, Optional.of(UUID.randomUUID()), Optional.empty(), Optional.empty(), List.of(), "Gate").name());
+        assertEquals("Fence", DutyLabel.of(GuardRole.CAMP_ROUTE, Optional.empty(), Optional.empty(), Optional.empty(), List.of(), "Fence").name());
+    }
 }

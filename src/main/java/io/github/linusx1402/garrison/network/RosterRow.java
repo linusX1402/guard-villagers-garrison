@@ -60,8 +60,13 @@ public record RosterRow(UUID guard, String name, String ownerName, GuardKind kin
 
     /** {@code ownerIsViewer}: the roster entry's owner is the viewer, so the row says "you". {@code number}: its fixed number. */
     public static RosterRow of(RosterEntry e, String ownerName, boolean ownerIsViewer, int number) {
+        return of(e, ownerName, ownerIsViewer, number, "");
+    }
+
+    /** {@code place}: the shown name of the place it serves. */
+    public static RosterRow of(RosterEntry e, String ownerName, boolean ownerIsViewer, int number, String place) {
         String name = e.name().length() <= NetLimits.TEXT ? e.name() : e.name().substring(0, NetLimits.TEXT);
         return new RosterRow(e.guard(), name, ownerName, e.kind(), e.role(), e.territory(), e.lastPos(), e.stuck(), ownerIsViewer,
-                new GuardAssignment(e.post(), e.route(), number, e.home()));
+                new GuardAssignment(e.post(), e.route(), number, e.home(), place));
     }
 }

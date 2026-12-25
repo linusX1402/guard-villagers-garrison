@@ -59,10 +59,10 @@ public final class DutyLabel {
                            List<Post> campPosts, String territoryName) {
         return switch (role) {
             case AREA -> new Label(Kind.AREA, territory.map(Territory::name).orElse(territoryName));
-            case POST -> new Label(Kind.POST, post.flatMap(id -> territory.flatMap(t -> postName(t.posts(), id))).orElse(""));
-            case PATROL -> new Label(Kind.ROUTE, territory.flatMap(t -> t.walkedRoute(route).map(r -> routeName(t, r))).orElse(""));
+            case POST -> new Label(Kind.POST, post.flatMap(id -> territory.flatMap(t -> postName(t.posts(), id))).orElse(territoryName));
+            case PATROL -> new Label(Kind.ROUTE, territory.flatMap(t -> t.walkedRoute(route).map(r -> routeName(t, r))).orElse(territoryName));
             case CAMP -> new Label(Kind.CAMP_AREA, "");
-            case CAMP_POST -> new Label(Kind.CAMP_POST, post.flatMap(id -> postName(campPosts, id)).orElse(""));
+            case CAMP_POST -> new Label(Kind.CAMP_POST, post.flatMap(id -> postName(campPosts, id)).orElse(territoryName));
             case CAMP_ROUTE -> new Label(Kind.CAMP_ROUTE, territoryName);
             default -> Label.NONE;
         };
