@@ -32,8 +32,8 @@ public final class FollowMarkers {
     public static final double LIMIT = 32.0;
 
     private static final float SIZE = 0.3F;
-    /** Gap between the name tag's top edge and the icon, in blocks. */
-    private static final float GAP = 0.08F;
+    /** Gap between the name tag attachment point and the icon bottom, in blocks. The tag text reaches about 0.23 above it. */
+    static final float GAP = 0.3F;
 
     private static volatile Set<Integer> followers = Set.of();
 
