@@ -20,10 +20,12 @@ class BoardGuardSectionsTest {
     }
 
     @Test
-    void sectionsHoldTheirKindsAndStraysCloseThePersonalOne() {
+    void sectionsHoldTheirKindsAndStraysHaveTheirOwn() {
         var split = split(List.of("s1", "v1", "p1", "o1", "p2"), Set.of("v1", "o1", "p1", "p2"));
         assertEquals(List.of("v1", "o1"), split.settlement());
-        assertEquals(List.of("p1", "p2", "s1"), split.personal());
+        assertEquals(List.of("p1", "p2"), split.personal());
+        assertEquals(List.of("s1"), split.strays());
+        assertEquals(1, split.strayCount());
         assertEquals(2, split.personalCount(), "strays are not counted");
     }
 
@@ -35,9 +37,10 @@ class BoardGuardSectionsTest {
     }
 
     @Test
-    void uncontrollableStrayStaysAtTheBottomEvenWhenOthersAreLocked() {
+    void aStrayNeverMixesIntoThePersonalSection() {
         var split = split(List.of("s1", "p1", "p2"), Set.of("p2"));
-        assertEquals(List.of("p2", "p1", "s1"), split.personal());
+        assertEquals(List.of("p2", "p1"), split.personal());
+        assertEquals(List.of("s1"), split.strays());
     }
 
     @Test
@@ -45,6 +48,8 @@ class BoardGuardSectionsTest {
         var split = split(List.of(), Set.of());
         assertTrue(split.settlement().isEmpty() && split.personal().isEmpty());
         assertEquals(0, split.personalCount());
+        assertTrue(split.strays().isEmpty());
+        assertEquals(0, split.strayCount());
     }
 
     @Test

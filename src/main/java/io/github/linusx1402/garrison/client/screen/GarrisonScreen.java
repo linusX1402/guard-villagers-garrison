@@ -326,6 +326,16 @@ abstract class GarrisonScreen extends Screen implements Host {
     }
 
     @Override
+    public int contentScroll() {
+        return contentScroll;
+    }
+
+    @Override
+    public void setContentScroll(int scroll) {
+        contentScroll = Math.max(0, scroll);
+    }
+
+    @Override
     public void rebuildFromTop() {
         contentScroll = 0;
         rebuild();

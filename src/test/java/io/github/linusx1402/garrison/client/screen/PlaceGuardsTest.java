@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 
 class PlaceGuardsTest {
     private static final UUID T = new UUID(1, 1);
+    private static final UUID HOLD = new UUID(9, 9);
     private static final UUID POST1 = new UUID(2, 1);
     private static final UUID POST2 = new UUID(2, 2);
     private static final UUID ROUTE1 = new UUID(3, 1);
@@ -87,13 +88,13 @@ class PlaceGuardsTest {
     void membersAreOnlyThisSettlementsAndAssignNeedsTheBit() {
         int assign = Order.ASSIGN.bit();
         List<GuardEntry> guards = List.of(
-                entry(1, "Ulf", GuardRole.AREA, "Hold", assign, 1, Optional.empty()),
+                withSettlement(entry(1, "Ulf", GuardRole.AREA, "Hold", assign, 1, Optional.empty()), HOLD),
                 entry(2, "Ann", GuardRole.HOME, "Other", assign, 0, Optional.empty()),
                 entry(3, "Bob", GuardRole.HOME, "", assign, 0, Optional.empty()),
-                entry(4, "Cat", GuardRole.HOME, "Hold", 0, 0, Optional.empty()));
+                withSettlement(entry(4, "Cat", GuardRole.HOME, "Hold", 0, 0, Optional.empty()), HOLD));
         RosterRow far = new RosterRow(new UUID(6, 1), "Dan", "Alex", GuardKind.SETTLEMENT_OWNED, GuardRole.POST, Optional.of(T),
                 GlobalPos.of(Level.OVERWORLD, BlockPos.ZERO), false, true, new GuardAssignment(Optional.of(POST1), Optional.empty(), 2, Optional.empty()));
-        List<Member> all = PlaceGuards.members(guards, List.of(far), "Hold");
+        List<Member> all = PlaceGuards.members(guards, List.of(far), HOLD);
         assertEquals(List.of("Ulf", "Cat", "Dan"), all.stream().map(Member::name).toList());
         assertTrue(all.get(0).mayAssign());
         assertFalse(all.get(1).mayAssign());
@@ -134,7 +135,6 @@ class PlaceGuardsTest {
         List<Member> got = PlaceGuards.members(List.of(inA, inB), List.of(), a);
         assertEquals(1, got.size());
         assertEquals("Ulf", got.get(0).name());
-        assertEquals(2, PlaceGuards.members(List.of(inA, inB), List.of(), "Eastbrook").size(), "the old name overload cannot tell them apart");
         assertEquals(0, PlaceGuards.members(List.of(entry(3, "Cy", GuardRole.POST, "Eastbrook", 0, 0, Optional.empty())), List.of(), a).size(),
                 "no id, no member");
     }
