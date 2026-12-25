@@ -63,6 +63,7 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue FOLLOW_HOLD_TIMEOUT_TICKS;
     public static final ModConfigSpec.IntValue MAX_PATROL_SPACING;
     public static final ModConfigSpec.IntValue MAX_PATH_SEARCHES_PER_TICK;
+    public static final ModConfigSpec.DoubleValue GUARD_TOP_SPEED;
     public static final ModConfigSpec.DoubleValue GUARD_REPAIR_THRESHOLD;
     public static final ModConfigSpec.DoubleValue GUARD_REPAIR_AMOUNT;
     public static final ModConfigSpec.IntValue GUARD_REPAIR_RANGE;
@@ -198,6 +199,9 @@ public final class GarrisonConfig {
         MAX_PATH_SEARCHES_PER_TICK = key(b, "maxPathSearchesPerTick").comment("Path searches of guards on duty per dimension and tick. Guards over the limit try again on the next tick.",
                         "Lower it if many guards slow the server down; they then take a little longer to set out.")
                 .defineInRange("maxPathSearchesPerTick", 6, 1, 64);
+        GUARD_TOP_SPEED = key(b, "guardTopSpeed").comment("Top movement speed of guards on foot. 0.35 is the speed of a vindicator, 0.23 that of a zombie.",
+                        "Small changes matter: the real speed grows with about the square of this. Strolling guards go slower, followers that fell behind a little faster.")
+                .defineInRange("guardTopSpeed", 0.35, 0.1, 1.0);
         GUARD_REPAIR_THRESHOLD = key(b, "guardRepairThreshold").comment("Fraction of durability below which a guard walks to a grindstone to repair a weapon or worn armour piece (0.25 = 25%).")
                 .defineInRange("guardRepairThreshold", 0.25, 0.01, 1.0);
         GUARD_REPAIR_AMOUNT = key(b, "guardRepairAmount").comment("Fraction of an item's maximum durability a grindstone visit restores, per worn-out item (0.25 = 25%). Free.")

@@ -1,11 +1,15 @@
 package io.github.linusx1402.garrison.ai;
 
+import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.rules.GuardSpeed;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.Level;
@@ -46,6 +50,9 @@ public class GuardNavigation extends Guard.GuardGroundPathNavigation {
     static final double CENTRE_STEP = 0.06;
     /** Blocks per tick a guard is nudged off the ladder sideways, at the foot or on a landing. */
     static final double STEP_OFF_STEP = 0.1;
+
+    /** A follower farther than this (squared) from its leader hurries. */
+    static final double CATCH_UP_DISTANCE_SQR = 10 * 10;
 
     private final Guard guard;
     private @Nullable BlockPos goal;
@@ -88,7 +95,18 @@ public class GuardNavigation extends Guard.GuardGroundPathNavigation {
             goalSpeed = speedModifier;
             if (detouring) return true;
         }
-        return super.moveTo(newPath, speedModifier);
+        return super.moveTo(newPath, limited(speedModifier));
+    }
+
+    /** The goal's speed modifier within {@link GuardSpeed}'s limit; potions and the shield penalty still count on top. */
+    private double limited(double speedModifier) {
+        return GuardSpeed.limit(speedModifier, guard.getAttributeBaseValue(Attributes.MOVEMENT_SPEED), GarrisonConfig.GUARD_TOP_SPEED.get(), catchingUp());
+    }
+
+    private boolean catchingUp() {
+        if (!guard.isFollowing() || guard.getTarget() != null) return false;
+        LivingEntity leader = guard.getOwner();
+        return leader != null && guard.distanceToSqr(leader) > CATCH_UP_DISTANCE_SQR;
     }
 
     @Override

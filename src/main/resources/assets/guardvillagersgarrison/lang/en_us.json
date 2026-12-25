@@ -866,6 +866,7 @@
   "guardvillagersgarrison.configuration.duty.guardRepairThreshold": "Guard repair below (fraction)",
   "guardvillagersgarrison.configuration.duty.guardRepairAmount": "Guard repair amount (fraction)",
   "guardvillagersgarrison.configuration.duty.guardRepairRange": "Grindstone search range",
+  "guardvillagersgarrison.configuration.duty.guardTopSpeed": "Guard top speed",
   "guardvillagersgarrison.configuration.duty.guardRepairCooldownTicks": "Guard repair cooldown (ticks)",
   "screen.guardvillagersgarrison.role.camp_route": "Camp patrol guard",
   "message.guardvillagersgarrison.camp.limit_routes": "Your camp already has the most patrol routes allowed (%s).",
