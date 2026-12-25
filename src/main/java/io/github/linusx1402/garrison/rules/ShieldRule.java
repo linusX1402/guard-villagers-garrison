@@ -31,6 +31,11 @@ public final class ShieldRule {
         return new Step(Verdict.LOWER, 0);
     }
 
+    /** Witches never make a guard block: not as target, as another attacker, nor through their potions. */
+    public static boolean ignoresAttacker(boolean witch) {
+        return witch;
+    }
+
     /** A blocking guard turns towards the threat, except when its target is in strike range (it keeps facing that). */
     public static boolean faceThreat(boolean raising, boolean targetInStrikeRange) {
         return raising && !targetInStrikeRange;

@@ -24,6 +24,16 @@ class GuardSpeedTest {
     }
 
     @Test
+    void blockingGuardGoesAboutSevenTenthsOfTheTopSpeed() {
+        double effective = BASE - GuardSpeed.USE_ITEM_PENALTY;
+        for (double modifier : new double[] {1.0, 1.2}) {
+            double m = GuardSpeed.limit(modifier, BASE, TOP, false, true);
+            assertEquals(0.7 * TOP, effective * m, 1e-9);
+        }
+        assertEquals(0.1, effective * GuardSpeed.limit(0.4, BASE, TOP, false, true), 1e-9);
+    }
+
+    @Test
     void strollsAreSlowerThanTheChase() {
         assertEquals(0.21, speed(0.5, false), 1e-9);
     }

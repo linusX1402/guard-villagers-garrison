@@ -100,7 +100,7 @@ public class GuardNavigation extends Guard.GuardGroundPathNavigation {
 
     /** The goal's speed modifier within {@link GuardSpeed}'s limit; potions and the shield penalty still count on top. */
     private double limited(double speedModifier) {
-        return GuardSpeed.limit(speedModifier, guard.getAttributeBaseValue(Attributes.MOVEMENT_SPEED), GarrisonConfig.GUARD_TOP_SPEED.get(), catchingUp());
+        return GuardSpeed.limit(speedModifier, guard.getAttributeBaseValue(Attributes.MOVEMENT_SPEED), GarrisonConfig.GUARD_TOP_SPEED.get(), catchingUp(), guard.isBlocking());
     }
 
     private boolean catchingUp() {
