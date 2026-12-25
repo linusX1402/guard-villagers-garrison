@@ -94,6 +94,9 @@ public final class DutyGameTests {
         register(event, "duty_door_swap", 1500, DutyGameTests::doorSwap);
         register(event, "duty_stuck_patrol_moves_on", 1000, DutyGameTests::stuckPatrolMovesOn);
         register(event, "duty_spear_charges_repeatedly", 800, DutyGameTests::spearChargesRepeatedly);
+        register(event, "duty_spear_keeps_distance", 500, DutyGameTests::spearKeepsDistance);
+        register(event, "duty_spear_cornered_still_hits", 400, DutyGameTests::spearCorneredStillHits);
+        register(event, "duty_spear_no_backing_off_ledge", 400, DutyGameTests::spearDoesNotBackOffLedge);
         register(event, "duty_spear_aims_level", 200, DutyGameTests::spearAimsLevel);
         register(event, "duty_unstuck_hop_around_wall", 600, DutyGameTests::unstuckAroundWall);
         register(event, "duty_unstuck_detour_resumes", 800, DutyGameTests::unstuckDetourResumes);
@@ -481,6 +484,90 @@ public final class DutyGameTests {
             a.check(samples[0] > 10, "the spear goal ran, samples " + samples[0]);
             // The tick the goal hands over to melee, which looks at the eyes, may tilt once; the base goal tilted throughout.
             a.check(tilted[0] <= samples[0] / 10, "guard looks straight at the zombie's body, tilted in " + tilted[0] + " of " + samples[0] + " ticks");
+            a.succeed();
+        });
+    }
+
+    /** A flat stone floor under the centre, 25 by 25, with three blocks of air above it. */
+    private static void spearPlatform(Arena a) {
+        for (int x = -12; x <= 12; x++) {
+            for (int z = -12; z <= 12; z++) {
+                a.level.setBlockAndUpdate(a.at(x, z).below(), Blocks.STONE.defaultBlockState());
+                for (int y = 0; y < 4; y++) a.level.setBlockAndUpdate(a.at(x, z).above(y), Blocks.AIR.defaultBlockState());
+            }
+        }
+    }
+
+    private static Guard spearGuard(Arena a, BlockPos pos) {
+        Guard guard = a.guard(pos, a.home(pos));
+        guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SPEAR));
+        guard.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        return guard;
+    }
+
+    private static Zombie spearDummy(Arena a, BlockPos pos) {
+        return a.spawn(EntityTypes.ZOMBIE, pos, z -> {
+            z.setNoAi(true);
+            z.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+            z.setHealth(1000);
+        });
+    }
+
+    /** After a hit the guard steps back instead of running on: it is rarely inside the enemy's melee reach, and it charges again. */
+    private static void spearKeepsDistance(Arena a) {
+        spearPlatform(a);
+        Guard guard = spearGuard(a, a.at(0, 0));
+        Zombie zombie = spearDummy(a, a.at(7, 0));
+        int[] charges = {0};
+        int[] close = {0};
+        int[] samples = {0};
+        boolean[] using = {false};
+        a.helper.startSequence().thenExecuteFor(400, () -> {
+            if (guard.getTarget() != zombie) guard.setTarget(zombie);
+            boolean now = guard.isUsingItem() && guard.getUseItem().is(Items.IRON_SPEAR);
+            if (now && !using[0]) charges[0]++;
+            using[0] = now;
+            samples[0]++;
+            if (Math.sqrt(zombie.getBoundingBox().distanceToSqr(guard.getEyePosition())) < 0.9) close[0]++;
+        }).thenExecute(() -> {
+            a.check(charges[0] >= 2, "guard charges at least twice, charged " + charges[0] + " times");
+            a.check(close[0] <= 25, "guard is not inside the enemy for long, " + close[0] + " of " + samples[0] + " ticks");
+            a.check(zombie.getHealth() < 1000, "the spear hit");
+            a.succeed();
+        });
+    }
+
+    /** With a wall behind it the guard cannot step back; it still fights (jabs) instead of freezing. */
+    private static void spearCorneredStillHits(Arena a) {
+        spearPlatform(a);
+        for (int z = -3; z <= 3; z++) {
+            for (int y = 0; y < 3; y++) a.level.setBlockAndUpdate(a.at(-1, z).above(y), Blocks.STONE.defaultBlockState());
+        }
+        Guard guard = spearGuard(a, a.at(0, 0));
+        Zombie zombie = spearDummy(a, a.at(4, 0));
+        a.helper.startSequence().thenExecuteFor(300, () -> {
+            if (guard.getTarget() != zombie) guard.setTarget(zombie);
+        }).thenExecute(() -> {
+            a.check(zombie.getHealth() < 1000, "cornered, the guard still hits, enemy health " + zombie.getHealth());
+            a.succeed();
+        });
+    }
+
+    /** The step back never goes off a ledge. */
+    private static void spearDoesNotBackOffLedge(Arena a) {
+        spearPlatform(a);
+        for (int x = -12; x <= -2; x++) {
+            for (int z = -12; z <= 12; z++) a.level.setBlockAndUpdate(a.at(x, z).below(), Blocks.AIR.defaultBlockState());
+        }
+        Guard guard = spearGuard(a, a.at(0, 0));
+        Zombie zombie = spearDummy(a, a.at(7, 0));
+        double floorY = guard.getY();
+        double[] lowest = {floorY};
+        a.helper.startSequence().thenExecuteFor(300, () -> {
+            if (guard.getTarget() != zombie) guard.setTarget(zombie);
+            lowest[0] = Math.min(lowest[0], guard.getY());
+        }).thenExecute(() -> {
+            a.check(lowest[0] > floorY - 0.5, "guard stayed on the floor, lowest y " + lowest[0] + " from " + floorY);
             a.succeed();
         });
     }
