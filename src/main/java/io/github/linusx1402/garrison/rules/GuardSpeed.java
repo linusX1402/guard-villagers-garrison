@@ -13,11 +13,29 @@ public final class GuardSpeed {
     /** A follower that fell behind may go this much over the top speed, so it doesn't lose a sprinting player. */
     static final double CATCH_UP_SHARE = 1.15;
 
+    /** A raised shield's share of the top speed. */
+    static final double BLOCKING_SHARE = 0.7;
+    /** The base mod's item-use slowdown (Guard.USE_ITEM_SPEED_PENALTY, ADD_VALUE, -0.25) while a shield is up. */
+    public static final double USE_ITEM_PENALTY = 0.25;
+
     private GuardSpeed() {}
 
     /** The modifier to move with: the goal's, or less when the guard would be faster than allowed. */
     public static double limit(double modifier, double baseSpeed, double topSpeed, boolean catchingUp) {
+        return limit(modifier, baseSpeed, topSpeed, catchingUp, false);
+    }
+
+    /**
+     * As above. While blocking the base mod already took {@link #USE_ITEM_PENALTY} off the speed attribute, so the modifier
+     * is computed against the reduced speed and aims at {@link #BLOCKING_SHARE} of the top speed.
+     */
+    public static double limit(double modifier, double baseSpeed, double topSpeed, boolean catchingUp, boolean blocking) {
         if (baseSpeed <= 0) return modifier;
+        if (blocking) {
+            double effective = baseSpeed - USE_ITEM_PENALTY;
+            if (effective <= 0) return modifier;
+            return Math.min(modifier, topSpeed * BLOCKING_SHARE / effective);
+        }
         double share = catchingUp ? CATCH_UP_SHARE : modifier <= STROLL_MODIFIER ? STROLL_SHARE : 1;
         return Math.min(modifier, topSpeed * share / baseSpeed);
     }

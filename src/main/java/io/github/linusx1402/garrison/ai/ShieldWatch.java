@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.ai;
 import io.github.linusx1402.garrison.rules.ShieldRule;
 import java.util.List;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.golem.IronGolem;
@@ -55,7 +56,8 @@ public final class ShieldWatch {
         } else if (incoming != null && !incoming.isAlive()) {
             incoming = null;
         }
-        boolean targetRanged = isRangedUser(target);
+        boolean targetWitch = isWitch(target);
+        boolean targetRanged = isRangedUser(target) && !targetWitch;
         boolean ranged = targetRanged || otherShooter != null || incoming != null;
         Entity drawer = null;
         if (targetRanged && drawing(guard, target)) drawer = target;
@@ -64,7 +66,7 @@ public final class ShieldWatch {
         ShieldRule.Step step = ShieldRule.decide(ranged, guard.shieldCoolDown > 0, shot, now, holdUntil);
         holdUntil = step.holdUntil();
         if (shot) lookAt = drawer != null ? drawer : incoming;
-        if (step.verdict() == ShieldRule.Verdict.DEFER) return null;
+        if (step.verdict() == ShieldRule.Verdict.DEFER) return targetWitch ? Boolean.FALSE : null;
         boolean raise = step.verdict() == ShieldRule.Verdict.RAISE;
         boolean strike = guard.distanceTo(target) <= ShieldRule.STRIKE_RANGE;
         if (ShieldRule.faceThreat(raise, strike) && lookAt != null && lookAt.isAlive()) {
@@ -81,7 +83,7 @@ public final class ShieldWatch {
 
     private static Mob nearestOtherShooter(Guard guard, LivingEntity target) {
         List<Mob> mobs = guard.level().getEntitiesOfClass(Mob.class, guard.getBoundingBox().inflate(RANGE),
-                m -> m != target && m.isAlive() && m.getTarget() == guard && isRangedUser(m));
+                m -> m != target && !isWitch(m) && m.isAlive() && m.getTarget() == guard && isRangedUser(m));
         Mob best = null;
         double bestDist = Double.MAX_VALUE;
         for (Mob m : mobs) {
@@ -97,7 +99,7 @@ public final class ShieldWatch {
     private static Entity incomingProjectile(Guard guard, LivingEntity target) {
         Vec3 c = guard.position().add(0, guard.getBbHeight() * 0.5, 0);
         List<Projectile> shots = guard.level().getEntitiesOfClass(Projectile.class, guard.getBoundingBox().inflate(RANGE),
-                p -> !p.isRemoved() && !isAlly(p.getOwner(), guard, target));
+                p -> !p.isRemoved() && !isWitch(p.getOwner()) && !isAlly(p.getOwner(), guard, target));
         for (Projectile p : shots) {
             Vec3 pos = p.position();
             Vec3 v = p.getDeltaMovement();
@@ -112,6 +114,10 @@ public final class ShieldWatch {
         if (owner == null) return false;
         if (owner == guard || owner instanceof Guard || owner instanceof AbstractVillager || owner instanceof IronGolem) return true;
         return owner instanceof Player && owner != target;
+    }
+
+    private static boolean isWitch(Entity e) {
+        return e != null && ShieldRule.ignoresAttacker(e.getType() == EntityTypes.WITCH);
     }
 
     public static boolean isRangedUser(LivingEntity e) {

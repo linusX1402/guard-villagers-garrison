@@ -35,6 +35,7 @@ public final class ShieldCombatGameTests {
         M3aArena.register(event, "shield_down_without_shot", 100, -92_000, Z, ShieldCombatGameTests::downWithoutShot);
         M3aArena.register(event, "shield_blocks_shooter_that_is_not_target", 100, -94_000, Z, ShieldCombatGameTests::otherShooter);
         M3aArena.register(event, "shield_blocks_incoming_arrow", 100, -96_000, Z, ShieldCombatGameTests::incomingArrow);
+        M3aArena.register(event, "shield_never_vs_witch", 100, -99_000, Z, ShieldCombatGameTests::witchNeverBlocked);
         M3aArena.register(event, "shield_guard_reaches_and_hits_archer", 400, -98_000, Z, ShieldCombatGameTests::hitsArcher);
     }
 
@@ -73,6 +74,30 @@ public final class ShieldCombatGameTests {
         a.later(10, () -> {
             a.check(s.isUsingItem(), "the skeleton keeps drawing");
             a.check(goal.canUse(), "shield goes up while the bow is drawn at 8 blocks");
+            a.finish();
+        });
+    }
+
+    /** A witch as target (at 3 blocks, where the base mod would block) never makes the guard raise the shield. */
+    private static void witchNeverBlocked(M3aArena a) {
+        Guard guard = shieldGuard(a, true);
+        Mob w = EntityTypes.WITCH.create(a.level, EntitySpawnReason.COMMAND);
+        BlockPos at = a.ground(3, 0);
+        w.setPos(at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
+        w.setNoAi(true);
+        w.setPersistenceRequired();
+        a.level.addFreshEntity(w);
+        a.track(w);
+        Goal goal = shieldGoal(a, guard);
+        guard.setTarget(w);
+        int[] blocked = {0};
+        for (int t = 1; t <= 40; t += 3) {
+            a.later(t, () -> {
+                if (goal.canUse() || guard.isBlocking()) blocked[0]++;
+            });
+        }
+        a.later(45, () -> {
+            a.check(blocked[0] == 0, "no shield against a witch (raised " + blocked[0] + " times)");
             a.finish();
         });
     }
