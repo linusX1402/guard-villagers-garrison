@@ -35,6 +35,8 @@ public final class MountEvents {
                 LOGGER.debug("Guard {} was unseated from its horse", guard.getUUID());
             }
             Mounts.removeModifiers(horse);
+            // The horse would finish the leg it was sent on (follow, duty); a remount needs it close.
+            horse.getNavigation().stop();
         }
     }
 

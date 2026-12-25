@@ -419,7 +419,8 @@ public final class DutyGameTests {
 
     /** Held in place for 90 ticks, the guard hops, then detours; released, it resumes its original destination. */
     private static void unstuckDetourResumes(GameTestArena a) {
-        BlockPos goal = a.at(14, 0);
+        // The detour goes up to 6 blocks any way: from the far side the goal must still be inside the search range (20 blocks).
+        BlockPos goal = a.at(8, 0);
         Guard guard = walker(a, a.centre);
         GuardNavigation navigation = (GuardNavigation) guard.getNavigation();
         Vec3 held = guard.position();

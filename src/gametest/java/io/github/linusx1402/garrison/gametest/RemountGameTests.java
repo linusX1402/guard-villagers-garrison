@@ -40,11 +40,11 @@ public final class RemountGameTests {
         GameTestArena.register(event, "remount_with_post_duty", 300, RemountGameTests::withPostDuty);
         GameTestArena.register(event, "remount_horse_too_far", 100, RemountGameTests::horseTooFar);
         GameTestArena.register(event, "remount_window_passed", 100, RemountGameTests::windowPassed);
-        register(event, "remount_horse_killed", 100, RemountGameTests::horseKilled);
-        register(event, "remount_dismount_order_stays_off", 100, RemountGameTests::dismountOrder);
+        GameTestArena.register(event, "remount_horse_killed", 100, RemountGameTests::horseKilled);
+        GameTestArena.register(event, "remount_dismount_order_stays_off", 100, RemountGameTests::dismountOrder);
         GameTestArena.register(event, "remount_after_fight", 300, RemountGameTests::afterFight);
         GameTestArena.register(event, "remount_unloaded_horse", 100, RemountGameTests::unloadedHorse);
-        register(event, "remount_rider_death_keeps_link", 100, RemountGameTests::riderDeath);
+        GameTestArena.register(event, "remount_rider_death_keeps_link", 100, RemountGameTests::riderDeath);
     }
 
     private static void register(RegisterGameTestsEvent event, String name, int ticks, Consumer<GameTestHelper> body) {
@@ -166,28 +166,28 @@ public final class RemountGameTests {
         }).thenExecute(a::succeed);
     }
 
-    private static void horseKilled(GameTestHelper helper) {
-        ServerPlayer player = player(helper);
+    private static void horseKilled(GameTestArena a) {
+        ServerPlayer player = player(a);
         Horse[] h = new Horse[1];
-        Guard guard = rider(helper, player, h)[0];
-        h[0].kill(helper.getLevel());
-        helper.succeedWhen(() -> {
+        Guard guard = rider(a, player, h);
+        h[0].kill(a.level);
+        a.helper.startSequence().thenWaitUntil(() -> {
             MountLink link = Mounts.link(guard);
-            helper.assertTrue(link.horse().isEmpty() && !link.wantsMount() && link.unseatedAt() == 0L, "the link should be cleared, got " + link);
-            helper.assertTrue(guard.getVehicle() == null && guard.isAlive(), "the guard is alive and on foot");
-        });
+            a.check(link.horse().isEmpty() && !link.wantsMount() && link.unseatedAt() == 0L, "the link should be cleared, got " + link);
+            a.check(guard.getVehicle() == null && guard.isAlive(), "the guard is alive and on foot");
+        }).thenExecute(a::succeed);
     }
 
-    private static void dismountOrder(GameTestHelper helper) {
-        ServerPlayer player = player(helper);
+    private static void dismountOrder(GameTestArena a) {
+        ServerPlayer player = player(a);
         Horse[] h = new Horse[1];
-        Guard guard = rider(helper, player, h)[0];
-        helper.assertTrue(GuardOrders.dismount(player, guard).success(), "dismount accepted");
-        helper.assertTrue(Mounts.link(guard).unseatedAt() == 0L, "an ordered dismount is no unseat: " + Mounts.link(guard));
-        helper.runAfterDelay(40, () -> {
-            helper.assertTrue(guard.getVehicle() == null, "never remounts after the order");
-            helper.assertTrue(Mounts.link(guard).horse().equals(Optional.of(h[0].getUUID())), "the horse stays linked");
-            helper.succeed();
+        Guard guard = rider(a, player, h);
+        a.check(GuardOrders.dismount(player, guard).success(), "dismount accepted");
+        a.check(Mounts.link(guard).unseatedAt() == 0L, "an ordered dismount is no unseat: " + Mounts.link(guard));
+        a.helper.startSequence().thenIdle(40).thenExecute(() -> {
+            a.check(guard.getVehicle() == null, "never remounts after the order");
+            a.check(Mounts.link(guard).horse().equals(Optional.of(h[0].getUUID())), "the horse stays linked");
+            a.succeed();
         });
     }
 
@@ -225,16 +225,16 @@ public final class RemountGameTests {
         }).thenExecute(a::succeed);
     }
 
-    private static void riderDeath(GameTestHelper helper) {
-        ServerPlayer player = player(helper);
+    private static void riderDeath(GameTestArena a) {
+        ServerPlayer player = player(a);
         Horse[] h = new Horse[1];
-        Guard guard = rider(helper, player, h)[0];
+        Guard guard = rider(a, player, h);
         MountLink before = Mounts.link(guard);
-        guard.kill(helper.getLevel());
-        helper.runAfterDelay(5, () -> {
-            helper.assertTrue(h[0].isAlive(), "the horse lives");
-            helper.assertTrue(Mounts.link(guard).horse().equals(before.horse()), "the guard's death leaves the link alone: " + Mounts.link(guard));
-            helper.succeed();
+        guard.kill(a.level);
+        a.helper.startSequence().thenIdle(5).thenExecute(() -> {
+            a.check(h[0].isAlive(), "the horse lives");
+            a.check(Mounts.link(guard).horse().equals(before.horse()), "the guard's death leaves the link alone: " + Mounts.link(guard));
+            a.succeed();
         });
     }
 }

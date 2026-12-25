@@ -80,15 +80,14 @@ public final class MountGoal extends Goal {
         }
         horse.getNavigation().stop();
         if (guard.distanceTo(horse) <= MOUNT_DISTANCE) {
+            // Before riding: afterwards getNavigation() is the horse's, and the guard's own path would stay alive.
+            guard.getNavigation().stop();
             if (guard.startRiding(horse)) {
                 guard.setData(ModAttachments.MOUNT, new MountLink(Optional.of(horse.getUUID()), true, 0L));
                 Mounts.ensureModifiers(guard);
                 state.setMountTarget(null);
-                guard.getNavigation().stop();
-            } else {
-                // a failed mount, e.g. the boarding cooldown right after an unseat, is retried until the window/timeout ends
-                guard.getNavigation().stop();
             }
+            // a failed mount, e.g. the boarding cooldown right after an unseat, is retried until the window/timeout ends
             return;
         }
         guard.getLookControl().setLookAt(horse);

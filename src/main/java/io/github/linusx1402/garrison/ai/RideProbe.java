@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.ai;
 
+import io.github.linusx1402.garrison.rules.Rideable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -36,7 +37,8 @@ public final class RideProbe {
     public static OptionalDouble horsePathLength(ServerLevel level, BlockPos from, BlockPos to) {
         Horse horse = EntityTypes.HORSE.create(level, EntitySpawnReason.COMMAND);
         if (horse == null) return OptionalDouble.empty();
-        return measure(level, horse, from, to).map(m -> OptionalDouble.of(m.length())).orElse(OptionalDouble.empty());
+        // No rider on the probe, but one on the real horse: plan with its height.
+        return MountedPath.withHeight(Rideable.HEADROOM, () -> measure(level, horse, from, to)).map(m -> OptionalDouble.of(m.length())).orElse(OptionalDouble.empty());
     }
 
     /** The foot path of a probe guard (ladders count, it uses {@link GuardNavigation}), empty when none or unloaded. */

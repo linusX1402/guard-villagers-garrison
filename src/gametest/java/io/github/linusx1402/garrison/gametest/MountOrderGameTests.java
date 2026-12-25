@@ -44,12 +44,13 @@ public final class MountOrderGameTests {
     @SubscribeEvent
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         GameTestArena.register(event, "mount_order_walks_and_mounts", 200, MountOrderGameTests::walksAndMounts);
-        register(event, "mount_order_refuses_unusable", 100, MountOrderGameTests::refusesUnusable);
+        // Its own arena: a horse of a neighbouring test within the search radius would count.
+        GameTestArena.register(event, "mount_order_refuses_unusable", 100, MountOrderGameTests::refusesUnusable);
         GameTestArena.register(event, "mount_order_prefers_own_horse", 200, MountOrderGameTests::prefersOwnHorse);
         GameTestArena.register(event, "mount_order_leashed_to_orderer", 200, MountOrderGameTests::leashedToOrderer);
         register(event, "mount_order_already_riding", 100, MountOrderGameTests::alreadyRiding);
-        register(event, "mount_order_stale_target_cleared", 100, MountOrderGameTests::staleTarget);
-        register(event, "mount_order_dismount", 100, MountOrderGameTests::dismounts);
+        GameTestArena.register(event, "mount_order_stale_target_cleared", 100, MountOrderGameTests::staleTarget);
+        GameTestArena.register(event, "mount_order_dismount", 100, MountOrderGameTests::dismounts);
         GameTestArena.register(event, "mount_order_gives_up", 100, MountOrderGameTests::givesUp);
         register(event, "mount_order_village_refused", 100, MountOrderGameTests::villageRefused);
         register(event, "mount_order_packets", 100, MountOrderGameTests::packets);
@@ -170,69 +171,69 @@ public final class MountOrderGameTests {
         helper.succeed();
     }
 
-    private static void staleTarget(GameTestHelper helper) {
-        ServerPlayer player = player(helper);
-        Guard guard = guard(helper, player, new BlockPos(2, 1, 2));
-        Horse target = horse(helper, new BlockPos(9, 1, 2), player);
-        Horse other = horse(helper, new BlockPos(2, 1, 2), player);
-        long old = helper.getLevel().getGameTime() - GarrisonConfig.MOUNT_WALK_TIMEOUT_TICKS.get() - 5;
+    private static void staleTarget(GameTestArena a) {
+        ServerPlayer player = player(a);
+        Guard guard = guard(a, player, a.at(2, 2));
+        Horse target = horse(a, a.at(9, 2), player);
+        Horse other = horse(a, a.at(2, 2), player);
+        long old = a.level.getGameTime() - GarrisonConfig.MOUNT_WALK_TIMEOUT_TICKS.get() - 5;
         DutyState.of(guard).setMountTarget(new MountGoal.Target(target.getUUID(), old, player.getUUID()));
         guard.startRiding(other, true, false);
-        helper.runAfterDelay(5, () -> {
-            helper.assertTrue(!pending(guard), "a target the guard can no longer act on (it rides something else) is cleared");
-            helper.succeed();
+        a.helper.startSequence().thenIdle(5).thenExecute(() -> {
+            a.check(!pending(guard), "a target the guard can no longer act on (it rides something else) is cleared");
+            a.succeed();
         });
     }
 
-    private static void refusesUnusable(GameTestHelper helper) {
-        ServerPlayer player = player(helper);
-        ServerPlayer stranger = player(helper);
-        Guard guard = guard(helper, player, new BlockPos(2, 1, 2));
-        helper.assertTrue(refusal(GuardOrders.mount(player, guard)).endsWith("no_horse_nearby"), "no horse at all");
+    private static void refusesUnusable(GameTestArena a) {
+        ServerPlayer player = player(a);
+        ServerPlayer stranger = player(a);
+        Guard guard = guard(a, player, a.at(2, 2));
+        a.check(refusal(GuardOrders.mount(player, guard)).endsWith("no_horse_nearby"), "no horse at all");
 
-        Horse untamed = horse(helper, new BlockPos(4, 1, 4), null);
+        Horse untamed = horse(a, a.at(4, 4), null);
         untamed.setTamed(false);
-        Horse unsaddled = horse(helper, new BlockPos(5, 1, 4), player);
+        Horse unsaddled = horse(a, a.at(5, 4), player);
         unsaddled.setItemSlot(EquipmentSlot.SADDLE, ItemStack.EMPTY);
-        Horse ridden = horse(helper, new BlockPos(6, 1, 4), player);
+        Horse ridden = horse(a, a.at(6, 4), player);
         ridden.setNoAi(true);
-        Horse foreign = horse(helper, new BlockPos(7, 1, 4), stranger);
-        helper.assertTrue(guard.getUUID() != null && ridden.getPassengers().isEmpty(), "setup");
-        Guard rider = guard(helper, player, new BlockPos(6, 1, 4));
-        helper.assertTrue(rider.startRiding(ridden, true, false), "setup: another passenger on the horse");
-        helper.assertTrue(untamed.isAlive() && unsaddled.isAlive() && foreign.isAlive(), "setup");
+        Horse foreign = horse(a, a.at(7, 4), stranger);
+        a.check(guard.getUUID() != null && ridden.getPassengers().isEmpty(), "setup");
+        Guard rider = guard(a, player, a.at(6, 4));
+        a.check(rider.startRiding(ridden, true, false), "setup: another passenger on the horse");
+        a.check(untamed.isAlive() && unsaddled.isAlive() && foreign.isAlive(), "setup");
 
         var result = GuardOrders.mount(player, guard);
-        helper.assertTrue(!result.success() && refusal(result).endsWith("horse_not_usable"),
+        a.check(!result.success() && refusal(result).endsWith("horse_not_usable"),
                 "untamed, unsaddled, ridden and foreign horses are all unusable, got " + refusal(result));
-        helper.assertTrue(!pending(guard) && !Mounts.link(guard).wantsMount(), "a refused order leaves no state");
+        a.check(!pending(guard) && !Mounts.link(guard).wantsMount(), "a refused order leaves no state");
 
-        Horse far = horse(helper, new BlockPos(2, 1, 2).offset(GarrisonConfig.MOUNT_SEARCH_RADIUS.get() + 4, 0, 0), player);
-        helper.assertTrue(far.isAlive() && refusal(GuardOrders.mount(player, guard)).endsWith("horse_not_usable"),
+        Horse far = horse(a, a.at(2 + GarrisonConfig.MOUNT_SEARCH_RADIUS.get() + 4, 2), player);
+        a.check(far.isAlive() && refusal(GuardOrders.mount(player, guard)).endsWith("horse_not_usable"),
                 "a usable horse beyond the radius does not count");
-        helper.succeed();
+        a.succeed();
     }
 
 
-    private static void dismounts(GameTestHelper helper) {
-        ServerPlayer player = player(helper);
-        Guard guard = guard(helper, player, new BlockPos(2, 1, 2));
-        Horse horse = horse(helper, new BlockPos(2, 1, 2), player);
+    private static void dismounts(GameTestArena a) {
+        ServerPlayer player = player(a);
+        Guard guard = guard(a, player, a.at(2, 2));
+        Horse horse = horse(a, a.at(2, 2), player);
         guard.setData(ModAttachments.MOUNT, MountLink.EMPTY.withHorse(Optional.of(horse.getUUID())).withWants(true));
         guard.startRiding(horse, true, false);
         Mounts.ensureModifiers(guard);
-        helper.assertTrue(Mounts.ridesOwnMount(guard), "setup");
-        helper.assertTrue(GuardOrders.mount(player, guard).success() && guard.getVehicle() == horse, "mounting again is a no-op");
-        helper.assertTrue(GuardOrders.dismount(player, guard).success(), "dismount accepted");
-        helper.assertTrue(guard.getVehicle() == null && horse.isAlive(), "the guard is on foot, the horse stays");
+        a.check(Mounts.ridesOwnMount(guard), "setup");
+        a.check(GuardOrders.mount(player, guard).success() && guard.getVehicle() == horse, "mounting again is a no-op");
+        a.check(GuardOrders.dismount(player, guard).success(), "dismount accepted");
+        a.check(guard.getVehicle() == null && horse.isAlive(), "the guard is on foot, the horse stays");
         MountLink link = Mounts.link(guard);
-        helper.assertTrue(link.horse().equals(Optional.of(horse.getUUID())) && !link.wantsMount(), "the horse stays linked, the want is gone: " + link);
-        helper.runAfterDelay(2, () -> {
-            helper.assertTrue(horse.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED)
+        a.check(link.horse().equals(Optional.of(horse.getUUID())) && !link.wantsMount(), "the horse stays linked, the want is gone: " + link);
+        a.helper.startSequence().thenIdle(2).thenExecute(() -> {
+            a.check(horse.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED)
                     .getModifier(Mounts.SPEED_ID) == null, "the speed modifier is gone");
-            helper.assertTrue(guard.getVehicle() == null, "no remount");
-            helper.assertTrue(GuardOrders.dismount(player, guard).success(), "dismounting on foot is a no-op");
-            helper.succeed();
+            a.check(guard.getVehicle() == null, "no remount");
+            a.check(GuardOrders.dismount(player, guard).success(), "dismounting on foot is a no-op");
+            a.succeed();
         });
     }
 
