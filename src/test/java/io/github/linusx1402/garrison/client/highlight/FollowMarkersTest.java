@@ -23,7 +23,7 @@ class FollowMarkersTest {
 
     @Test
     void iconBottomClearsTheNameTag() {
-        // The name tag text reaches about 0.23 blocks above its attachment point.
-        assertTrue(FollowMarkers.GAP >= 0.25F);
+        // Vanilla puts the text top 0.5 blocks above the attachment point, plus one pixel (0.025) of background.
+        assertTrue(FollowMarkers.TAG_GAP > 0.525F);
     }
 }

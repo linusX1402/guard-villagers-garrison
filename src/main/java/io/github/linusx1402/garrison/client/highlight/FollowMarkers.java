@@ -32,8 +32,12 @@ public final class FollowMarkers {
     public static final double LIMIT = 32.0;
 
     private static final float SIZE = 0.3F;
-    /** Gap between the name tag attachment point and the icon bottom, in blocks. The tag text reaches about 0.23 above it. */
-    static final float GAP = 0.3F;
+    /** Vanilla draws the top of the name tag text this far above the attachment point (SubmitNodeCollection), plus its background. */
+    static final float TAG_TOP = 0.525F;
+    /** From the attachment point to the icon bottom when a name tag shows, in blocks. */
+    static final float TAG_GAP = TAG_TOP + 0.1F;
+    /** From the top of the entity to the icon bottom without a name tag. */
+    static final float HEAD_GAP = 0.8F;
 
     private static volatile Set<Integer> followers = Set.of();
 
@@ -66,11 +70,12 @@ public final class FollowMarkers {
         if (state.isInvisible || Minecraft.getInstance().gui.hud.isHidden()) return;
         float alpha = alpha(state.distanceToCameraSq);
         if (alpha <= 0.0F) return;
-        Vec3 at = state.nameTagAttachment != null ? state.nameTagAttachment : new Vec3(0, state.boundingBoxHeight + 0.5, 0);
+        Vec3 tag = state.nameTag != null ? state.nameTagAttachment : null;
+        Vec3 at = tag != null ? tag.add(0, TAG_GAP, 0) : new Vec3(0, state.boundingBoxHeight + HEAD_GAP, 0);
         int colour = ARGB.color(Math.round(alpha * 255.0F), 255, 255, 255);
         int light = state.lightCoords;
         pose.pushPose();
-        pose.translate(at.x, at.y + GAP, at.z);
+        pose.translate(at.x, at.y, at.z);
         pose.rotate(camera.orientation);
         collector.submitCustomGeometry(pose, RenderTypes.entityTranslucent(ICON_TEXTURE), (p, buffer) -> {
             float h = SIZE / 2.0F;
