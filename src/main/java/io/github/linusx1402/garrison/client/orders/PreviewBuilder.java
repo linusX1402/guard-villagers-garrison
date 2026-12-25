@@ -100,9 +100,7 @@ public final class PreviewBuilder {
         if (radius > 0) CellOutline.ring(CellOutline.circleFootprint(pos.getX(), pos.getZ(), radius), scene, line, y + 0.05);
     }
 
-    /** Height of the fence above its base line. */
-    static final double FENCE_HEIGHT = 2;
-    /** Base line lift over the block faces. */
+    /** Line lift over the block faces. */
     static final double FENCE_LIFT = 0.05;
 
     /** Ground level (the Y a player stands at) of a block column; NaN when unknown (unloaded). */
@@ -118,16 +116,14 @@ public final class PreviewBuilder {
 
     /**
      * The outer boundary of the block columns with {@code dx^2 + dz^2 <= radius^2} around (cx, cz): exactly the rule the
-     * camp and settlement checks use ({@link CellOutline#insideDisc}). Drawn as a light fence (a line on the ground, one
-     * {@link #FENCE_HEIGHT} higher, ticks every 4 blocks of boundary) so it shows on any terrain. The fence follows
-     * {@code ground}: every boundary vertex stands at the highest ground of the ring columns touching it, so
+     * camp and settlement checks use ({@link CellOutline#insideDisc}). Drawn as one line on the ground only, nothing
+     * rises above the blocks. The line follows {@code ground}: every boundary vertex stands at the highest ground of the ring columns touching it, so
      * neighbouring segments join into one continuous edge; unknown ground uses {@code fallback}. Boundary pieces
      * farther than {@link #DRAW_DISTANCE} from the player (px, pz) are skipped. Costs O(radius): rows, not cells.
      */
     public static void limitRing(Scene scene, int cx, int cz, int radius, Ground ground, double fallback, int argb,
                                  double px, double pz) {
         if (radius <= 0) return;
-        double[] run = {0};
         for (int dz = -radius; dz <= radius + 1; dz++) {
             // Horizontal edges on the z line between row dz-1 and row dz, and the vertical sides of row dz.
             int a = CellOutline.halfWidth(dz - 1, radius);
@@ -137,22 +133,22 @@ public final class PreviewBuilder {
             int z = cz + dz;
             if (hi >= 0) {
                 if (lo < 0) {
-                    fence(scene, cx, cz, radius, ground, fallback, cx - hi, z, cx + hi + 1, z, argb, px, pz, run);
+                    fence(scene, cx, cz, radius, ground, fallback, cx - hi, z, cx + hi + 1, z, argb, px, pz);
                 } else if (hi > lo) {
-                    fence(scene, cx, cz, radius, ground, fallback, cx + lo + 1, z, cx + hi + 1, z, argb, px, pz, run);
-                    fence(scene, cx, cz, radius, ground, fallback, cx - hi, z, cx - lo, z, argb, px, pz, run);
+                    fence(scene, cx, cz, radius, ground, fallback, cx + lo + 1, z, cx + hi + 1, z, argb, px, pz);
+                    fence(scene, cx, cz, radius, ground, fallback, cx - hi, z, cx - lo, z, argb, px, pz);
                 }
             }
             if (b >= 0 && dz <= radius) {
-                fence(scene, cx, cz, radius, ground, fallback, cx - b, z, cx - b, z + 1, argb, px, pz, run);
-                fence(scene, cx, cz, radius, ground, fallback, cx + b + 1, z, cx + b + 1, z + 1, argb, px, pz, run);
+                fence(scene, cx, cz, radius, ground, fallback, cx - b, z, cx - b, z + 1, argb, px, pz);
+                fence(scene, cx, cz, radius, ground, fallback, cx + b + 1, z, cx + b + 1, z + 1, argb, px, pz);
             }
         }
     }
 
     /** One straight boundary run, cut into unit pieces so each follows the terrain. */
     private static void fence(Scene scene, int cx, int cz, int radius, Ground ground, double fallback, int x1, int z1, int x2,
-                              int z2, int argb, double px, double pz, double[] run) {
+                              int z2, int argb, double px, double pz) {
         int dx = Integer.compare(x2, x1);
         int dz = Integer.compare(z2, z1);
         for (int x = x1, z = z1; x != x2 || z != z2; x += dx, z += dz) {
@@ -162,11 +158,6 @@ public final class PreviewBuilder {
             double h1 = vertex(cx, cz, radius, ground, fallback, x, z) + FENCE_LIFT;
             double h2 = vertex(cx, cz, radius, ground, fallback, x + dx, z + dz) + FENCE_LIFT;
             scene.line(x, h1, z, x + dx, h2, z + dz, argb);
-            scene.line(x, h1 + FENCE_HEIGHT, z, x + dx, h2 + FENCE_HEIGHT, z + dz, argb);
-            if (++run[0] >= 4) {
-                run[0] = 0;
-                scene.line(x, h1, z, x, h1 + FENCE_HEIGHT, z, argb);
-            }
         }
     }
 

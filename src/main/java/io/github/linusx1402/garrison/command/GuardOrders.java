@@ -3,6 +3,8 @@ package io.github.linusx1402.garrison.command;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.ai.DutyState;
 import io.github.linusx1402.garrison.ai.GuardDuties;
+import io.github.linusx1402.garrison.ai.MountGoal;
+import io.github.linusx1402.garrison.ai.Mounts;
 import io.github.linusx1402.garrison.ai.Rosters;
 import io.github.linusx1402.garrison.settlement.Memberships;
 import io.github.linusx1402.garrison.data.GarrisonData;
@@ -63,6 +65,37 @@ public final class GuardOrders {
         guard.setPatrolling(false);
         DutyState.of(guard).orderGiven();
         update(guard, d -> d.withLeader(Optional.of(player.getUUID())));
+        return Result.OK;
+    }
+
+    /**
+     * Sends the guard to a nearby saddled horse (its own linked one first) and mounts it there. Nothing is teleported and
+     * no chunk is loaded; the walk is {@link MountGoal}'s. Already on its own mount: nothing to do.
+     */
+    public static Result mount(ServerPlayer player, Guard guard) {
+        Result check = check(player, guard, Order.MOUNT);
+        if (!check.success()) return check;
+        if (Mounts.ridesOwnMount(guard)) return Result.OK;
+        if (guard.getVehicle() != null) return Result.refuse("already_riding");
+        HorseChoice.Choice choice = HorseChoice.choose(HorseChoice.candidates(guard, player), GarrisonConfig.MOUNT_SEARCH_RADIUS.get());
+        if (!choice.success()) return Result.refuse(choice.refusal());
+        // B3-1: ride check
+        DutyState state = DutyState.of(guard);
+        state.orderGiven();
+        state.setMountTarget(new MountGoal.Target(choice.horse().get(), guard.level().getGameTime(), player.getUUID()));
+        // wantsMount is set by MountGoal when the guard actually gets on.
+        return Result.OK;
+    }
+
+    /** The guard leaves its horse and stays on foot; the horse link is kept, but nothing remounts it until a Mount order. */
+    public static Result dismount(ServerPlayer player, Guard guard) {
+        Result check = check(player, guard, Order.MOUNT);
+        if (!check.success()) return check;
+        DutyState state = DutyState.of(guard);
+        state.setMountTarget(null);
+        // Wish first: the unseat detection in MountEvents treats a dismount with wantsMount still set as an unordered one.
+        guard.setData(ModAttachments.MOUNT, Mounts.link(guard).withWants(false).withUnseatedAt(0L));
+        if (guard.getVehicle() != null && Mounts.ridesOwnMount(guard)) guard.stopRiding();
         return Result.OK;
     }
 
@@ -362,6 +395,7 @@ public final class GuardOrders {
         GuardKind kind = Authority.kindOf(guard);
         if (kind == GuardKind.STRAY) return Result.refuse("stray");
         if (order == Order.FOLLOW && kind == GuardKind.VILLAGE) return Result.refuse("village_no_follow");
+        if (order == Order.MOUNT && kind == GuardKind.VILLAGE) return Result.refuse("village_no_mount");
         if (order == Order.RELEASE && !kind.isOwned()) return Result.refuse("not_owned");
         return Result.refuse("denied");
     }
@@ -382,6 +416,9 @@ public final class GuardOrders {
      * stray that keeps its origin. No refund.
      */
     private static void clearAll(Guard guard) {
+        // Before anything can dismount the guard: a release is never an unseat, nothing remounts.
+        DutyState.of(guard).setMountTarget(null);
+        guard.setData(ModAttachments.MOUNT, Mounts.link(guard).withWants(false).withUnseatedAt(0L));
         endFollowing(guard);
         GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
         Membership membership = before.membership();

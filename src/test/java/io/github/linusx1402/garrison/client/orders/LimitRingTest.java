@@ -130,25 +130,23 @@ class LimitRingTest {
     }
 
     @Test
-    void theFenceFollowsTheGroundAndJoinsAtEveryCorner() {
+    void theRingFollowsTheGroundStaysOnItAndJoinsAtEveryCorner() {
         PreviewBuilder.Ground slope = (x, z) -> 60 + (x + z) / 4;
         Scene s = new Scene();
         PreviewBuilder.limitRing(s, 0, 0, 10, slope, 64, PreviewBuilder.LIMIT, 0, 0);
         java.util.Map<List<Integer>, java.util.TreeSet<Double>> ends = new java.util.HashMap<>();
         double lowest = Double.MAX_VALUE, highest = -Double.MAX_VALUE;
         for (Scene.Line l : s.lines()) {
-            if (l.x1() == l.x2() && l.z1() == l.z2()) continue; // tick
+            assertFalse(l.x1() == l.x2() && l.z1() == l.z2(), "no vertical lines: the ring stays on the ground");
             lowest = Math.min(lowest, Math.min(l.y1(), l.y2()));
             highest = Math.max(highest, Math.max(l.y1(), l.y2()));
             ends.computeIfAbsent(List.of((int) l.x1(), (int) l.z1()), k -> new java.util.TreeSet<>()).add(l.y1());
             ends.computeIfAbsent(List.of((int) l.x2(), (int) l.z2()), k -> new java.util.TreeSet<>()).add(l.y2());
         }
-        assertTrue(highest - lowest > 3 + PreviewBuilder.FENCE_HEIGHT, "the fence rises and falls with the ground");
+        assertTrue(highest - lowest > 3, "the ring rises and falls with the ground");
         for (var e : ends.entrySet()) {
-            var heights = e.getValue();
-            // one base height per corner: its lower line and its upper line (a fence height higher)
-            assertEquals(2, heights.size(), "corner " + e.getKey() + " " + heights);
-            assertEquals(PreviewBuilder.FENCE_HEIGHT, heights.last() - heights.first(), 1e-9, "corner " + e.getKey());
+            // one height per corner, so neighbouring pieces join and nothing is drawn above the line
+            assertEquals(1, e.getValue().size(), "corner " + e.getKey() + " " + e.getValue());
         }
     }
 

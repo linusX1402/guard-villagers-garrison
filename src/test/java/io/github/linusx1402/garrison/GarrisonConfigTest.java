@@ -116,4 +116,30 @@ class GarrisonConfigTest {
             return JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject().keySet();
         }
     }
+
+    @Test
+    void mountedDefaultsMatchSpec() {
+        assertEquals(true, GarrisonConfig.MOUNTED_GUARDS_IN_VILLAGES.getDefault());
+        assertEquals(1, GarrisonConfig.MOUNTED_GUARDS_PER_VILLAGE.getDefault());
+        assertEquals(8, GarrisonConfig.MOUNTED_SPAWN_SEARCH_RADIUS.getDefault());
+        assertEquals(16, GarrisonConfig.MOUNT_SEARCH_RADIUS.getDefault());
+        assertEquals(400, GarrisonConfig.MOUNT_WALK_TIMEOUT_TICKS.getDefault());
+        assertEquals(6, GarrisonConfig.REMOUNT_RADIUS.getDefault());
+        assertEquals(200, GarrisonConfig.REMOUNT_TIMEOUT_TICKS.getDefault());
+        assertEquals(0.4, GarrisonConfig.MOUNTED_SPEED_BONUS.getDefault());
+        assertEquals(10, GarrisonConfig.MOUNTED_FOLLOW_START_DISTANCE.getDefault());
+        assertEquals(5, GarrisonConfig.MOUNTED_FOLLOW_STOP_DISTANCE.getDefault());
+        assertEquals(20, GarrisonConfig.MOUNTED_CATCH_UP_DISTANCE.getDefault());
+        assertEquals(32, GarrisonConfig.MOUNTED_FOLLOW_TELEPORT_DISTANCE.getDefault());
+        assertEquals(1.5, GarrisonConfig.MOUNTED_DETOUR_FACTOR.getDefault());
+        assertEquals(8, GarrisonConfig.MOUNTED_DETOUR_SLACK.getDefault());
+        assertEquals(0.5, GarrisonConfig.MOUNTED_AREA_MIN_SHARE.getDefault());
+        assertEquals(96, GarrisonConfig.MOUNTED_CHECK_MAX_DISTANCE.getDefault());
+        assertEquals(1200, GarrisonConfig.MOUNTED_CHECK_CACHE_TICKS.getDefault());
+        assertEquals(30, GarrisonConfig.RIDE_BLOCKERS_HIGHLIGHT_SECONDS.getDefault());
+        assertEquals(6, GarrisonConfig.RECRUIT_MOUNTED_SURCHARGE.getDefault());
+        assertEquals(0.05, GarrisonConfig.SPAWN_ARMOUR_ENCHANT_CHANCE.getDefault());
+        assertTrue(GarrisonConfig.SPAWN_ARMOUR_ENCHANT_CHANCE.getSpec().test(0.05) && !GarrisonConfig.SPAWN_ARMOUR_ENCHANT_CHANCE.getSpec().test(0.06));
+        assertTrue(GarrisonConfig.SPAWN_ARMOUR_ENCHANT_CHANCE.getSpec().test(0.0) && !GarrisonConfig.SPAWN_ARMOUR_ENCHANT_CHANCE.getSpec().test(-0.01));
+    }
 }

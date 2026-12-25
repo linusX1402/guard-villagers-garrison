@@ -255,6 +255,8 @@ public final class ServerHandlers {
             }
             case GuardAction.Unassign a -> GuardOrders.unassign(player, guard);
             case GuardAction.MoveHome a -> GuardOrders.moveHome(player, guard, a.pos());
+            case GuardAction.Mount a -> GuardOrders.mount(player, guard);
+            case GuardAction.Dismount a -> GuardOrders.dismount(player, guard);
         };
         if (result.success() && payload.action() instanceof GuardAction.Recruit) {
             send(player, true, reason("recruited", paid));

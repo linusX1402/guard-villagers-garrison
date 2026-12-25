@@ -2696,7 +2696,7 @@ public final class UiShotDriver {
     private static final String GAMEPLAY = "guardvillagersgarrison.configuration.section.guardvillagersgarrison.synced.toml";
     private static final String CFG = "guardvillagersgarrison.configuration.";
     private static final String[] CONFIG_SECTIONS = {"reputation", "repeats", "service", "chase", "distances", "settlements", "duty",
-            "data", "guards", "camp", "villageBuildings", "worldgenGuards"};
+            "data", "guards", "camp", "villageBuildings", "worldgenGuards", "mounted"};
     private static final String[] ALL_GUARDS = {VILLAGE_GUARD_LONG, "Hanne", "Ida", "Bruno", "Karl", "Mira", "Wanderer", "Greta", "Otto", "Fritz", "Linde"};
     private static final String PK = "screen." + GarrisonMod.MOD_ID + ".personal.";
     private static final UUID ALEXANDRA = UUID.nameUUIDFromBytes("uishots-alexandra".getBytes(StandardCharsets.UTF_8));

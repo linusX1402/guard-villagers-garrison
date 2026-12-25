@@ -80,6 +80,16 @@ public final class DutyState {
     private int holdTicks;
     /** The duty last written to the roster; another duty is written at once (catches writes that bypass GuardDuties). */
     private @Nullable GuardDuty rosterDuty;
+    /** The horse a Mount order sent the guard to; transient, never saved. Set by the order, cleared by {@link MountGoal}. */
+    private MountGoal.@Nullable Target mountTarget;
+
+    public MountGoal.@Nullable Target mountTarget() {
+        return mountTarget;
+    }
+
+    public void setMountTarget(MountGoal.@Nullable Target target) {
+        this.mountTarget = target;
+    }
 
     public static DutyState of(Guard guard) {
         return guard.getData(ModAttachments.DUTY_STATE);
@@ -190,6 +200,10 @@ public final class DutyState {
         GarrisonData data = GarrisonData.get(level.getServer());
         boolean first = !ticked;
         ticked = true;
+        if (due(guard, 100)) Mounts.ensureModifiers(guard);
+        // Give-ups live here, not only in the goals: a goal that is blocked or never chosen must not leave a stale wish.
+        MountGoal.expire(guard, this);
+        RemountGoal.expire(guard);
 
         GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
         // Saved before the ownership model: migrated once, before anything else (the result has the current version).

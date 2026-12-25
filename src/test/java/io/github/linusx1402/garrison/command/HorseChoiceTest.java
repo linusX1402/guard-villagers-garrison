@@ -1,0 +1,57 @@
+package io.github.linusx1402.garrison.command;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import io.github.linusx1402.garrison.command.HorseChoice.Candidate;
+import io.github.linusx1402.garrison.command.HorseChoice.Exclusion;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+class HorseChoiceTest {
+    private static final UUID A = UUID.randomUUID(), B = UUID.randomUUID(), C = UUID.randomUUID();
+    private static final double R = 16;
+
+    private static Candidate horse(UUID id, double distance, boolean linked, Exclusion exclusion) {
+        return new Candidate(id, distance, linked, exclusion);
+    }
+
+    @Test void nearestEligibleWins() {
+        var choice = HorseChoice.choose(List.of(horse(A, 9, false, null), horse(B, 3, false, null), horse(C, 6, false, null)), R);
+        assertEquals(B, choice.horse().orElseThrow());
+    }
+
+    @Test void ownLinkedHorseWinsOverANearerOne() {
+        var choice = HorseChoice.choose(List.of(horse(A, 2, false, null), horse(B, 12, true, null)), R);
+        assertEquals(B, choice.horse().orElseThrow());
+    }
+
+    @Test void ownLinkedHorseThatIsExcludedDoesNotCount() {
+        var choice = HorseChoice.choose(List.of(horse(A, 8, false, null), horse(B, 1, true, Exclusion.RIDDEN)), R);
+        assertEquals(A, choice.horse().orElseThrow());
+    }
+
+    @Test void everyExclusionRefusesAsNotUsable() {
+        for (Exclusion e : Exclusion.values()) {
+            var choice = HorseChoice.choose(List.of(horse(A, 2, true, e)), R);
+            assertTrue(choice.horse().isEmpty(), e.name());
+            assertEquals("horse_not_usable", choice.refusal(), e.name());
+        }
+    }
+
+    @Test void nothingInRangeIsNoHorseNearby() {
+        assertEquals("no_horse_nearby", HorseChoice.choose(List.of(), R).refusal());
+        var far = HorseChoice.choose(List.of(horse(A, R + 0.5, true, null)), R);
+        assertTrue(far.horse().isEmpty());
+        assertEquals("no_horse_nearby", far.refusal(), "an eligible horse out of range does not count");
+    }
+
+    @Test void horseOnTheEdgeCounts() {
+        assertEquals(A, HorseChoice.choose(List.of(horse(A, R, false, null)), R).horse().orElseThrow());
+    }
+
+    @Test void farUsableHorseDoesNotHideNearUnusableOne() {
+        var choice = HorseChoice.choose(List.of(horse(A, 3, false, Exclusion.NOT_SADDLED), horse(B, R + 5, false, null)), R);
+        assertEquals("horse_not_usable", choice.refusal());
+    }
+}

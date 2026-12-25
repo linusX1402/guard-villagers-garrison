@@ -292,7 +292,8 @@ public final class SnapshotFactory {
                         io.github.linusx1402.garrison.command.Recruiting.offer(player, guard), move,
                         ownership(player, data, duty),
                         new GuardStatus.Follow(io.github.linusx1402.garrison.ai.FollowStates.of(guard, player)), guard.getUUID(),
-                        new GuardAssignment(duty.postId(), duty.routeId(), data.guardNumber(guard.getUUID()), duty.home())));
+                        new GuardAssignment(duty.postId(), duty.routeId(), data.guardNumber(guard.getUUID()), duty.home()),
+                        io.github.linusx1402.garrison.ai.Mounts.ridesOwnMount(guard)));
     }
 
     /** Owner (the stored one), member settlement and origin of a guard, for the viewer. Names only, never ids. */

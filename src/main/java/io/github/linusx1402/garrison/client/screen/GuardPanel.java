@@ -100,9 +100,25 @@ final class GuardPanel {
             followExpected = follow(guard).unfollowOffered() ? FollowState.NONE : FollowState.FOLLOWING_YOU;
         }
 
+        /** Same idea for the Mount/Dismount swap. */
+        GuardEntry mountFor;
+        boolean mountExpected;
+
+        boolean mounted(GuardEntry guard) {
+            if (mountFor != null && mountFor != guard) mountFor = null;
+            return mountFor != null ? mountExpected : guard.status().mounted();
+        }
+
+        void mountToggled(GuardEntry guard) {
+            boolean now = !mounted(guard);
+            mountFor = guard;
+            mountExpected = now;
+        }
+
         /** The server refused the action: show the snapshot's state again. */
         void clearFollow() {
             followFor = null;
+            mountFor = null;
         }
 
         void sync(GuardEntry guard, List<TerritoryEntry> territories) {
@@ -506,12 +522,16 @@ final class GuardPanel {
         Font font = host.font();
         Component full = guardName(guard);
         Component shown = full;
-        if (font.width(full) > w) {
-            shown = Component.literal(font.plainSubstrByWidth(full.getString(), w - font.width("\u2026")) + "\u2026");
+        // A mounted guard gets a saddle icon at the right end of the name line; the name gives up its width.
+        boolean mounted = guard.status().mounted();
+        int nameW = mounted ? w - MOUNT_ICON - 2 : w;
+        if (font.width(full) > nameW) {
+            shown = Component.literal(font.plainSubstrByWidth(full.getString(), nameW - font.width("\u2026")) + "\u2026");
         }
-        InkText name = new InkText(font, x, y, w, shown.copy().withStyle(ChatFormatting.BOLD)).maxLines(1);
+        InkText name = new InkText(font, x, y, nameW, shown.copy().withStyle(ChatFormatting.BOLD)).maxLines(1);
         if (shown != full) name.setTooltip(Tooltip.create(full));
         host.add(name);
+        if (mounted) host.add(new MountIcon(x + w - MOUNT_ICON, y - 3, Component.translatable(K + "status.mounted")));
         y += name.getHeight() + 2;
 
         // A guard without territory has "home" or no role at all; neither is a duty, so say so instead of "Home".
@@ -569,6 +589,29 @@ final class GuardPanel {
         @Override
         protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
             graphics.blitSprite(GuiPipeline.TEXTURED, sprite, getX(), getY(), 12, 12);
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput output) {
+            output.add(NarratedElementType.TITLE, getMessage());
+        }
+    }
+
+    private static final int MOUNT_ICON = 16;
+
+    /** A saddle item that only shows (and narrates) its tooltip text: the guard rides its own mount. */
+    private static final class MountIcon extends AbstractWidget {
+        private final ItemStack stack = new ItemStack(Items.SADDLE);
+
+        MountIcon(int x, int y, Component description) {
+            super(x, y, MOUNT_ICON, MOUNT_ICON, description);
+            this.active = false;
+            setTooltip(Tooltip.create(description));
+        }
+
+        @Override
+        protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
+            graphics.item(stack, getX(), getY());
         }
 
         @Override
@@ -642,6 +685,15 @@ final class GuardPanel {
             cards.add(new CardSpec(new ItemStack(unfollow ? Items.BARRIER : Items.LEAD), unfollow ? "unfollow" : "follow", b -> {
                 act(host, guard, boardPos, unfollow ? new GuardAction.StopFollowing() : new GuardAction.Follow());
                 state.toggled(guard);
+                host.rebuild();
+            }));
+        }
+        if (Order.MOUNT.in(orders)) {
+            // One toggle like Follow: Dismount while it rides its own mount, Mount otherwise.
+            boolean dismount = state.mounted(guard);
+            cards.add(new CardSpec(new ItemStack(dismount ? Items.BARRIER : Items.SADDLE), dismount ? "dismount" : "mount", b -> {
+                act(host, guard, boardPos, dismount ? new GuardAction.Dismount() : new GuardAction.Mount());
+                state.mountToggled(guard);
                 host.rebuild();
             }));
         }
