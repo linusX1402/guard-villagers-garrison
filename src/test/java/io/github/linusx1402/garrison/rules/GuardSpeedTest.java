@@ -28,9 +28,11 @@ class GuardSpeedTest {
         double effective = BASE - GuardSpeed.USE_ITEM_PENALTY;
         for (double modifier : new double[] {1.0, 1.2}) {
             double m = GuardSpeed.limit(modifier, BASE, TOP, false, true);
-            assertEquals(0.7 * TOP, effective * m, 1e-9);
+            assertEquals(Math.sqrt(0.7) * TOP, effective * m, 1e-9);
         }
-        assertEquals(0.1, effective * GuardSpeed.limit(0.4, BASE, TOP, false, true), 1e-9);
+        // The usual chase modifier, too: the penalty is made up for, not only capped.
+        assertEquals(Math.sqrt(0.7) * TOP, effective * GuardSpeed.limit(0.75, BASE, TOP, false, true), 1e-9);
+        assertEquals(Math.sqrt(0.7) * speed(0.4, false), effective * GuardSpeed.limit(0.4, BASE, TOP, false, true), 1e-9);
     }
 
     @Test

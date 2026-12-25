@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.ai;
 
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import tallestegg.guardvillagers.common.entities.Guard;
 
@@ -45,11 +46,19 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
     }
 
     @Override
+    public void stop() {
+        // The base stop ends any item use, also the shield that made this goal yield.
+        boolean shieldUp = !guard.isPassenger() && maneuver.blocking();
+        super.stop();
+        if (shieldUp) guard.startUsingItem(InteractionHand.OFF_HAND);
+    }
+
+    @Override
     public void tick() {
         // The selector re-checks canContinueToUse only every other tick, so the target can be gone (dead, cleared)
         // while the goal still runs; the base tick dereferences it without a check.
         LivingEntity target = guard.getTarget();
-        if (target == null) return;
+        if (target == null || !guard.isPassenger() && maneuver.blocking()) return;
         // On foot: end the charge on contact, step back facing the enemy, charge again (a mounted guard keeps the base charge).
         if (!guard.isPassenger() && maneuver.tick(target, super::start)) return;
         target = guard.getTarget();

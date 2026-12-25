@@ -32,6 +32,8 @@ public final class ShieldCombatGameTests {
     @SubscribeEvent
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         M3aArena.register(event, "shield_raises_vs_drawn_bow", 100, -90_000, Z, ShieldCombatGameTests::raisesVsDrawnBow);
+        M3aArena.register(event, "shield_replaces_lowered_spear", 100, -101_000, Z, ShieldCombatGameTests::replacesSpear);
+        M3aArena.register(event, "shield_stays_down_for_spear_vs_zombie", 100, -103_000, Z, ShieldCombatGameTests::spearVsZombie);
         M3aArena.register(event, "shield_down_without_shot", 100, -92_000, Z, ShieldCombatGameTests::downWithoutShot);
         M3aArena.register(event, "shield_blocks_shooter_that_is_not_target", 100, -94_000, Z, ShieldCombatGameTests::otherShooter);
         M3aArena.register(event, "shield_blocks_incoming_arrow", 100, -96_000, Z, ShieldCombatGameTests::incomingArrow);
@@ -74,6 +76,51 @@ public final class ShieldCombatGameTests {
         a.later(10, () -> {
             a.check(s.isUsingItem(), "the skeleton keeps drawing");
             a.check(goal.canUse(), "shield goes up while the bow is drawn at 8 blocks");
+            a.finish();
+        });
+    }
+
+    /** At 3 blocks the base mod would block; a spear guard keeps charging, a sword guard still blocks. */
+    private static void spearVsZombie(M3aArena a) {
+        Guard guard = shieldGuard(a, true);
+        Mob zombie = EntityTypes.ZOMBIE.create(a.level, EntitySpawnReason.COMMAND);
+        BlockPos zp = a.ground(3, 0);
+        zombie.setPos(zp.getX() + 0.5, zp.getY(), zp.getZ() + 0.5);
+        zombie.setNoAi(true);
+        zombie.setPersistenceRequired();
+        a.level.addFreshEntity(zombie);
+        a.track(zombie);
+        Goal shield = shieldGoal(a, guard);
+        guard.setTarget(zombie);
+        a.later(5, () -> {
+            a.check(shield.canUse(), "control: a sword guard blocks at 3 blocks");
+            guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SPEAR));
+            a.check(!shield.canUse(), "a spear guard doesn't");
+            a.finish();
+        });
+    }
+
+    /** A lowered spear gives way to the shield when a shot comes, and the shield stays up when the spear goal ends. */
+    private static void replacesSpear(M3aArena a) {
+        Guard guard = shieldGuard(a, true);
+        guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SPEAR));
+        Mob s = skeleton(a, guard, 8, false);
+        Goal shield = shieldGoal(a, guard);
+        Goal spear = guard.goalSelector.getAvailableGoals().stream().map(g -> g.getGoal())
+                .filter(g -> g instanceof io.github.linusx1402.garrison.ai.GuardSpearGoal).findFirst().orElseThrow();
+        guard.setTarget(s);
+        guard.startUsingItem(InteractionHand.MAIN_HAND);
+        a.later(5, () -> {
+            a.check(!shield.canUse(), "no shot yet: no shield");
+            a.check(guard.getUsedItemHand() == InteractionHand.MAIN_HAND && guard.isUsingItem(), "the spear stays lowered");
+            s.startUsingItem(InteractionHand.MAIN_HAND);
+        });
+        a.later(20, () -> {
+            a.check(shield.canUse(), "the shield is wanted while the bow is drawn");
+            a.check(guard.isUsingItem() && guard.getUseItem().is(Items.SHIELD), "the shield replaces the lowered spear");
+            a.check(!spear.canContinueToUse(), "the charge yields");
+            spear.stop();
+            a.check(guard.isUsingItem() && guard.getUseItem().is(Items.SHIELD), "the shield stays up when the spear goal ends");
             a.finish();
         });
     }

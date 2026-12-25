@@ -1,5 +1,7 @@
 package io.github.linusx1402.garrison.ai;
 
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.InteractionHand;
 import io.github.linusx1402.garrison.rules.ShieldRule;
 import java.util.List;
 import net.minecraft.world.entity.Entity;
@@ -7,7 +9,9 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.golem.IronGolem;
+import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.RangedAttackMob;
+import net.minecraft.world.entity.monster.Ravager;
 import net.minecraft.world.entity.npc.villager.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -17,6 +21,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TridentItem;
 import net.minecraft.world.phys.Vec3;
 import tallestegg.guardvillagers.common.entities.Guard;
+import tallestegg.guardvillagers.configuration.GuardConfig;
 
 /**
  * Per-guard world scan feeding {@link ShieldRule}: who is a ranged threat, is a shot coming. Owned by the guard's
@@ -68,13 +73,34 @@ public final class ShieldWatch {
         ShieldRule.Step step = ShieldRule.decide(ranged, guard.shieldCoolDown > 0, shot, now, holdUntil);
         holdUntil = step.holdUntil();
         if (shot) lookAt = drawer != null ? drawer : incoming;
-        if (step.verdict() == ShieldRule.Verdict.DEFER) return ShieldRule.shieldDownVsWitch(targetWitch, otherAttacker) ? Boolean.FALSE : null;
+        if (step.verdict() == ShieldRule.Verdict.DEFER) {
+            boolean blast = target instanceof Creeper || target instanceof Ravager;
+            boolean down = ShieldRule.shieldDownVsWitch(targetWitch, otherAttacker)
+                    || ShieldRule.shieldDownForCharge(chargesOnFoot(guard), blast, GuardConfig.COMMON.GuardRaiseShield.get());
+            return down ? Boolean.FALSE : null;
+        }
         boolean raise = step.verdict() == ShieldRule.Verdict.RAISE;
         boolean strike = guard.distanceTo(target) <= ShieldRule.STRIKE_RANGE;
         if (ShieldRule.faceThreat(raise, strike) && lookAt != null && lookAt.isAlive()) {
             guard.getLookControl().setLookAt(lookAt, 30.0F, 30.0F);
         }
+        if (raise) swapSpearForShield(guard);
         return raise;
+    }
+
+    /**
+     * A lowered spear is an item in use, and vanilla ignores a second startUsingItem: without this the shield of a
+     * charging guard never went up. Only for shots; the base mod's close-range rule must not end every charge.
+     */
+    private static void swapSpearForShield(Guard guard) {
+        if (guard.isPassenger() || !guard.isUsingItem() || !guard.getUseItem().has(DataComponents.KINETIC_WEAPON)) return;
+        if (!guard.getOffhandItem().has(DataComponents.BLOCKS_ATTACKS)) return;
+        guard.stopUsingItem();
+        guard.startUsingItem(InteractionHand.OFF_HAND);
+    }
+
+    private static boolean chargesOnFoot(Guard guard) {
+        return !guard.isPassenger() && guard.getMainHandItem().has(DataComponents.KINETIC_WEAPON);
     }
 
     private static boolean meleeWithShield(Guard guard) {

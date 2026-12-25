@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.ai;
 
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.rules.GuardSpeed;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
@@ -96,13 +97,18 @@ public class GuardNavigation extends Guard.GuardGroundPathNavigation {
             goalSpeed = speedModifier;
             if (detouring) return true;
         }
-        blockingAtMove = guard.isBlocking();
+        blockingAtMove = shieldUp();
         return super.moveTo(newPath, limited(speedModifier));
     }
 
     /** The goal's speed modifier within {@link GuardSpeed}'s limit; potions and the shield penalty still count on top. */
+    /** From the first tick the shield is in use: the base mod slows the guard at once, isBlocking() follows five ticks later. */
+    private boolean shieldUp() {
+        return guard.isUsingItem() && guard.getUseItem().has(DataComponents.BLOCKS_ATTACKS);
+    }
+
     private double limited(double speedModifier) {
-        return GuardSpeed.limit(speedModifier, guard.getAttributeBaseValue(Attributes.MOVEMENT_SPEED), GarrisonConfig.GUARD_TOP_SPEED.get(), catchingUp(), guard.isBlocking());
+        return GuardSpeed.limit(speedModifier, guard.getAttributeBaseValue(Attributes.MOVEMENT_SPEED), GarrisonConfig.GUARD_TOP_SPEED.get(), catchingUp(), shieldUp());
     }
 
     private boolean catchingUp() {
@@ -130,8 +136,8 @@ public class GuardNavigation extends Guard.GuardGroundPathNavigation {
     @Override
     public void tick() {
         // The speed cap depends on the shield; when it changes during a path, apply the cap anew to the goal's wish.
-        if (guard.isBlocking() != blockingAtMove) {
-            blockingAtMove = guard.isBlocking();
+        if (shieldUp() != blockingAtMove) {
+            blockingAtMove = shieldUp();
             if (!isDone()) speedModifier = limited(goalSpeed);
         }
         recoverFromStanding();

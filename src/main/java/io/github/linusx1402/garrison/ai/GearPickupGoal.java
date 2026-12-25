@@ -18,6 +18,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.equipment.Equippable;
+import net.minecraft.world.level.pathfinder.Path;
 import tallestegg.guardvillagers.common.entities.Guard;
 
 /**
@@ -32,7 +33,7 @@ final class GearPickupGoal extends Goal {
     private static final int FAILED_RETRY_TICKS = 200;
     private static final double SPEED = 0.7;
     private static final int REPATH_TICKS = 20;
-    private static final int UNREACHABLE_TICKS = 600;
+    private static final int UNREACHABLE_TICKS = 200;
     private static final int UNREACHABLE_CAP = 32;
 
     private final Guard guard;
@@ -97,7 +98,8 @@ final class GearPickupGoal extends Goal {
     }
 
     private boolean eligible(ItemEntity e, Set<Slot> empty, DutyZone zone) {
-        if (!e.isAlive() || e.hasPickUpDelay()) return false;
+        // Not while it falls: there is no path to a spot in the air, and it would count as unreachable for a while.
+        if (!e.isAlive() || e.hasPickUpDelay() || !(e.onGround() || e.isInWater())) return false;
         ItemStack stack = e.getItem();
         Slot s = slotOf(stack);
         if (!GearPickupRules.wants(s, empty)) return false;
@@ -112,6 +114,8 @@ final class GearPickupGoal extends Goal {
         if (!(guard.level() instanceof ServerLevel level) || !guard.isAlive()) return false;
         if ((guard.tickCount + guard.getId()) % CHECK_TICKS != 0) return false;
         if (level.getGameTime() < blockedUntil || !idle() || guard.isPatrolling()) return false;
+        // The navigation finds no path for a guard in the air; that says nothing about the items.
+        if (!guard.onGround() && !guard.isInWater()) return false;
         Set<Slot> empty = emptySlots();
         if (empty.isEmpty()) return false;
         DutyZone zone = DutyState.of(guard).activeZone(guard);
@@ -124,7 +128,7 @@ final class GearPickupGoal extends Goal {
         for (ItemEntity e : near) {
             if (unreachable.containsKey(e.getUUID())) continue;
             double d = guard.distanceToSqr(e);
-            if (GearPickupRules.inRange(d) && (GearPickupRules.closeEnough(d) || guard.getNavigation().createPath(e, 0) != null)) {
+            if (GearPickupRules.inRange(d) && (GearPickupRules.closeEnough(d) || reachable(e))) {
                 found = e;
                 break;
             }
@@ -134,6 +138,14 @@ final class GearPickupGoal extends Goal {
         item = found;
         slot = slotOf(item.getItem());
         return true;
+    }
+
+    /** A path that ends at the item, not just somewhere near it. */
+    private boolean reachable(ItemEntity e) {
+        Path path = guard.getNavigation().createPath(e, 0);
+        if (path == null) return false;
+        if (path.canReach()) return true;
+        return path.getEndNode() != null && GearPickupRules.closeEnough(e.distanceToSqr(path.getEndNode().asVec3().add(0.5, 0, 0.5)));
     }
 
     private void markUnreachable(ItemEntity e, long now) {
