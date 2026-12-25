@@ -110,5 +110,6 @@ class CampTest {
         assertTrue(camp.nameTaken("camp route 1", null), "the shown route name is taken");
         assertFalse(camp.nameTaken("Camp route 1", unnamed.id()));
         assertEquals("Camp route 1", camp.view(OWNER).routes().getFirst().name());
+        assertTrue(sample().nameTaken("Camp route 1", null), "the default name of the not yet drawn route is reserved");
     }
 }

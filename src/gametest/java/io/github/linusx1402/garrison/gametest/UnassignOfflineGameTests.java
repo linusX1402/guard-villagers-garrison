@@ -95,7 +95,7 @@ public final class UnassignOfflineGameTests {
     /** (a) The unloaded post guard is HOME at once with its post free and a record; (b) loading applies it and drops the record. */
     private static void postThenLoad(M3aArena a) {
         Settlement s = settlement(a);
-        ServerPlayer owner = a.player(a.ground(0, 0), false);
+        ServerPlayer owner = a.player(a.ground(0, 0), true);
         UUID id = UUID.randomUUID();
         UUID territory = UUID.randomUUID();
         UUID post = UUID.randomUUID();
@@ -141,7 +141,7 @@ public final class UnassignOfflineGameTests {
     /** (d) A settlement guard owned by the player, through the personal screen's action. */
     private static void personalAction(M3aArena a) {
         Settlement s = settlement(a);
-        ServerPlayer owner = a.player(a.ground(0, 0), false);
+        ServerPlayer owner = a.player(a.ground(0, 0), true);
         UUID id = UUID.randomUUID();
         postEntry(a, s, id, owner.getUUID(), UUID.randomUUID(), UUID.randomUUID());
         a.onRelease(() -> a.data().removePendingUnassign(id));

@@ -82,6 +82,10 @@ public record Camp(UUID id, GlobalPos centre, Area area, List<Post> posts, List<
             PatrolRoute r = routes.get(i);
             if (!r.id().equals(except) && Names.folded(CampRoutes.shown(r.name(), i)).equals(key)) return true;
         }
+        // The default names of the route slots not drawn yet are reserved, so a post cannot take the name the route gets later.
+        for (int i = routes.size(); i < io.github.linusx1402.garrison.rules.CampRules.MAX_ROUTES; i++) {
+            if (Names.folded(CampRoutes.shown(null, i)).equals(key)) return true;
+        }
         return false;
     }
 

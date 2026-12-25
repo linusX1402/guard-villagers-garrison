@@ -590,8 +590,11 @@ public final class NetworkGameTests {
         a.check(near.getCustomName().getString().equals("Rex"), "renamed");
         a.check(box.last(GuardOrdersViewPayload.class) != null, "an orders update follows");
         accepted(a, box, "release", () -> guardAction(owner, near, noBoard, new GuardAction.Release()));
-        a.check(duty(near).equals(GuardDuty.UNASSIGNED) && !duty(near).membership().isMember(),
-                "released: no owner, no duty; an owned member without an origin leaves as a stray (M3b-S2)");
+        a.check(duty(near).role() == GuardRole.UNASSIGNED && duty(near).commander().isEmpty() && duty(near).leader().isEmpty()
+                        && duty(near).membership().settlement().equals(Optional.of(a.settlement.id())),
+                "released: no owner, no duty; an owned member without an origin stays in its settlement, unowned (decision 10): " + duty(near));
+        a.check(a.data().members(a.settlement.id()).stream().anyMatch(e -> e.guard().equals(near.getUUID()) && e.owner().isEmpty()),
+                "the roster keeps it as an unowned member");
 
         // Refusals leave the guard as it was.
         Guard mine = a.guard(a.at(4, -2), memberOf(a.settlement).withCommander(Optional.of(owner.getUUID())).withRole(GuardRole.HOME)
