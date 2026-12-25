@@ -42,6 +42,8 @@ public class GuardNavigation extends Guard.GuardGroundPathNavigation {
     /** The detour spot lies 3 to 6 blocks away. */
     static final int DETOUR_MIN = 3;
     static final int DETOUR_MAX = 6;
+    /** Extra path length for the way back: a detour away from the destination would otherwise put it out of range and the guard stopped short. */
+    static final int DETOUR_SLACK = 2 * DETOUR_MAX;
     /** A detour that has not arrived by now is abandoned and the destination resumed. */
     static final int DETOUR_LIMIT = 100;
     /** An enemy this close (squared) explains standing still: the guard is fighting, not stuck. */
@@ -101,12 +103,12 @@ public class GuardNavigation extends Guard.GuardGroundPathNavigation {
         return super.moveTo(newPath, limited(speedModifier));
     }
 
-    /** The goal's speed modifier within {@link GuardSpeed}'s limit; potions and the shield penalty still count on top. */
     /** From the first tick the shield is in use: the base mod slows the guard at once, isBlocking() follows five ticks later. */
     private boolean shieldUp() {
         return guard.isUsingItem() && guard.getUseItem().has(DataComponents.BLOCKS_ATTACKS);
     }
 
+    /** The goal's speed modifier within {@link GuardSpeed}'s limit; potions and the shield penalty still count on top. */
     private double limited(double speedModifier) {
         return GuardSpeed.limit(speedModifier, guard.getAttributeBaseValue(Attributes.MOVEMENT_SPEED), GarrisonConfig.GUARD_TOP_SPEED.get(), catchingUp(), shieldUp());
     }
@@ -303,7 +305,7 @@ public class GuardNavigation extends Guard.GuardGroundPathNavigation {
             } finally {
                 internal = false;
             }
-            return;
+            if (detouring) return;
         }
     }
 
@@ -313,7 +315,7 @@ public class GuardNavigation extends Guard.GuardGroundPathNavigation {
         internal = true;
         try {
             if (followed != null && followed.isAlive()) moveTo(followed, 1, goalSpeed);
-            else if (goal != null) moveTo(createPath(goal, 0), goalSpeed);
+            else if (goal != null) moveTo(createPath(goal, 0, (int) guard.getAttributeValue(Attributes.FOLLOW_RANGE) + DETOUR_SLACK), goalSpeed);
         } finally {
             internal = false;
         }

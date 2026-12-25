@@ -658,6 +658,7 @@ public final class DutyGameTests {
         Guard guard = walker(a, a.centre);
         GuardNavigation navigation = (GuardNavigation) guard.getNavigation();
         Vec3 held = guard.position();
+        long[] began = {a.level.getGameTime()};
         boolean[] frozen = {false};
         a.helper.onEachTick(() -> {
             if (!frozen[0]) return;
@@ -673,10 +674,12 @@ public final class DutyGameTests {
                 })
                 .thenWaitUntil(() -> a.check(navigation.detours() >= 1, "stuck twice leads to a detour, hops " + navigation.hops() + " ground " + guard.onGround() + " done " + navigation.isDone() + " at " + guard.blockPosition().subtract(a.centre)))
                 .thenExecute(() -> {
-                    a.check(navigation.hops() == 1, "the hop came first, hops " + navigation.hops());
+                    // More than one if no detour spot was found at first.
+                    a.check(navigation.hops() >= 1, "the hop came first, hops " + navigation.hops());
                     frozen[0] = false;
                 })
-                .thenWaitUntil(() -> a.check(flatDistance(guard, goal) <= 2, "guard resumes to its destination, at " + guard.blockPosition()))
+                .thenWaitUntil(() -> a.check(flatDistance(guard, goal) <= 2, "guard resumes to its destination, at " + guard.blockPosition().subtract(a.centre) + " done " + navigation.isDone()
+                        + " hops " + navigation.hops() + " detours " + navigation.detours() + " walking for " + (a.level.getGameTime() - began[0]) + " ticks"))
                 .thenExecute(() -> {
                     a.check(navigation.detours() == 1, "one detour was enough, detours " + navigation.detours());
                     a.succeed();
