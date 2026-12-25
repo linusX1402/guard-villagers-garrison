@@ -661,6 +661,9 @@ class PayloadCodecTest {
                 Optional.of(new PersonalView.NearBoard(new BlockPos(0, 64, 0), "Oakridge", 3, 8)), here, true, 8, 12, 1,
                 new RankProgress(120.5, 100, 7, 25, false, false, true, 150, 200));
         assertEquals(full, roundTrip(PersonalViewPayload.STREAM_CODEC, new PersonalViewPayload(full)).view());
+        CampSummary routed = CampSummary.of(camp.withRoutes(List.of(new io.github.linusx1402.garrison.model.PatrolRoute(B, "Fence", List.of(new BlockPos(11, 70, -4)), Optional.of(0)))), 24, 2);
+        assertEquals(routed, roundTrip(CampSummary.STREAM_CODEC, routed));
+        assertEquals(1, routed.routes().size());
         PersonalView empty = PersonalView.empty(here, 8);
         assertEquals(empty, roundTrip(PersonalView.STREAM_CODEC, empty));
 

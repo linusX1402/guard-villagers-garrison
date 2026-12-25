@@ -105,4 +105,16 @@ class PersonalMapModelTest {
         assertEquals(16, PersonalMapModel.snap(31));
         assertEquals(48, PersonalMapModel.snap(32));
     }
+
+    @Test
+    void campRouteIsInTheModelWithItsShownName() {
+        var route = new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "",
+                List.of(new BlockPos(101, 64, -50), new BlockPos(108, 64, -50)), Optional.empty());
+        CampSummary c = camp(OVERWORLD);
+        CampSummary withRoute = new CampSummary(c.centre(), c.area(), c.posts(), List.of(route), c.maxRadius(), c.maxPosts());
+        var t = PersonalMapModel.of(view(Optional.of(withRoute), List.of()), "Camp").camp().orElseThrow();
+        assertEquals(1, t.routes().size());
+        assertEquals(route.points(), t.routes().getFirst().points());
+        assertEquals("Camp route 1", t.routes().getFirst().name());
+    }
 }
