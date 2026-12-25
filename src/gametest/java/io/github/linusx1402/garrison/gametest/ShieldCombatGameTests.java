@@ -40,8 +40,6 @@ public final class ShieldCombatGameTests {
     }
 
     private static Guard shieldGuard(M3aArena a, boolean noAi) {
-        // The base mod's last condition for raising a shield; ShieldWatch honours it (off in the default config).
-        tallestegg.guardvillagers.configuration.GuardConfig.COMMON.GuardRaiseShield.set(true);
         Guard guard = a.guard(a.ground(0, 0), GuardDuty.UNASSIGNED, noAi);
         guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
         guard.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
@@ -147,10 +145,7 @@ public final class ShieldCombatGameTests {
         Goal goal = shieldGoal(a, guard);
         guard.setTarget(zombie);
         a.later(2, () -> {
-            // The base result under the default config (shield only when it decides so), not the "always raise" setting.
-            tallestegg.guardvillagers.configuration.GuardConfig.COMMON.GuardRaiseShield.set(false);
             a.check(!goal.canUse(), "a zombie target alone: base result, no shield at 6 blocks");
-            tallestegg.guardvillagers.configuration.GuardConfig.COMMON.GuardRaiseShield.set(true);
             Arrow arrow = EntityTypes.ARROW.create(a.level, EntitySpawnReason.COMMAND);
             arrow.setNoGravity(true);
             arrow.setPos(guard.getX() + 8, guard.getY() + 1.0, guard.getZ());

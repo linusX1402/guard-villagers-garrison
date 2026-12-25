@@ -2,7 +2,6 @@ package io.github.linusx1402.garrison.ai;
 
 import io.github.linusx1402.garrison.rules.ShieldRule;
 import java.util.List;
-import tallestegg.guardvillagers.configuration.GuardConfig;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
@@ -38,7 +37,6 @@ public final class ShieldWatch {
     /** @return null to leave the base mod's decision, else whether the shield should be up. */
     public Boolean evaluate(Guard guard) {
         if (!meleeWithShield(guard)) return null;
-        if (!GuardConfig.COMMON.GuardRaiseShield.get()) return null;
         long now = guard.level().getGameTime();
         LivingEntity target = guard.getTarget();
         if (target == null || !target.isAlive()) {
