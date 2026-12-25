@@ -36,6 +36,8 @@ public final class DutyEvents {
         guard.goalSelector.addGoal(3, new DutyGoal(guard));
         // Above the duty mover so a worn-out guard can leave its post for a grindstone; it ends when a target appears.
         guard.goalSelector.addGoal(2, new GuardRepairGoal(guard));
+        // Same rank: an idle guard without food walks to a nearby farmer or fisherman; never with a target.
+        guard.goalSelector.addGoal(2, new GuardFoodGoal(guard));
         // Below combat (2, 3) and above the base mod's strolls (5, 8): a stray with a village to drift to drifts instead
         // of strolling. Same rank as the base mod's MoveBackToVillageGoal and FollowHeroGoal, so neither cuts the other off.
         guard.goalSelector.addGoal(4, new StrayDriftGoal(guard));
