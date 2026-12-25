@@ -32,7 +32,22 @@ public final class GearPickupGameTests {
         M3aArena.register(event, "gear_pickup_ignores_when_slot_filled", 200, -92_000, Z, GearPickupGameTests::slotFilled);
         M3aArena.register(event, "gear_pickup_ignores_in_combat", 200, -94_000, Z, GearPickupGameTests::inCombat);
         M3aArena.register(event, "gear_pickup_posted_guard_takes_gear_in_zone_only", 300, -98_000, Z, GearPickupGameTests::postedGuard);
+        for (int i = 0; i < 20; i++) {
+            int phase = i;
+            M3aArena.register(event, "gear_pickup_phase_" + i, 200, -110_000 - 2_000 * i, Z, a -> anyPhase(a, phase));
+        }
         M3aArena.register(event, "gear_pickup_ignores_sword", 200, -96_000, Z, GearPickupGameTests::ignoresSword);
+    }
+
+    /** The first check happens {@code phase} ticks after the drop: also while guard and item are still settling. */
+    private static void anyPhase(M3aArena a, int phase) {
+        Guard guard = bareGuard(a);
+        guard.tickCount = 40 - phase - guard.getId() % 20;
+        drop(a, guard, new ItemStack(Items.IRON_HELMET), 5);
+        a.later(150, () -> {
+            a.check(guard.getItemBySlot(EquipmentSlot.HEAD).is(Items.IRON_HELMET), "the guard wears the helmet, first check at tick " + phase);
+            a.finish();
+        });
     }
 
     private static Guard bareGuard(M3aArena a) {
