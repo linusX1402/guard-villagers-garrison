@@ -281,7 +281,7 @@ public final class ServerHandlers {
             OrdersSync.trackBoard(player, payload.boardPos().get(), board.settlement().id());
         } else if (mayView(player, guard)) {
             // The view only goes to someone who could open it; a refused stranger gets the result alone.
-            GarrisonNetwork.send(player, new GuardOrdersViewPayload(SnapshotFactory.orders(player, guard), false));
+            GarrisonNetwork.send(player, new GuardOrdersViewPayload(SnapshotFactory.orders(player, guard)));
             OrdersSync.trackGuard(player, guard);
         }
     }

@@ -33,7 +33,7 @@ public final class ClientHooks {
 
     static void guardOrdersView(GuardOrdersViewPayload view) {
         ClientCache.set(view);
-        LISTENERS.forEach(l -> l.onGuardOrdersView(view, view.open()));
+        LISTENERS.forEach(l -> l.onGuardOrdersView(view));
     }
 
     static void ordersTerritory(OrdersTerritoryPayload state) {

@@ -98,7 +98,7 @@ public final class OrdersSync {
                     || settlement != null && io.github.linusx1402.garrison.settlement.Memberships.actingSettlement(GarrisonData.get(server), guard)
                             .filter(s -> s.id().equals(settlement)).isPresent();
             if (!affected || !mayReceive(viewer, guard)) continue;
-            GarrisonNetwork.send(viewer, new GuardOrdersViewPayload(SnapshotFactory.orders(viewer, guard), false));
+            GarrisonNetwork.send(viewer, new GuardOrdersViewPayload(SnapshotFactory.orders(viewer, guard)));
         }
     }
 
@@ -145,7 +145,7 @@ public final class OrdersSync {
         for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
             Guard guard = viewedGuard(viewer);
             if (guard == null || !mayReceive(viewer, guard)) continue;
-            GarrisonNetwork.send(viewer, new GuardOrdersViewPayload(SnapshotFactory.orders(viewer, guard), false));
+            GarrisonNetwork.send(viewer, new GuardOrdersViewPayload(SnapshotFactory.orders(viewer, guard)));
         }
     }
 
