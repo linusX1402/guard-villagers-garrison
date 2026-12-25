@@ -19,6 +19,14 @@ class GearPickupRulesTest {
     }
 
     @Test
+    void onlyArmourWithAnArmourValueCounts() {
+        assertEquals(Slot.NONE, GearPickupRules.armourSlot(Slot.CHEST, 0.0), "elytra");
+        assertEquals(Slot.NONE, GearPickupRules.armourSlot(Slot.HEAD, 0.0), "carved pumpkin, mob head");
+        assertEquals(Slot.HEAD, GearPickupRules.armourSlot(Slot.HEAD, 2.0));
+        assertEquals(Slot.OFFHAND, GearPickupRules.armourSlot(Slot.OFFHAND, 0.0), "a shield stays allowed");
+    }
+
+    @Test
     void nonGearIsNeverWanted() {
         assertFalse(GearPickupRules.wants(Slot.NONE, EnumSet.allOf(Slot.class)));
     }

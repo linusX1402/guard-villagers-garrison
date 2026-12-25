@@ -43,8 +43,9 @@ public final class DutyEvents {
         guard.goalSelector.addGoal(4, new StrayDriftGoal(guard));
         // No flags: reloads an empty crossbow while the guard walks its duty and has no target.
         guard.goalSelector.addGoal(5, new CrossbowReloadGoal(guard));
-        // Below duty (3): picks up loose armour and shields for empty slots, only when idle and inside the duty zone.
-        guard.goalSelector.addGoal(4, new GearPickupGoal(guard));
+        // Above duty (3), like repair and food, so a posted guard gets to it: loose armour and shields for empty slots,
+        // only when idle and for items inside the duty zone.
+        guard.goalSelector.addGoal(2, new GearPickupGoal(guard));
         guard.goalSelector.removeAllGoals(g -> g instanceof Guard.GuardMeleeGoal || g instanceof Guard.PassiveMobSpearUseGoal);
         // As vanilla zombies do: the spear charge ranks above melee, so after each charge and retreat the guard charges
         // again. At equal rank the melee goal took over after the first charge and the guard only jabbed.

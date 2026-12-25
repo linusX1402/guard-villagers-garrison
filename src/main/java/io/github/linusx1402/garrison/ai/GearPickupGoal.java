@@ -2,16 +2,21 @@ package io.github.linusx1402.garrison.ai;
 
 import io.github.linusx1402.garrison.rules.GearPickupRules;
 import io.github.linusx1402.garrison.rules.GearPickupRules.Slot;
-import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.equipment.Equippable;
 import tallestegg.guardvillagers.common.entities.Guard;
 
@@ -26,12 +31,17 @@ final class GearPickupGoal extends Goal {
     private static final int TIMEOUT_TICKS = 200;
     private static final int FAILED_RETRY_TICKS = 200;
     private static final double SPEED = 0.7;
+    private static final int REPATH_TICKS = 20;
+    private static final int UNREACHABLE_TICKS = 600;
+    private static final int UNREACHABLE_CAP = 32;
 
     private final Guard guard;
     private ItemEntity item;
     private Slot slot;
     private int ticks;
     private long blockedUntil = Long.MIN_VALUE;
+    /** Items found unreachable, until the game time given. Bounded; entries expire. */
+    private final Map<UUID, Long> unreachable = new HashMap<>();
 
     GearPickupGoal(Guard guard) {
         this.guard = guard;
@@ -42,15 +52,25 @@ final class GearPickupGoal extends Goal {
     static Slot slotOf(ItemStack stack) {
         Equippable equippable = stack.get(DataComponents.EQUIPPABLE);
         if (equippable != null) {
-            return switch (equippable.slot()) {
+            Slot slot = switch (equippable.slot()) {
                 case HEAD -> Slot.HEAD;
                 case CHEST -> Slot.CHEST;
                 case LEGS -> Slot.LEGS;
                 case FEET -> Slot.FEET;
                 default -> Slot.NONE;
             };
+            // Armour only: elytra, carved pumpkins and mob heads have no armour value.
+            return GearPickupRules.armourSlot(slot, armourValue(stack));
         }
         return stack.has(DataComponents.BLOCKS_ATTACKS) ? Slot.OFFHAND : Slot.NONE;
+    }
+
+    private static double armourValue(ItemStack stack) {
+        double total = 0;
+        for (ItemAttributeModifiers.Entry e : stack.getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY).modifiers()) {
+            if (e.attribute().is(Attributes.ARMOR)) total += e.modifier().amount();
+        }
+        return total;
     }
 
     private static EquipmentSlot equipmentSlot(Slot slot) {
@@ -95,22 +115,30 @@ final class GearPickupGoal extends Goal {
         Set<Slot> empty = emptySlots();
         if (empty.isEmpty()) return false;
         DutyZone zone = DutyState.of(guard).activeZone(guard);
+        long now = level.getGameTime();
+        unreachable.values().removeIf(until -> until <= now);
         List<ItemEntity> near = level.getEntitiesOfClass(ItemEntity.class,
                 guard.getBoundingBox().inflate(GearPickupRules.RANGE), e -> eligible(e, empty, zone));
-        List<Boolean> ok = new ArrayList<>();
-        List<Double> dist = new ArrayList<>();
+        near.sort(Comparator.comparingDouble(guard::distanceToSqr));
+        ItemEntity found = null;
         for (ItemEntity e : near) {
+            if (unreachable.containsKey(e.getUUID())) continue;
             double d = guard.distanceToSqr(e);
-            boolean reachable = GearPickupRules.inRange(d)
-                    && (GearPickupRules.closeEnough(d) || guard.getNavigation().createPath(e, 0) != null);
-            ok.add(reachable);
-            dist.add(d);
+            if (GearPickupRules.inRange(d) && (GearPickupRules.closeEnough(d) || guard.getNavigation().createPath(e, 0) != null)) {
+                found = e;
+                break;
+            }
+            markUnreachable(e, now);
         }
-        int best = GearPickupRules.nearest(ok, dist);
-        if (best < 0) return false;
-        item = near.get(best);
+        if (found == null) return false;
+        item = found;
         slot = slotOf(item.getItem());
         return true;
+    }
+
+    private void markUnreachable(ItemEntity e, long now) {
+        if (unreachable.size() >= UNREACHABLE_CAP) unreachable.clear();
+        unreachable.put(e.getUUID(), now + UNREACHABLE_TICKS);
     }
 
     @Override
@@ -121,6 +149,7 @@ final class GearPickupGoal extends Goal {
     @Override
     public void start() {
         ticks = 0;
+        // A path was found at canUse; a refusal here (already at the last node) is left to the timeout.
         guard.getNavigation().moveTo(item, SPEED);
     }
 
@@ -130,7 +159,7 @@ final class GearPickupGoal extends Goal {
         guard.getLookControl().setLookAt(item);
         if (GearPickupRules.closeEnough(guard.distanceToSqr(item))) {
             take();
-        } else if (guard.getNavigation().isDone()) {
+        } else if (guard.getNavigation().isDone() && ticks % REPATH_TICKS == 0) {
             guard.getNavigation().moveTo(item, SPEED);
         }
     }

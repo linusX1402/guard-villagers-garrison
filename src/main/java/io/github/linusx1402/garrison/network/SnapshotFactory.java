@@ -85,7 +85,7 @@ public final class SnapshotFactory {
                 .sorted(Comparator.comparingLong(RosterEntry::lastSeen).reversed().thenComparing(RosterEntry::name).thenComparing(RosterEntry::guard))
                 .limit(Math.max(0, NetLimits.LISTED_GUARDS - loadedRows))
                 .map(e -> RosterRow.of(e, e.owner().map(o -> nameOf(server, data, o)).orElse(""), e.owner().filter(viewer::equals).isPresent(),
-                        data.guardNumber(e.guard()), PlaceNames.of(data, e.owner().flatMap(data::camp), e)))
+                        data.guardNumber(e.guard()), PlaceNames.of(data, PlaceNames.campFor(data::camp, e.owner(), viewer), e)))
                 .toList();
         return new MembersInfo(unloaded, all.size(), SettlementCaps.capFor(settlement),
                 new MembersInfo.Personal(Caps.personal(data, viewer), SettlementCaps.personalCap()));
@@ -293,10 +293,10 @@ public final class SnapshotFactory {
                         ownership(player, data, duty),
                         new GuardStatus.Follow(io.github.linusx1402.garrison.ai.FollowStates.of(guard, player)), guard.getUUID(),
                         new GuardAssignment(duty.postId(), duty.routeId(), data.guardNumber(guard.getUUID()), duty.home(),
-                                PlaceNames.of(data, duty.owner().flatMap(data::camp), duty))));
+                                PlaceNames.of(data, PlaceNames.campFor(data::camp, duty.owner(), player.getUUID()), duty))));
     }
 
-    /** Owner (the stored one), member settlement and origin of a guard, for the viewer. Names only, never ids. */
+    /** Owner (the stored one), member settlement and origin of a guard, for the viewer. Names, except the settlement id the screens use to find the settlement. */
     static GuardStatus.Ownership ownership(ServerPlayer player, GarrisonData data, GuardDuty duty) {
         Optional<UUID> owner = duty.owner();
         String settlement = Memberships.settlementOf(data, duty).map(s -> cut(data.name(s.id()))).orElse("");

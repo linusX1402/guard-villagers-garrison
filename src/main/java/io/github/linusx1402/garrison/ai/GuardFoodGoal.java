@@ -28,6 +28,7 @@ final class GuardFoodGoal extends Goal {
     /** Retry delay after a trip that failed (no path, timeout). */
     private static final int FAILED_RETRY_TICKS = 600;
     private static final double SPEED = 0.6;
+    private static final int REPATH_TICKS = 20;
     private static final double REACH_Y = 1.5;
     private static final int RECENTLY_HURT_TICKS = 100;
 
@@ -55,6 +56,11 @@ final class GuardFoodGoal extends Goal {
                 || DutyState.of(guard).isStuck()) return false;
         if (guard.getLastHurtByMobTimestamp() != 0 && guard.tickCount - guard.getLastHurtByMobTimestamp() < RECENTLY_HURT_TICKS) return false;
         villager = findVillager(level);
+        // Only walk to a villager there is a way to; a pathless target would be retried at every check.
+        if (villager != null && !near() && guard.getNavigation().createPath(villager, 0) == null) {
+            blockedUntil = now + FAILED_RETRY_TICKS;
+            villager = null;
+        }
         return villager != null;
     }
 
@@ -99,7 +105,7 @@ final class GuardFoodGoal extends Goal {
             give();
             return;
         }
-        if (guard.getNavigation().isDone() && !guard.getNavigation().moveTo(villager, SPEED)) failed = true;
+        if (guard.getNavigation().isDone() && ticks % REPATH_TICKS == 0 && !guard.getNavigation().moveTo(villager, SPEED)) failed = true;
     }
 
     private void give() {

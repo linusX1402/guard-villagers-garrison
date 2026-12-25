@@ -33,6 +33,19 @@ class PlaceNamesTest {
     }
 
     @Test
+    void campNamesGoOnlyToTheCampOwner() {
+        UUID owner = new UUID(9, 1);
+        UUID other = new UUID(9, 2);
+        java.util.function.Function<UUID, Optional<Camp>> camps = id -> id.equals(owner) ? Optional.of(CAMP) : Optional.empty();
+        Optional<Camp> forOwner = PlaceNames.campFor(camps, Optional.of(owner), owner);
+        assertEquals("Gate", PlaceNames.of(Optional.empty(), forOwner, GuardRole.CAMP_POST, Optional.of(GATE.id()), Optional.empty()));
+        Optional<Camp> forOther = PlaceNames.campFor(camps, Optional.of(owner), other);
+        assertEquals(Optional.empty(), forOther);
+        assertEquals("", PlaceNames.of(Optional.empty(), forOther, GuardRole.CAMP_POST, Optional.of(GATE.id()), Optional.empty()));
+        assertEquals(Optional.empty(), PlaceNames.campFor(camps, Optional.empty(), other));
+    }
+
+    @Test
     void areaGuardsShowTheTerritory() {
         assertEquals("Eastwatch", of(GuardRole.AREA, Optional.empty(), Optional.empty()));
     }

@@ -469,7 +469,15 @@ class GarrisonDataTest {
         assertEquals(recent, GarrisonData.CODEC.parse(net.minecraft.nbt.NbtOps.INSTANCE, nbt).getOrThrow().pendingUnassign(recent.guard()).orElseThrow());
 
         assertEquals(0, back.prunePendingUnassigns(1000 + 30 * Tombstone.DAY_TICKS, 30), "exactly 30 days old is kept");
-        assertEquals(1, back.prunePendingUnassigns(1000 + 31 * Tombstone.DAY_TICKS, 30));
+        // An old record of a guard still on the roster stays until it is applied or the entry is gone.
+        back.putRoster(rosterEntry(old.guard(), java.util.Optional.of(new UUID(7, 7)), java.util.Optional.empty()));
+        assertEquals(0, back.prunePendingUnassigns(1000 + 31 * Tombstone.DAY_TICKS, 30), "the roster entry still exists");
+        assertTrue(back.pendingUnassign(old.guard()).isPresent());
+        back.putRoster(rosterEntry(old.guard(), java.util.Optional.of(new UUID(7, 7)), java.util.Optional.empty()));
+        back.putPendingUnassign(old);
+        back.removeRoster(old.guard());
+        back.putPendingUnassign(old);
+        assertEquals(1, back.prunePendingUnassigns(1000 + 31 * Tombstone.DAY_TICKS, 30), "no roster entry: the old record goes");
         assertTrue(back.pendingUnassign(old.guard()).isEmpty());
         back.setDirty(false);
         back.removeRoster(recent.guard());
