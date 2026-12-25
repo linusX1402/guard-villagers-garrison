@@ -1,0 +1,147 @@
+package io.github.linusx1402.garrison.gametest;
+
+import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.model.GuardDuty;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.projectile.arrow.Arrow;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.RegisterGameTestsEvent;
+import tallestegg.guardvillagers.common.entities.Guard;
+
+/**
+ * A guard with a shield and a sword blocks while a shot is coming and otherwise closes in. The guards here have no AI
+ * (their goals are not ticked, so nothing changes the target behind the test's back); the shield goal's own decision is
+ * asked directly, as {@link CrossbowReloadGameTests} does for the reload goal.
+ */
+@EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
+public final class ShieldCombatGameTests {
+    private static final int Z = -150_000;
+
+    private ShieldCombatGameTests() {}
+
+    @SubscribeEvent
+    static void onRegisterGameTests(RegisterGameTestsEvent event) {
+        M3aArena.register(event, "shield_raises_vs_drawn_bow", 100, -90_000, Z, ShieldCombatGameTests::raisesVsDrawnBow);
+        M3aArena.register(event, "shield_down_without_shot", 100, -92_000, Z, ShieldCombatGameTests::downWithoutShot);
+        M3aArena.register(event, "shield_blocks_shooter_that_is_not_target", 100, -94_000, Z, ShieldCombatGameTests::otherShooter);
+        M3aArena.register(event, "shield_blocks_incoming_arrow", 100, -96_000, Z, ShieldCombatGameTests::incomingArrow);
+        M3aArena.register(event, "shield_guard_reaches_and_hits_archer", 400, -98_000, Z, ShieldCombatGameTests::hitsArcher);
+    }
+
+    private static Guard shieldGuard(M3aArena a, boolean noAi) {
+        Guard guard = a.guard(a.ground(0, 0), GuardDuty.UNASSIGNED, noAi);
+        guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        guard.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
+        return guard;
+    }
+
+    private static Mob skeleton(M3aArena a, Guard guard, int dx, boolean draw) {
+        Mob s = EntityTypes.SKELETON.create(a.level, EntitySpawnReason.COMMAND);
+        BlockPos at = a.ground(dx, 0);
+        s.setPos(at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
+        s.setNoAi(true);
+        s.setPersistenceRequired();
+        s.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+        a.level.addFreshEntity(s);
+        a.track(s);
+        if (draw) s.startUsingItem(InteractionHand.MAIN_HAND);
+        return s;
+    }
+
+    private static Goal shieldGoal(M3aArena a, Guard guard) {
+        Goal goal = guard.goalSelector.getAvailableGoals().stream().map(g -> g.getGoal())
+                .filter(g -> g.getClass().getSimpleName().equals("RaiseShieldGoal")).findFirst().orElse(null);
+        a.check(goal != null, "the shield goal is registered");
+        return goal;
+    }
+
+    private static void raisesVsDrawnBow(M3aArena a) {
+        Guard guard = shieldGuard(a, true);
+        Mob s = skeleton(a, guard, 8, true);
+        Goal goal = shieldGoal(a, guard);
+        guard.setTarget(s);
+        a.later(10, () -> {
+            a.check(s.isUsingItem(), "the skeleton keeps drawing");
+            a.check(goal.canUse(), "shield goes up while the bow is drawn at 8 blocks");
+            a.finish();
+        });
+    }
+
+    /** At 3 blocks the base mod would block (distance <= 4); with an archer and no shot the guard stays down and strikes. */
+    private static void downWithoutShot(M3aArena a) {
+        Guard guard = shieldGuard(a, true);
+        Mob s = skeleton(a, guard, 3, false);
+        Goal goal = shieldGoal(a, guard);
+        guard.setTarget(s);
+        a.later(5, () -> {
+            for (int i = 0; i < 3; i++) a.check(!goal.canUse(), "no shot coming, no shield (call " + i + ")");
+            a.finish();
+        });
+    }
+
+    private static void otherShooter(M3aArena a) {
+        Guard guard = shieldGuard(a, true);
+        Mob zombie = EntityTypes.ZOMBIE.create(a.level, EntitySpawnReason.COMMAND);
+        BlockPos zp = a.ground(-10, 0);
+        zombie.setPos(zp.getX() + 0.5, zp.getY(), zp.getZ() + 0.5);
+        zombie.setNoAi(true);
+        zombie.setPersistenceRequired();
+        a.level.addFreshEntity(zombie);
+        a.track(zombie);
+        Mob s = skeleton(a, guard, 10, true);
+        s.setTarget(guard);
+        Goal goal = shieldGoal(a, guard);
+        guard.setTarget(zombie);
+        a.later(10, () -> {
+            a.check(goal.canUse(), "shield goes up for a shooter that is not the target");
+            a.finish();
+        });
+    }
+
+    private static void incomingArrow(M3aArena a) {
+        Guard guard = shieldGuard(a, true);
+        Mob zombie = EntityTypes.ZOMBIE.create(a.level, EntitySpawnReason.COMMAND);
+        BlockPos zp = a.ground(-6, 0);
+        zombie.setPos(zp.getX() + 0.5, zp.getY(), zp.getZ() + 0.5);
+        zombie.setNoAi(true);
+        zombie.setPersistenceRequired();
+        a.level.addFreshEntity(zombie);
+        a.track(zombie);
+        Goal goal = shieldGoal(a, guard);
+        guard.setTarget(zombie);
+        a.later(2, () -> {
+            a.check(!goal.canUse(), "a zombie target alone: base result, no shield at 6 blocks");
+            Arrow arrow = EntityTypes.ARROW.create(a.level, EntitySpawnReason.COMMAND);
+            arrow.setNoGravity(true);
+            arrow.setPos(guard.getX() + 8, guard.getY() + 1.0, guard.getZ());
+            arrow.setDeltaMovement(-1.0, 0, 0);
+            a.level.addFreshEntity(arrow);
+            a.track(arrow);
+            a.later(2, () -> {
+                a.check(goal.canUse(), "shield goes up for an arrow arriving within a few ticks");
+                a.finish();
+            });
+        });
+    }
+
+    private static void hitsArcher(M3aArena a) {
+        Guard guard = shieldGuard(a, false);
+        Mob s = skeleton(a, guard, 8, false);
+        s.setHealth(s.getMaxHealth());
+        guard.setTarget(s);
+        a.later(350, () -> {
+            a.check(!s.isAlive() || s.getHealth() < s.getMaxHealth(), "the guard reached the archer and hit it");
+            a.finish();
+        });
+    }
+}
