@@ -10,8 +10,11 @@ package io.github.linusx1402.garrison.rules;
 public final class SpearJab {
     /** Vanilla scales the kinetic thresholds of non-player attackers by this (KineticWeapon: actionFactor). */
     public static final double MOB_FACTOR = 0.2;
-    /** Blocks per second per point of movement speed (speed attribute times modifier). */
-    public static final double BLOCKS_PER_SECOND = 20.0;
+    /**
+     * Blocks per second for a movement speed (speed attribute times modifier) of 1. The real speed of a mob on the ground grows
+     * with the square of that value; measured in game: 5.4 blocks per second at 0.35.
+     */
+    public static final double BLOCKS_PER_SECOND = 44.0;
     /** Share of the speed left in water, on soul sand or honey and similar ground (vanilla factors are 0.4 to 0.5). */
     public static final double SLOW_GROUND_SHARE = 0.4;
 
@@ -28,7 +31,8 @@ public final class SpearJab {
      */
     public static double chargeSpeed(double currentSpeed, double baseSpeed, double modifier, double topSpeed, boolean slowGround) {
         double limited = GuardSpeed.limit(modifier, baseSpeed, topSpeed, false);
-        double speed = Math.max(0, currentSpeed) * limited * BLOCKS_PER_SECOND;
+        double value = Math.max(0, currentSpeed) * limited;
+        double speed = value * value * BLOCKS_PER_SECOND;
         return slowGround ? speed * SLOW_GROUND_SHARE : speed;
     }
 

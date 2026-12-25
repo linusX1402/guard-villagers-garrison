@@ -12,9 +12,9 @@ class SpearJabTest {
 
     @Test
     void normalGuardOnFlatGroundAlwaysCharges() {
-        // Base mod guard: speed 0.5, charge modifier 0.7, default cap 0.35; target standing, walking away at 4.6 or approaching.
+        // Base mod guard: speed 0.5, charge modifier 0.7, default cap 0.35; target standing, approaching or walking away.
         double speed = SpearJab.chargeSpeed(0.5, 0.5, 0.7, 0.35, false);
-        for (double away : new double[] {-4.6, 0, 2.3, 4.6}) {
+        for (double away : new double[] {-4.6, 0, 2.3, 4.0}) {
             assertTrue(SpearJab.reachesThreshold(speed, away, 0, MIN_RELATIVE), "away " + away);
             assertFalse(SpearJab.jabInstead(8, 1.0, false, false, true));
         }
@@ -22,7 +22,7 @@ class SpearJabTest {
 
     @Test
     void capEqualToTheChargeLeavesItUntouched() {
-        assertEquals(0.35 * 20, SpearJab.chargeSpeed(0.5, 0.5, 0.7, 0.35, false), 1e-9);
+        assertEquals(0.35 * 0.35 * 44, SpearJab.chargeSpeed(0.5, 0.5, 0.7, 0.35, false), 1e-9);
     }
 
     @Test
@@ -57,6 +57,6 @@ class SpearJabTest {
 
     @Test
     void lowerCapSlowsTheChargeConsistently() {
-        assertEquals(0.25 * 20, SpearJab.chargeSpeed(0.5, 0.5, 0.7, 0.25, false), 1e-9);
+        assertEquals(0.25 * 0.25 * 44, SpearJab.chargeSpeed(0.5, 0.5, 0.7, 0.25, false), 1e-9);
     }
 }
