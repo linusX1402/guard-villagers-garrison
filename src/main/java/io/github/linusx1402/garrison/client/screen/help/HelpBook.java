@@ -42,6 +42,7 @@ public final class HelpBook {
             new HelpSection(HelpKeys.ROLES, () -> new ItemStack(Items.IRON_HELMET), HelpBook::roles),
             new HelpSection(HelpKeys.STATES, () -> new ItemStack(Items.COMPASS), HelpBook::states),
             new HelpSection(HelpKeys.TRUST, () -> new ItemStack(Items.EMERALD), HelpBook::trust),
+            new HelpSection(HelpKeys.ENCHANTMENTS, () -> new ItemStack(Items.ENCHANTED_BOOK), HelpBook::enchantments),
             new HelpSection(HelpKeys.ABOUT, () -> new ItemStack(Items.BOOK), HelpBook::about));
 
     private HelpBook() {}
@@ -97,6 +98,7 @@ public final class HelpBook {
     private static int getting(Host host, HelpContext c, int x, int y, int w) {
         y = Ui.text(host, x, y, w, Component.translatable(K + "getting.caps", c.settlementGuardCap(), c.personalGuardCap()));
         y = Ui.text(host, x, y, w, Component.translatable(K + "getting.recruit", c.recruitMinReputation(), c.recruitBaseCost(), c.recruitCostStep()));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "getting.gear", c.gearArmourPercent(), c.gearWeaponPercent(), c.gearOffhandPercent()));
         y = Ui.text(host, x, y, w, Component.translatable(K + "getting.convert", c.convertMinReputation()));
         y = Ui.text(host, x, y, w, Component.translatable(K + "getting.move", (int) NetLimits.ORDERS_REACH));
         return Ui.text(host, x, y, w, Component.translatable(K + "getting.release"));
@@ -109,7 +111,8 @@ public final class HelpBook {
         y = Ui.text(host, x, y, w, Component.translatable(K + "personal.recall"));
         y = Ui.text(host, x, y, w, Component.translatable(K + "personal.camp", c.campMaxRadius(), c.campMaxPosts()));
         y = Ui.text(host, x, y, w, Component.translatable(K + "personal.camp_draw"));
-        return Ui.text(host, x, y, w, Component.translatable(K + "personal.camp_guards"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "personal.camp_guards"));
+        return Ui.text(host, x, y, w, Component.translatable(K + "personal.camp_route"));
     }
 
     private static int orders(Host host, HelpContext c, int x, int y, int w) {
@@ -155,7 +158,10 @@ public final class HelpBook {
             host.add(line);
             y += line.getHeight() + 3;
         }
-        y = Ui.text(host, x, y + 2, w, Component.translatable(K + "orders.open"));
+        y = Ui.text(host, x, y + 2, w, Component.translatable(K + "roles.repair", c.repairThresholdPercent(), c.repairAmountPercent(), c.repairRange(), c.repairCooldownMinutes()));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "roles.reload"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.open"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.screen"));
         y = Ui.text(host, x, y, w, Component.translatable(K + "orders.simple"));
         y = Ui.text(host, x, y, w, Component.translatable(K + "orders.full"));
         y = Ui.text(host, x, y, w, Component.translatable(K + "orders.far"));
@@ -173,6 +179,14 @@ public final class HelpBook {
     private static int trust(Host host, HelpContext c, int x, int y, int w) {
         y = Ui.text(host, x, y, w, Component.translatable(K + "trust.what"));
         return Ui.text(host, x, y, w, Component.translatable(K + "trust.limit", NetLimits.TRUSTED_PLAYERS));
+    }
+
+    private static int enchantments(Host host, HelpContext c, int x, int y, int w) {
+        y = Ui.text(host, x, y, w, Component.translatable(K + "ench.intro"));
+        for (String key : HelpKeys.ENCHANTMENT_ENTRIES) {
+            y = Ui.text(host, x, y, w, Component.translatable(K + "ench." + key));
+        }
+        return y;
     }
 
     private static int about(Host host, HelpContext c, int x, int y, int w) {

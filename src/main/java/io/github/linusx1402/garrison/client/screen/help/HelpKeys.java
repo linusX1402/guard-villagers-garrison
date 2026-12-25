@@ -16,10 +16,11 @@ public final class HelpKeys {
     public static final String ROLES = "roles";
     public static final String STATES = "states";
     public static final String TRUST = "trust";
+    public static final String ENCHANTMENTS = "enchantments";
     public static final String ABOUT = "about";
 
     /** Every section, in the order both screens show them. */
-    public static final List<String> ORDER = List.of(RANK, SETTLEMENTS, GUARDS, GETTING, PERSONAL, ORDERS, SENDING, ROLES, STATES, TRUST, ABOUT);
+    public static final List<String> ORDER = List.of(RANK, SETTLEMENTS, GUARDS, GETTING, PERSONAL, ORDERS, SENDING, ROLES, STATES, TRUST, ENCHANTMENTS, ABOUT);
 
     /**
      * Help paragraphs that quote a config value, with the default numbers each must not contain literally: the lang text
@@ -42,7 +43,13 @@ public final class HelpKeys {
             Map.entry("getting.convert", List.of("200")),
             Map.entry("getting.move", List.of("64")),
             Map.entry("personal.camp", List.of("24", "2")),
-            Map.entry("personal.screen", List.of("8")));
+            Map.entry("personal.screen", List.of("8")),
+            Map.entry("getting.gear", List.of("10", "5")),
+            Map.entry("roles.repair", List.of("25", "16", "5")));
+
+    /** The custom enchantments, one help entry each (lang: {@code ...help.ench.<key>}); a test checks them against the data files. */
+    public static final List<String> ENCHANTMENT_ENTRIES = List.of("brace", "impaling_charge", "forceful", "heavy_draw", "armour_piercing",
+            "concussive_guard", "galloping", "leaping", "war_barding");
 
     private HelpKeys() {}
 }
