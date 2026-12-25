@@ -77,6 +77,14 @@ class ShieldRuleTest {
     }
 
     @Test
+    void spearGuardOnFootChargesInsteadOfBlocking() {
+        assertTrue(ShieldRule.shieldDownForCharge(true, false, false));
+        assertFalse(ShieldRule.shieldDownForCharge(false, false, false));
+        assertFalse(ShieldRule.shieldDownForCharge(true, true, false));
+        assertFalse(ShieldRule.shieldDownForCharge(true, false, true));
+    }
+
+    @Test
     void witchKeepsTheShieldDownOnlyWithoutOtherAttackers() {
         assertTrue(ShieldRule.shieldDownVsWitch(true, false));
         // another mob attacks the guard: the normal rule decides

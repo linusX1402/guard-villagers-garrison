@@ -41,6 +41,14 @@ public final class ShieldRule {
         return targetIsWitch && !otherAttacker;
     }
 
+    /**
+     * A spear guard on foot keeps its distance instead of blocking: the base mod raises the shield against anything within 4
+     * blocks, which ended every charge. Not against creepers and ravagers, nor with the base setting "always raise".
+     */
+    public static boolean shieldDownForCharge(boolean spearOnFoot, boolean creeperOrRavager, boolean alwaysRaise) {
+        return spearOnFoot && !creeperOrRavager && !alwaysRaise;
+    }
+
     /** A blocking guard turns towards the threat, except when its target is in strike range (it keeps facing that). */
     public static boolean faceThreat(boolean raising, boolean targetInStrikeRange) {
         return raising && !targetInStrikeRange;
