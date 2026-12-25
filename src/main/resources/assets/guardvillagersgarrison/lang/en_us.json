@@ -46,6 +46,7 @@
   "guardvillagersgarrison.configuration.distances.settlementRadius": "Settlement radius",
   "guardvillagersgarrison.configuration.distances.maxReturnDistance": "Longest way back",
   "guardvillagersgarrison.configuration.distances.scrollOrderRange": "Scroll order range",
+  "guardvillagersgarrison.configuration.distances.guardCrossbowRange": "Crossbow range",
   "guardvillagersgarrison.configuration.settlements": "Settlements",
   "guardvillagersgarrison.configuration.settlements.villageShapeMargin": "Village shape margin",
   "guardvillagersgarrison.configuration.settlements.boardShapeReach": "Desk shape reach",

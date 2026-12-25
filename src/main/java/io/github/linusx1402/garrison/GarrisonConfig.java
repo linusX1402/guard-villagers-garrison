@@ -56,6 +56,7 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.BooleanValue AUTO_DETECT_VILLAGES;
     public static final ModConfigSpec.IntValue MAX_RETURN_DISTANCE;
     public static final ModConfigSpec.IntValue SCROLL_ORDER_RANGE;
+    public static final ModConfigSpec.IntValue CROSSBOW_RANGE;
 
     // Duty: stuck guards, followers without a leader, patrol spacing
     public static final ModConfigSpec.IntValue STUCK_AFTER_FAILURES;
@@ -172,6 +173,9 @@ public final class GarrisonConfig {
         SCROLL_ORDER_RANGE = key(b, "scrollOrderRange").comment("Farthest a guard may be from the player to get orders with the Garrison Orders scroll.",
                         "Guards farther away get their orders at a Scribe's Desk or in their orders screen.")
                 .defineInRange("scrollOrderRange", 32, 4, 64);
+        CROSSBOW_RANGE = key(b, "guardCrossbowRange").comment("Distance in blocks from which guards with a crossbow open fire (bow guards use 15).",
+                        "If the Guard Villagers setting guardCrossbowAttackRadius is higher, that one applies.")
+                .defineInRange("guardCrossbowRange", 15, 4, 32);
         b.pop();
 
         enter(b, "settlements", "How far territory shapes may reach from a settlement centre, and how villages are found");

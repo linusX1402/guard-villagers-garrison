@@ -14,6 +14,7 @@ import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.model.Tombstone;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.rules.LeashMath;
+import io.github.linusx1402.garrison.rules.ShotAim;
 import io.github.linusx1402.garrison.settlement.Caps;
 import io.github.linusx1402.garrison.settlement.Memberships;
 import io.github.linusx1402.garrison.settlement.SettlementDetector;
@@ -180,7 +181,8 @@ public final class DutyState {
     private static double weaponReach(Guard guard) {
         if (guard.getMainHandItem().getItem() instanceof BowItem) return BOW_REACH;
         if (guard.isHolding(stack -> stack.getItem() instanceof CrossbowItem)) {
-            return GuardConfig.COMMON.guardCrossbowAttackRadius.get();
+            return ShotAim.effectiveCrossbowRange(GuardConfig.COMMON.guardCrossbowAttackRadius.get(),
+                    GarrisonConfig.CROSSBOW_RANGE.get());
         }
         return MELEE_REACH;
     }
