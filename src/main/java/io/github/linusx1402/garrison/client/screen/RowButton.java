@@ -87,17 +87,18 @@ final class RowButton extends Button.Plain {
         left += swatchShape != null ? Swatch.SIZE + 4 : header ? 0 : 15;
         int full = getX() + getWidth() - 3 - left;
         if (locked) {
-            graphics.blitSprite(GuiPipeline.TEXTURED, Theme.LOCK, getX() + getWidth() - 3 - 9, single ? getY() + (getHeight() - 9) / 2 : getY() + getHeight() - 11, 9, 9);
+            graphics.blitSprite(GuiPipeline.TEXTURED, Theme.LOCK, getX() + getWidth() - 3 - 9, single ? getY() + (getHeight() - 9) / 2 : getY() + 1, 9, 9);
         }
-        int firstRoom = full;
+        int lockW = locked ? 9 + 3 : 0; // the lock sits at the right edge of the first line; follow icon and badge go left of it
+        int firstRoom = full - lockW;
         if (following) {
             // The follow icon sits at the right edge of the first line, left of the badge.
-            graphics.blitSprite(GuiPipeline.TEXTURED, FollowMarkers.ICON, getX() + getWidth() - 3 - FOLLOW_ICON, single ? getY() + (getHeight() - FOLLOW_ICON) / 2 : getY() + 1, FOLLOW_ICON, FOLLOW_ICON);
+            graphics.blitSprite(GuiPipeline.TEXTURED, FollowMarkers.ICON, getX() + getWidth() - 3 - lockW - FOLLOW_ICON, single ? getY() + (getHeight() - FOLLOW_ICON) / 2 : getY() + 1, FOLLOW_ICON, FOLLOW_ICON);
             firstRoom -= FOLLOW_ICON + 3;
         }
         if (badge != null) {
             int bw = font.width(badge);
-            graphics.text(font, badge.getVisualOrderText(), getX() + getWidth() - 3 - bw - (following ? FOLLOW_ICON + 3 : 0), single ? textY() : getY() + 2, Theme.MUTED, false);
+            graphics.text(font, badge.getVisualOrderText(), getX() + getWidth() - 3 - lockW - bw - (following ? FOLLOW_ICON + 3 : 0), single ? textY() : getY() + 2, Theme.MUTED, false);
             firstRoom -= bw + 4;
         }
         for (int i = 0; i < lines.size(); i++) {

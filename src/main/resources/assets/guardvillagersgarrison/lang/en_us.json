@@ -720,6 +720,8 @@
   "screen.guardvillagersgarrison.board.guards_section_personal": "Personal guards (%s)",
   "screen.guardvillagersgarrison.board.guards_section_settlement_short": "Settlement (%s/%s)",
   "screen.guardvillagersgarrison.board.guards_section_personal_short": "Personal (%s)",
+  "screen.guardvillagersgarrison.board.guards_section_strays": "Strays (%s)",
+  "screen.guardvillagersgarrison.board.guards_section_strays_short": "Strays (%s)",
   "screen.guardvillagersgarrison.board.guard_locked": "Locked: you cannot give this guard orders.",
   "guardvillagersgarrison.configuration.camp": "Camp",
   "guardvillagersgarrison.configuration.camp.campMaxRadius": "Camp radius (blocks)",
@@ -895,7 +897,5 @@
   "screen.guardvillagersgarrison.board.help.orders.screen": "The guard screen shows the guard's six gear slots (head, chest, legs, feet, main hand, off hand), its order cards and a preview of the guard. Only someone who may change the guard's gear can edit the slots; for everyone else they are greyed out.",
   "screen.guardvillagersgarrison.board.help.roles.repair": "Repair: a guard whose weapon or worn armour is below %1$s%% durability walks to a grindstone within %3$s blocks. It gets %2$s%% of each worn-out item back for free, then returns to its duty. It does this at most once every %4$s minutes, so smiths stay useful.",
   "screen.guardvillagersgarrison.board.help.roles.reload": "A guard with a crossbow that has nothing to shoot at reloads it, so a fight starts with a bolt in the string.",
-  "screen.guardvillagersgarrison.board.guards_section_strays": "Strays (%s)",
-  "screen.guardvillagersgarrison.board.guards_section_strays_short": "Strays (%s)",
   "message.guardvillagersgarrison.camp.duplicate_name": "That name is already used in this camp."
 }

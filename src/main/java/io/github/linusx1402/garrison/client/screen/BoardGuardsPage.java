@@ -56,7 +56,7 @@ final class BoardGuardsPage {
             for (GuardEntry g : split.personal()) rows.add(guardRow(c, g));
         }
         if (!split.strays().isEmpty()) {
-            rows.add(headerRow(straysHeader(host, split.strayCount(), headerRoom)));
+            rows.add(headerRow(strayHeader(host, split.strays().size(), headerRoom)));
             for (GuardEntry g : split.strays()) rows.add(guardRow(c, g));
         }
         c.screen().list("guards", cx, y, listW, 33, rows);
@@ -92,7 +92,7 @@ final class BoardGuardsPage {
                 Component.literal(Integer.toString(count)).withStyle(ChatFormatting.BOLD)).copy().withColor(Theme.TEXT);
     }
 
-    static Component straysHeader(Host host, int count, int room) {
+    static Component strayHeader(Host host, int count, int room) {
         return BoardGuardSections.fitting((Component c) -> host.font().width(c), room,
                 Component.translatable(K + "guards_section_strays", count).withStyle(ChatFormatting.BOLD),
                 Component.translatable(K + "guards_section_strays_short", count).withStyle(ChatFormatting.BOLD),
