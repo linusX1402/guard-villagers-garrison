@@ -13,6 +13,7 @@ import io.github.linusx1402.garrison.model.LogEntry;
 import io.github.linusx1402.garrison.model.LogKind;
 import io.github.linusx1402.garrison.model.PlayerStanding;
 import io.github.linusx1402.garrison.model.RosterEntry;
+import io.github.linusx1402.garrison.rules.PlaceHolding;
 import io.github.linusx1402.garrison.model.Names;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.SettlementKind;
@@ -444,9 +445,22 @@ public final class GarrisonData extends SavedData {
 
     /** Forgets entries not seen for more than {@code staleTicks} whose guard is not loaded; returns how many went. */
     public int pruneRoster(long now, long staleTicks, Predicate<UUID> loaded) {
-        int gone = roster.prune(now, staleTicks, loaded);
+        int gone = roster.prune(now, staleTicks, loaded, this::holdsPlace);
         if (gone > 0) setDirty();
         return gone;
+    }
+
+    /** The entry names a post or route that still exists: in its territory, or in its owner's camp for the camp roles. */
+    private boolean holdsPlace(RosterEntry e) {
+        if (e.role().isCamp()) {
+            Optional<Camp> camp = e.owner().flatMap(this::camp);
+            return PlaceHolding.holds(e.post(), e.route(),
+                    id -> camp.flatMap(c -> c.post(id)).isPresent(), id -> camp.flatMap(c -> c.route(id)).isPresent());
+        }
+        Optional<Territory> territory = e.territory().flatMap(this::territory);
+        return PlaceHolding.holds(e.post(), e.route(),
+                id -> territory.map(t -> t.posts().stream().anyMatch(p -> p.id().equals(id))).orElse(false),
+                id -> territory.flatMap(t -> t.route(id)).isPresent());
     }
 
     /** Remembers that the village centred here was dissolved, so detection does not register it at once again. */

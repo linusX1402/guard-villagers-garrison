@@ -217,4 +217,41 @@ class RosterTest {
         assertEquals(0, roster.ownedFrom(B, S2));
         assertEquals(0, roster.ownedFrom(UUID.randomUUID(), S1));
     }
+
+    private static RosterEntry placed(UUID guard, Optional<UUID> post, Optional<UUID> route, long lastSeen) {
+        return new RosterEntry(guard, "", Optional.of(A), Optional.empty(), GuardRole.POST, Optional.empty(), POS, lastSeen, 0L,
+                false, false, Optional.empty(), post, route, Optional.empty());
+    }
+
+    @Test
+    void pruneKeepsEntriesThatHoldAnExistingPostOrRouteWithTheirNumber() {
+        Roster roster = new Roster();
+        UUID post = UUID.randomUUID();
+        UUID route = UUID.randomUUID();
+        UUID heldPost = UUID.randomUUID();
+        UUID heldRoute = UUID.randomUUID();
+        UUID gonePost = UUID.randomUUID();
+        UUID free = UUID.randomUUID();
+        long now = 10_000;
+        roster.put(placed(heldPost, Optional.of(post), Optional.empty(), 0));
+        roster.put(placed(heldRoute, Optional.empty(), Optional.of(route), 0));
+        roster.put(placed(gonePost, Optional.of(UUID.randomUUID()), Optional.empty(), 0));
+        roster.put(placed(free, Optional.empty(), Optional.empty(), 0));
+        int numberBefore = roster.number(heldPost);
+
+        int gone = roster.prune(now, 1_000, id -> false,
+                e -> e.post().filter(post::equals).isPresent() || e.route().filter(route::equals).isPresent());
+        assertEquals(2, gone);
+        assertTrue(roster.get(heldPost).isPresent() && roster.get(heldRoute).isPresent(), "held entries stay");
+        assertTrue(roster.get(gonePost).isEmpty() && roster.get(free).isEmpty(), "free or gone-post entries go");
+        assertEquals(numberBefore, roster.number(heldPost), "the number is kept");
+    }
+
+    @Test
+    void pruneKeepsLoadedEvenWithoutAPlace() {
+        Roster roster = new Roster();
+        UUID loaded = UUID.randomUUID();
+        roster.put(placed(loaded, Optional.empty(), Optional.empty(), 0));
+        assertEquals(0, roster.prune(10_000, 1_000, loaded::equals, e -> false));
+    }
 }
