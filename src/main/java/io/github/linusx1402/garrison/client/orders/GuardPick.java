@@ -27,9 +27,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntitySelector;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import org.jetbrains.annotations.Nullable;
 import tallestegg.guardvillagers.GuardEntityType;
@@ -40,6 +43,8 @@ import tallestegg.guardvillagers.common.entities.Guard;
  * post, route or area sends it there, and sneak + click moves its home. The selection itself lives on the server.
  */
 public final class GuardPick {
+    /** The scroll selects guards from this many times the player's normal reach for entities. */
+    private static final double SELECT_REACH = 2;
     private static final String LANG = "message.guardvillagersgarrison.orders.guard.";
 
     private final OrdersClient client;
@@ -61,13 +66,27 @@ public final class GuardPick {
         return id == null ? null : ClientCache.focus().filter(f -> f.guard().equals(id)).orElse(null);
     }
 
-    /** The guard a click would select: under the crosshair, within reach, with the scroll in the main hand. */
+    /** The guard a click would select: under the crosshair, within {@link #SELECT_REACH}, with the scroll in the main hand. */
     public @Nullable Guard aimed() {
         Minecraft mc = Minecraft.getInstance();
         OrdersClient.Held held = client.held();
         if (held == null || held.hand() != InteractionHand.MAIN_HAND || mc.player.isSpectator()) return null;
-        return mc.hitResult instanceof EntityHitResult hit && hit.getEntity() instanceof Guard guard && guard.isAlive()
-                && mc.player.isWithinEntityInteractionRange(guard, 0) ? guard : null;
+        if (mc.hitResult instanceof EntityHitResult hit) {
+            return hit.getEntity() instanceof Guard guard && guard.isAlive() && mc.player.isWithinEntityInteractionRange(guard, 0) ? guard : null;
+        }
+        // Sneak + click opens the guard's screen, which keeps the normal reach.
+        return mc.player.isShiftKeyDown() ? null : farGuard(mc.player);
+    }
+
+    /** The guard under the crosshair beyond the normal reach; a block or another entity in front hides it. */
+    private static @Nullable Guard farGuard(LocalPlayer player) {
+        double reach = player.entityInteractionRange() * SELECT_REACH;
+        Vec3 eye = player.getEyePosition();
+        HitResult block = player.pick(reach, 1.0F, false);
+        Vec3 end = block.getLocation();
+        EntityHitResult hit = ProjectileUtil.getEntityHitResult(player, eye, end, player.getBoundingBox().expandTowards(end.subtract(eye)).inflate(1),
+                EntitySelector.CAN_BE_PICKED, eye.distanceToSqr(end));
+        return hit != null && hit.getEntity() instanceof Guard guard && guard.isAlive() ? guard : null;
     }
 
     /** A guard is aimed at or selected: the drawing mode shows no preview. */
@@ -199,6 +218,15 @@ public final class GuardPick {
         selection.onSelect();
         client.sentSelect(id);
         send(new GuardFocusPayload(Optional.of(id)));
+    }
+
+    /** A click on a guard beyond the normal reach, which the game doesn't report as a click on an entity; false when there is none. */
+    boolean onFarGuard() {
+        Guard guard = aimed();
+        if (guard == null) return false;
+        useHeld = true;
+        onGuardClicked(guard);
+        return true;
     }
 
     /** The use key is still down from a click of this mode. */

@@ -537,15 +537,18 @@ public final class OrdersClient implements ClientListener {
 
     // ---- input ---------------------------------------------------------------------------------------------
 
-    /** What a scroll would mean right now, or null when the hotbar should keep it. */
-    public @Nullable Runnable scrollAction(int wheel, boolean sneaking, boolean heightKey) {
+    /**
+     * What a scroll would mean right now, or null when the hotbar should keep it. The circle's radius takes the plain wheel
+     * once its centre is placed; before that only with Ctrl, so the wheel still changes the hotbar slot.
+     */
+    public @Nullable Runnable scrollAction(int wheel, boolean sneaking, boolean heightKey, boolean ctrl) {
         Held held = held();
         if (held != null && sneaking && guards.focus() != null) return guards::leave;
         if (held == null || !held.ready()) return null;
         OrdersMode mode = state.mode();
         if (heightKey && mode.drawsArea()) return () -> state.adjustHeight(wheel > 0 ? 1 : -1, sneaking);
         if (sneaking) return () -> state.cycleMode(wheel > 0 ? -1 : 1, held.drawsCamp());
-        if (mode == OrdersMode.CIRCLE && state.pending()) return () -> state.adjustRadius(wheel > 0 ? 1 : -1);
+        if (mode == OrdersMode.CIRCLE && (ctrl || state.pending())) return () -> state.adjustRadius(wheel > 0 ? 1 : -1);
         return null;
     }
 
@@ -561,6 +564,7 @@ public final class OrdersClient implements ClientListener {
         if (mc.player == null || held == null) return false;
         if (guards.usedUp()) return true;
         if (mc.hitResult != null && mc.hitResult.getType() == HitResult.Type.ENTITY) return false;
+        if (guards.onFarGuard()) return true;
         if (guards.focus() != null) return guards.onUse(partial);
         BlockHitResult hit = pick(partial);
         boolean sneaking = mc.player.isShiftKeyDown();

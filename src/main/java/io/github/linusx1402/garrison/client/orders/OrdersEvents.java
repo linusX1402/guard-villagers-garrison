@@ -52,7 +52,8 @@ public final class OrdersEvents {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
         int wheel = event.getAccumulatedScrollY() == 0 ? -event.getAccumulatedScrollX() : event.getAccumulatedScrollY();
-        Runnable action = OrdersClient.INSTANCE.scrollAction(wheel, mc.player.isShiftKeyDown(), OrdersClient.HEIGHT_KEY.isDown());
+        Runnable action = OrdersClient.INSTANCE.scrollAction(wheel, mc.player.isShiftKeyDown(), OrdersClient.HEIGHT_KEY.isDown(),
+                mc.hasControlDown());
         if (action != null) {
             action.run();
             event.setCanceled(true);
