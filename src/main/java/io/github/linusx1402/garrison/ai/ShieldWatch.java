@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.ai;
 
 import io.github.linusx1402.garrison.rules.ShieldRule;
 import java.util.List;
+import tallestegg.guardvillagers.configuration.GuardConfig;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
@@ -30,12 +31,14 @@ public final class ShieldWatch {
     private long nextShooterScan;
     private long nextProjectileScan;
     private Mob otherShooter;
+    private boolean otherAttacker;
     private Entity incoming;
     private Entity lookAt;
 
     /** @return null to leave the base mod's decision, else whether the shield should be up. */
     public Boolean evaluate(Guard guard) {
         if (!meleeWithShield(guard)) return null;
+        if (!GuardConfig.COMMON.GuardRaiseShield.get()) return null;
         long now = guard.level().getGameTime();
         LivingEntity target = guard.getTarget();
         if (target == null || !target.isAlive()) {
@@ -47,6 +50,7 @@ public final class ShieldWatch {
         if (now >= nextShooterScan) {
             nextShooterScan = now + 10;
             otherShooter = nearestOtherShooter(guard, target);
+            otherAttacker = hasOtherAttacker(guard, target);
         } else if (otherShooter != null && (!otherShooter.isAlive() || otherShooter.getTarget() != guard)) {
             otherShooter = null;
         }
@@ -66,7 +70,7 @@ public final class ShieldWatch {
         ShieldRule.Step step = ShieldRule.decide(ranged, guard.shieldCoolDown > 0, shot, now, holdUntil);
         holdUntil = step.holdUntil();
         if (shot) lookAt = drawer != null ? drawer : incoming;
-        if (step.verdict() == ShieldRule.Verdict.DEFER) return targetWitch ? Boolean.FALSE : null;
+        if (step.verdict() == ShieldRule.Verdict.DEFER) return ShieldRule.shieldDownVsWitch(targetWitch, otherAttacker) ? Boolean.FALSE : null;
         boolean raise = step.verdict() == ShieldRule.Verdict.RAISE;
         boolean strike = guard.distanceTo(target) <= ShieldRule.STRIKE_RANGE;
         if (ShieldRule.faceThreat(raise, strike) && lookAt != null && lookAt.isAlive()) {
@@ -79,6 +83,11 @@ public final class ShieldWatch {
         ItemStack main = guard.getMainHandItem();
         if (main.isEmpty()) return false;
         return !(main.getItem() instanceof BowItem) && !(main.getItem() instanceof CrossbowItem);
+    }
+
+    private static boolean hasOtherAttacker(Guard guard, LivingEntity target) {
+        return !guard.level().getEntitiesOfClass(Mob.class, guard.getBoundingBox().inflate(RANGE),
+                m -> m != target && !isWitch(m) && m.isAlive() && m.getTarget() == guard).isEmpty();
     }
 
     private static Mob nearestOtherShooter(Guard guard, LivingEntity target) {

@@ -4,6 +4,7 @@ import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.rules.Footing;
 import io.github.linusx1402.garrison.rules.SpearFootwork;
 import io.github.linusx1402.garrison.rules.SpearJab;
+import io.github.linusx1402.garrison.mixin.basemod.MoveControlAccessor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.LivingEntity;
@@ -21,6 +22,8 @@ final class SpearManeuver {
     /** Ticks after a spear hit during which it still counts as the contact that ends the charge. */
     private static final int HIT_WINDOW = 3;
     private static final float BACK_SPEED = 0.9F;
+    /** The share of the top speed (rules/GuardSpeed) a guard backs off at. */
+    private static final double BACK_SHARE = 0.9;
 
     private final Guard guard;
     private final SpearFootwork footwork = new SpearFootwork();
@@ -112,6 +115,10 @@ final class SpearManeuver {
                 // Backwards at the strafe speed, the body still facing the enemy.
                 guard.getMoveControl().setWantedPosition(guard.getX(), guard.getY(), guard.getZ(), BACK_SPEED);
                 guard.getMoveControl().strafe(-1.0F, 0.0F);
+                // strafe() resets the modifier to 0.25; set it again at BACK_SHARE of the top speed.
+                double base = guard.getAttributeBaseValue(Attributes.MOVEMENT_SPEED);
+                double modifier = base > 0 ? BACK_SHARE * GarrisonConfig.GUARD_TOP_SPEED.get() / base : BACK_SPEED;
+                ((MoveControlAccessor) guard.getMoveControl()).garrison$setSpeedModifier(modifier);
                 return true;
             }
             default -> {

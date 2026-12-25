@@ -59,6 +59,7 @@ public class GuardNavigation extends Guard.GuardGroundPathNavigation {
     private @Nullable Entity followed;
     private double goalSpeed = 1.0;
     private boolean internal;
+    private boolean blockingAtMove;
 
     private Vec3 windowPos = Vec3.ZERO;
     private int windowTicks;
@@ -95,6 +96,7 @@ public class GuardNavigation extends Guard.GuardGroundPathNavigation {
             goalSpeed = speedModifier;
             if (detouring) return true;
         }
+        blockingAtMove = guard.isBlocking();
         return super.moveTo(newPath, limited(speedModifier));
     }
 
@@ -127,6 +129,11 @@ public class GuardNavigation extends Guard.GuardGroundPathNavigation {
 
     @Override
     public void tick() {
+        // The speed cap depends on the shield; when it changes during a path, apply the cap anew to the goal's wish.
+        if (guard.isBlocking() != blockingAtMove) {
+            blockingAtMove = guard.isBlocking();
+            if (!isDone()) speedModifier = limited(goalSpeed);
+        }
         recoverFromStanding();
         // Off the ground the base navigation only passes a node it is above, so a guard over the top of a ladder
         // kept aiming at that node and climbed back up to it. In a ladder column, a node is reached once the guard is
@@ -241,7 +248,7 @@ public class GuardNavigation extends Guard.GuardGroundPathNavigation {
     /** Only a guard that is on the ground, on a path in progress and not in a fight can be stuck; anything else resets. */
     private void recoverFromStanding() {
         if (detouring) {
-            if (isDone() || ++detourTicks > DETOUR_LIMIT) endDetour();
+            if (isDone() || mob.getTarget() != null || ++detourTicks > DETOUR_LIMIT) endDetour();
             return;
         }
         if (isDone() || !mob.onGround() || fighting()) {

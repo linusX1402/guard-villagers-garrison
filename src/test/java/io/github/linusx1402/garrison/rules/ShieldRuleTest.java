@@ -75,4 +75,12 @@ class ShieldRuleTest {
         // standing still
         assertFalse(ShieldRule.arrives(0, 0, 0, 0, 0, 0, 5, 0, 0, 1.5, 10));
     }
+
+    @Test
+    void witchKeepsTheShieldDownOnlyWithoutOtherAttackers() {
+        assertTrue(ShieldRule.shieldDownVsWitch(true, false));
+        // another mob attacks the guard: the normal rule decides
+        assertFalse(ShieldRule.shieldDownVsWitch(true, true));
+        assertFalse(ShieldRule.shieldDownVsWitch(false, false));
+    }
 }
