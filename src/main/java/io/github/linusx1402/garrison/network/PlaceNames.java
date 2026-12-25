@@ -17,6 +17,11 @@ import java.util.UUID;
 public final class PlaceNames {
     private PlaceNames() {}
 
+    /** The camp whose post and route names {@code viewer} may see: only their own. Anyone else gets no camp, so no names. */
+    public static Optional<Camp> campFor(java.util.function.Function<UUID, Optional<Camp>> camps, Optional<UUID> owner, UUID viewer) {
+        return owner.filter(viewer::equals).flatMap(camps);
+    }
+
     public static String of(GarrisonData data, Optional<Camp> camp, GuardDuty d) {
         return of(d.territoryId().flatMap(data::territory), camp, d.role(), d.postId(), d.routeId());
     }

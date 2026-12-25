@@ -15,6 +15,11 @@ public final class GearPickupRules {
 
     private GearPickupRules() {}
 
+    /** An armour piece counts only with an armour value above 0 (elytra, carved pumpkins and mob heads have none); a shield (off hand) stays. */
+    public static Slot armourSlot(Slot slot, double armourValue) {
+        return slot == Slot.OFFHAND || armourValue > 0 ? slot : Slot.NONE;
+    }
+
     /** True when an item for {@code itemSlot} fills one of the guard's empty slots. */
     public static boolean wants(Slot itemSlot, Set<Slot> emptySlots) {
         return itemSlot != Slot.NONE && emptySlots.contains(itemSlot);

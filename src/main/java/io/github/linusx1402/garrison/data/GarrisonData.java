@@ -375,10 +375,10 @@ public final class GarrisonData extends SavedData {
         if (pendingUnassigns.remove(guard) != null) setDirty();
     }
 
-    /** Drops pending unassigns older than {@code days} in-game days; returns how many. */
+    /** Drops pending unassigns older than {@code days} in-game days whose guard has no roster entry any more; returns how many. */
     public int prunePendingUnassigns(long gameTime, int days) {
         int before = pendingUnassigns.size();
-        if (pendingUnassigns.values().removeIf(p -> p.expired(gameTime, days))) setDirty();
+        if (pendingUnassigns.values().removeIf(p -> p.expired(gameTime, days) && rosterEntry(p.guard()).isEmpty())) setDirty();
         return before - pendingUnassigns.size();
     }
 
