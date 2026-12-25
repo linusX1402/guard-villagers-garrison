@@ -53,7 +53,7 @@ class CampTest {
         assertEquals(camp, Camp.CODEC.parse(NbtOps.INSTANCE, Camp.CODEC.encodeStart(NbtOps.INSTANCE, camp).getOrThrow()).getOrThrow());
         assertEquals(route, camp.route(route.id()).orElseThrow());
         assertTrue(camp.route(UUID.randomUUID()).isEmpty());
-        assertEquals(List.of(route), camp.view(OWNER).routes(), "the AI view carries the route");
+        assertEquals(List.of(new PatrolRoute(route.id(), "Camp route 1", route.points(), route.join())), camp.view(OWNER).routes(), "the AI view carries the route under its shown name");
         assertEquals(camp.posts(), camp.withRoutes(List.of()).posts());
 
         var json = Camp.CODEC.encodeStart(JsonOps.INSTANCE, camp).getOrThrow().getAsJsonObject();
@@ -94,5 +94,21 @@ class CampTest {
         assertNotEquals(camp.areaId(), camp.id());
         assertEquals(camp.posts().get(1), camp.post(camp.posts().get(1).id()).orElseThrow());
         assertTrue(camp.post(UUID.randomUUID()).isEmpty());
+    }
+
+    @Test
+    void nameTakenIgnoresCaseSpacingOwnNameBlanksAndCountsTheRoute() {
+        Post gate = new Post(UUID.randomUUID(), new BlockPos(1, 64, 1), "Gate");
+        Post blank = new Post(UUID.randomUUID(), new BlockPos(2, 64, 2), "");
+        PatrolRoute unnamed = new PatrolRoute(UUID.randomUUID(), "", List.of(new BlockPos(3, 64, 3)), java.util.Optional.empty());
+        Camp camp = sample().withPosts(List.of(gate, blank)).withRoutes(List.of(unnamed));
+        assertTrue(camp.nameTaken("gate", null));
+        assertTrue(camp.nameTaken("  GATE ", null));
+        assertFalse(camp.nameTaken("Gate", gate.id()), "its own name is free for the post itself");
+        assertFalse(camp.nameTaken("", null), "blank stored names are ignored");
+        assertFalse(camp.nameTaken("Tower", null));
+        assertTrue(camp.nameTaken("camp route 1", null), "the shown route name is taken");
+        assertFalse(camp.nameTaken("Camp route 1", unnamed.id()));
+        assertEquals("Camp route 1", camp.view(OWNER).routes().getFirst().name());
     }
 }

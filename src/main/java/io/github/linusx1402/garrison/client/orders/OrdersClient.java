@@ -354,7 +354,7 @@ public final class OrdersClient implements ClientListener {
         CampInfo camp = ClientCache.orders().camp();
         if (key.equals(ClientChecks.CAMP_TOO_FAR)) return camp.maxRadius();
         if (key.equals(ClientChecks.CAMP_LIMIT_POSTS)) return camp.maxPosts();
-        if (key.equals(ClientChecks.CAMP_LIMIT_ROUTES)) return 1;
+        if (key.equals(ClientChecks.CAMP_LIMIT_ROUTES)) return CampRules.MAX_ROUTES;
         if (key.equals(ClientChecks.CAMP_ROUTE_BEYOND)) return camp.maxRadius();
         if (key.equals(ClientChecks.CAMP_OTHER_DIMENSION)) return camp.camp().map(c -> dimensionName(c.dimension().identifier())).orElse("?");
         return spacing();

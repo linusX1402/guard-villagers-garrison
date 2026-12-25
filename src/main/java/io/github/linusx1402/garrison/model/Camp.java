@@ -59,6 +59,32 @@ public record Camp(UUID id, GlobalPos centre, Area area, List<Post> posts, List<
         this(id, centre, area, posts, List.of());
     }
 
+    /** The routes with their shown names ("Camp route n" when unnamed), as the territory view and the screens show them. */
+    private List<PatrolRoute> shownRoutes() {
+        List<PatrolRoute> out = new ArrayList<>();
+        for (int i = 0; i < routes.size(); i++) {
+            PatrolRoute r = routes.get(i);
+            String shown = CampRoutes.shown(r.name(), i);
+            out.add(shown.equals(r.name()) ? r : new PatrolRoute(r.id(), shown, r.points(), r.join()));
+        }
+        return out;
+    }
+
+    /**
+     * True when another post or a route of this camp already has {@code name} (compared like {@link Names#folded}).
+     * {@code except}, the post or route being renamed, is left out; blank stored post names are ignored; a route counts
+     * with its shown name ("Camp route 1" when it has none).
+     */
+    public boolean nameTaken(String name, @org.jetbrains.annotations.Nullable UUID except) {
+        String key = Names.folded(name);
+        if (posts.stream().anyMatch(p -> !p.id().equals(except) && !p.name().isBlank() && Names.folded(p.name()).equals(key))) return true;
+        for (int i = 0; i < routes.size(); i++) {
+            PatrolRoute r = routes.get(i);
+            if (!r.id().equals(except) && Names.folded(CampRoutes.shown(r.name(), i)).equals(key)) return true;
+        }
+        return false;
+    }
+
     public ResourceKey<Level> dimension() {
         return centre.dimension();
     }
@@ -93,6 +119,6 @@ public record Camp(UUID id, GlobalPos centre, Area area, List<Post> posts, List<
      * the camp id too: it names no settlement. Never saved or registered.
      */
     public Territory view(UUID owner) {
-        return new Territory(id, VIEW_NAME, id, owner, List.of(new AreaEntry(areaId(), area)), posts, routes);
+        return new Territory(id, VIEW_NAME, id, owner, List.of(new AreaEntry(areaId(), area)), posts, shownRoutes());
     }
 }
