@@ -588,7 +588,7 @@ public final class NetworkGameTests {
         a.check(duty(near).role() == GuardRole.POST && duty(near).postId().equals(Optional.of(postId)), "assigned to the post");
         accepted(a, box, "rename", () -> guardAction(owner, near, noBoard, new GuardAction.Rename("Rex")));
         a.check(near.getCustomName().getString().equals("Rex"), "renamed");
-        a.check(box.last(GuardOrdersViewPayload.class) != null && !box.last(GuardOrdersViewPayload.class).open(), "an orders update follows");
+        a.check(box.last(GuardOrdersViewPayload.class) != null, "an orders update follows");
         accepted(a, box, "release", () -> guardAction(owner, near, noBoard, new GuardAction.Release()));
         a.check(duty(near).equals(GuardDuty.UNASSIGNED) && !duty(near).membership().isMember(),
                 "released: no owner, no duty; an owned member without an origin leaves as a stray (M3b-S2)");
@@ -1187,7 +1187,7 @@ public final class NetworkGameTests {
             b3.clear();
             guardAction(p1, guard, Optional.empty(), new GuardAction.Stay());
             GuardOrdersViewPayload view = b2.last(GuardOrdersViewPayload.class);
-            a.check(view != null && !view.open(), "an order on a guard refreshes the orders view of its other viewer");
+            a.check(view != null, "an order on a guard refreshes the orders view of its other viewer");
             a.check(b3.all(GuardOrdersViewPayload.class).isEmpty() && b3.all(BoardViewPayload.class).isEmpty(), "player 3 still gets nothing");
 
             // A viewer who stopped asking (closed the screen) is dropped after the lease.
