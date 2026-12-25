@@ -7,11 +7,13 @@ import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.model.BlockedSpot;
 import io.github.linusx1402.garrison.model.Camp;
 import io.github.linusx1402.garrison.model.DissolveOutcome;
+import io.github.linusx1402.garrison.model.PendingUnassign;
 import io.github.linusx1402.garrison.model.GuardNumber;
 import io.github.linusx1402.garrison.model.LogEntry;
 import io.github.linusx1402.garrison.model.LogKind;
 import io.github.linusx1402.garrison.model.PlayerStanding;
 import io.github.linusx1402.garrison.model.RosterEntry;
+import io.github.linusx1402.garrison.rules.PlaceHolding;
 import io.github.linusx1402.garrison.model.Names;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.SettlementKind;
@@ -106,7 +108,8 @@ public final class GarrisonData extends SavedData {
             RosterEntry.LENIENT_LIST.lenientOptionalFieldOf("roster", List.of()).forGetter(d -> List.copyOf(d.roster.all())),
             DissolveOutcome.LENIENT_LIST.lenientOptionalFieldOf("dissolve_outcomes", List.of()).forGetter(d -> List.copyOf(d.dissolveOutcomes.values())),
             Camp.LENIENT_MAP.lenientOptionalFieldOf("camps", Map.of()).forGetter(d -> new LinkedHashMap<>(d.camps)),
-            GuardNumber.LENIENT_LIST.lenientOptionalFieldOf("guard_numbers", List.of()).forGetter(d -> d.roster.numbers()))
+            GuardNumber.LENIENT_LIST.lenientOptionalFieldOf("guard_numbers", List.of()).forGetter(d -> d.roster.numbers()),
+            PendingUnassign.LENIENT_LIST.lenientOptionalFieldOf("pending_unassigns", List.of()).forGetter(d -> List.copyOf(d.pendingUnassigns.values())))
             .apply(i, GarrisonData::new));
 
     public static final SavedDataType<GarrisonData> TYPE = new SavedDataType<>(
@@ -135,6 +138,8 @@ public final class GarrisonData extends SavedData {
     private final Roster roster;
     /** Dissolve outcomes of members that were not loaded, by guard; applied when they load, pruned after {@code tombstoneDays}. */
     private final Map<UUID, DissolveOutcome> dissolveOutcomes = new LinkedHashMap<>();
+    /** Unassigns of members that were not loaded, by guard; applied when they load, pruned after {@code tombstoneDays}. */
+    private final Map<UUID, PendingUnassign> pendingUnassigns = new LinkedHashMap<>();
     /** One camp per player, by owner (spec Phase 4). */
     private final Map<UUID, Camp> camps = new LinkedHashMap<>();
     /**
@@ -150,7 +155,9 @@ public final class GarrisonData extends SavedData {
     private GarrisonData(List<Settlement> settlements, List<Territory> territories, List<StandingEntry> standings,
                          List<ActivityEntry> activityLog, List<Tombstone> tombstones, List<NameEntry> names,
                          List<BindingEntry> bindings, List<DissolvedEntry> dissolved, List<RosterEntry> roster,
-                         List<DissolveOutcome> dissolveOutcomes, Map<UUID, Camp> camps, List<GuardNumber> guardNumbers) {
+                         List<DissolveOutcome> dissolveOutcomes, Map<UUID, Camp> camps, List<GuardNumber> guardNumbers,
+                         List<PendingUnassign> pendingUnassigns) {
+        pendingUnassigns.forEach(p -> this.pendingUnassigns.put(p.guard(), p));
         this.camps.putAll(camps);
         dissolveOutcomes.forEach(o -> this.dissolveOutcomes.put(o.guard(), o));
         dissolved.stream().limit(MAX_DISSOLVED).forEach(this.dissolved::add);
@@ -351,6 +358,28 @@ public final class GarrisonData extends SavedData {
 
     public void removeRoster(UUID guard) {
         if (roster.remove(guard)) setDirty();
+        removePendingUnassign(guard);
+    }
+
+    /** Remembers that an unloaded guard was unassigned; it follows when it loads. */
+    public void putPendingUnassign(PendingUnassign pending) {
+        pendingUnassigns.put(pending.guard(), pending);
+        setDirty();
+    }
+
+    public Optional<PendingUnassign> pendingUnassign(UUID guard) {
+        return Optional.ofNullable(pendingUnassigns.get(guard));
+    }
+
+    public void removePendingUnassign(UUID guard) {
+        if (pendingUnassigns.remove(guard) != null) setDirty();
+    }
+
+    /** Drops pending unassigns older than {@code days} in-game days whose guard has no roster entry any more; returns how many. */
+    public int prunePendingUnassigns(long gameTime, int days) {
+        int before = pendingUnassigns.size();
+        if (pendingUnassigns.values().removeIf(p -> p.expired(gameTime, days) && rosterEntry(p.guard()).isEmpty())) setDirty();
+        return before - pendingUnassigns.size();
     }
 
     // ---- camps ------------------------------------------------------------------------------------------------
@@ -416,9 +445,22 @@ public final class GarrisonData extends SavedData {
 
     /** Forgets entries not seen for more than {@code staleTicks} whose guard is not loaded; returns how many went. */
     public int pruneRoster(long now, long staleTicks, Predicate<UUID> loaded) {
-        int gone = roster.prune(now, staleTicks, loaded);
+        int gone = roster.prune(now, staleTicks, loaded, this::holdsPlace);
         if (gone > 0) setDirty();
         return gone;
+    }
+
+    /** The entry names a post or route that still exists: in its territory, or in its owner's camp for the camp roles. */
+    private boolean holdsPlace(RosterEntry e) {
+        if (e.role().isCamp()) {
+            Optional<Camp> camp = e.owner().flatMap(this::camp);
+            return PlaceHolding.holds(e.post(), e.route(),
+                    id -> camp.flatMap(c -> c.post(id)).isPresent(), id -> camp.flatMap(c -> c.route(id)).isPresent());
+        }
+        Optional<Territory> territory = e.territory().flatMap(this::territory);
+        return PlaceHolding.holds(e.post(), e.route(),
+                id -> territory.map(t -> t.posts().stream().anyMatch(p -> p.id().equals(id))).orElse(false),
+                id -> territory.flatMap(t -> t.route(id)).isPresent());
     }
 
     /** Remembers that the village centred here was dissolved, so detection does not register it at once again. */

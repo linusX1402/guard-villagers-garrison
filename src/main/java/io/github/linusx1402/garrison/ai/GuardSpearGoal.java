@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.ai;
 
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import tallestegg.guardvillagers.common.entities.Guard;
 
@@ -12,10 +13,44 @@ import tallestegg.guardvillagers.common.entities.Guard;
  */
 public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
     private final Guard guard;
+    private final SpearManeuver maneuver;
+    private final double chargeSpeed;
 
     public GuardSpearGoal(Guard guard, double chargeSpeed, double repositionSpeed, float approachDistance, float inRangeDistance) {
         super(guard, chargeSpeed, repositionSpeed, approachDistance, inRangeDistance);
         this.guard = guard;
+        this.maneuver = new SpearManeuver(guard);
+        this.chargeSpeed = chargeSpeed;
+    }
+
+    @Override
+    public boolean canUse() {
+        if (guard.isPassenger()) return super.canUse();
+        // Blocking decides first; a jab (melee goal) also beats a charge in melee range, inside the spear's minimum reach
+        // or when the charge could not reach the kinetic damage threshold.
+        if (maneuver.blocking() || maneuver.yielding() || !super.canUse()) return false;
+        LivingEntity target = guard.getTarget();
+        return target != null && !maneuver.jabBetter(target, chargeSpeed);
+    }
+
+    @Override
+    public boolean canContinueToUse() {
+        if (guard.isPassenger()) return super.canContinueToUse();
+        return !maneuver.blocking() && !maneuver.yielding() && super.canContinueToUse();
+    }
+
+    @Override
+    public void start() {
+        maneuver.reset();
+        super.start();
+    }
+
+    @Override
+    public void stop() {
+        // The base stop ends any item use, also the shield that made this goal yield.
+        boolean shieldUp = !guard.isPassenger() && maneuver.blocking();
+        super.stop();
+        if (shieldUp) guard.startUsingItem(InteractionHand.OFF_HAND);
     }
 
     @Override
@@ -23,6 +58,10 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
         // The selector re-checks canContinueToUse only every other tick, so the target can be gone (dead, cleared)
         // while the goal still runs; the base tick dereferences it without a check.
         LivingEntity target = guard.getTarget();
+        if (target == null || !guard.isPassenger() && maneuver.blocking()) return;
+        // On foot: end the charge on contact, step back facing the enemy, charge again (a mounted guard keeps the base charge).
+        if (!guard.isPassenger() && maneuver.tick(target, super::start)) return;
+        target = guard.getTarget();
         if (target == null) return;
         // The base tick also turns the head at once, toward the eyes; undo that tilt, the look control aims it now.
         float pitch = guard.getXRot();

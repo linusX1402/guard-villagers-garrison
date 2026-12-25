@@ -131,4 +131,39 @@ public record HelpContext(@Nullable RankProgress rank) {
     public boolean autoDetectVillages() {
         return LiveConfig.get(GarrisonConfig.AUTO_DETECT_VILLAGES);
     }
+
+    /** Percent of the recruit price added per armour piece of iron quality. */
+    public String gearArmourPercent() {
+        return LiveConfig.number(GarrisonConfig.RECRUIT_GEAR_ARMOUR_PERCENT);
+    }
+
+    /** Percent of the recruit price added for the main-hand weapon. */
+    public String gearWeaponPercent() {
+        return LiveConfig.number(GarrisonConfig.RECRUIT_GEAR_WEAPON_PERCENT);
+    }
+
+    /** Percent of the recruit price added for a shield. */
+    public String gearOffhandPercent() {
+        return LiveConfig.number(GarrisonConfig.RECRUIT_GEAR_OFFHAND_PERCENT);
+    }
+
+    /** Durability percent below which a guard goes to repair its gear. */
+    public String repairThresholdPercent() {
+        return Long.toString(Math.round(LiveConfig.get(GarrisonConfig.GUARD_REPAIR_THRESHOLD) * 100));
+    }
+
+    /** Durability percent a grindstone visit gives back per worn-out item. */
+    public String repairAmountPercent() {
+        return Long.toString(Math.round(LiveConfig.get(GarrisonConfig.GUARD_REPAIR_AMOUNT) * 100));
+    }
+
+    /** Blocks within which a guard looks for a grindstone. */
+    public String repairRange() {
+        return LiveConfig.number(GarrisonConfig.GUARD_REPAIR_RANGE);
+    }
+
+    /** Minutes between two repair visits. */
+    public String repairCooldownMinutes() {
+        return LiveConfig.minutes(GarrisonConfig.GUARD_REPAIR_COOLDOWN_TICKS);
+    }
 }

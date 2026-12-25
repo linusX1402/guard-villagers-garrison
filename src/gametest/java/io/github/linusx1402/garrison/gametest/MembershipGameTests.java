@@ -75,7 +75,7 @@ public final class MembershipGameTests {
         M3aArena.register(event, "membership_dissolve_members_leave", 300, -106_000, Z, MembershipGameTests::dissolveMembersLeave);
         M3aArena.register(event, "membership_board_lists_unloaded", 300, -110_000, Z, MembershipGameTests::boardListsUnloaded);
         M3aArena.register(event, "membership_board_unloaded_cap", 300, -112_000, Z, MembershipGameTests::boardUnloadedCap);
-        M3aArena.register(event, "membership_release_without_origin_strays", 300, -108_000, Z, MembershipGameTests::releaseWithoutOrigin);
+        M3aArena.register(event, "membership_release_without_origin", 300, -108_000, Z, MembershipGameTests::releaseWithoutOrigin);
     }
 
     // ---- helpers --------------------------------------------------------------------------------------------
@@ -361,8 +361,8 @@ public final class MembershipGameTests {
     }
 
     /**
-     * Release clears owner and duty. Guards without an origin (never recruited from a settlement) become strays, an owned
-     * member too: it leaves its settlement (M3b-S2; before, release kept the membership).
+     * Release clears owner and duty. A settlement member without an origin stays in its settlement as an unowned guard (its
+     * roster entry stays, without owner); a personal guard with no settlement becomes a stray.
      */
     private static void releaseWithoutOrigin(M3aArena a) {
         Settlement s = settlement(a, SettlementKind.BOARD, a.ground(0, 0));
@@ -373,13 +373,12 @@ public final class MembershipGameTests {
                 .withHome(Optional.of(GlobalPos.of(a.level.dimension(), a.ground(5, 2)))), true);
         a.check(GuardOrders.release(player, member).success() && GuardOrders.release(player, personal).success(), "released");
         GuardDuty m = duty(member);
-        a.check(m.commander().isEmpty() && m.leader().isEmpty() && !m.membership().isMember() && GuardKind.of(m) == GuardKind.STRAY,
-                "the owned member without an origin is a stray now: " + m);
+        a.check(m.commander().isEmpty() && m.leader().isEmpty() && isMember(member, s) && GuardKind.of(m) != GuardKind.STRAY,
+                "the owned member without an origin stays in its settlement, unowned: " + m);
         a.check(GuardKind.of(duty(personal)) == GuardKind.STRAY, "the personal guard is a stray: " + duty(personal));
-        a.check(a.data().members(s.id()).isEmpty() && a.data().rosterEntry(member.getUUID()).isEmpty()
-                && a.data().rosterEntry(personal.getUUID()).isEmpty(), "the roster follows: both off it");
+        a.check(a.data().members(s.id()).stream().anyMatch(e -> e.guard().equals(member.getUUID()) && e.owner().isEmpty())
+                && a.data().rosterEntry(personal.getUUID()).isEmpty(), "the roster keeps the member unowned, the stray is off it");
         a.later(3, () -> {
-            a.check(duty(member).role() == GuardRole.UNASSIGNED && duty(member).home().isEmpty(), "the stray adopts nothing: " + duty(member));
             a.check(duty(personal).role() == GuardRole.UNASSIGNED && duty(personal).home().isEmpty(), "the stray adopts nothing: " + duty(personal));
             a.finish();
         });

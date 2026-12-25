@@ -72,6 +72,7 @@ public final class CampGameTests {
         M3aArena.register(event, "camp_route_assign_and_zone", 300, 22_000, Z, CampGameTests::routeAssignAndZone);
         M3aArena.register(event, "camp_route_guard_keeps_role_after_repair", 300, 24_000, Z, CampGameTests::routeGuardKeepsRole);
         M3aArena.register(event, "camp_route_beyond_lowered_radius", 200, 26_000, Z, CampGameTests::routeBeyondLoweredRadius);
+        M3aArena.register(event, "camp_names_unique", 200, 28_000, Z, CampGameTests::namesUnique);
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------
@@ -305,6 +306,27 @@ public final class CampGameTests {
         });
     }
 
+    /** Names are unique in a camp: posts and the route share one case-insensitive set; renaming to its own name is fine. */
+    private static void namesUnique(M3aArena a) {
+        restoreRadius(a, 24);
+        ServerPlayer owner = camper(a, a.ground(2, 2), false);
+        dropCampAfter(a, owner);
+        ok(a, CampService.setUp(owner), "set up");
+        ok(a, CampService.addPost(owner, a.ground(5, 2), "Gate"), "first post");
+        refused(a, CampService.addPost(owner, a.ground(2, 6), " gate "), CAMP + "duplicate_name", "add with a used name, other case");
+        a.check(camp(a, owner).posts().size() == 1, "nothing saved by the refusal");
+        refused(a, CampService.addPost(owner, a.ground(2, 6), "Camp route 1"), CAMP + "duplicate_name", "add with the route name");
+        ok(a, CampService.startRoute(owner, a.ground(3, 3)), "route");
+        refused(a, CampService.addPost(owner, a.ground(2, 6), "camp ROUTE 1"), CAMP + "duplicate_name", "add with the route name, once it exists");
+        ok(a, CampService.addPost(owner, a.ground(2, 6), "Tower"), "second post");
+        UUID gate = camp(a, owner).posts().get(0).id();
+        refused(a, CampService.renamePost(owner, gate, "TOWER"), CAMP + "duplicate_name", "rename to a used name");
+        ok(a, CampService.renamePost(owner, gate, "Gate"), "rename to its own name");
+        ok(a, CampService.renamePost(owner, gate, "GATE"), "change only the capitals");
+        a.check(camp(a, owner).posts().get(0).name().equals("GATE"), "renamed: " + camp(a, owner).posts());
+        a.finish();
+    }
+
     /** P3: start, extend and finish the camp route; a point outside the radius, a second route and stale edits are refused. */
     private static void routeEditAndLimits(M3aArena a) {
         restoreRadius(a, 24);
@@ -323,6 +345,10 @@ public final class CampGameTests {
         ok(a, CampService.startRoute(owner, p0), "start the route");
         a.check(camp(a, owner).routes().size() == 1 && camp(a, owner).routes().getFirst().points().equals(List.of(p0)), "one route, one point");
         refused(a, CampService.startRoute(owner, p1), CAMP + "limit_routes", "a second route");
+        a.check(camp(a, owner).routes().getFirst().name().isEmpty(), "a new route is stored without a name");
+        a.check(io.github.linusx1402.garrison.model.CampRoutes.shown(camp(a, owner).routes().getFirst().name(), 0).equals("Camp route 1"), "shown as Camp route 1");
+        var limit = CampService.startRoute(owner, p1).refusal().getContents();
+        a.check(limit instanceof TranslatableContents lt && lt.getArgs().length == 1 && Integer.valueOf(1).equals(lt.getArgs()[0]), "limit_routes carries the limit: " + limit);
         ok(a, CampService.insertRoutePoint(owner, 0, p0, p1), "second point");
         refused(a, CampService.insertRoutePoint(owner, 0, p2, a.ground(3, 6)), TERRITORY + "stale_patrol", "stale: the point at 0 is not p2");
         refused(a, CampService.insertRoutePoint(owner, 5, p0, a.ground(3, 6)), TERRITORY + "bad_index", "index past the end");

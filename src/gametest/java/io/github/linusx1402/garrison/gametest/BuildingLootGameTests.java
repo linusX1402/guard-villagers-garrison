@@ -16,6 +16,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.Container;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.decoration.ArmorStand;
@@ -43,6 +44,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
@@ -168,12 +170,21 @@ public final class BuildingLootGameTests {
             LootTable table = server.reloadableRegistries().getLootTable(key(id));
             if (table == LootTable.EMPTY) { problems.add(id + " does not resolve"); continue; }
             for (int i = 0; i < ROLLS; i++)
-                for (ItemStack stack : table.getRandomItems(params, RandomSource.create(i * 7919L + id.hashCode())))
+                for (ItemStack stack : table.getRandomItems(params, RandomSource.create(i * 7919L + id.hashCode()))) {
                     if (stack.is(Items.TORCH)) problems.add(id + " rolled a torch");
+                    if (stack.is(Items.TIPPED_ARROW) && hasPositiveEffect(stack)) problems.add(id + " rolled an arrow with a positive effect");
+                }
         }
         helper.assertTrue(problems.isEmpty(), "container loot: " + String.join("; ", problems));
         helper.succeed();
     }
+
+    private static boolean hasPositiveEffect(ItemStack stack) {
+        for (MobEffectInstance effect : stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).getAllEffects())
+            if (effect.getEffect().value().isBeneficial()) return true;
+        return false;
+    }
+
     // ------------------------------------------------------------------ worldgen decor (BuildingDecorProcessor)
 
     /** A building placed like world generation places it, one {@code place()} call per part of its box. */

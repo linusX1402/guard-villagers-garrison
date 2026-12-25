@@ -1,6 +1,8 @@
 package io.github.linusx1402.garrison.client.screen;
 
 import io.github.linusx1402.garrison.model.AreaEntry;
+import io.github.linusx1402.garrison.model.CampRoutes;
+import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.network.CampSummary;
 import io.github.linusx1402.garrison.network.PersonalRow;
@@ -25,6 +27,16 @@ public final class PersonalMapModel {
     /** Without a camp the map is centred on this grid, so the picture does not restart while the player walks about. */
     static final int SNAP = 32;
 
+    /** The camp routes with their shown names ("Camp route n" when unnamed). */
+    private static List<PatrolRoute> shownRoutes(List<PatrolRoute> routes) {
+        List<PatrolRoute> out = new ArrayList<>();
+        for (int i = 0; i < routes.size(); i++) {
+            PatrolRoute r = routes.get(i);
+            out.add(new PatrolRoute(r.id(), CampRoutes.shown(r.name(), i), r.points(), r.join()));
+        }
+        return out;
+    }
+
     private PersonalMapModel() {}
 
     /** One loaded personal guard in the map's dimension: {@code number} is its place in the list (for unnamed guards). */
@@ -48,7 +60,7 @@ public final class PersonalMapModel {
             CampSummary c = view.camp().get();
             if (c.centre().dimension().equals(player.dimension())) {
                 here = Optional.of(c);
-                camp = Optional.of(new Territory(CAMP_ID, campName, CAMP_ID, CAMP_ID, List.of(new AreaEntry(CAMP_ID, c.area(), campName)), c.posts(), List.of()));
+                camp = Optional.of(new Territory(CAMP_ID, campName, CAMP_ID, CAMP_ID, List.of(new AreaEntry(CAMP_ID, c.area(), campName)), c.posts(), shownRoutes(c.routes())));
             } else {
                 elsewhere = Optional.of(c.centre());
             }

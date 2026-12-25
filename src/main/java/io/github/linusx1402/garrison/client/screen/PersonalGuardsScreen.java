@@ -531,8 +531,8 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         UUID id = sel.guard();
         boolean territoryDuty = sel.role() == GuardRole.AREA || sel.role() == GuardRole.POST || sel.role() == GuardRole.PATROL;
         if (territoryDuty || sel.role().isCamp()) {
-            boolean may = sel.loaded() && (territoryDuty ? sel.mayFull() : sel.maySimple());
-            Component why = Component.translatable(K + (!sel.loaded() ? "not_loaded" : territoryDuty ? "no_rank" : "no_orders"));
+            boolean may = !sel.loaded() || (territoryDuty ? sel.mayFull() : sel.maySimple());
+            Component why = Component.translatable(K + (territoryDuty ? "no_rank" : "no_orders"));
             cmds.add(new Cmd("unassign", may, why, () -> act(new PersonalAction.Unassign(id))));
         }
         boolean near = sel.loaded() && GuardPanel.nearClient(sel.entityId());

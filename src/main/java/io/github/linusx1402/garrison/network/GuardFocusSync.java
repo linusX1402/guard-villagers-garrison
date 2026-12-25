@@ -95,6 +95,6 @@ public final class GuardFocusSync {
         RosterEntry e = live.map(g -> Rosters.entryOf(g, 0)).orElse(saved.get());
         int entityId = live.filter(g -> g.level() == player.level()).map(Guard::getId).orElse(-1);
         return Optional.of(new GuardFocus(id, entityId, e.name(), orders, e.role(), e.territory(),
-                new GuardAssignment(e.post(), e.route(), data.guardNumber(id), e.home()), GarrisonConfig.HOME_RADIUS.get(), e.lastPos()));
+                new GuardAssignment(e.post(), e.route(), data.guardNumber(id), e.home(), PlaceNames.of(data, PlaceNames.campFor(data::camp, e.owner(), player.getUUID()), e)), GarrisonConfig.HOME_RADIUS.get(), e.lastPos()));
     }
 }

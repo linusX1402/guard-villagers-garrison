@@ -36,11 +36,16 @@ public final class DutyEvents {
         guard.goalSelector.addGoal(3, new DutyGoal(guard));
         // Above the duty mover so a worn-out guard can leave its post for a grindstone; it ends when a target appears.
         guard.goalSelector.addGoal(2, new GuardRepairGoal(guard));
+        // Same rank: an idle guard without food walks to a nearby farmer or fisherman; never with a target.
+        guard.goalSelector.addGoal(2, new GuardFoodGoal(guard));
         // Below combat (2, 3) and above the base mod's strolls (5, 8): a stray with a village to drift to drifts instead
         // of strolling. Same rank as the base mod's MoveBackToVillageGoal and FollowHeroGoal, so neither cuts the other off.
         guard.goalSelector.addGoal(4, new StrayDriftGoal(guard));
         // No flags: reloads an empty crossbow while the guard walks its duty and has no target.
         guard.goalSelector.addGoal(5, new CrossbowReloadGoal(guard));
+        // Above duty (3), like repair and food, so a posted guard gets to it: loose armour and shields for empty slots,
+        // only when idle and for items inside the duty zone.
+        guard.goalSelector.addGoal(2, new GearPickupGoal(guard));
         guard.goalSelector.removeAllGoals(g -> g instanceof Guard.GuardMeleeGoal || g instanceof Guard.PassiveMobSpearUseGoal);
         // As vanilla zombies do: the spear charge ranks above melee, so after each charge and retreat the guard charges
         // again. At equal rank the melee goal took over after the first charge and the guard only jabbed.

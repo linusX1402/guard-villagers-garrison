@@ -14,14 +14,25 @@ import net.minecraft.network.codec.StreamCodec;
  * @param route  the patrol route it was assigned; empty with role PATROL means the territory's first one
  * @param number its fixed number among guards with the same shown name, 0 when it has none (shown as "Ulf #2")
  * @param home   its stored home
+ * @param place  the shown name of the place it serves (post, route or area), empty when it has none
  */
-public record GuardAssignment(Optional<UUID> post, Optional<UUID> route, int number, Optional<GlobalPos> home) {
+public record GuardAssignment(Optional<UUID> post, Optional<UUID> route, int number, Optional<GlobalPos> home, String place) {
     public static final GuardAssignment NONE = new GuardAssignment(Optional.empty(), Optional.empty(), 0, Optional.empty());
+
+    public GuardAssignment {
+        if (place == null) place = "";
+        if (place.length() > NetLimits.TEXT) place = place.substring(0, NetLimits.TEXT);
+    }
+
+    public GuardAssignment(Optional<UUID> post, Optional<UUID> route, int number, Optional<GlobalPos> home) {
+        this(post, route, number, home, "");
+    }
 
     public static final StreamCodec<ByteBuf, GuardAssignment> STREAM_CODEC = StreamCodec.composite(
             ActionCodecs.OPTIONAL_UUID, GuardAssignment::post,
             ActionCodecs.OPTIONAL_UUID, GuardAssignment::route,
             ByteBufCodecs.VAR_INT, GuardAssignment::number,
             ByteBufCodecs.optional(GlobalPos.STREAM_CODEC), GuardAssignment::home,
+            ByteBufCodecs.stringUtf8(NetLimits.TEXT), GuardAssignment::place,
             GuardAssignment::new);
 }

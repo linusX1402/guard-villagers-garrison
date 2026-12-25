@@ -116,7 +116,7 @@ class PayloadCodecTest {
                 new BoardAction.RenameTerritory(A, "x".repeat(32)), new BoardAction.DeleteTerritory(A),
                 new BoardAction.SelectTerritory(B), new BoardAction.AddTrust("Steve"), new BoardAction.RemoveTrust(A),
                 new BoardAction.Refresh(), new BoardAction.RenameSettlement("Weißenfels"), new BoardAction.RenameSettlement(""),
-                new BoardAction.DissolveSettlement(B), new BoardAction.MoveIn(42), new BoardAction.MoveOut(-7), new BoardAction.MoveIn(Integer.MAX_VALUE))) {
+                new BoardAction.DissolveSettlement(B), new BoardAction.MoveIn(42), new BoardAction.MoveOut(-7), new BoardAction.MoveIn(Integer.MAX_VALUE), new BoardAction.UnassignOffline(A))) {
             assertEquals(new BoardActionPayload(new BlockPos(1, -2, 3), a),
                     roundTrip(BoardActionPayload.STREAM_CODEC, new BoardActionPayload(new BlockPos(1, -2, 3), a)));
         }
@@ -180,7 +180,7 @@ class PayloadCodecTest {
         assertEquals(snapshot, roundTripReg(BoardSnapshot.STREAM_CODEC, snapshot));
         BoardViewPayload view = new BoardViewPayload(new BlockPos(1, 2, 3), snapshot, true);
         assertEquals(view, roundTripReg(BoardViewPayload.STREAM_CODEC, view));
-        GuardOrdersViewPayload orders = new GuardOrdersViewPayload(new GuardOrdersSnapshot(guard, List.of()), false);
+        GuardOrdersViewPayload orders = new GuardOrdersViewPayload(new GuardOrdersSnapshot(guard, List.of()));
         assertEquals(orders, roundTripReg(GuardOrdersViewPayload.STREAM_CODEC, orders));
         OrdersTerritoryPayload payload = new OrdersTerritoryPayload(Optional.of(A), List.of(territory(1), territory(2)));
         assertEquals(payload, roundTrip(OrdersTerritoryPayload.STREAM_CODEC, payload));
@@ -300,7 +300,8 @@ class PayloadCodecTest {
         assertEquals(GuardStatus.Ownership.NONE, new GuardStatus(false, GuardKind.PERSONAL, 3, GuardStatus.RecruitOffer.NONE).ownership(),
                 "old constructors have no ownership facts");
         for (var own : List.of(GuardStatus.Ownership.NONE, new GuardStatus.Ownership("Jürgen", false, "Eastbrook", ""),
-                new GuardStatus.Ownership("Alex", true, "", "Weißenfels-Zweite"), new GuardStatus.Ownership("", false, "A".repeat(NetLimits.TEXT), "B".repeat(NetLimits.TEXT)))) {
+                new GuardStatus.Ownership("Alex", true, "", "Weißenfels-Zweite"), new GuardStatus.Ownership("", false, "A".repeat(NetLimits.TEXT), "B".repeat(NetLimits.TEXT)),
+                new GuardStatus.Ownership("Alex", true, "Eastbrook", "", Optional.of(A)))) {
             GuardStatus status = new GuardStatus(false, GuardKind.SETTLEMENT_OWNED, 0b11, GuardStatus.RecruitOffer.NONE, GuardStatus.MoveOffer.NONE, own);
             assertEquals(status, roundTrip(GuardStatus.STREAM_CODEC, status));
         }
@@ -525,6 +526,17 @@ class PayloadCodecTest {
             Optional.of(GlobalPos.of(Level.NETHER, new BlockPos(-7, 70, 9))));
 
     @Test
+    void assignmentPlaceRoundTripsAndOldConstructorHasNone() {
+        assertEquals("", POSTED.place());
+        GuardAssignment named = new GuardAssignment(POSTED.post(), POSTED.route(), 3, POSTED.home(), "Gate");
+        assertEquals(named, roundTrip(GuardAssignment.STREAM_CODEC, named));
+        GuardAssignment longPlace = new GuardAssignment(Optional.empty(), Optional.empty(), 0, Optional.empty(), "P".repeat(NetLimits.TEXT + 50));
+        assertEquals(NetLimits.TEXT, longPlace.place().length());
+        assertEquals(longPlace, roundTrip(GuardAssignment.STREAM_CODEC, longPlace));
+        assertEquals(Optional.empty(), new GuardStatus.Ownership("Alex", true, "Eastbrook", "").settlementId());
+    }
+
+    @Test
     void assignmentsRoundTripInEveryView() {
         assertEquals(POSTED, roundTrip(GuardAssignment.STREAM_CODEC, POSTED));
         assertEquals(GuardAssignment.NONE, roundTrip(GuardAssignment.STREAM_CODEC, GuardAssignment.NONE));
@@ -649,6 +661,9 @@ class PayloadCodecTest {
                 Optional.of(new PersonalView.NearBoard(new BlockPos(0, 64, 0), "Oakridge", 3, 8)), here, true, 8, 12, 1,
                 new RankProgress(120.5, 100, 7, 25, false, false, true, 150, 200));
         assertEquals(full, roundTrip(PersonalViewPayload.STREAM_CODEC, new PersonalViewPayload(full)).view());
+        CampSummary routed = CampSummary.of(camp.withRoutes(List.of(new io.github.linusx1402.garrison.model.PatrolRoute(B, "Fence", List.of(new BlockPos(11, 70, -4)), Optional.of(0)))), 24, 2);
+        assertEquals(routed, roundTrip(CampSummary.STREAM_CODEC, routed));
+        assertEquals(1, routed.routes().size());
         PersonalView empty = PersonalView.empty(here, 8);
         assertEquals(empty, roundTrip(PersonalView.STREAM_CODEC, empty));
 

@@ -37,6 +37,8 @@ final class BoardContext {
     UUID expandedPlace;
     /** The place whose "Assign guard" picker shows in the Territories details; null when the details show. */
     PlaceGuards.Target picker;
+    /** The details scroll before the picker opened; restored on cancel and pick. */
+    int pickerScroll;
     /** Marked-place groups ("areas", "posts", "routes") the viewer folded; all open at first. */
     final java.util.Set<String> markedClosed = new java.util.HashSet<>();
     String renameEntry = "";

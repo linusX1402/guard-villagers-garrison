@@ -38,7 +38,7 @@ import tallestegg.guardvillagers.common.entities.Guard;
  */
 public final class DutyGoal extends Goal {
     private static final double STROLL_SPEED = 0.5;
-    private static final double TRAVEL_SPEED = 0.7;
+    private static final double TRAVEL_SPEED = 0.6;
     /** Paths reach about 20 blocks (the guard's follow range); longer trips are walked in legs of this length. */
     private static final int LEG_LENGTH = 16;
     private static final int DIRECT_DISTANCE = 20;
