@@ -36,6 +36,9 @@ public sealed interface BoardAction {
     /** Moves the sender's own member of the board's settlement out; it becomes their personal guard. */
     record MoveOut(int entityId) implements BoardAction {}
 
+    /** Unassigns a member of the board's settlement that is not loaded, by guard UUID (the roster names it). */
+    record UnassignOffline(UUID guard) implements BoardAction {}
+
     /** Asks for a fresh snapshot. */
     record Refresh() implements BoardAction {}
 
@@ -53,6 +56,7 @@ public sealed interface BoardAction {
                 case DissolveSettlement x -> 9;
                 case MoveIn x -> 10;
                 case MoveOut x -> 11;
+                case UnassignOffline x -> 12;
             },
             StreamCodec.<ByteBuf, ConfirmRank>unit(new ConfirmRank()),
             StreamCodec.composite(ActionCodecs.NAME, CreateTerritory::name, CreateTerritory::new),
@@ -65,5 +69,6 @@ public sealed interface BoardAction {
             StreamCodec.composite(ActionCodecs.NAME, RenameSettlement::name, RenameSettlement::new),
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, DissolveSettlement::settlement, DissolveSettlement::new),
             StreamCodec.composite(ByteBufCodecs.VAR_INT, MoveIn::entityId, MoveIn::new),
-            StreamCodec.composite(ByteBufCodecs.VAR_INT, MoveOut::entityId, MoveOut::new));
+            StreamCodec.composite(ByteBufCodecs.VAR_INT, MoveOut::entityId, MoveOut::new),
+            StreamCodec.composite(UUIDUtil.STREAM_CODEC, UnassignOffline::guard, UnassignOffline::new));
 }

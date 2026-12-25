@@ -41,6 +41,8 @@ public final class Rosters {
         Entity.RemovalReason reason = guard.getRemovalReason();
         if (guard.isDeadOrDying() || reason != null && reason.shouldDestroy()) {
             data.removeRoster(guard.getUUID());
+        } else if (data.pendingUnassign(guard.getUUID()).isPresent()) {
+            return; // an unassign made while it was unloaded: the roster entry already shows it, the repair applies it
         } else {
             data.putRoster(entryOf(guard, now(level.getServer())));
         }

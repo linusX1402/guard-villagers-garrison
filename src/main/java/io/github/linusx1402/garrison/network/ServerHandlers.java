@@ -172,6 +172,7 @@ public final class ServerHandlers {
                     .orElseGet(() -> new GuardOrders.Result(reason("unknown_guard")));
             case BoardAction.MoveOut a -> boardGuard(level, a.entityId()).map(g -> Moving.moveOut(player, g, level, settlement))
                     .orElseGet(() -> new GuardOrders.Result(reason("unknown_guard")));
+            case BoardAction.UnassignOffline a -> unassignOffline(player, settlement, a.guard());
             case BoardAction.Refresh a -> GuardOrders.Result.OK;
         };
         if (!refresh) {
@@ -185,6 +186,14 @@ public final class ServerHandlers {
         GarrisonNetwork.send(player, new BoardViewPayload(payload.boardPos(), SnapshotFactory.board(player, level, settlement, payload.boardPos()), false));
         OrdersSync.trackBoard(player, payload.boardPos(), settlement.id());
         if (result.success() && !refresh) OrdersSync.pushViews(level.getServer(), settlement.id(), -1, player);
+    }
+
+    /** A member of the board's settlement that is not loaded; the same rights as unassigning a loaded one there. */
+    private static GuardOrders.Result unassignOffline(ServerPlayer player, Settlement settlement, UUID guard) {
+        boolean member = GarrisonData.get(player.level().getServer()).rosterEntry(guard)
+                .filter(e -> e.settlement().filter(settlement.id()::equals).isPresent()).isPresent();
+        if (!member) return new GuardOrders.Result(reason("not_listed"));
+        return io.github.linusx1402.garrison.command.OfflineUnassign.apply(player, guard);
     }
 
     /** A live guard with this entity id in the board's level; a guard elsewhere does not exist here. */

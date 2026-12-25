@@ -38,6 +38,7 @@ public final class TombstoneEvents {
         if (gone > 0) LogUtils.getLogger().debug("Forgot {} old territory tombstones", gone);
         int outcomes = data.pruneDissolveOutcomes(now, GarrisonConfig.TOMBSTONE_DAYS.get());
         if (outcomes > 0) LogUtils.getLogger().debug("Forgot {} old dissolve outcomes", outcomes);
+        data.prunePendingUnassigns(now, GarrisonConfig.TOMBSTONE_DAYS.get());
         int forgotten = data.pruneRoster(now, GarrisonConfig.ROSTER_STALE_DAYS.get() * Tombstone.DAY_TICKS,
                 guard -> Rosters.loaded(server, guard));
         if (forgotten > 0) LogUtils.getLogger().debug("Forgot {} roster entries of guards not seen for a long time", forgotten);

@@ -7,6 +7,7 @@ import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.model.BlockedSpot;
 import io.github.linusx1402.garrison.model.Camp;
 import io.github.linusx1402.garrison.model.DissolveOutcome;
+import io.github.linusx1402.garrison.model.PendingUnassign;
 import io.github.linusx1402.garrison.model.GuardNumber;
 import io.github.linusx1402.garrison.model.LogEntry;
 import io.github.linusx1402.garrison.model.LogKind;
@@ -106,7 +107,8 @@ public final class GarrisonData extends SavedData {
             RosterEntry.LENIENT_LIST.lenientOptionalFieldOf("roster", List.of()).forGetter(d -> List.copyOf(d.roster.all())),
             DissolveOutcome.LENIENT_LIST.lenientOptionalFieldOf("dissolve_outcomes", List.of()).forGetter(d -> List.copyOf(d.dissolveOutcomes.values())),
             Camp.LENIENT_MAP.lenientOptionalFieldOf("camps", Map.of()).forGetter(d -> new LinkedHashMap<>(d.camps)),
-            GuardNumber.LENIENT_LIST.lenientOptionalFieldOf("guard_numbers", List.of()).forGetter(d -> d.roster.numbers()))
+            GuardNumber.LENIENT_LIST.lenientOptionalFieldOf("guard_numbers", List.of()).forGetter(d -> d.roster.numbers()),
+            PendingUnassign.LENIENT_LIST.lenientOptionalFieldOf("pending_unassigns", List.of()).forGetter(d -> List.copyOf(d.pendingUnassigns.values())))
             .apply(i, GarrisonData::new));
 
     public static final SavedDataType<GarrisonData> TYPE = new SavedDataType<>(
@@ -135,6 +137,8 @@ public final class GarrisonData extends SavedData {
     private final Roster roster;
     /** Dissolve outcomes of members that were not loaded, by guard; applied when they load, pruned after {@code tombstoneDays}. */
     private final Map<UUID, DissolveOutcome> dissolveOutcomes = new LinkedHashMap<>();
+    /** Unassigns of members that were not loaded, by guard; applied when they load, pruned after {@code tombstoneDays}. */
+    private final Map<UUID, PendingUnassign> pendingUnassigns = new LinkedHashMap<>();
     /** One camp per player, by owner (spec Phase 4). */
     private final Map<UUID, Camp> camps = new LinkedHashMap<>();
     /**
@@ -150,7 +154,9 @@ public final class GarrisonData extends SavedData {
     private GarrisonData(List<Settlement> settlements, List<Territory> territories, List<StandingEntry> standings,
                          List<ActivityEntry> activityLog, List<Tombstone> tombstones, List<NameEntry> names,
                          List<BindingEntry> bindings, List<DissolvedEntry> dissolved, List<RosterEntry> roster,
-                         List<DissolveOutcome> dissolveOutcomes, Map<UUID, Camp> camps, List<GuardNumber> guardNumbers) {
+                         List<DissolveOutcome> dissolveOutcomes, Map<UUID, Camp> camps, List<GuardNumber> guardNumbers,
+                         List<PendingUnassign> pendingUnassigns) {
+        pendingUnassigns.forEach(p -> this.pendingUnassigns.put(p.guard(), p));
         this.camps.putAll(camps);
         dissolveOutcomes.forEach(o -> this.dissolveOutcomes.put(o.guard(), o));
         dissolved.stream().limit(MAX_DISSOLVED).forEach(this.dissolved::add);
@@ -351,6 +357,28 @@ public final class GarrisonData extends SavedData {
 
     public void removeRoster(UUID guard) {
         if (roster.remove(guard)) setDirty();
+        removePendingUnassign(guard);
+    }
+
+    /** Remembers that an unloaded guard was unassigned; it follows when it loads. */
+    public void putPendingUnassign(PendingUnassign pending) {
+        pendingUnassigns.put(pending.guard(), pending);
+        setDirty();
+    }
+
+    public Optional<PendingUnassign> pendingUnassign(UUID guard) {
+        return Optional.ofNullable(pendingUnassigns.get(guard));
+    }
+
+    public void removePendingUnassign(UUID guard) {
+        if (pendingUnassigns.remove(guard) != null) setDirty();
+    }
+
+    /** Drops pending unassigns older than {@code days} in-game days; returns how many. */
+    public int prunePendingUnassigns(long gameTime, int days) {
+        int before = pendingUnassigns.size();
+        if (pendingUnassigns.values().removeIf(p -> p.expired(gameTime, days))) setDirty();
+        return before - pendingUnassigns.size();
     }
 
     // ---- camps ------------------------------------------------------------------------------------------------
