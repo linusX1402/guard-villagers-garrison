@@ -40,15 +40,6 @@ final class PlaceGuards {
         }
     }
 
-    /**
-     * The loaded guards that belong to the settlement with this name, then the roster rows that are not loaded.
-     * @deprecated two settlements can share a name; use {@link #members(List, List, UUID)}
-     */
-    @Deprecated
-    static List<Member> members(List<GuardEntry> guards, List<RosterRow> unloaded, String settlementName) {
-        return members(guards, unloaded, st -> !st.ownership().settlementName().isEmpty() && st.ownership().settlementName().equals(settlementName));
-    }
-
     /** The loaded guards that are members of the settlement {@code settlementId}, then the roster rows that are not loaded. */
     static List<Member> members(List<GuardEntry> guards, List<RosterRow> unloaded, UUID settlementId) {
         return members(guards, unloaded, st -> st.ownership().settlementId().filter(settlementId::equals).isPresent());

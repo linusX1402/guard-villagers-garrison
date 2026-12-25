@@ -55,6 +55,10 @@ final class BoardGuardsPage {
             rows.add(headerRow(personalHeader(host, split.personalCount(), headerRoom)));
             for (GuardEntry g : split.personal()) rows.add(guardRow(c, g));
         }
+        if (!split.strays().isEmpty()) {
+            rows.add(headerRow(straysHeader(host, split.strayCount(), headerRoom)));
+            for (GuardEntry g : split.strays()) rows.add(guardRow(c, g));
+        }
         c.screen().list("guards", cx, y, listW, 33, rows);
         });
         GuardEntry chosen = c.selectedGuard == null ? null : s.guards().stream().filter(g -> g.entityId() == c.selectedGuard).findFirst().orElse(null);
@@ -85,6 +89,13 @@ final class BoardGuardsPage {
         return BoardGuardSections.fitting((Component c) -> host.font().width(c), room,
                 Component.translatable(K + "guards_section_personal", count).withStyle(ChatFormatting.BOLD),
                 Component.translatable(K + "guards_section_personal_short", count).withStyle(ChatFormatting.BOLD),
+                Component.literal(Integer.toString(count)).withStyle(ChatFormatting.BOLD)).copy().withColor(Theme.TEXT);
+    }
+
+    static Component straysHeader(Host host, int count, int room) {
+        return BoardGuardSections.fitting((Component c) -> host.font().width(c), room,
+                Component.translatable(K + "guards_section_strays", count).withStyle(ChatFormatting.BOLD),
+                Component.translatable(K + "guards_section_strays_short", count).withStyle(ChatFormatting.BOLD),
                 Component.literal(Integer.toString(count)).withStyle(ChatFormatting.BOLD)).copy().withColor(Theme.TEXT);
     }
 
