@@ -92,6 +92,18 @@ public final class CamelSuccessionGameTests {
         return guard.getData(ModAttachments.GUARD_DUTY).postId().equals(Optional.of(POST));
     }
 
+    /**
+     * A duty that lasts over time, for the tests that wait: the made-up post would be dropped at the first duty check, because
+     * there is no such place.
+     */
+    private static void stay(GameTestArena a, Guard guard) {
+        guard.setData(ModAttachments.GUARD_DUTY, guard.getData(ModAttachments.GUARD_DUTY).withPostId(Optional.empty()).withRole(GuardRole.STAY));
+    }
+
+    private static boolean stays(Guard guard) {
+        return guard.getData(ModAttachments.GUARD_DUTY).role() == GuardRole.STAY;
+    }
+
     private static void swap(GameTestArena a) {
         ServerPlayer player = player(a);
         Camel camel = camel(a, player);
@@ -141,15 +153,16 @@ public final class CamelSuccessionGameTests {
         ServerPlayer player = player(a);
         Camel camel = camel(a, player);
         Guard[] g = pair(a, player, camel, true);
+        stay(a, g[0]);
         g[0].stopRiding();
         a.check(camel.getFirstPassenger() == g[1] && Seats.steersForDriver(g[1]), "the gunner steers during the window");
-        a.check(holds(g[0]) && !holds(g[1]), "the driver keeps the duty, the steering gunner takes none");
+        a.check(stays(g[0]) && !stays(g[1]), "the driver keeps the duty, the steering gunner takes none");
         a.helper.startSequence().thenWaitUntil(() -> {
             a.helper.assertTrue(g[0].getVehicle() == camel, "the driver is not back yet");
             a.helper.assertTrue(camel.getFirstPassenger() == g[0], "it should get the front seat");
         }).thenExecute(() -> {
             a.check(camel.getPassengers().get(1) == g[1] && Mounts.link(g[1]).gunner(), "the gunner sits behind again");
-            a.check(!Mounts.link(g[0]).gunner() && holds(g[0]) && !holds(g[1]), "the duty never left the driver");
+            a.check(!Mounts.link(g[0]).gunner() && stays(g[0]) && !stays(g[1]), "the duty never left the driver");
             a.succeed();
         });
     }
@@ -159,13 +172,14 @@ public final class CamelSuccessionGameTests {
         Camel camel = camel(a, player);
         // No AI: the driver cannot walk back.
         Guard[] g = pair(a, player, camel, false);
+        stay(a, g[0]);
         g[0].stopRiding();
         // The unseat happened almost a whole window ago.
         g[0].setData(ModAttachments.MOUNT, Mounts.link(g[0]).withUnseatedAt(a.level.getGameTime() - GarrisonConfig.REMOUNT_TIMEOUT_TICKS.get() + 10));
         a.helper.startSequence().thenWaitUntil(() -> {
-            a.helper.assertTrue(holds(g[1]), "the window is not over yet");
+            a.helper.assertTrue(stays(g[1]), "the window is not over yet");
         }).thenExecute(() -> {
-            a.check(!holds(g[0]), "the one on foot lost it");
+            a.check(!stays(g[0]), "the one on foot lost it");
             MountLink link = Mounts.link(g[1]);
             a.check(camel.getFirstPassenger() == g[1] && !link.gunner() && link.wantsMount(), "the gunner has the camel for good, got " + link);
             a.check(!Mounts.link(g[0]).wantsMount(), "the driver's wish ended");
