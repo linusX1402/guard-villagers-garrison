@@ -71,6 +71,7 @@ public final class DutyEvents {
     @SubscribeEvent
     static void onTick(EntityTickEvent.Pre event) {
         if (event.getEntity() instanceof Guard guard && guard.level() instanceof ServerLevel level) {
+            GunnerGate.sync(guard);
             DutyState.of(guard).tick(guard, level);
         }
     }
