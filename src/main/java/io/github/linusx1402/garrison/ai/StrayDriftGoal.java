@@ -82,14 +82,14 @@ public final class StrayDriftGoal extends Goal {
 
     /**
      * A stray that may drift: no owner, a member of no existing settlement, not a pending worldgen guard (it waits for
-     * its own village), no duty of its own, and free: not leashed, riding, following, fighting, patrolling for the base
+     * its own village), no duty of its own, and free: not leashed, riding anything but its own mount, following, fighting, patrolling for the base
      * mod or talking to a player.
      */
     static boolean drifts(Guard guard, GarrisonData data) {
         GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
         return duty.owner().isEmpty() && !duty.membership().pendingVillage() && !Memberships.isMember(data, duty)
                 && duty.role() == GuardRole.UNASSIGNED && duty.leader().isEmpty()
-                && !guard.isLeashed() && !guard.isPassenger() && !guard.isFollowing() && guard.getTarget() == null
+                && !guard.isLeashed() && (!guard.isPassenger() || Mounts.ridesOwnMount(guard)) && !guard.isFollowing() && guard.getTarget() == null
                 && !guard.isPatrolling() && !guard.interacting;
     }
 
@@ -151,7 +151,7 @@ public final class StrayDriftGoal extends Goal {
         }
         if (now < pauseUntil) return;
         // Ground navigation refuses to plan in mid-air.
-        if (!guard.onGround() && !guard.isInLiquid()) return;
+        if (!guard.onGround() && !guard.isInLiquid() && !guard.isPassenger()) return;
         if (!turn.take(now, guard.getId(), DutyGoal.budget(level.dimension()), GarrisonConfig.MAX_PATH_SEARCHES_PER_TICK.get())) return;
         BlockPos here = guard.blockPosition();
         DriftMath.Point next = DriftMath.next(guard.getRandom(), here.getX() + 0.5, here.getZ() + 0.5,

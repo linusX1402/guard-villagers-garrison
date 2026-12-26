@@ -145,4 +145,14 @@ class RecruitRulesTest {
         assertEquals(16, RecruitRules.gearSurcharge(8, iron(4, true), 100, 100, 100), "capped at 2x the price");
         assertEquals(Integer.MAX_VALUE, RecruitRules.costWithGear(Integer.MAX_VALUE - 1, iron(4, true), 100, 100, 100) , "no overflow");
     }
+
+    @Test
+    void mountSurchargeOnlyForPaidMountedRecruits() {
+        assertEquals(14, RecruitRules.withMountSurcharge(8, true, 6), "mounted pays on top");
+        assertEquals(8, RecruitRules.withMountSurcharge(8, false, 6), "a foot guard does not");
+        assertEquals(0, RecruitRules.withMountSurcharge(0, true, 6), "creative stays free");
+        assertEquals(8, RecruitRules.withMountSurcharge(8, true, 0), "surcharge off");
+        assertEquals(8, RecruitRules.withMountSurcharge(8, true, -3), "negative counts 0");
+        assertEquals(Integer.MAX_VALUE, RecruitRules.withMountSurcharge(Integer.MAX_VALUE - 1, true, 6), "no overflow");
+    }
 }
