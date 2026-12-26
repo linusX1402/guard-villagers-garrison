@@ -320,7 +320,7 @@ public final class GarrisonConfig {
         enter(b, "worldgenGuards", "Guards placed by world generation (only newly generated villages are affected).");
         VILLAGE_GUARDS = key(b, "villageGuards").comment("Guards that spawn around the town centre of every plains, desert, savanna, taiga and snowy village",
                         "(not zombie villages). Replaces the base mod's own village guards, which it only placed in the first",
-                        "village of each server run. 0 turns village guards off. Garrison buildings always add 2 guards each.")
+                        "village of each server run. 0 turns village guards off. Garrison buildings always add their own guards.")
                 .defineInRange("villageGuards", 6, 0, 32);
         b.pop();
 

@@ -65,7 +65,7 @@ public final class StrayDriftGameTests {
         event.registerTest(id, new GarrisonGameTests.LambdaTest(
                 new TestData<>(env, Identifier.withDefaultNamespace("empty"), 30_000, 1, true), helper -> {
                     Arena arena = new Arena(helper, x, chunksX);
-                    helper.startSequence().thenWaitUntil(() -> helper.assertTrue(arena.ready(), "chunks tick"))
+                    helper.startSequence().thenWaitUntil(() -> helper.assertTrue(TickingArea.loaded(arena.ready()), "chunks tick"))
                             .thenExecute(() -> arena.guarded(() -> {
                                 arena.start();
                                 body.accept(arena);

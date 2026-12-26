@@ -155,7 +155,7 @@ public final class FootingGameTests {
         Guard[] guards = new Guard[2];
         Post[] posts = new Post[2];
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(area.ready(), "chunks tick"))
+                .thenWaitUntil(() -> helper.assertTrue(TickingArea.loaded(area.ready()), "chunks tick"))
                 .thenExecute(() -> {
                     BlockPos origin = area.centre;
                     for (int x = 0; x <= 7; x++) {

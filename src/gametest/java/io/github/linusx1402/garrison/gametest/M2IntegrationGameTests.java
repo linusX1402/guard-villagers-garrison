@@ -63,7 +63,7 @@ public final class M2IntegrationGameTests {
                 // The server ticks as fast as it can, so loading the arena takes many ticks.
                 new TestData<>(env, Identifier.withDefaultNamespace("empty"), ticks + 20_000, 1, true), helper -> {
                     Arena arena = new Arena(helper);
-                    helper.startSequence().thenWaitUntil(() -> helper.assertTrue(arena.ready(), "chunks tick"))
+                    helper.startSequence().thenWaitUntil(() -> helper.assertTrue(TickingArea.loaded(arena.ready()), "chunks tick"))
                             .thenExecute(() -> body.accept(arena));
                 }));
     }

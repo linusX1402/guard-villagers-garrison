@@ -5,6 +5,7 @@ import com.mojang.logging.LogUtils;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.worldgen.BuildingDecor;
 import io.github.linusx1402.garrison.worldgen.BuildingDecorProcessor;
+import io.github.linusx1402.garrison.worldgen.GuardSpawns;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -358,17 +359,16 @@ public final class LootDevCommands {
         // entrance block
         String entrance = "?";
         var jigsaws = p.template().filterBlocks(p.pos(), new StructurePlaceSettings().setRotation(p.rotation()), Blocks.JIGSAW);
-        // the stable also has spawn, villager and cat jigsaws: only the entrance one is checked
+        // the stable also has spawn, villager and cat jigsaws: only the entrances are checked
         jigsaws = jigsaws.stream().filter(j -> j.nbt() != null
                 && "minecraft:building_entrance".equals(j.nbt().getStringOr("name", ""))).toList();
-        if (jigsaws.size() == 1) {
-            BlockPos at = jigsaws.get(0).pos();
+        if (jigsaws.isEmpty()) stats.problem(p, "no entrance jigsaw in the template");
+        for (var jigsaw : jigsaws) {
+            BlockPos at = jigsaw.pos();
             entrance = BuiltInRegistries.BLOCK.getKey(level.getBlockState(at).getBlock()) + " at " + at.toShortString();
             if (p.style().equals("snowy") && !p.type().equals("armoury") && !level.getBlockState(at).is(Blocks.SPRUCE_PLANKS))
                 stats.problem(p, "entrance is " + entrance + ", needs minecraft:spruce_planks");
             if (level.getBlockState(at).is(Blocks.JIGSAW)) stats.problem(p, "jigsaw left at " + at.toShortString());
-        } else {
-            stats.problem(p, jigsaws.size() + " entrance jigsaws in the template");
         }
 
         // guards and item entities
@@ -378,8 +378,8 @@ public final class LootDevCommands {
         int structureBlocks = 0;
         for (BlockPos pos : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ()))
             if (level.getBlockState(pos).is(Blocks.STRUCTURE_BLOCK)) structureBlocks++;
-        // the stable has one mounted guard, every other building two guards
-        int wanted = p.type().equals("stable") ? 1 : 2;
+        // the stable has one mounted guard, every other building one guard per marker
+        int wanted = p.type().equals("stable") ? 1 : GuardSpawns.markerCount(p.template());
         if (natural) {
             // natural villages: villagers' guards or other buildings' guards may walk in; only the minimum is certain
             if (guards < wanted) stats.problem(p, guards + " guards, needs " + wanted);

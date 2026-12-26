@@ -48,7 +48,7 @@ final class M3aArena {
         event.registerTest(id, new GarrisonGameTests.LambdaTest(
                 new TestData<>(env, Identifier.withDefaultNamespace("empty"), ticks + 20_000, 1, true), helper -> {
                     M3aArena arena = new M3aArena(helper, x, z);
-                    helper.startSequence().thenWaitUntil(() -> helper.assertTrue(arena.ready(), "chunks tick"))
+                    helper.startSequence().thenWaitUntil(() -> helper.assertTrue(TickingArea.loaded(arena.ready()), "chunks tick"))
                             .thenExecute(() -> arena.guarded(() -> body.accept(arena)));
                 }));
     }
@@ -62,7 +62,7 @@ final class M3aArena {
     /** Forces the chunks around {@code around} and runs {@code body} once all forced chunks tick. */
     void forceThen(BlockPos around, Runnable body) {
         force(around);
-        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(ready(), "far chunks tick"))
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(TickingArea.loaded(ready()), "far chunks tick"))
                 .thenExecute(() -> guarded(body));
     }
 

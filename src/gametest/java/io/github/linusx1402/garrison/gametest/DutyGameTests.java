@@ -516,10 +516,11 @@ public final class DutyGameTests {
 
     /** A guard without goals of its own, so nothing but the test steers the navigation. */
     private static Guard walker(GameTestArena a, BlockPos pos) {
-        return a.spawn(GuardEntityType.GUARD.get(), pos, g -> {
-            g.goalSelector.removeAllGoals(goal -> true);
-            g.targetSelector.removeAllGoals(goal -> true);
-        });
+        // After the spawn: joining the world adds the mod's own goals (drift, duty, food), which walked the guard away.
+        Guard guard = a.spawn(GuardEntityType.GUARD.get(), pos, g -> {});
+        guard.goalSelector.removeAllGoals(goal -> true);
+        guard.targetSelector.removeAllGoals(goal -> true);
+        return guard;
     }
 
     /** A wall that goes up after the path was planned: the guard stops at it, hops, re-plans and walks around. */

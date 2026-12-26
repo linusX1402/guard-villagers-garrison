@@ -25,9 +25,10 @@ import java.util.zip.*;
  * </pre>
  * Why the box is this big: when a jigsaw targets a block inside its own piece's bounding box, vanilla only accepts a
  * child that fits inside that box (see {@code Placer.tryPlacingChildren}, {@code attachInsideSource}). The buildings are
- * at most 10 deep and 13 wide with their entrance 5 or 7 blocks from one end of the wide side, so a lot of 13 deep and
+ * at most 12 deep and 13 wide with their entrance 5 or 7 blocks from one end of the wide side, so a lot of 13 deep and
  * the entrances at z 7 and up (both ends of the street at least 7 and 5 away) fit every garrison building, whichever
- * way round it is placed. The height is grown by vanilla itself (expansion hack) up to the tallest child pool.
+ * way round it is placed. The desert barracks are the exception with 8 blocks beside an entrance, but they have two
+ * entrances with the long side in opposite directions, so one of them fits at every street entrance. The height is grown by vanilla itself (expansion hack) up to the tallest child pool.
  */
 public class GenStreets {
     static final Path OUT = Path.of("src/main/resources/data/guardvillagersgarrison/structure/village");

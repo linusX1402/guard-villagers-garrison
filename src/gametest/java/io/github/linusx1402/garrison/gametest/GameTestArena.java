@@ -35,7 +35,7 @@ final class GameTestArena {
                 // The server ticks as fast as it can, so loading the arena takes many ticks.
                 new TestData<>(env, Identifier.withDefaultNamespace("empty"), ticks + 20_000, 1, true), helper -> {
                     GameTestArena arena = new GameTestArena(helper);
-                    helper.startSequence().thenWaitUntil(() -> helper.assertTrue(arena.ready(), "chunks tick"))
+                    helper.startSequence().thenWaitUntil(() -> helper.assertTrue(TickingArea.loaded(arena.ready()), "chunks tick"))
                             .thenExecute(() -> body.accept(arena));
                 }));
     }
@@ -49,7 +49,7 @@ final class GameTestArena {
                     List<GameTestArena> list = new ArrayList<>();
                     for (int i = 0; i < count; i++) list.add(new GameTestArena(helper));
                     helper.startSequence()
-                            .thenWaitUntil(() -> helper.assertTrue(list.stream().allMatch(GameTestArena::ready), "chunks tick"))
+                            .thenWaitUntil(() -> helper.assertTrue(TickingArea.loaded(list.stream().allMatch(GameTestArena::ready)), "chunks tick"))
                             .thenExecute(() -> body.accept(list));
                 }));
     }

@@ -65,8 +65,12 @@ public final class VillagePieces {
 
     private VillagePieces() {}
 
-    /** Processor list the vanilla houses of a village style use, e.g. {@code minecraft:mossify_10_percent} for plains. */
-    public static String processorsFor(String style) {
+    /**
+     * Processor list a garrison building uses in {@code template_pool/village/<style>/garrison.json}: the one of the vanilla
+     * houses of its style, e.g. {@code minecraft:mossify_10_percent} for plains. The desert barracks have their own.
+     */
+    public static String processorsFor(String style, String type) {
+        if (style.equals("desert") && type.equals("barracks")) return GarrisonMod.MOD_ID + ":barracks_desert";
         return STYLES.stream().filter(s -> s.name().equals(style)).map(Style::houseProcessors).findFirst().orElse("minecraft:empty");
     }
 

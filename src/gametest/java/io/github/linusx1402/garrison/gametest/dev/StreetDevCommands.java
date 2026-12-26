@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.worldgen.ArmouryVillagers;
 import io.github.linusx1402.garrison.worldgen.GarrisonQuota;
+import io.github.linusx1402.garrison.worldgen.GuardSpawns;
 import io.github.linusx1402.garrison.worldgen.VillagePieces;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -392,7 +393,7 @@ public final class StreetDevCommands {
         }
         for (Found f : found) if (f.tally().zombie() && !pick.contains(f)) pick.add(f);
 
-        Map<String, int[]> perType = new LinkedHashMap<>(); // type -> {buildings, with the expected guards, armoury villagers ok}
+        Map<String, int[]> perType = new LinkedHashMap<>(); // type -> {buildings, with the right guards, armoury villagers ok}
         int villages = 0, problems = 0, armouries = 0, armouriesOk = 0, guardBuildings = 0, guardsOk = 0;
         Map<String, Integer> stylesWithGarrison = new HashMap<>();
         List<Integer> villagerCounts = new ArrayList<>();
@@ -422,8 +423,10 @@ public final class StreetDevCommands {
                 AABB box = AABB.of(p.getBoundingBox());
                 int guards = level.getEntitiesOfClass(Guard.class, box.inflate(1)).size();
                 int tagged = level.getEntitiesOfClass(Villager.class, box.inflate(3), v -> v.entityTags().contains(ArmouryVillagers.TAG)).size();
+                // the stable has one mounted guard, every other building one guard per marker
+                int wanted = type.equals("stable") ? 1 : GuardSpawns.markerCount(level.getStructureTemplateManager().getOrEmpty(
+                        Identifier.parse(VillagePieces.templateId(p.getElement()))));
                 guardBuildings++;
-                int wanted = type.equals("stable") ? 1 : 2; // the stable has one mounted guard
                 if (guards == wanted) guardsOk++;
                 else {
                     problems++;
@@ -454,8 +457,8 @@ public final class StreetDevCommands {
                     t.centre().replaceAll(".*village/", ""), t.zombie() ? ", ZOMBIE" : "", info, t.streets().size());
         }
         LOG.info(P + "full: {} villages in {} s; buildings by type {}", villages, (System.currentTimeMillis() - t0) / 1000,
-                perType.entrySet().stream().map(e -> e.getKey() + "=" + e.getValue()[0] + " (expected guards: " + e.getValue()[1] + ")").toList());
-        LOG.info(P + "full: garrison buildings {}, with the expected guards {}; armouries {}, with 1..3 villagers {}, villager counts {}",
+                perType.entrySet().stream().map(e -> e.getKey() + "=" + e.getValue()[0] + " (right guards: " + e.getValue()[1] + ")").toList());
+        LOG.info(P + "full: garrison buildings {}, with the right guards {}; armouries {}, with 1..3 villagers {}, villager counts {}",
                 guardBuildings, guardsOk, armouries, armouriesOk, villagerCounts);
         LOG.info(P + "full: styles with a garrison building {} (of {}); problems {}", stylesWithGarrison, STYLES.size(), problems);
         LOG.info(P + "camera spots {}", shots);

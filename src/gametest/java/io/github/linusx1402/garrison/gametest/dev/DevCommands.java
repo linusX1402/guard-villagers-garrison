@@ -87,7 +87,7 @@ import tallestegg.guardvillagers.loot_tables.GuardLootTables;
  * <ul>
  *   <li>{@code /garrisondev grid}: (re)builds the test grid of all 16 existing garrison buildings at a fixed spot (see
  *       {@link #ORIGIN}). Two copies: the <b>worldgen</b> grid (x 0..) is placed exactly like world generation does
- *       (pool element with the style's processors, markers become 2 guards, the stable gets 1 mounted guard,
+ *       (pool element with the style's processors, markers become guards, the stable gets 1 mounted guard,
  *       jigsaws become their final state), the
  *       <b>edit</b> grid (x {@value #EDIT_OFFSET}..) is the raw template with markers and jigsaw kept and a structure
  *       block in Save mode at its north-west corner, ready to save an edited building. Rows are the village styles
@@ -147,7 +147,7 @@ public final class DevCommands {
 
         /** The processor list of the building's element in the garrison pool. */
         Identifier processors() {
-            return Identifier.parse(type.equals("stable") ? GarrisonMod.MOD_ID + ":stable_" + style : VillagePieces.processorsFor(style));
+            return Identifier.parse(type.equals("stable") ? GarrisonMod.MOD_ID + ":stable_" + style : VillagePieces.processorsFor(style, type));
         }
     }
 
@@ -231,7 +231,7 @@ public final class DevCommands {
                 if (level.getBlockState(p).is(Blocks.STRUCTURE_BLOCK)) markers++;
             boolean good = markers == 0 && (type.equals("stable")
                     ? guards.size() == 1 && guards.get(0).getVehicle() instanceof AbstractHorse
-                    : guards.size() == 2);
+                    : guards.size() == GuardSpawns.markerCount(template));
             if (good) ok++; else problems++;
             LOG.info(P + "grid {} {}: {} guards, {} structure blocks left {}", style, type, guards.size(), markers, good ? "OK" : "PROBLEM");
             for (Guard g : guards) LOG.info(P + "  guard at {}: {}", g.blockPosition().toShortString(), gear(g));
