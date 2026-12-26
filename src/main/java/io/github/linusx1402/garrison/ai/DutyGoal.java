@@ -51,6 +51,8 @@ public final class DutyGoal extends Goal {
     private static final int PATROL_ATTEMPTS = 3;
     private static final int AREA_ATTEMPTS = 2;
     private static final double POINT_REACH = 1.5;
+    /** A horse is two blocks wide and stops up to a block short, so its rider counts as arrived a little earlier. */
+    private static final double MOUNTED_POINT_REACH = 2.0;
     private static final int CHANGE_AREA_CHANCE = 6;
     private static final int UNREACHABLE_AREA_TICKS = 6000;
     /** A trip that gets no block closer for this long is given up, even while the guard keeps moving. */
@@ -282,7 +284,9 @@ public final class DutyGoal extends Goal {
         if (step == null) step = left > DIRECT_DISTANCE ? towards(here, goal, LEG_LENGTH / left) : goal;
         PathNavigation navigation = guard.getNavigation();
         searches++;
-        Path path = navigation.createPath(step, current.kind() == Kind.SPOT ? 0 : 1);
+        // A horse stops up to a block before the end of its path, so its path must lead to the patrol point itself.
+        boolean exact = current.kind() == Kind.SPOT || current.kind() == Kind.PATROL && Mounts.ridesOwnMount(guard);
+        Path path = navigation.createPath(step, exact ? 0 : 1);
         boolean slow = current.kind() == Kind.STROLL || current.kind() == Kind.PATROL;
         return path != null && navigation.moveTo(path, slow ? STROLL_SPEED : TRAVEL_SPEED);
     }
@@ -419,13 +423,17 @@ public final class DutyGoal extends Goal {
 
     private boolean arrived(Trip trip, DutyZone zone, BlockPos here) {
         return switch (trip.kind()) {
-            case STROLL -> DutyZone.horizontal(here, trip.goal()) <= POINT_REACH;
+            case STROLL -> DutyZone.horizontal(here, trip.goal()) <= pointReach();
             case RETURN -> zone.contains(here);
             case SPOT -> atSpot(here, zone, trip.goal());
             case AREA -> DutyZone.distance(trip.area(), here) <= 0;
-            case PATROL -> DutyZone.horizontal(here, trip.goal()) <= POINT_REACH
+            case PATROL -> DutyZone.horizontal(here, trip.goal()) <= pointReach()
                     && Math.abs(here.getY() - trip.goal().getY()) <= DutyZone.HEIGHT_TOLERANCE;
         };
+    }
+
+    private double pointReach() {
+        return Mounts.ridesOwnMount(guard) ? MOUNTED_POINT_REACH : POINT_REACH;
     }
 
     /** A guard on its own mount aims at the corner of a two-wide path node, so it has arrived anywhere inside the zone. */

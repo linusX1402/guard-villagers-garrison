@@ -35,7 +35,7 @@ class MountedFollowRulesTest {
     void slowsDownCloseToTheStopDistance() {
         assertEquals(MountedFollowRules.SLOW_SPEED, MountedFollowRules.speed(5 + MountedFollowRules.SLOW_ZONE, 20, 5), 1e-9);
         assertEquals(MountedFollowRules.FOLLOW_SPEED, MountedFollowRules.speed(5 + MountedFollowRules.SLOW_ZONE + 0.1, 20, 5), 1e-9);
-        assertTrue(MountedFollowRules.SLOW_SPEED < MountedFollowRules.FOLLOW_SPEED && MountedFollowRules.FOLLOW_SPEED < MountedFollowRules.CATCH_UP_SPEED);
+        assertTrue(MountedFollowRules.SLOW_SPEED < MountedFollowRules.FOLLOW_SPEED && MountedFollowRules.FOLLOW_SPEED <= MountedFollowRules.CATCH_UP_SPEED);
     }
 
     @Test

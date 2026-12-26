@@ -116,7 +116,8 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue MOUNT_WALK_TIMEOUT_TICKS;
     public static final ModConfigSpec.IntValue REMOUNT_RADIUS;
     public static final ModConfigSpec.IntValue REMOUNT_TIMEOUT_TICKS;
-    public static final ModConfigSpec.DoubleValue MOUNTED_SPEED_BONUS;
+    public static final ModConfigSpec.DoubleValue MOUNTED_SPEED_FACTOR;
+    public static final ModConfigSpec.IntValue MOUNTED_RANGED_DISTANCE;
     public static final ModConfigSpec.IntValue MOUNTED_FOLLOW_START_DISTANCE;
     public static final ModConfigSpec.IntValue MOUNTED_FOLLOW_STOP_DISTANCE;
     public static final ModConfigSpec.IntValue MOUNTED_CATCH_UP_DISTANCE;
@@ -342,8 +343,11 @@ public final class GarrisonConfig {
                 .defineInRange("remountRadius", 6, 1, 32);
         REMOUNT_TIMEOUT_TICKS = key(b, "remountTimeoutTicks").comment("Ticks of the remount window after an unseat.")
                 .defineInRange("remountTimeoutTicks", 200, 1, 24000);
-        MOUNTED_SPEED_BONUS = key(b, "mountedSpeedBonus").comment("Extra horse speed on top of the base mod's compensator.")
-                .defineInRange("mountedSpeedBonus", 0.4, 0.0, 5.0);
+        MOUNTED_SPEED_FACTOR = key(b, "mountedSpeedFactor").comment("Speed of a mounted guard at full pace, as a multiple of what a player gets riding the same horse (1.0 = as fast as a player rides it).")
+                .defineInRange("mountedSpeedFactor", 1.0, 0.1, 3.0);
+        MOUNTED_RANGED_DISTANCE = key(b, "mountedRangedDistance").comment("Distance in blocks a mounted guard with a bow or crossbow tries to keep from all enemies around it.",
+                        "Never more than its shooting range.")
+                .defineInRange("mountedRangedDistance", 12, 3, 32);
         MOUNTED_FOLLOW_START_DISTANCE = key(b, "mountedFollowStartDistance").comment("A mounted guard starts following at this distance (blocks).")
                 .defineInRange("mountedFollowStartDistance", 10, 1, 128);
         MOUNTED_FOLLOW_STOP_DISTANCE = key(b, "mountedFollowStopDistance").comment("A mounted guard stops following at this distance (blocks).")

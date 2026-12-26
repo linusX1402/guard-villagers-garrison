@@ -192,11 +192,14 @@ public final class DutyState {
     }
 
     boolean mayTarget(Guard guard, DutyZone zone, LivingEntity target) {
-        return LeashMath.mayTarget(zone.distance(target.blockPosition()), zone.chaseLimit(), weaponReach(guard),
-                returning, guard.distanceTo(target));
+        return LeashMath.mayTarget(zone.distance(target.blockPosition()), zone.chaseLimit(), weaponReach(guard), guard.distanceTo(target));
     }
 
-    private static double weaponReach(Guard guard) {
+    static boolean holdsRanged(Guard guard) {
+        return guard.getMainHandItem().getItem() instanceof BowItem || guard.isHolding(stack -> stack.getItem() instanceof CrossbowItem);
+    }
+
+    static double weaponReach(Guard guard) {
         if (guard.getMainHandItem().getItem() instanceof BowItem) return BOW_REACH;
         if (guard.isHolding(stack -> stack.getItem() instanceof CrossbowItem)) {
             return ShotAim.effectiveCrossbowRange(GuardConfig.COMMON.guardCrossbowAttackRadius.get(),

@@ -36,6 +36,27 @@ public final class SpearJab {
         return slowGround ? speed * SLOW_GROUND_SHARE : speed;
     }
 
+    /** Ticks a guard saves when it lowers a spear with this vanilla delay: half of it. */
+    public static int setupLead(int delayTicks) {
+        return delayTicks / 2;
+    }
+
+    /** Ticks from the start of the use until a guard's spear can hit. */
+    public static int setupTicks(int delayTicks) {
+        return delayTicks - setupLead(delayTicks);
+    }
+
+    /** Use ticks to draw the spear with: double speed at first, so it is down once the guard's shorter setup is over. */
+    public static float shownTicks(float ticks, int delayTicks) {
+        return ticks + Math.min(ticks, setupLead(delayTicks));
+    }
+
+    /** Whether the spear is lowered in time before the enemy is inside its reach; speeds in blocks per second. */
+    public static boolean enoughTime(double distance, double nearReach, double chargeSpeed, double targetAway, int delayTicks) {
+        // An enemy that stands or walks off can always be charged; one that runs at the guard may arrive too early.
+        return targetAway >= 0 || distance - nearReach >= (chargeSpeed - targetAway) * delayTicks / 20.0;
+    }
+
     /**
      * Whether a charge at {@code chargeSpeed} reaches the damage threshold against a target that flees at {@code targetAway}
      * blocks per second (negative: it comes towards the guard). A threshold of 0 is always reached.
