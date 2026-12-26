@@ -276,6 +276,7 @@ public final class ServerHandlers {
             case GuardAction.Mount a -> GuardOrders.mount(player, guard);
             case GuardAction.Dismount a -> GuardOrders.dismount(player, guard);
             case GuardAction.MountHorse a -> GuardOrders.mountHorse(player, guard, a.horse());
+            case GuardAction.SwapSeats a -> GuardOrders.swapSeats(player, guard);
         };
         if (result.success() && payload.action() instanceof GuardAction.Recruit) {
             send(player, true, reason("recruited", paid));

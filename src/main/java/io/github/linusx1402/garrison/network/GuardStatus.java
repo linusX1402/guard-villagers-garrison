@@ -20,9 +20,10 @@ import net.minecraft.network.codec.StreamCodec;
  * {@code follow}: whether it follows this viewer, for the Follow / Unfollow toggle. {@code guard}: its entity UUID, which
  * the scroll selects it by. {@code assignment}: its post, route, fixed number and home. {@code mounted}: it rides its own
  * mount (picks Mount or Dismount on the card, and shows the saddle icon by the name).
+ * {@code canSwap}: it shares a camel with another guard and the viewer may command both, so the Swap places card is drawn.
  */
 public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffer recruit, MoveOffer move,
-                          Ownership ownership, Follow follow, UUID guard, GuardAssignment assignment, boolean mounted) {
+                          Ownership ownership, Follow follow, UUID guard, GuardAssignment assignment, boolean mounted, boolean canSwap) {
     /** Stands for "not known" (old callers and tests). */
     public static final UUID NO_GUARD = new UUID(0L, 0L);
 
@@ -68,6 +69,12 @@ public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffe
     public GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffer recruit, MoveOffer move, Ownership ownership, Follow follow,
                        UUID guard, GuardAssignment assignment) {
         this(stuck, kind, orders, recruit, move, ownership, follow, guard, assignment, false);
+    }
+
+    /** No Swap places card. */
+    public GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffer recruit, MoveOffer move, Ownership ownership, Follow follow,
+                       UUID guard, GuardAssignment assignment, boolean mounted) {
+        this(stuck, kind, orders, recruit, move, ownership, follow, guard, assignment, mounted, false);
     }
 
     public GuardStatus {
@@ -187,5 +194,6 @@ public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffe
             UUIDUtil.STREAM_CODEC, GuardStatus::guard,
             GuardAssignment.STREAM_CODEC, GuardStatus::assignment,
             ByteBufCodecs.BOOL, GuardStatus::mounted,
+            ByteBufCodecs.BOOL, GuardStatus::canSwap,
             GuardStatus::new);
 }

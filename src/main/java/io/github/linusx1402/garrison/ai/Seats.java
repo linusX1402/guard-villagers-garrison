@@ -38,6 +38,14 @@ public final class Seats {
         return ridesLinkedMount(guard) && guard.getVehicle().getFirstPassenger() != guard;
     }
 
+    /**
+     * A guard meant for the back seat that sits in front because its driver was unseated: it only steers and holds the
+     * seat until the driver is back or the remount window is over (see PairOrders).
+     */
+    public static boolean steersForDriver(Guard guard) {
+        return ridesLinkedMount(guard) && guard.getVehicle().getFirstPassenger() == guard && Mounts.link(guard).gunner();
+    }
+
     /** The other guard on the same mount, if both ride it as their linked mount. */
     public static Optional<Guard> partner(Guard guard) {
         if (!ridesLinkedMount(guard)) return Optional.empty();

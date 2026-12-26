@@ -141,10 +141,24 @@ public final class GuardOrders {
 
     /** Wish first: the unseat detection in MountEvents treats a dismount with wantsMount still set as an unordered one. */
     private static void leaveMount(Guard guard) {
+        // The guard behind a driver that leaves takes over at once, with the duty.
+        Optional<Guard> successor = Seats.isGunner(guard) ? Optional.empty() : Seats.partner(guard);
         guard.setData(ModAttachments.MOUNT, Mounts.link(guard).withWants(false).withUnseatedAt(0L));
         if (guard.getVehicle() != null && Seats.ridesLinkedMount(guard)) guard.stopRiding();
         // After the dismount (the unseat check reads the flag before): no seat any more.
         guard.setData(ModAttachments.MOUNT, Mounts.link(guard).withGunner(false));
+        successor.ifPresent(next -> PairOrders.succeed(guard, next));
+    }
+
+    /** Swap places: both riders of one camel change seats. The player must be allowed to command both. */
+    public static Result swapSeats(ServerPlayer player, Guard guard) {
+        Result check = check(player, guard, Order.MOUNT);
+        if (!check.success()) return check;
+        Optional<Guard> partner = Seats.partner(guard);
+        if (partner.isEmpty() || guard.getVehicle().getPassengers().size() != 2) return Result.refuse("swap_no_partner");
+        Result other = check(player, partner.get(), Order.MOUNT);
+        if (!other.success()) return other;
+        return PairOrders.swap(guard) ? Result.OK : Result.refuse("swap_no_partner");
     }
 
     /** The guard leaves its horse and stays on foot; the horse link is kept, but nothing remounts it until a Mount order. */

@@ -134,6 +134,7 @@
   "message.guardvillagersgarrison.order.horse_baby": "This animal is too young to ride.",
   "message.guardvillagersgarrison.order.horse_not_tame": "This animal is not tamed.",
   "message.guardvillagersgarrison.order.horse_not_saddled": "This animal has no saddle.",
+  "message.guardvillagersgarrison.order.swap_no_partner": "There is nobody to swap places with.",
   "message.guardvillagersgarrison.order.horse_ridden": "Somebody else is riding this animal.",
   "message.guardvillagersgarrison.order.horse_leashed": "This animal is on a lead.",
   "message.guardvillagersgarrison.order.horse_not_yours": "This animal belongs to another player.",

@@ -26,7 +26,10 @@ public final class GunnerGate {
      * navigation empty so that nothing it planned a moment ago walks on while it shoots.
      */
     static void sync(Guard guard) {
-        boolean gunner = Seats.isGunner(guard);
+        // The gunner steering for an unseated driver holds still and fights from the saddle the same way.
+        boolean gunner = Seats.isGunner(guard) || Seats.steersForDriver(guard);
+        // Nobody else puts the speed back on a camel whose driver was just unseated.
+        if (guard.tickCount % 10 == 0 && Seats.steersForDriver(guard)) Mounts.ensureModifiers(guard);
         GoalSelectorGate gate = (GoalSelectorGate) guard.goalSelector;
         if (gunner || gate.garrison$gunner()) {
             gate.garrison$setGunner(gunner);

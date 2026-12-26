@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.ai;
 import com.mojang.logging.LogUtils;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.command.PairOrders;
 import io.github.linusx1402.garrison.model.MountLink;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import net.minecraft.server.level.ServerLevel;
@@ -62,6 +63,17 @@ public final class MountEvents {
         if (boarding instanceof Player || boarding instanceof Guard && mount.getFirstPassenger() instanceof Player) {
             Mounts.removeModifiers(mount);
         }
+    }
+
+    /**
+     * A driver that dies hands its camel, duty and follow state to the guard behind it at once; a driver that died on foot
+     * during its remount window does the same for the gunner steering in its place. Skipped when canceled (a totem).
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    static void onDriverDeath(LivingDeathEvent event) {
+        if (event.isCanceled() || !(event.getEntity() instanceof Guard guard) || guard.level().isClientSide()) return;
+        if (Seats.ridesLinkedMount(guard)) PairOrders.driverLeaves(guard);
+        else PairOrders.driverGone(guard);
     }
 
     /**

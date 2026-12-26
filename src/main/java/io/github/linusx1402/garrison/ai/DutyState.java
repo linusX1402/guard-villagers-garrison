@@ -292,7 +292,7 @@ public final class DutyState {
         underway = follow == Follow.NONE && awaySpot == null && !checkDistance && walksToZone(duty);
         updateReturning(guard);
         GuardDuty current = guard.getData(ModAttachments.GUARD_DUTY);
-        if (!current.equals(rosterDuty) || Mounts.ridesOwnMount(guard) != rosterMounted
+        if (!current.equals(rosterDuty) || Seats.ridesLinkedMount(guard) != rosterMounted
                 || due(guard, GarrisonConfig.ROSTER_UPDATE_TICKS.get())) Rosters.update(guard);
     }
 

@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.ai;
 
 import com.mojang.logging.LogUtils;
 import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.command.PairOrders;
 import io.github.linusx1402.garrison.model.MountLink;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.rules.RemountRules;
@@ -81,6 +82,8 @@ public final class RemountGoal extends Goal {
             guard.getNavigation().stop();
             if (guard.startRiding(horse)) {
                 guard.setData(ModAttachments.MOUNT, Mounts.link(guard).withUnseatedAt(0L));
+                // Its own gunner has been steering since the unseat: the driver gets the front seat back, with its duty.
+                if (!link.gunner()) PairOrders.driverReturned(guard);
                 Mounts.ensureModifiers(guard);
             } else if (!(horse.getFirstPassenger() instanceof Guard)) {
                 // the base mod adds its speed before it knows whether the guard gets on
@@ -105,8 +108,10 @@ public final class RemountGoal extends Goal {
         if (link.horse().isEmpty() || !(guard.level() instanceof ServerLevel level)) return null;
         if (!(level.getEntity(link.horse().get()) instanceof AbstractHorse horse)) return null;
         if (!horse.isAlive() || horse.isRemoved() || !horse.isSaddled()) return null;
-        // A driver needs it empty; a gunner also takes it with one rider in front.
-        if (horse.getPassengers().size() > (link.gunner() ? 1 : 0)) return null;
+        // A driver needs it empty, or with only its own gunner steering; a gunner also takes it with one rider in front.
+        int riders = horse.getPassengers().size();
+        boolean ownGunner = !link.gunner() && riders == 1 && horse.getFirstPassenger() instanceof Guard g && Seats.steersForDriver(g);
+        if (riders > (link.gunner() ? 1 : 0) && !ownGunner) return null;
         double radius = GarrisonConfig.REMOUNT_RADIUS.get();
         return guard.distanceToSqr(horse) <= radius * radius ? horse : null;
     }
@@ -123,12 +128,14 @@ public final class RemountGoal extends Goal {
         if (!RemountRules.inWindow(now, link.unseatedAt(), GarrisonConfig.REMOUNT_TIMEOUT_TICKS.get())) why = "window passed";
         else if (guard.getTarget() == null && guard.getVehicle() == null && horse(guard, link) == null) why = "horse gone or out of reach";
         if (why == null) return;
+        PairOrders.driverGone(guard);
         guard.setData(ModAttachments.MOUNT, link.withWants(false).withUnseatedAt(0L));
         LOGGER.debug("Guard {} gave up on remounting: {}", guard.getUUID(), why);
     }
 
     /** Ends the wish without touching the navigation (it may be another goal's walk). */
     private void clearWish(String why) {
+        PairOrders.driverGone(guard);
         guard.setData(ModAttachments.MOUNT, Mounts.link(guard).withWants(false).withUnseatedAt(0L));
         LOGGER.debug("Guard {} gave up on remounting: {}", guard.getUUID(), why);
     }
