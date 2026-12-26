@@ -74,14 +74,14 @@ public final class PlayerRiderEvents {
 
     /**
      * A guard in front that is still marked as gunner. It is the stand-in for an unseated driver only while that driver
-     * can still come back: a guard linked to the same mount, loaded nearby. A guard that was following a player has
+     * can still come back: a guard linked to the same mount that still wants back on it, loaded nearby. A guard that was following a player has
      * lost him instead.
      */
     private static boolean isOrphan(Guard guard, AbstractHorse mount, ServerLevel level) {
         if (guard.isFollowing() && guard.getData(ModAttachments.GUARD_DUTY).leader().isPresent()) return true;
         double radius = Math.max(64.0, 2.0 * GarrisonConfig.MOUNT_SEARCH_RADIUS.get());
         for (Guard other : level.getEntitiesOfClass(Guard.class, mount.getBoundingBox().inflate(radius))) {
-            if (other != guard && other.isAlive() && Mounts.link(other).horse().filter(mount.getUUID()::equals).isPresent()) return false;
+            if (other != guard && other.isAlive() && Mounts.link(other).wantsMount() && Mounts.link(other).horse().filter(mount.getUUID()::equals).isPresent()) return false;
         }
         return true;
     }
