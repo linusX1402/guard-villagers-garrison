@@ -230,7 +230,7 @@ public final class ServerHandlers {
         }
         Optional<Settlement> settlement;
         BoardAccess board = null;
-        if (payload.action() instanceof GuardAction.MoveHome) {
+        if (payload.action() instanceof GuardAction.MoveHome || payload.action() instanceof GuardAction.MountHorse) {
             GuardOrders.Result scroll = scrollOrder(player, guard);
             if (!scroll.success()) {
                 send(player, scroll);
@@ -275,6 +275,7 @@ public final class ServerHandlers {
             case GuardAction.MoveHome a -> GuardOrders.moveHome(player, guard, a.pos());
             case GuardAction.Mount a -> GuardOrders.mount(player, guard);
             case GuardAction.Dismount a -> GuardOrders.dismount(player, guard);
+            case GuardAction.MountHorse a -> GuardOrders.mountHorse(player, guard, a.horse());
         };
         if (result.success() && payload.action() instanceof GuardAction.Recruit) {
             send(player, true, reason("recruited", paid));

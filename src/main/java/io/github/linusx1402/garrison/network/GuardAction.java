@@ -43,6 +43,12 @@ public sealed interface GuardAction {
     /** The guard leaves its horse and stays on foot until told to mount again. */
     record Dismount() implements GuardAction {}
 
+    /**
+     * The guard walks to the horse with this entity UUID and mounts it. A scroll order like {@link MoveHome}: the player
+     * selected the guard, then clicked the horse.
+     */
+    record MountHorse(UUID horse) implements GuardAction {}
+
     StreamCodec<ByteBuf, GuardAction> STREAM_CODEC = ActionCodecs.byTag(
             a -> switch (a) {
                 case Follow x -> 0;
@@ -57,6 +63,7 @@ public sealed interface GuardAction {
                 case MoveHome x -> 9;
                 case Mount x -> 10;
                 case Dismount x -> 11;
+                case MountHorse x -> 12;
             },
             StreamCodec.<ByteBuf, Follow>unit(new Follow()),
             StreamCodec.<ByteBuf, StopFollowing>unit(new StopFollowing()),
@@ -70,5 +77,6 @@ public sealed interface GuardAction {
             StreamCodec.<ByteBuf, Unassign>unit(new Unassign()),
             StreamCodec.composite(BlockPos.STREAM_CODEC, MoveHome::pos, MoveHome::new),
             StreamCodec.<ByteBuf, Mount>unit(new Mount()),
-            StreamCodec.<ByteBuf, Dismount>unit(new Dismount()));
+            StreamCodec.<ByteBuf, Dismount>unit(new Dismount()),
+            StreamCodec.composite(UUIDUtil.STREAM_CODEC, MountHorse::horse, MountHorse::new));
 }

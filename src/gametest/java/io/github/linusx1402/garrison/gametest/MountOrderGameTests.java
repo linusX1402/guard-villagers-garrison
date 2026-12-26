@@ -53,6 +53,8 @@ public final class MountOrderGameTests {
         GameTestArena.register(event, "mount_order_dismount", 100, MountOrderGameTests::dismounts);
         GameTestArena.register(event, "mount_order_gives_up", 100, MountOrderGameTests::givesUp);
         register(event, "mount_order_village_refused", 100, MountOrderGameTests::villageRefused);
+        GameTestArena.register(event, "mount_order_picked_horse", 400, MountOrderGameTests::pickedHorse);
+        GameTestArena.register(event, "mount_order_picked_refusals", 100, MountOrderGameTests::pickedRefusals);
         register(event, "mount_order_packets", 100, MountOrderGameTests::packets);
     }
 
@@ -146,6 +148,68 @@ public final class MountOrderGameTests {
                 .thenExecute(a::succeed);
     }
 
+
+    /** The horse the player clicked, not the nearest; picking another one later makes the guard change horses. */
+    private static void pickedHorse(GameTestArena a) {
+        GameTestHelper helper = a.helper;
+        ServerPlayer player = player(a);
+        Guard guard = guard(a, player, a.at(2, 2));
+        Horse near = horse(a, a.at(4, 2), player);
+        Horse picked = horse(a, a.at(9, 2), player);
+        helper.assertTrue(GuardOrders.mountHorse(player, guard, picked.getUUID()).success(), "accepted");
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(guard.getVehicle() == picked && Mounts.ridesOwnMount(guard), "the guard should ride the picked horse"))
+                .thenExecute(() -> {
+                    String again = refusal(GuardOrders.mountHorse(player, guard, picked.getUUID()));
+                    helper.assertTrue(again.endsWith("horse_already_ridden"), "the horse it rides, got " + again);
+                    helper.assertTrue(guard.getVehicle() == picked, "a refused order leaves it in the saddle");
+                    helper.assertTrue(GuardOrders.mountHorse(player, guard, near.getUUID()).success(), "another horse is accepted");
+                    helper.assertTrue(guard.getVehicle() == null, "it gets off the first horse");
+                })
+                .thenWaitUntil(() -> helper.assertTrue(guard.getVehicle() == near && Mounts.ridesOwnMount(guard), "the guard should have changed horses"))
+                .thenExecute(a::succeed);
+    }
+
+    /** Each problem has its own message, and a refused order leaves nothing behind. */
+    private static void pickedRefusals(GameTestArena a) {
+        ServerPlayer player = player(a);
+        ServerPlayer stranger = player(a);
+        Guard guard = guard(a, player, a.at(2, 2));
+        Horse horse = horse(a, a.at(5, 4), player);
+
+        horse.setTamed(false);
+        refusesPicked(a, player, guard, horse.getUUID(), "horse_not_tame");
+        horse.setTamed(true);
+        horse.setItemSlot(EquipmentSlot.SADDLE, ItemStack.EMPTY);
+        refusesPicked(a, player, guard, horse.getUUID(), "horse_not_saddled");
+        horse.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(Items.SADDLE));
+        horse.setBaby(true);
+        refusesPicked(a, player, guard, horse.getUUID(), "horse_baby");
+        horse.setBaby(false);
+        horse.setOwner(stranger);
+        refusesPicked(a, player, guard, horse.getUUID(), "horse_not_yours");
+        horse.setOwner(player);
+        horse.setLeashedTo(stranger, true);
+        refusesPicked(a, player, guard, horse.getUUID(), "horse_leashed");
+        horse.removeLeash();
+        Guard rider = guard(a, player, a.at(5, 4));
+        a.check(rider.startRiding(horse, true, false), "setup: another passenger on the horse");
+        refusesPicked(a, player, guard, horse.getUUID(), "horse_ridden");
+        rider.stopRiding();
+        rider.setData(ModAttachments.MOUNT, new MountLink(Optional.of(horse.getUUID()), true, 0L));
+        refusesPicked(a, player, guard, horse.getUUID(), "horse_taken");
+        rider.discard();
+        var donkey = a.spawn(EntityTypes.DONKEY, a.at(7, 4), d -> d.setNoAi(true));
+        refusesPicked(a, player, guard, donkey.getUUID(), "horse_wrong_kind");
+        refusesPicked(a, player, guard, java.util.UUID.randomUUID(), "horse_gone");
+        a.check(GuardOrders.mountHorse(player, guard, horse.getUUID()).success(), "with nothing wrong the same horse is accepted");
+        a.succeed();
+    }
+
+    private static void refusesPicked(GameTestArena a, ServerPlayer player, Guard guard, java.util.UUID horse, String key) {
+        String got = refusal(GuardOrders.mountHorse(player, guard, horse));
+        a.check(got.endsWith("order." + key), "expected " + key + ", got " + got);
+        a.check(!pending(guard) && !Mounts.link(guard).wantsMount(), "a refused order leaves no state: " + key);
+    }
 
     private static void leashedToOrderer(GameTestArena a) {
         GameTestHelper helper = a.helper;

@@ -35,6 +35,10 @@ floor and style; the coordinates do not matter). "Upper floor" means template `y
 | barrel, barracks, ground floor | `barrels/village/<style>/barracks` (no template has one today) |
 | barrel, guard tower | `barrels/village/<style>/guard_tower` |
 | barrel, armoury | `barrels/village/<style>/armoury` |
+| chest, plains stable | `chests/village/plains/stable` |
+| barrel, plains stable, ground floor | `barrels/village/plains/stable` |
+| barrel, plains stable, upper floor | `barrels/village/plains/stable_loft` |
+| decorated pot | `pots/village/decorated_pot` |
 
 `<style>` is `plains`, `desert`, `savanna`, `taiga` or `snowy`; `<type>` is `barracks`, `guard_tower` or `armoury`.
 A container is filled the vanilla way when a player first opens it.
@@ -58,6 +62,18 @@ of a weapon or chainmail piece. Barracks lofts hold the user's list (wheat, brea
 carrots, leather, wool, a candle; in snowy villages raw and cooked cod and salmon replace the crops); tower barrels arrows, flint, feathers, sticks, string, bread, rarely a lantern or a
 spyglass; armoury barrels iron nuggets, coal, flint, sticks, leather, feathers, iron and copper ingots. The loot stays
 modest: these are village buildings, not dungeons.
+
+**Plains stable.** Only plains villages have a stable. Its tables are not wrappers (no tipped arrows):
+
+| Table | Contents |
+|---|---|
+| `barrels/village/plains/stable` | 1 to 2 rolls, no food: iron nuggets, coal, charcoal, raw iron, flint, sticks, iron ingot, iron chain, nothing |
+| `barrels/village/plains/stable_loft` | one roll, equal weights: the plains `barracks_loft`, `guard_tower` or `armoury` barrel |
+| `chests/village/plains/stable` (hand-written) | 2 to 4 rolls of stable goods; 25% a saddle; 30% horse armour (leather 4, copper 3, gold 2, iron 2), 10% of those with Galloping, Leaping or War Barding I |
+| `pots/village/decorated_pot` (one stack per pot) | enchanted book 3%, splash potion of strength or swiftness 5%, emeralds 5%, clutter 42%, nothing 45% |
+
+The shelves of a stable stay empty (`BuildingDecor.hasShelfLoot`). Armoury barrels and barracks and armoury chests of
+all styles also have a chance of a random enchanted book (`BOOK_CHANCE` in the generator).
 
 **Tipped arrows per style** (1 roll, 2 to 6 arrows): vanilla where a vanilla archer of that biome exists, proposals for
 the rest. Only arrows with harmful effects: no Healing or other arrows with positive effects (decided 2026-12-25).

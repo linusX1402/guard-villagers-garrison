@@ -15,7 +15,7 @@ import org.jetbrains.annotations.Nullable;
  * Client-only outline glow for guards. It never touches the vanilla glowing effect, teams or any server state: the
  * entity renderer asks {@link #outlineColor} while it extracts the render state and sets the outline itself.
  * {@link #highlight} glows for the configured time ({@code highlightSeconds}) and restarts when called again;
- * {@link #hold} glows until {@link #release} (aimed-at and selected guards). Ids that are unknown or no longer
+ * {@link #hold} glows until {@link #release} (aimed-at and selected guards, and the horse a selected guard would mount). Ids that are unknown or no longer
  * exist do nothing. Everything is forgotten on logout and when the level changes.
  */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.CLIENT)

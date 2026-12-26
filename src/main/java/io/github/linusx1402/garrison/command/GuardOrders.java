@@ -36,6 +36,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.Nullable;
+import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import tallestegg.guardvillagers.common.entities.Guard;
 
 /**
@@ -98,22 +99,51 @@ public final class GuardOrders {
         if (!choice.success()) return Result.refuse(choice.refusal());
         Result ride = rideRefusalForCurrentDuty(player, guard);
         if (ride != null) return ride;
+        walkToHorse(player, guard, choice.horse().get());
+        return Result.OK;
+    }
+
+    /**
+     * Sends the guard to the horse the player picked with the scroll, wherever it stands within {@code scrollOrderRange} of
+     * the player; the refusal says what is wrong with that horse. A guard on another mount of its own gets off it first.
+     */
+    public static Result mountHorse(ServerPlayer player, Guard guard, UUID horseId) {
+        Result check = check(player, guard, Order.MOUNT);
+        if (!check.success()) return check;
+        AbstractHorse horse = HorseChoice.find(guard, horseId);
+        if (horse == null) return Result.refuse(HorseChoice.Exclusion.DEAD.refusal());
+        int range = GarrisonConfig.SCROLL_ORDER_RANGE.get();
+        if (player.distanceToSqr(horse) > (double) range * range) return Result.refuse("horse_too_far", range);
+        if (guard.getVehicle() == horse) return Result.refuse("horse_already_ridden");
+        if (guard.getVehicle() != null && !Mounts.ridesOwnMount(guard)) return Result.refuse("already_riding");
+        HorseChoice.Exclusion exclusion = HorseChoice.exclusion(guard, horse, player);
+        if (exclusion != null) return Result.refuse(exclusion.refusal());
+        Result ride = rideRefusalForCurrentDuty(player, guard);
+        if (ride != null) return ride;
+        if (guard.getVehicle() != null) leaveMount(guard);
+        walkToHorse(player, guard, horseId);
+        return Result.OK;
+    }
+
+    private static void walkToHorse(ServerPlayer player, Guard guard, UUID horse) {
         DutyState state = DutyState.of(guard);
         state.orderGiven();
-        state.setMountTarget(new MountGoal.Target(choice.horse().get(), guard.level().getGameTime(), player.getUUID()));
         // wantsMount is set by MountGoal when the guard actually gets on.
-        return Result.OK;
+        state.setMountTarget(new MountGoal.Target(horse, guard.level().getGameTime(), player.getUUID()));
+    }
+
+    /** Wish first: the unseat detection in MountEvents treats a dismount with wantsMount still set as an unordered one. */
+    private static void leaveMount(Guard guard) {
+        guard.setData(ModAttachments.MOUNT, Mounts.link(guard).withWants(false).withUnseatedAt(0L));
+        if (guard.getVehicle() != null && Mounts.ridesOwnMount(guard)) guard.stopRiding();
     }
 
     /** The guard leaves its horse and stays on foot; the horse link is kept, but nothing remounts it until a Mount order. */
     public static Result dismount(ServerPlayer player, Guard guard) {
         Result check = check(player, guard, Order.MOUNT);
         if (!check.success()) return check;
-        DutyState state = DutyState.of(guard);
-        state.setMountTarget(null);
-        // Wish first: the unseat detection in MountEvents treats a dismount with wantsMount still set as an unordered one.
-        guard.setData(ModAttachments.MOUNT, Mounts.link(guard).withWants(false).withUnseatedAt(0L));
-        if (guard.getVehicle() != null && Mounts.ridesOwnMount(guard)) guard.stopRiding();
+        DutyState.of(guard).setMountTarget(null);
+        leaveMount(guard);
         return Result.OK;
     }
 

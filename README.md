@@ -179,6 +179,7 @@ Craft the scroll shapeless from 2 paper, 1 string and 1 ink sac. Choose a territ
 | K | Rename the area, post or route you aim at (the key can be changed) |
 | Right-click a guard | Select it: it glows, and its home and roam circle show |
 | Right-click a post, route point or area | Send the selected guard there (a post takes one guard) |
+| Right-click a horse | Make the selected guard mount it (the horse must be tamed and saddled) |
 | Sneak + right-click a block | Move the selected guard's home (the duty stays) |
 | Sneak + scroll, Esc, or a click into the air | Leave guard mode (back to drawing) |
 | Sneak + right-click a guard | Open its guard screen (also with an empty hand; a plain right-click opens it too, except with the scroll in hand, which selects the guard) |

@@ -104,11 +104,13 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue WEIGHT_BARRACKS;
     public static final ModConfigSpec.IntValue WEIGHT_GUARD_TOWER;
     public static final ModConfigSpec.IntValue WEIGHT_ARMOURY;
+    public static final ModConfigSpec.IntValue WEIGHT_STABLE;
 
     // Guards placed by world generation
     public static final ModConfigSpec.IntValue VILLAGE_GUARDS;
     public static final ModConfigSpec.BooleanValue MOUNTED_GUARDS_IN_VILLAGES;
     public static final ModConfigSpec.IntValue MOUNTED_GUARDS_PER_VILLAGE;
+    public static final ModConfigSpec.BooleanValue STABLE_GUARD_MOUNTED;
     public static final ModConfigSpec.IntValue MOUNTED_SPAWN_SEARCH_RADIUS;
     public static final ModConfigSpec.IntValue MOUNT_SEARCH_RADIUS;
     public static final ModConfigSpec.IntValue MOUNT_WALK_TIMEOUT_TICKS;
@@ -291,7 +293,7 @@ public final class GarrisonConfig {
 
         enter(b, "villageBuildings", "Garrison buildings in new villages (plains, desert, savanna, taiga, snowy; not zombie villages).",
                 "They stand on their own garrison streets, in addition to the normal houses, and never take a house slot.",
-                "A village gets at most one barracks, one guard tower and one armoury.",
+                "A village gets at most three of them: one barracks, one guard tower, one armoury and, in plains villages, one stable.",
                 "Read when a world or server starts; only newly generated villages are affected.");
         COUNT_0 = key(b, "count0").worldRestart().comment("Chance that a village gets no garrison building, as a weight against count1 to count3 (the defaults add",
                 "up to 100, so they read as percentages). A village can only get as many buildings as it has room for,",
@@ -299,7 +301,7 @@ public final class GarrisonConfig {
                 .defineInRange("count0", 30, 0, 1000);
         COUNT_1 = key(b, "count1").worldRestart().comment("Relative chance of exactly one garrison building.").defineInRange("count1", 55, 0, 1000);
         COUNT_2 = key(b, "count2").worldRestart().comment("Relative chance of exactly two garrison buildings.").defineInRange("count2", 13, 0, 1000);
-        COUNT_3 = key(b, "count3").worldRestart().comment("Relative chance of all three garrison buildings.").defineInRange("count3", 2, 0, 1000);
+        COUNT_3 = key(b, "count3").worldRestart().comment("Relative chance of three garrison buildings.").defineInRange("count3", 2, 0, 1000);
         GARRISON_STREET_WEIGHT = key(b, "garrisonStreetWeight").worldRestart().comment("Weight of each garrison street in the village street pool of a style.",
                         "Vanilla streets weigh 3 or 4 each. 0 removes the garrison streets, and with them every garrison building.")
                 .defineInRange("garrisonStreetWeight", 4, 0, 50);
@@ -311,6 +313,8 @@ public final class GarrisonConfig {
                 "0 removes it. A garrison street is only added while its village still has a type and a count slot free.", 2);
         WEIGHT_GUARD_TOWER = weight(b, "guardTower", "Weight of the guard tower in the garrison pool. 0 removes it.", null, 1);
         WEIGHT_ARMOURY = weight(b, "armoury", "Weight of the armoury in the garrison pool. 0 removes it.", null, 1);
+        WEIGHT_STABLE = weight(b, "stable", "Weight of the stable in the garrison pool of plains villages (only plains has one). 0 removes it.",
+                "It is too big for about half of the lots, so with the default about 20% of the garrison streets there get one.", 3);
         b.pop();
 
         enter(b, "worldgenGuards", "Guards placed by world generation (only newly generated villages are affected).");
@@ -325,6 +329,9 @@ public final class GarrisonConfig {
                 .define("mountedGuardsInVillages", true);
         MOUNTED_GUARDS_PER_VILLAGE = key(b, "mountedGuardsPerVillage").comment("Mounted guards per village (one per horse pen, up to this number).")
                 .defineInRange("mountedGuardsPerVillage", 1, 0, 16);
+        STABLE_GUARD_MOUNTED = key(b, "stableGuardMounted").comment("The guard of a village stable rides a horse. If false, a normal guard on foot stands there instead.",
+                "Independent of mountedGuardsInVillages, which is only about horse pens.")
+                .define("stableGuardMounted", true);
         MOUNTED_SPAWN_SEARCH_RADIUS = key(b, "mountedSpawnSearchRadius").comment("Blocks searched around the pen for a spawn spot.")
                 .defineInRange("mountedSpawnSearchRadius", 8, 1, 32);
         MOUNT_SEARCH_RADIUS = key(b, "mountSearchRadius").comment("What counts as nearby for the Mount order, in blocks.")

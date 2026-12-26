@@ -555,7 +555,7 @@ public final class OrdersClient implements ClientListener {
     /**
      * A use-key click while an orders scroll is held. Returns true when it was ours (the caller cancels the vanilla
      * action). Entities are left alone: a click on a guard selects it ({@link GuardPick#onGuardClicked}) or opens its orders.
-     * With a guard selected the click is an order for it. Sneak + click at the air (no block in reach)
+     * With a guard selected the click is an order for it, on a horse too. Sneak + click at the air (no block in reach)
      * with nothing pending selects or deselects the holder's camp (M4-S3).
      */
     public boolean onUse(float partial) {
@@ -563,6 +563,7 @@ public final class OrdersClient implements ClientListener {
         Held held = held();
         if (mc.player == null || held == null) return false;
         if (guards.usedUp()) return true;
+        if (guards.onHorse()) return true;
         if (mc.hitResult != null && mc.hitResult.getType() == HitResult.Type.ENTITY) return false;
         if (guards.onFarGuard()) return true;
         if (guards.focus() != null) return guards.onUse(partial);

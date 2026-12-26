@@ -12,6 +12,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 import tallestegg.guardvillagers.common.entities.Guard;
@@ -24,7 +25,23 @@ public final class HorseChoice {
     private HorseChoice() {}
 
     /** Why a horse cannot be mounted; {@code null} in a {@link Candidate} means it can. */
-    public enum Exclusion { NOT_HORSE, DEAD, BABY, NOT_TAME, NOT_SADDLED, RIDDEN, LEASHED, NOT_USABLE, TAKEN }
+    public enum Exclusion { NOT_HORSE, DEAD, BABY, NOT_TAME, NOT_SADDLED, RIDDEN, LEASHED, NOT_USABLE, TAKEN;
+
+        /** The refusal key of {@code message.guardvillagersgarrison.order.<key>} for a horse the player picked. */
+        public String refusal() {
+            return switch (this) {
+                case NOT_HORSE -> "horse_wrong_kind";
+                case DEAD -> "horse_gone";
+                case BABY -> "horse_baby";
+                case NOT_TAME -> "horse_not_tame";
+                case NOT_SADDLED -> "horse_not_saddled";
+                case RIDDEN -> "horse_ridden";
+                case LEASHED -> "horse_leashed";
+                case NOT_USABLE -> "horse_not_yours";
+                case TAKEN -> "horse_taken";
+            };
+        }
+    }
 
     /** One horse near the guard, as plain values. {@code exclusion} is null for an eligible horse. */
     public record Candidate(UUID horse, double distance, boolean linkedToThisGuard, @Nullable Exclusion exclusion) {
@@ -72,17 +89,27 @@ public final class HorseChoice {
 
     /** The first reason this horse cannot be mounted by {@code guard} for {@code player}, or null. */
     public static @Nullable Exclusion exclusion(Guard guard, AbstractHorse horse, @Nullable ServerPlayer player) {
+        Exclusion visible = visibleExclusion(guard, horse, player);
+        if (visible != null) return visible;
+        if (player != null && !usableBy(horse, player)) return Exclusion.NOT_USABLE;
+        if (takenByOther(guard, horse)) return Exclusion.TAKEN;
+        return null;
+    }
+
+    /**
+     * The part of {@link #exclusion} that a client can also see; the owner and other guards' horses are known to the server
+     * only. {@code guard} is null when the client does not have it loaded.
+     */
+    public static @Nullable Exclusion visibleExclusion(@Nullable Guard guard, AbstractHorse horse, @Nullable Player player) {
         if (horse.getType() != EntityTypes.HORSE) return Exclusion.NOT_HORSE;
         if (!horse.isAlive()) return Exclusion.DEAD;
         if (horse.isBaby()) return Exclusion.BABY;
         if (!horse.isTamed()) return Exclusion.NOT_TAME;
         if (!horse.isSaddled()) return Exclusion.NOT_SADDLED;
         var rider = horse.getPassengers();
-        if (!rider.isEmpty() && !rider.contains(guard)) return Exclusion.RIDDEN;
+        if (!rider.isEmpty() && (guard == null || !rider.contains(guard))) return Exclusion.RIDDEN;
         var holder = horse.getLeashHolder();
         if (holder != null && (player == null || holder != player)) return Exclusion.LEASHED;
-        if (player != null && !usableBy(horse, player)) return Exclusion.NOT_USABLE;
-        if (takenByOther(guard, horse)) return Exclusion.TAKEN;
         return null;
     }
 

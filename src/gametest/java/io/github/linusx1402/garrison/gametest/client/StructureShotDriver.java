@@ -37,11 +37,14 @@ public final class StructureShotDriver {
     private static final String WORLD = "structureshots";
     private static final int Y = 200;
 
-    private record Piece(String type, int sx, int sy, int sz) {}
+    private static final List<String> BIOMES = List.of("plains", "desert", "savanna", "taiga", "snowy");
+
+    /** A building type, its template size and the biomes that have it. */
+    private record Piece(String type, int sx, int sy, int sz, List<String> biomes) {}
 
     private static final List<Piece> PIECES = List.of(
-            new Piece("barracks", 10, 9, 13), new Piece("guard_tower", 9, 19, 9), new Piece("armoury", 11, 10, 10));
-    private static final List<String> BIOMES = List.of("plains", "desert", "savanna", "taiga", "snowy");
+            new Piece("barracks", 10, 9, 13, BIOMES), new Piece("guard_tower", 9, 19, 9, BIOMES),
+            new Piece("armoury", 11, 10, 10, BIOMES), new Piece("stable", 14, 13, 13, List.of("plains")));
     private static final List<String> GROUND = List.of("grass_block", "sandstone", "grass_block", "podzol", "snow_block");
 
     private static final Deque<Step> steps = new ArrayDeque<>();
@@ -137,6 +140,7 @@ public final class StructureShotDriver {
             for (int t = 0; t < PIECES.size(); t++) {
                 String biome = BIOMES.get(b);
                 Piece piece = PIECES.get(t);
+                if (!piece.biomes.contains(biome)) continue;
                 int x = 0, z = 0;
                 double cx = x + piece.sx / 2.0, cz = z + piece.sz / 2.0, cy = Y + piece.sy * 0.4;
                 double d = Math.max(piece.sx, piece.sy) * 1.05 + 3;
@@ -157,6 +161,7 @@ public final class StructureShotDriver {
                 add("grabbed " + name, 10, () -> {});
                 cmd(mc, "fill " + (x - 6) + " " + (Y - 1) + " " + (z - 6) + " " + (x + piece.sx + 5) + " " + (Y + piece.sy) + " " + (z + piece.sz + 5) + " air", 5);
                 cmd(mc, "kill @e[type=item]", 5);
+                if (piece.type.equals("stable")) cmd(mc, "kill @e[type=cushion]", 5);
             }
         }
     }

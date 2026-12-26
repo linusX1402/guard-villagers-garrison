@@ -1,6 +1,7 @@
 package io.github.linusx1402.garrison;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.electronwill.nightconfig.core.UnmodifiableConfig;
@@ -67,6 +68,10 @@ class GarrisonConfigTest {
         assertEquals(2, GarrisonConfig.WEIGHT_BARRACKS.getDefault());
         assertEquals(1, GarrisonConfig.WEIGHT_GUARD_TOWER.getDefault());
         assertEquals(1, GarrisonConfig.WEIGHT_ARMOURY.getDefault());
+        assertEquals(3, GarrisonConfig.WEIGHT_STABLE.getDefault());
+        ModConfigSpec.ValueSpec stable = GarrisonConfig.SPEC.getSpec().get(List.of("villageBuildings", "stable"));
+        assertTrue(stable.test(0) && stable.test(50));
+        assertFalse(stable.test(-1) || stable.test(51));
     }
 
     @Test
@@ -120,6 +125,7 @@ class GarrisonConfigTest {
     @Test
     void mountedDefaultsMatchSpec() {
         assertEquals(true, GarrisonConfig.MOUNTED_GUARDS_IN_VILLAGES.getDefault());
+        assertEquals(true, GarrisonConfig.STABLE_GUARD_MOUNTED.getDefault());
         assertEquals(1, GarrisonConfig.MOUNTED_GUARDS_PER_VILLAGE.getDefault());
         assertEquals(8, GarrisonConfig.MOUNTED_SPAWN_SEARCH_RADIUS.getDefault());
         assertEquals(16, GarrisonConfig.MOUNT_SEARCH_RADIUS.getDefault());

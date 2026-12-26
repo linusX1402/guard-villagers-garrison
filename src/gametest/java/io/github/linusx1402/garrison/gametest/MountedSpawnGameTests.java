@@ -11,6 +11,7 @@ import io.github.linusx1402.garrison.rules.MountedSpawnSpot;
 import io.github.linusx1402.garrison.worldgen.GuardSpawns;
 import io.github.linusx1402.garrison.worldgen.HorsePens;
 import io.github.linusx1402.garrison.worldgen.HorsePens.PieceRef;
+import io.github.linusx1402.garrison.worldgen.StableSpawns;
 import io.github.linusx1402.garrison.worldgen.VillageMountedGuards;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -18,7 +19,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.LongFunction;
 import java.util.function.Predicate;
+import java.util.stream.LongStream;
+import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
@@ -75,6 +79,7 @@ public final class MountedSpawnGameTests {
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         GameTestArena.register(event, "mounted_spawn_village", 200, VILLAGES, MountedSpawnGameTests::village);
         GameTestArena.register(event, "mounted_spawn_village_without_horses", 200, MountedSpawnGameTests::withoutHorses);
+        GameTestArena.register(event, "mounted_spawn_beside_stable", 200, MountedSpawnGameTests::besideStable);
         GameTestArena.register(event, "mounted_spawn_zombie_village", 200, 2, MountedSpawnGameTests::zombie);
         GameTestArena.register(event, "mounted_spawn_disabled", 200, VILLAGES, MountedSpawnGameTests::disabled);
         GameTestArena.register(event, "mounted_spawn_survives_worldgen_save", 300, MountedSpawnGameTests::survivesSave);
@@ -91,8 +96,8 @@ public final class MountedSpawnGameTests {
         for (GameTestArena a : arenas) {
             StructureStart start = find(a, refs -> !HorsePens.zombieVillage(refs) && hasOwner(refs));
             place(a, start);
-            int count = mounted(a, start.getBoundingBox()).size();
-            first.check(count <= 1, "more than one mounted guard in a village: " + count);
+            int count = penGuards(a, start).size();
+            first.check(count <= 1, "more than one pen guard in a village: " + count);
             if (count == 0) continue;
             hits++;
             if (hit == null) {
@@ -105,7 +110,7 @@ public final class MountedSpawnGameTests {
 
         List<PieceRef> refs = HorsePens.refs(hitStart.getPieces());
         BoundingBox pen = HorsePens.pens(refs, 1).get(0);
-        Guard guard = mounted(hit, hitStart.getBoundingBox()).get(0);
+        Guard guard = penGuards(hit, hitStart).get(0);
         Horse horse = checkGuard(hit, guard);
         // the horse stands on a block corner and covers the two columns on either side of it
         int x = Mth.floor(horse.getX()) - 1;
@@ -131,7 +136,20 @@ public final class MountedSpawnGameTests {
     private static void withoutHorses(GameTestArena a) {
         StructureStart start = find(a, refs -> !HorsePens.zombieVillage(refs) && HorsePens.pens(refs, 1).isEmpty());
         place(a, start);
-        a.check(mounted(a, start.getBoundingBox()).isEmpty(), "a village without a horse piece got a mounted guard");
+        a.check(penGuards(a, start).isEmpty(), "a village without a horse piece got a mounted guard");
+        a.succeed();
+    }
+
+    /** A stable brings its own mounted guard, on top of the guards at the pens. */
+    private static void besideStable(GameTestArena a) {
+        StructureStart start = find(a, refs -> !HorsePens.zombieVillage(refs) && hasOwner(refs) && !stableCells(refs).isEmpty());
+        place(a, start);
+        int cells = stableCells(HorsePens.refs(start.getPieces())).size();
+        int all = mounted(a, start.getBoundingBox()).size();
+        int pen = penGuards(a, start).size();
+        a.check(cells == 1, "a village with " + cells + " stable guards");
+        a.check(all - pen == 1, "stable guards: " + (all - pen));
+        a.check(pen <= 1, "more than one pen guard next to a stable: " + pen);
         a.succeed();
     }
 
@@ -167,14 +185,14 @@ public final class MountedSpawnGameTests {
             try {
                 GarrisonConfig.MOUNTED_GUARDS_IN_VILLAGES.set(false);
                 place(a, start);
-                a.check(mounted(a, start.getBoundingBox()).isEmpty(), "mounted guard although switched off");
+                a.check(penGuards(a, start).isEmpty(), "mounted guard although switched off");
                 GarrisonConfig.MOUNTED_GUARDS_IN_VILLAGES.set(true);
                 place(a, start);
             } finally {
                 GarrisonConfig.MOUNTED_GUARDS_IN_VILLAGES.set(before);
             }
-            int count = mounted(a, start.getBoundingBox()).size();
-            a.check(count <= 1, "more than one mounted guard in a village: " + count);
+            int count = penGuards(a, start).size();
+            a.check(count <= 1, "more than one pen guard in a village: " + count);
             if (count == 1) {
                 arenas.forEach(GameTestArena::cleanUp);
                 a.helper.succeed();
@@ -308,6 +326,17 @@ public final class MountedSpawnGameTests {
                 guard -> guard.getData(ModAttachments.MOUNT).horse().isPresent());
     }
 
+    /** The mounted guards of a just placed village without those of its stable: they stand on the stable's spawn pieces. */
+    private static List<Guard> penGuards(GameTestArena a, StructureStart start) {
+        List<BoundingBox> stable = stableCells(HorsePens.refs(start.getPieces()));
+        return mounted(a, start.getBoundingBox()).stream()
+                .filter(guard -> stable.stream().noneMatch(cell -> cell.isInside(guard.getVehicle().blockPosition()))).toList();
+    }
+
+    private static List<BoundingBox> stableCells(List<PieceRef> refs) {
+        return refs.stream().filter(ref -> StableSpawns.MOUNTED_GUARD.toString().equals(ref.templateId())).map(PieceRef::box).toList();
+    }
+
     private static boolean hasOwner(List<PieceRef> refs) {
         List<BoundingBox> pens = HorsePens.pens(refs, 1);
         return !pens.isEmpty() && MountedSpawnSpot.ownerChunk(pens.get(0), HorsePens.openGround(refs),
@@ -347,7 +376,7 @@ public final class MountedSpawnGameTests {
                 e -> !(e instanceof Player)));
     }
 
-    /** A plains village start in the middle of the arena that satisfies {@code wanted}; only the seed varies. */
+    /** A plains village start in or next to the middle chunk of the arena that satisfies {@code wanted}. */
     private static StructureStart find(GameTestArena a, Predicate<List<PieceRef>> wanted) {
         StructureStart start = search(a, wanted);
         a.check(start != null, "no matching village start in " + SEEDS + " seeds");
@@ -355,18 +384,23 @@ public final class MountedSpawnGameTests {
     }
 
     private static StructureStart search(GameTestArena a, Predicate<List<PieceRef>> wanted) {
+        ChunkPos middle = new ChunkPos(a.centre.getX() >> 4, a.centre.getZ() >> 4);
+        return plainsVillages(a, SEEDS, seed -> new ChunkPos(middle.x() + (int) (seed % 3) - 1, middle.z() + (int) (seed / 3 % 3) - 1)).filter(start -> wanted.test(HorsePens.refs(start.getPieces()))).findFirst().orElse(null);
+    }
+
+    /**
+     * The plains village starts of the first {@code seeds} seeds, generated one by one, not placed. The number of garrison
+     * buildings hangs on the position of a village, not on the seed (30% of all positions get none), so {@code chunkOf} has
+     * to vary the chunk as well.
+     */
+    static Stream<StructureStart> plainsVillages(GameTestArena a, int seeds, LongFunction<ChunkPos> chunkOf) {
         var access = a.level.registryAccess();
         ChunkGenerator generator = a.level.getChunkSource().getGenerator();
         RandomState randomState = a.level.getChunkSource().randomState();
         var sampler = randomState.createClimateSampler(SamplerContext.builder().build());
         Holder<Structure> village = access.lookupOrThrow(Registries.STRUCTURE).getOrThrow(BuiltinStructures.VILLAGE_PLAINS);
-        ChunkPos chunk = new ChunkPos(a.centre.getX() >> 4, a.centre.getZ() >> 4);
-        for (long seed = 0; seed < SEEDS; seed++) {
-            StructureStart start = village.value().generate(village, a.level.dimension(), access, generator,
-                    generator.getBiomeSource(), sampler, randomState, a.level.getStructureTemplateManager(), seed, chunk, a.level,
-                    biome -> true);
-            if (start != null && !start.getPieces().isEmpty() && wanted.test(HorsePens.refs(start.getPieces()))) return start;
-        }
-        return null;
+        return LongStream.range(0, seeds).mapToObj(seed -> village.value().generate(village, a.level.dimension(), access, generator,
+                generator.getBiomeSource(), sampler, randomState, a.level.getStructureTemplateManager(), seed, chunkOf.apply(seed), a.level,
+                biome -> true)).filter(start -> start != null && !start.getPieces().isEmpty());
     }
 }

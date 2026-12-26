@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.mixin.worldgen;
 import com.mojang.datafixers.util.Either;
 import io.github.linusx1402.garrison.worldgen.ArmouryVillagers;
 import io.github.linusx1402.garrison.worldgen.GuardSpawns;
+import io.github.linusx1402.garrison.worldgen.StableSpawns;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
@@ -26,7 +27,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * Why: guards are spawned while a village piece is placed, once per chunk the piece touches (vanilla places a piece
  * chunk by chunk with {@code chunkBB} as the write box). Vanilla's own data marker hook ({@code handleDataMarker}) never
  * fires for template pieces in 26.4, because the structure block ignore processor drops the markers before they are
- * handed over, so the markers are read here as well. {@code LegacySinglePoolElement} inherits this method.
+ * handed over, so the markers are read here as well. The one-block spawn pieces of the village stable have no marker at
+ * all: {@link StableSpawns} picks them by template id. {@code LegacySinglePoolElement} inherits this method.
  */
 @Mixin(SinglePoolElement.class)
 public abstract class SinglePoolElementMixin {
@@ -43,5 +45,6 @@ public abstract class SinglePoolElementMixin {
         if (id == null) return;
         GuardSpawns.afterPlace((SinglePoolElement) (Object) this, id, templates, level, position, rotation, chunkBB);
         ArmouryVillagers.afterPlace((SinglePoolElement) (Object) this, id, templates, level, position, rotation, chunkBB);
+        StableSpawns.afterPlace((SinglePoolElement) (Object) this, id, templates, level, position, rotation, chunkBB);
     }
 }

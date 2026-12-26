@@ -92,4 +92,21 @@ class HorsePensTest {
         assertEquals(HorsePens.pens(pieces, 1), HorsePens.pens(pieces, 1));
         assertEquals(HorsePens.penFor(pieces, box(0, 0, 3, 3)), HorsePens.penFor(pieces, box(0, 0, 3, 3)));
     }
+
+    @Test
+    void stableSpawnPiecesAreNoHorsePieces() {
+        String mod = "guardvillagersgarrison:village/common/";
+        for (String name : List.of("spawn/horse", "spawn/mounted_guard", "horses", "horses_fallback", "mounted_guards",
+                "mounted_guards_fallback")) {
+            assertFalse(HorsePens.isHorsePiece(mod + name), name);
+        }
+    }
+
+    @Test
+    void stableAloneGivesNoVillageMountedGuard() {
+        List<PieceRef> pieces = List.of(new PieceRef("guardvillagersgarrison:village/plains/stable", box(0, 0, 9, 9)),
+                new PieceRef("guardvillagersgarrison:village/common/spawn/horse", box(2, 2, 2, 2)),
+                new PieceRef("guardvillagersgarrison:village/common/spawn/mounted_guard", box(4, 4, 4, 4)));
+        assertTrue(HorsePens.pens(pieces, 5).isEmpty());
+    }
 }

@@ -11,10 +11,13 @@
  *   barrels/village/barracks_loft_snowy.json                            snowy loft barrel: fish instead of crops
  *   village/tipped_arrows/<style>.json                                  tipped arrows per village style
  *   village/snowy_extras.json                                           ice balls and snowballs for the snowy style
+ *   barrels/village/plains/{stable,stable_loft}.json                    barrels of the plains stable (no wrappers)
+ *   pots/village/decorated_pot.json                                     decorated pots of every building
  *   chests/village/<style>/<type>.json                                  wrappers: base table + arrows (+ snowy extras)
  *   barrels/village/<style>/<kind>.json                                 wrappers, same
  *
- * The chest base tables chests/village/{barracks,guard_tower,armoury}.json are written by hand and not touched here.
+ * The chest base tables chests/village/{barracks,guard_tower,armoury}.json and the stable chest table
+ * chests/village/plains/stable.json are written by hand and not touched here.
  * Shelf, chiseled bookshelf and armour stand tables are not generated here either.
  *
  * The chances at which the addons are appended live in ARROW_CHANCE and SNOWY_EXTRAS_CHANCE below. No table of this
@@ -46,6 +49,9 @@ public class GenLootTables {
     /** Percent chance that any container of a snowy building also gets the snowy extras. */
     static final int SNOWY_EXTRAS_CHANCE = 35;
 
+    /** Chance of one random garrison enchanted book, as an extra pool. Kinds not listed have none. */
+    static final Map<String, String> BOOK_CHANCE = Map.of("chests/barracks", "0.15", "chests/armoury", "0.25", "barrels/armoury", "0.1");
+
     public static void main(String[] args) throws IOException {
         int n = 0;
         // ---- base tables of the barrels
@@ -67,7 +73,8 @@ public class GenLootTables {
                 pool(uniform(1, 3),
                         item("iron_nugget", 8, 2, 6), item("coal", 6, 1, 4), item("flint", 4, 1, 3), item("stick", 4, 2, 6),
                         item("leather", 4, 1, 2), item("feather", 3, 1, 3), item("iron_ingot", 2, 1, 2),
-                        item("copper_ingot", 3, 1, 3), empty(4))));
+                        item("copper_ingot", 3, 1, 3), empty(4)),
+                bookPool(BOOK_CHANCE.get("barrels/armoury"))));
         n += 5;
 
         // ---- tipped arrows per style: vanilla shooters where they exist (Stray: slowness, Parched: weakness), else proposals
@@ -83,6 +90,14 @@ public class GenLootTables {
                 pool("1", item("ice_ball", 5, 1, 4), item("snowball", 3, 2, 8), item("ice", 1, 1, 2))));
         n++;
 
+        // ---- decorated pots of every building: 3% enchanted book, 5% splash potion, 5% emeralds, 42% clutter, 45% nothing
+        write("pots/village/decorated_pot", table(pool("1",
+                enchantedBook(12), splash("strength", 10), splash("swiftness", 10),
+                item("string", 21, 1, 3), item("wheat_seeds", 21, 1, 4), item("flint", 21, 1, 2), item("stick", 21, 1, 4),
+                item("feather", 21, 1, 3), item("bone", 21, 1, 2), item("clay_ball", 21, 1, 3), item("iron_nugget", 21, 1, 3),
+                item("emerald", 20, 1, 2), empty(180))));
+        n++;
+
         // ---- wrappers
         for (String style : STYLES) {
             for (Map.Entry<String, Integer> e : ARROW_CHANCE.entrySet()) {
@@ -96,10 +111,23 @@ public class GenLootTables {
                     pools.add(pool("1", ref(NS + ":village/tipped_arrows/" + style, e.getValue()), empty(100 - e.getValue())));
                 if (style.equals("snowy"))
                     pools.add(pool("1", ref(NS + ":village/snowy_extras", SNOWY_EXTRAS_CHANCE), empty(100 - SNOWY_EXTRAS_CHANCE)));
+                if (BOOK_CHANCE.containsKey(e.getKey())) pools.add(bookPool(BOOK_CHANCE.get(e.getKey())));
                 write((chest ? "chests/village/" : "barrels/village/") + style + "/" + kind, table(pools.toArray(String[]::new)));
                 n++;
             }
         }
+        // ---- plains stable: ground floor barrels (no food), loft barrels
+        write("barrels/village/plains/stable", table(
+                pool(uniform(1, 2),
+                        item("iron_nugget", 8, 2, 5), item("coal", 6, 1, 3), item("charcoal", 6, 1, 3), item("raw_iron", 4, 1, 2),
+                        item("flint", 3, 1, 2), item("stick", 3, 2, 4), item("iron_ingot", 2, 1, 1), item("iron_chain", 2, 1, 1),
+                        empty(6))));
+        write("barrels/village/plains/stable_loft", table(
+                pool("1",
+                        ref(NS + ":barrels/village/plains/barracks_loft", 1), ref(NS + ":barrels/village/plains/guard_tower", 1),
+                        ref(NS + ":barrels/village/plains/armoury", 1))));
+        n += 2;
+
         System.out.println("wrote " + n + " loot tables under " + ROOT);
     }
 
@@ -121,6 +149,22 @@ public class GenLootTables {
     static String pool(String rolls, String... entries) {
         return "    {\n      \"rolls\": " + rolls + ",\n      \"entries\": [\n        " + String.join(",\n        ", entries)
                 + "\n      ]\n    }";
+    }
+
+    /** A pool that holds one random garrison enchanted book, with the given chance. */
+    static String bookPool(String chance) {
+        return "    {\n      \"rolls\": 1,\n      \"condition\": { \"type\": \"minecraft:random_chance\", \"chance\": " + chance
+                + " },\n      \"entries\": [\n        " + enchantedBook(null) + "\n      ]\n    }";
+    }
+
+    static String enchantedBook(Integer weight) {
+        return "{ \"type\": \"minecraft:item\", \"name\": \"minecraft:book\"" + (weight == null ? "" : ", \"weight\": " + weight)
+                + ",\n          \"modifier\": { \"type\": \"minecraft:enchant_randomly\", \"options\": \"#" + NS + ":garrison\" } }";
+    }
+
+    static String splash(String potion, int weight) {
+        return "{ \"type\": \"minecraft:item\", \"name\": \"minecraft:splash_potion\", \"weight\": " + weight
+                + ",\n          \"modifier\": { \"type\": \"minecraft:set_potion\", \"id\": \"minecraft:" + potion + "\" } }";
     }
 
     static String uniform(int min, int max) {
