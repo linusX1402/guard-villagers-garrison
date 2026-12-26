@@ -57,7 +57,7 @@ public final class MountEvents {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     static void onBoard(EntityMountEvent event) {
         if (!event.isMounting() || event.getLevel().isClientSide() || event.isCanceled()
-                || !(event.getEntityBeingMounted() instanceof AbstractHorse mount) || !Camels.isCamel(mount)) return;
+                || !(event.getEntityBeingMounted() instanceof AbstractHorse mount)) return;
         Entity boarding = event.getEntityMounting();
         if (boarding instanceof Player || boarding instanceof Guard && mount.getFirstPassenger() instanceof Player) {
             Mounts.removeModifiers(mount);
