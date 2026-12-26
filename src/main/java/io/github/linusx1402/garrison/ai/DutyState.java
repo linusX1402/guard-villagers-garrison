@@ -86,6 +86,8 @@ public final class DutyState {
     private int holdTicks;
     /** The duty last written to the roster; another duty is written at once (catches writes that bypass GuardDuties). */
     private @Nullable GuardDuty rosterDuty;
+    /** Whether the last written roster entry says the guard rides its own mount. */
+    private boolean rosterMounted;
     /** The horse a Mount order sent the guard to; transient, never saved. Set by the order, cleared by {@link MountGoal}. */
     private MountGoal.@Nullable Target mountTarget;
 
@@ -133,8 +135,9 @@ public final class DutyState {
     }
 
     /** Called by {@link Rosters#update}: this duty is now on the roster. */
-    void rosterWritten(GuardDuty duty) {
+    void rosterWritten(GuardDuty duty, boolean mounted) {
         rosterDuty = duty;
+        rosterMounted = mounted;
     }
 
     /** A new order from a player (assign, home, stay, follow): the guard tries afresh. */
@@ -289,7 +292,8 @@ public final class DutyState {
         underway = follow == Follow.NONE && awaySpot == null && !checkDistance && walksToZone(duty);
         updateReturning(guard);
         GuardDuty current = guard.getData(ModAttachments.GUARD_DUTY);
-        if (!current.equals(rosterDuty) || due(guard, GarrisonConfig.ROSTER_UPDATE_TICKS.get())) Rosters.update(guard);
+        if (!current.equals(rosterDuty) || Mounts.ridesOwnMount(guard) != rosterMounted
+                || due(guard, GarrisonConfig.ROSTER_UPDATE_TICKS.get())) Rosters.update(guard);
     }
 
     /**

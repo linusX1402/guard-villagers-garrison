@@ -10,6 +10,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
+import org.jspecify.annotations.Nullable;
 import tallestegg.guardvillagers.common.entities.Guard;
 
 /** Reads the guard's {@link MountLink} and tells whether it sits on the horse it is linked to. */
@@ -27,6 +28,15 @@ public final class Mounts {
 
     public static MountLink link(Guard guard) {
         return guard.getData(ModAttachments.MOUNT);
+    }
+
+    /**
+     * The guard a click on {@code entity} means: the guard itself, or the one riding it when it is a horse whose first
+     * passenger is a guard; else null. Shared by the client's aim and the server's click handling.
+     */
+    public static @Nullable Guard guardBehind(@Nullable Entity entity) {
+        if (entity instanceof Guard guard) return guard;
+        return entity instanceof AbstractHorse horse && horse.getFirstPassenger() instanceof Guard rider ? rider : null;
     }
 
     /**

@@ -166,4 +166,59 @@ public record HelpContext(@Nullable RankProgress rank) {
     public String repairCooldownMinutes() {
         return LiveConfig.minutes(GarrisonConfig.GUARD_REPAIR_COOLDOWN_TICKS);
     }
+
+    /** Extra emeralds for recruiting a mounted guard. */
+    public String recruitMountedSurcharge() {
+        return LiveConfig.number(GarrisonConfig.RECRUIT_MOUNTED_SURCHARGE);
+    }
+
+    /** Blocks around a guard the Mount order looks for a horse. */
+    public String mountSearchRadius() {
+        return LiveConfig.number(GarrisonConfig.MOUNT_SEARCH_RADIUS);
+    }
+
+    /** Blocks within which an unseated guard remounts by itself. */
+    public String remountRadius() {
+        return LiveConfig.number(GarrisonConfig.REMOUNT_RADIUS);
+    }
+
+    /** Seconds an unseated guard has to remount. */
+    public String remountSeconds() {
+        return LiveConfig.seconds(GarrisonConfig.REMOUNT_TIMEOUT_TICKS);
+    }
+
+    /** How many times as long as on foot a horse path may be. */
+    public String detourFactor() {
+        return LiveConfig.number(GarrisonConfig.MOUNTED_DETOUR_FACTOR);
+    }
+
+    /** Extra blocks a horse path may take per leg. */
+    public String detourSlack() {
+        return LiveConfig.number(GarrisonConfig.MOUNTED_DETOUR_SLACK);
+    }
+
+    /** Distance at which a mounted guard starts following. */
+    public String mountedFollowStart() {
+        return LiveConfig.number(GarrisonConfig.MOUNTED_FOLLOW_START_DISTANCE);
+    }
+
+    /** Distance at which a mounted guard stops following. */
+    public String mountedFollowStop() {
+        return LiveConfig.number(GarrisonConfig.MOUNTED_FOLLOW_STOP_DISTANCE);
+    }
+
+    /** Distance above which a mounted follower speeds up. */
+    public String mountedCatchUp() {
+        return LiveConfig.number(GarrisonConfig.MOUNTED_CATCH_UP_DISTANCE);
+    }
+
+    /** Distance above which horse and rider are teleported. */
+    public String mountedTeleport() {
+        return LiveConfig.number(GarrisonConfig.MOUNTED_FOLLOW_TELEPORT_DISTANCE);
+    }
+
+    /** Weight of the stable among the garrison buildings. */
+    public String stableWeight() {
+        return LiveConfig.number(GarrisonConfig.WEIGHT_STABLE);
+    }
 }

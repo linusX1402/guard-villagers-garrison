@@ -7,6 +7,7 @@ import io.github.linusx1402.garrison.ai.MountGoal;
 import io.github.linusx1402.garrison.ai.Mounts;
 import io.github.linusx1402.garrison.ai.Seats;
 import io.github.linusx1402.garrison.ai.Rosters;
+import io.github.linusx1402.garrison.model.MountLink;
 import io.github.linusx1402.garrison.settlement.Memberships;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Coverage;
@@ -531,9 +532,12 @@ public final class GuardOrders {
      * settlement that has no origin to go to; anything else becomes a stray that keeps its origin. No refund.
      */
     private static void clearAll(Guard guard) {
-        // Before anything can dismount the guard: a release is never an unseat, nothing remounts.
+        // A release never dismounts: a guard on its own horse keeps it and still wants it, so an unseat later is
+        // remounted. A guard on foot stops wanting a mount (a pending remount or Mount order ends here).
         DutyState.of(guard).setMountTarget(null);
-        guard.setData(ModAttachments.MOUNT, Mounts.link(guard).withWants(false).withUnseatedAt(0L));
+        MountLink link = Mounts.link(guard);
+        if (!Mounts.ridesOwnMount(guard)) link = link.withWants(false);
+        guard.setData(ModAttachments.MOUNT, link.withUnseatedAt(0L));
         endFollowing(guard);
         GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
         Membership membership = before.membership();

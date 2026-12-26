@@ -80,14 +80,14 @@ import org.slf4j.Logger;
  */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.CLIENT)
 public final class UiShotDriver {
-    private static final Logger LOG = LogUtils.getLogger();
-    private static final String P = "[uishots] ";
+    static final Logger LOG = LogUtils.getLogger();
+    static final String P = "[uishots] ";
         private static final String LANG = "screen." + GarrisonMod.MOD_ID + ".";
     /** Window size (physical px), GUI scale: 320x240 and 426x240 GUI px. */
-    private static final int[][] SIZES = {{640, 480, 2}, {1280, 720, 3}};
+    static final int[][] SIZES = {{640, 480, 2}, {1280, 720, 3}};
 
-    private static int[][] defaultSizes = SIZES;
-    private static final Deque<Step> steps = new ArrayDeque<>();
+    static int[][] defaultSizes = SIZES;
+    static final Deque<Step> steps = new ArrayDeque<>();
     private static boolean started;
     private static boolean finished;
     private static int wait;
@@ -95,21 +95,21 @@ public final class UiShotDriver {
     private static int stuck;
     private static File flag;
     /** World to use: the second word of the flag file, default {@code uishots}. A scenario that needs a pristine world (no rank yet) names a new one. */
-    private static String world = "uishots";
+    static String world = "uishots";
     private static boolean structures;
-    private static BlockPos board = BlockPos.ZERO;
-    private static BlockPos base = BlockPos.ZERO;
+    static BlockPos board = BlockPos.ZERO;
+    static BlockPos base = BlockPos.ZERO;
 
     private UiShotDriver() {}
 
     /** One unit of work; {@code ready} is polled every tick (with a timeout) before {@code run} fires. */
     private record Step(String name, int delay, BooleanSupplier ready, Runnable run) {}
 
-    private static void add(String name, int delay, Runnable run) {
+    static void add(String name, int delay, Runnable run) {
         steps.add(new Step(name, delay, () -> true, run));
     }
 
-    private static void until(String name, BooleanSupplier ready, Runnable run) {
+    static void until(String name, BooleanSupplier ready, Runnable run) {
         steps.add(new Step(name, 0, ready, run));
     }
 
@@ -160,7 +160,10 @@ public final class UiShotDriver {
                 if (++stuck > 20 * 120) {
                     LOG.error(P + "TIMEOUT waiting for step '{}'", step.name);
                     dump(mc);
-                    finish(mc);
+                    if (keepGoing) {
+                        steps.poll();
+                        stuck = 0;
+                    } else finish(mc);
                 }
                 return;
             }
@@ -172,12 +175,15 @@ public final class UiShotDriver {
         } catch (Throwable t) {
             LOG.error(P + "FAILED in step '" + step.name + "'", t);
             dump(mc);
-            finish(mc);
+            if (!keepGoing) finish(mc);
         }
     }
 
+    /** A set that sets this logs a failed step and goes on with the next one, so one bad step does not lose the session. */
+    static boolean keepGoing;
+
     /** What the open screen offers, for finding out why a step could not find its widget. */
-    private static void dump(Minecraft mc) {
+    static void dump(Minecraft mc) {
         Screen screen = mc.gui.screen();
         if (screen == null) {
             LOG.info(P + "dump: no screen open");
@@ -201,10 +207,11 @@ public final class UiShotDriver {
 
     // ---- planning --------------------------------------------------------------------------------------------
 
-    private static void plan(Minecraft mc, String set) {
+    static void plan(Minecraft mc, String set) {
         structures = set.equals("m4") || set.equals("u1") || set.equals("u42");
         if (!set.equals("ownall")) enterWorld(mc);
         switch (set) {
+            case "mnt1" -> MountedShots.plan(mc);
             case "m1" -> planM1(mc);
             case "m2" -> planM2(mc);
             case "m2tail" -> planM2Tail(mc);
@@ -599,7 +606,7 @@ public final class UiShotDriver {
     private static final int[][] WORLD = {{1280, 720, 2}};
     /** The name prompt at the two standard sizes and at GUI scale 4. */
     private static final int[][] NAME_SIZES = {{640, 480, 2}, {1280, 720, 2}, {1920, 1080, 4}};
-    private static final Map<String, UUID> territoryIds = new java.util.concurrent.ConcurrentHashMap<>();
+    static final Map<String, UUID> territoryIds = new java.util.concurrent.ConcurrentHashMap<>();
     private static BlockPos barrier;
     private static volatile boolean measuring;
     private static long frameLast;
@@ -665,7 +672,7 @@ public final class UiShotDriver {
         });
     }
 
-    private static void sv(Minecraft mc, java.util.function.Consumer<ServerLevel> work) {
+    static void sv(Minecraft mc, java.util.function.Consumer<ServerLevel> work) {
         UUID id = mc.player.getUUID();
         onServer(mc, server -> work.accept(server.getPlayerList().getPlayer(id).level()));
     }
@@ -733,7 +740,7 @@ public final class UiShotDriver {
         });
     }
 
-    private static void aim(Minecraft mc, Vec3 at) {
+    static void aim(Minecraft mc, Vec3 at) {
         mc.player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, at);
     }
 
@@ -754,7 +761,7 @@ public final class UiShotDriver {
         if (sneak) add("sneak off", 6, () -> mc.options.keyShift.setDown(false));
     }
 
-    private static void click(Minecraft mc, int dx, int dz) {
+    static void click(Minecraft mc, int dx, int dz) {
         clickAt(mc, () -> gnd(dx, dz), 0.97, false, 25);
     }
 
@@ -779,7 +786,7 @@ public final class UiShotDriver {
         });
     }
 
-    private static void select(Minecraft mc, String name) {
+    static void select(Minecraft mc, String name) {
         add("to the board", 12, () -> command(mc, String.format(java.util.Locale.ROOT, "tp @s %.2f %d %.2f", base.getX() + 0.5, base.getY(), base.getZ() + 1.5)));
         add("select " + name, 10, () -> ClientPacketDistributor.sendToServer(
                 new BoardActionPayload(board, new BoardAction.SelectTerritory(territoryIds.get(name)))));
@@ -1422,7 +1429,7 @@ public final class UiShotDriver {
     }
 
     /** As {@link #clickRow}, but scrolls the list (mouse over its rows) until the row is visible. */
-    private static void clickRowScrolling(Minecraft mc, String name) {
+    static void clickRowScrolling(Minecraft mc, String name) {
         for (int i = 0; i < 20; i++) {
             Screen screen = mc.gui.screen();
             AbstractWidget any = null;
@@ -1535,7 +1542,7 @@ public final class UiShotDriver {
         }));
     }
 
-    private static void onServer(Minecraft mc, java.util.function.Consumer<net.minecraft.server.MinecraftServer> work) {
+    static void onServer(Minecraft mc, java.util.function.Consumer<net.minecraft.server.MinecraftServer> work) {
         var server = mc.getSingleplayerServer();
         server.execute(() -> {
             try {
@@ -1614,7 +1621,7 @@ public final class UiShotDriver {
         throw new IllegalStateException("the map never became visible");
     }
 
-    private static void scroll(Minecraft mc, int notches) {
+    static void scroll(Minecraft mc, int notches) {
         Screen screen = mc.gui.screen();
         for (int i = 0; i < notches; i++) {
             screen.mouseScrolled(screen.width / 2.0, screen.height / 2.0, 0, -1);
@@ -1945,7 +1952,7 @@ public final class UiShotDriver {
     }
 
     /** As {@link #clickDeep}, but nothing when the screen does not list the button (the mod's own root screen already is the gameplay page). */
-    private static void clickDeepIfListed(Minecraft mc, String key) {
+    static void clickDeepIfListed(Minecraft mc, String key) {
         String wanted = Component.translatable(key).getString();
         Screen screen = mc.gui.screen();
         if (findDeep(screen, wanted) != null || findDeep(screen, wanted + "...") != null) clickDeep(mc, key);
@@ -1969,7 +1976,7 @@ public final class UiShotDriver {
     }
 
     /** Moves the game's idea of the mouse to the top-left corner, over no widget, so no tooltip or hover state shows. */
-    private static void mouseAway(Minecraft mc) {
+    static void mouseAway(Minecraft mc) {
         try {
             for (String name : new String[] {"xpos", "ypos"}) {
                 var f = mc.mouseHandler.getClass().getDeclaredField(name);
@@ -1988,7 +1995,7 @@ public final class UiShotDriver {
     }
 
     /** Presses the "Edit..." button after the label of the config sub-section, scrolling the list one notch per call while the button is below the list. */
-    private static void scrollConfigSection(Minecraft mc, String key, boolean click) {
+    static void scrollConfigSection(Minecraft mc, String key, boolean click) {
         Screen screen = mc.gui.screen();
         String label = Component.translatable(key).getString() + "...";
         List<AbstractWidget> flat = new ArrayList<>();
@@ -2026,14 +2033,14 @@ public final class UiShotDriver {
         throw new IllegalStateException("no config section '" + label + "'");
     }
 
-    private static void flatten(net.minecraft.client.gui.components.events.ContainerEventHandler parent, List<AbstractWidget> out) {
+    static void flatten(net.minecraft.client.gui.components.events.ContainerEventHandler parent, List<AbstractWidget> out) {
         for (GuiEventListener child : parent.children()) {
             if (child instanceof AbstractWidget w) out.add(w);
             if (child instanceof net.minecraft.client.gui.components.events.ContainerEventHandler c) flatten(c, out);
         }
     }
 
-    private static AbstractWidget findDeep(net.minecraft.client.gui.components.events.ContainerEventHandler parent, String wanted) {
+    static AbstractWidget findDeep(net.minecraft.client.gui.components.events.ContainerEventHandler parent, String wanted) {
         for (GuiEventListener child : parent.children()) {
             if (child instanceof AbstractWidget w && w.getMessage().getString().equals(wanted)) return w;
             if (child instanceof net.minecraft.client.gui.components.events.ContainerEventHandler c) {
@@ -3358,12 +3365,12 @@ public final class UiShotDriver {
         add("close help screen", 10, () -> mc.gui.setScreen(null));
     }
 
-    private static void configScreen(Minecraft mc, String shot, String[] path) {
+    static void configScreen(Minecraft mc, String shot, String[] path) {
         configScreen(mc, shot, path, null);
     }
 
     /** {@code prep} runs at each size before the grab; the mouse is moved off every widget first (no tooltip in the shot). */
-    private static void configScreen(Minecraft mc, String shot, String[] path, Runnable prep) {
+    static void configScreen(Minecraft mc, String shot, String[] path, Runnable prep) {
         add("open config screen", 10, () -> {
             var container = net.neoforged.fml.ModList.get().getModContainerById(GarrisonMod.MOD_ID).orElseThrow();
             mc.gui.setScreen(garrisonConfigScreen(container));
@@ -3390,11 +3397,11 @@ public final class UiShotDriver {
 
     // ---- building blocks -------------------------------------------------------------------------------------
 
-    private static void cmd(Minecraft mc, String command, int delay) {
+    static void cmd(Minecraft mc, String command, int delay) {
         add("cmd " + command, delay, () -> command(mc, command));
     }
 
-    private static void command(Minecraft mc, String command) {
+    static void command(Minecraft mc, String command) {
         LOG.info(P + "/{}", command);
         mc.player.connection.sendCommand(command);
     }
@@ -3406,7 +3413,7 @@ public final class UiShotDriver {
     private static int useWait;
 
     /** Waits for the screen; when it has not opened after 3 s the board is used again (a use right after a teleport or setblock can be lost). */
-    private static void untilScreenRetrying(Minecraft mc, String name, String simpleName) {
+    static void untilScreenRetrying(Minecraft mc, String name, String simpleName) {
         add("reset retry " + name, 0, () -> useWait = 0);
         until(name, () -> {
             if (screenIs(mc, simpleName)) return true;
@@ -3424,7 +3431,7 @@ public final class UiShotDriver {
         }, () -> {});
     }
 
-    private static void openBoard(Minecraft mc) {
+    static void openBoard(Minecraft mc) {
         add("use board", 0, () -> {
             Vec3 at = Vec3.atCenterOf(board);
             mc.player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, at);
@@ -3434,37 +3441,37 @@ public final class UiShotDriver {
         untilScreenRetrying(mc, "board screen", "BoardScreen");
     }
 
-    private static boolean screenIs(Minecraft mc, String simpleName) {
+    static boolean screenIs(Minecraft mc, String simpleName) {
         Screen s = mc.gui.screen();
         return s != null && s.getClass().getSimpleName().equals(simpleName);
     }
 
     /** Sets each size, waits for the layout, grabs {@code <name>-<w>x<h>-s<scale>.png}. */
-    private static void shoot(Minecraft mc, String name) {
+    static void shoot(Minecraft mc, String name) {
         shoot(mc, name, null);
     }
 
     /** As {@link #shoot(Minecraft, String)}; {@code prep} runs after the layout of each size, before the grab. */
-    private static void shoot(Minecraft mc, String name, Runnable prep) {
+    static void shoot(Minecraft mc, String name, Runnable prep) {
         shoot(mc, name, prep, 10);
     }
 
-    private static void shoot(Minecraft mc, String name, Runnable prep, int prepWait) {
+    static void shoot(Minecraft mc, String name, Runnable prep, int prepWait) {
         shoot(mc, name, prep, prepWait, defaultSizes);
     }
 
     /** As above, for the given sizes ({window width, window height, GUI scale}). */
-    private static void shoot(Minecraft mc, String name, Runnable prep, int prepWait, int[][] sizes) {
+    static void shoot(Minecraft mc, String name, Runnable prep, int prepWait, int[][] sizes) {
         shoot(mc, name, prep, prepWait, sizes, null);
     }
 
     /** As above; {@code after} runs one frame-wait after {@code prep} (for what needs the layout that prep caused to be drawn). */
-    private static void shoot(Minecraft mc, String name, Runnable prep, int prepWait, int[][] sizes, Runnable after) {
+    static void shoot(Minecraft mc, String name, Runnable prep, int prepWait, int[][] sizes, Runnable after) {
         shoot(mc, name, prep, prepWait, sizes, after, null);
     }
 
     /** As above; {@code after2} runs another wait later (a hover that needs the zoom of {@code after} drawn first). */
-    private static void shoot(Minecraft mc, String name, Runnable prep, int prepWait, int[][] sizes, Runnable after, Runnable after2) {
+    static void shoot(Minecraft mc, String name, Runnable prep, int prepWait, int[][] sizes, Runnable after, Runnable after2) {
         for (int[] size : sizes) {
             int w = size[0], h = size[1], scale = size[2];
             add("size " + w + "x" + h, 0, () -> {
@@ -3499,7 +3506,7 @@ public final class UiShotDriver {
         }
     }
 
-    private static List<AbstractWidget> widgets(Screen screen) {
+    static List<AbstractWidget> widgets(Screen screen) {
         List<AbstractWidget> out = new ArrayList<>();
         for (GuiEventListener child : screen.children()) if (child instanceof AbstractWidget w) out.add(w);
         return out;
@@ -3513,7 +3520,7 @@ public final class UiShotDriver {
     }
 
     /** Clicks the widget whose message is the translation of {@code key}; scrolls the content first if it is hidden. */
-    private static void click(Minecraft mc, String key) {
+    static void click(Minecraft mc, String key) {
         Screen screen = mc.gui.screen();
         String wanted = Component.translatable(key).getString();
         AbstractWidget target = find(screen, wanted);
@@ -3534,12 +3541,12 @@ public final class UiShotDriver {
     }
 
     /** As {@link #click}, but does nothing when the widget is absent (a state that survives the next size). */
-    private static void clickIfPresent(Minecraft mc, String key) {
+    static void clickIfPresent(Minecraft mc, String key) {
         if (find(mc.gui.screen(), Component.translatable(key).getString()) != null) click(mc, key);
     }
 
     /** Clicks the first row button of the page's list, if the page has one. */
-    private static void clickList(Minecraft mc) {
+    static void clickList(Minecraft mc) {
         Screen screen = mc.gui.screen();
         for (AbstractWidget w : widgets(screen)) {
             if (w.getClass().getSimpleName().equals("RowButton") && w.isVisible()) {
@@ -3551,19 +3558,19 @@ public final class UiShotDriver {
         LOG.info(P + "page has no list row to select");
     }
 
-    private static boolean hasRow(Minecraft mc) {
+    static boolean hasRow(Minecraft mc) {
         Screen screen = mc.gui.screen();
         if (screen == null) return false;
         for (AbstractWidget w : widgets(screen)) if (w.getClass().getSimpleName().equals("RowButton") && w.isVisible()) return true;
         return false;
     }
 
-    private static boolean present(Minecraft mc, String key) {
+    static boolean present(Minecraft mc, String key) {
         Screen screen = mc.gui.screen();
         return screen != null && find(screen, Component.translatable(key).getString()) != null;
     }
 
-    private static void press(Screen screen, double x, double y) {
+    static void press(Screen screen, double x, double y) {
         MouseButtonEvent ev = new MouseButtonEvent(x, y, new MouseButtonInfo(1, 0));
         screen.mouseClicked(ev, false);
         screen.mouseReleased(ev);

@@ -92,6 +92,15 @@ public final class RecruitRules {
     }
 
     /**
+     * A guard recruited while riding its own mount costs {@code surcharge} on top: it keeps the horse. A free
+     * recruit (creative) stays free; never overflows, a negative surcharge counts 0.
+     */
+    public static int withMountSurcharge(int cost, boolean mounted, int surcharge) {
+        if (!mounted || cost <= 0) return cost;
+        return (int) Math.min(Integer.MAX_VALUE, (long) cost + Math.max(0, surcharge));
+    }
+
+    /**
      * The first failing check, else {@link Reason#OK}: not recruitable, too little reputation (village guards only; a
      * stray needs none), no free personal slot (also refused while over the cap), too few emeralds. A creative player
      * pays nothing, so the emerald check is skipped; every other check applies.

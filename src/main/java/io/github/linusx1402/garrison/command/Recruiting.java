@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.ai.DutyState;
 import io.github.linusx1402.garrison.ai.GuardDuties;
+import io.github.linusx1402.garrison.ai.Mounts;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardKind;
@@ -81,6 +82,7 @@ public final class Recruiting {
                 GarrisonConfig.RECRUIT_COST_STEP.get(), GarrisonConfig.STRAY_RECRUIT_COST.get());
         if (cost > 0) cost = RecruitRules.costWithGear(cost, RecruitGear.pieces(guard), GarrisonConfig.RECRUIT_GEAR_ARMOUR_PERCENT.get(),
                 GarrisonConfig.RECRUIT_GEAR_WEAPON_PERCENT.get(), GarrisonConfig.RECRUIT_GEAR_OFFHAND_PERCENT.get());
+        cost = RecruitRules.withMountSurcharge(cost, Mounts.ridesOwnMount(guard), GarrisonConfig.RECRUIT_MOUNTED_SURCHARGE.get());
         int emeralds = emeralds(player);
         double reputation = data.standing(player.getUUID()).reputation();
         // A stray needs no reputation: the card carries 0 so nothing reads as a reputation requirement.
