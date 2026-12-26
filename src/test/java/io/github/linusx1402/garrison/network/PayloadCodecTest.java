@@ -258,7 +258,7 @@ class PayloadCodecTest {
     void recruitOfferRoundTrip() {
         assertEquals(GuardStatus.RecruitOffer.NONE, new GuardStatus(false, GuardKind.VILLAGE, 3).recruit(), "old constructors have no offer");
         for (var reason : io.github.linusx1402.garrison.rules.RecruitRules.Reason.values()) {
-            GuardStatus.RecruitOffer offer = new GuardStatus.RecruitOffer(reason, 12, 7, -40, 150, 8);
+            GuardStatus.RecruitOffer offer = new GuardStatus.RecruitOffer(reason, 12, 7, -40, 150, 8, reason.ordinal() % 2 == 0);
             GuardStatus status = new GuardStatus(true, GuardKind.VILLAGE, 0b000110, offer);
             GuardStatus back = roundTrip(GuardStatus.STREAM_CODEC, status);
             assertEquals(status, back);

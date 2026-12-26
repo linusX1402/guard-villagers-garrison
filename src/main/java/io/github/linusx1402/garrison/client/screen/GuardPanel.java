@@ -654,9 +654,9 @@ final class GuardPanel {
     static Component recruitText(GuardStatus.RecruitOffer offer) {
         return switch (offer.reason()) {
             case NO_REPUTATION -> Component.translatable(K + "recruit.no_reputation", offer.needed(), offer.reputation());
-            case NO_SLOT -> Component.translatable(K + "recruit.no_slot", offer.slots());
+            case NO_SLOT -> Component.translatable(K + (offer.pair() ? "recruit.no_slot_pair" : "recruit.no_slot"), offer.slots());
             case NO_EMERALDS -> Component.translatable(K + "recruit.no_emeralds", offer.cost(), offer.emeralds());
-            default -> Component.translatable(K + "card.recruit.desc", offer.cost());
+            default -> Component.translatable(K + (offer.pair() ? "card.recruit.desc_pair" : "card.recruit.desc"), offer.cost());
         };
     }
 
@@ -708,6 +708,10 @@ final class GuardPanel {
                 state.mountToggled(guard);
                 host.rebuild();
             }));
+        }
+        if (Order.MOUNT.in(orders) && guard.status().canSwap()) {
+            // Two guards on one camel: exchange the seats without anybody getting off.
+            cards.add(new CardSpec(new ItemStack(Items.ENDER_PEARL), "swap", b -> act(host, guard, boardPos, new GuardAction.SwapSeats())));
         }
         if (Order.STAY.in(orders)) {
             cards.add(new CardSpec(new ItemStack(Items.SHIELD), "stay", b -> act(host, guard, boardPos, new GuardAction.Stay())));

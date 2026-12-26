@@ -121,10 +121,15 @@ public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffe
      * The Recruit card for one viewer, computed on the server per viewer. {@code reason} {@link RecruitRules.Reason#NONE}:
      * no card; {@code OK}: an active card; any other reason: a greyed-out card that says why. The numbers fill the texts:
      * {@code cost} and {@code emeralds} (in the viewer's inventory), {@code reputation} (the viewer's, rounded down) and
-     * {@code needed} (rounded up), {@code slots} (the personal guard cap). Only drawing depends on it; the server checks again.
+     * {@code needed} (rounded up), {@code slots} (the personal guard cap), {@code pair} (a camel pair: the price and the two slots are for both guards). Only drawing depends on it; the server checks again.
      */
-    public record RecruitOffer(RecruitRules.Reason reason, int cost, int emeralds, int reputation, int needed, int slots) {
+    public record RecruitOffer(RecruitRules.Reason reason, int cost, int emeralds, int reputation, int needed, int slots, boolean pair) {
         public static final RecruitOffer NONE = new RecruitOffer(RecruitRules.Reason.NONE, 0, 0, 0, 0, 0);
+
+        /** A single guard: the card has no pair text. */
+        public RecruitOffer(RecruitRules.Reason reason, int cost, int emeralds, int reputation, int needed, int slots) {
+            this(reason, cost, emeralds, reputation, needed, slots, false);
+        }
 
         public RecruitOffer {
             if (reason == null || reason == RecruitRules.Reason.NOT_RECRUITABLE) reason = RecruitRules.Reason.NONE;
@@ -141,6 +146,7 @@ public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffe
                 ByteBufCodecs.VAR_INT, RecruitOffer::reputation,
                 ByteBufCodecs.VAR_INT, RecruitOffer::needed,
                 ByteBufCodecs.VAR_INT, RecruitOffer::slots,
+                ByteBufCodecs.BOOL, RecruitOffer::pair,
                 RecruitOffer::new);
     }
 
