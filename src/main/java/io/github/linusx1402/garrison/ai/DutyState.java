@@ -241,7 +241,7 @@ public final class DutyState {
         // A dropped lead or a dismount (boat, minecart, any vehicle) may have left the guard far away: check the away rule.
         boolean leashed = guard.isLeashed();
         // Riding its own horse is not "passenger": being unseated must not trigger the away check. A boat or cart still does.
-        boolean ownMount = Mounts.ridesOwnMount(guard);
+        boolean ownMount = Mounts.ridesOwnMount(guard) || Seats.isGunner(guard);
         if (ownMount && guard.getVehicle() != null) ownMountVehicleId = guard.getVehicle().getId();
         boolean onFormerMount = guard.getVehicle() != null && guard.getVehicle().getId() == ownMountVehicleId;
         if (!guard.isPassenger()) ownMountVehicleId = -1;
