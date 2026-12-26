@@ -37,6 +37,11 @@ public final class MountedChargeGameTests {
         GameTestArena.register(event, "mounted_spear_hits_level", 900, a -> hit(a, false, false));
         GameTestArena.register(event, "mounted_spear_hits_lower", 900, a -> hit(a, true, false));
         GameTestArena.register(event, "mounted_spear_hits_baby", 900, a -> hit(a, false, true));
+        GameTestArena.register(event, "mounted_spear_charges_vindicator_home", 1400, a -> chargesFastEnemy(a, GuardRole.HOME));
+        GameTestArena.register(event, "mounted_spear_charges_vindicator_stay", 1400, a -> chargesFastEnemy(a, GuardRole.STAY));
+        GameTestArena.register(event, "mounted_archer_bow_home", 1200, a -> archerKeepsDistance(a, Items.BOW, GuardRole.HOME));
+        GameTestArena.register(event, "mounted_archer_crossbow_home", 1200, a -> archerKeepsDistance(a, Items.CROSSBOW, GuardRole.HOME));
+        GameTestArena.register(event, "mounted_archer_crossbow_stay", 1200, a -> archerKeepsDistance(a, Items.CROSSBOW, GuardRole.STAY));
         GameTestArena.register(event, "mounted_spear_jabs_then_charges", 500, MountedChargeGameTests::jabsThenCharges);
         GameTestArena.register(event, "mounted_spear_keeps_chaser", 1400, MountedChargeGameTests::chased);
         GameTestArena.register(event, "mounted_spear_keeps_charging_home", 1100, a -> keepsCharging(a, a.home(a.centre)));
@@ -146,6 +151,80 @@ public final class MountedChargeGameTests {
                     guard.getEyeY() - guard.getY(), maxPitch[0]);
             a.check(minHealth[0] < 1000, "the charge damaged the zombie (lower " + lower + ", baby " + baby + "), health " + minHealth[0]
                     + ", max pitch " + maxPitch[0] + ", eye above the horse's feet " + (guard.getEyeY() - h[0].getY()));
+            a.succeed();
+        });
+    }
+
+    /** A vindicator is nearly as fast as a horse: the guard must still get far enough away to charge it, not only jab it. */
+    private static void chargesFastEnemy(GameTestArena a, GuardRole role) {
+        platform(a, -30, 30, 0);
+        Horse[] h = new Horse[1];
+        Guard guard = rider(a, a.at(0, 0), 0.225, h);
+        guard.setData(ModAttachments.GUARD_DUTY, a.home(a.centre).withRole(role));
+        guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SPEAR));
+        guard.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        Mob vindicator = a.spawn(EntityTypes.VINDICATOR, a.at(0, 9), z -> {
+            z.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+            z.setHealth(1000);
+            z.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(0);
+        });
+        int[] n = {0, 0, 0, -100, 0}; // charges that hit, jabs that hit, ticks without a target, last hit, tick
+        float[] health = {1000};
+        double[] far = {0, 0}; // furthest from the enemy, furthest from the centre
+        a.helper.startSequence().thenExecuteFor(1200, () -> {
+            int t = n[4]++;
+            if (vindicator.getTarget() == null) vindicator.setTarget(guard);
+            if (guard.getTarget() == null) n[2]++;
+            if (vindicator.getHealth() < health[0]) {
+                health[0] = vindicator.getHealth();
+                if (t - n[3] > 10) n[guard.wasRecentlyStabbed(vindicator, 3) ? 0 : 1]++;
+                n[3] = t;
+            }
+            far[0] = Math.max(far[0], guard.distanceTo(vindicator));
+            far[1] = Math.max(far[1], Math.hypot(guard.getX() - a.centre.getX(), guard.getZ() - a.centre.getZ()));
+        }).thenExecute(() -> {
+            String result = role + ": charges that hit " + n[0] + ", jabs " + n[1] + ", no target " + n[2] + " of 1200, damage " + (1000 - vindicator.getHealth())
+                    + ", furthest from the enemy " + far[0] + ", from the centre " + far[1];
+            LOGGER.info("FAST {}", result);
+            a.check(n[0] >= 8 && n[0] >= n[1] && n[2] < 100, result);
+            a.succeed();
+        });
+    }
+
+    /** A mounted archer rides clear of two husks that come from different sides, and still shoots its target. */
+    private static void archerKeepsDistance(GameTestArena a, net.minecraft.world.item.Item weapon, GuardRole role) {
+        platform(a, -26, 26, 0);
+        Horse[] h = new Horse[1];
+        Guard guard = rider(a, a.at(0, 0), 0.225, h);
+        guard.setData(ModAttachments.GUARD_DUTY, a.home(a.centre).withRole(role));
+        guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(weapon));
+        guard.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        Mob[] husks = new Mob[2];
+        for (int i = 0; i < 2; i++) {
+            husks[i] = a.spawn(EntityTypes.HUSK, a.at(0, i == 0 ? 8 : -8), z -> {
+                z.setBaby(false);
+                z.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+                z.setHealth(1000);
+                z.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(0);
+            });
+        }
+        int[] ticks = {0, 0, 0}; // all, an enemy within 5 blocks, without a target
+        double[] sum = {0, 0}; // nearest enemy, furthest from the centre
+        a.helper.startSequence().thenExecuteFor(1000, () -> {
+            for (Mob husk : husks) if (husk.getTarget() == null) husk.setTarget(guard);
+            double nearest = Math.min(guard.distanceTo(husks[0]), guard.distanceTo(husks[1]));
+            ticks[0]++;
+            if (nearest < 5) ticks[1]++;
+            if (guard.getTarget() == null) ticks[2]++;
+            sum[0] += nearest;
+            sum[1] = Math.max(sum[1], Math.hypot(guard.getX() - a.centre.getX(), guard.getZ() - a.centre.getZ()));
+        }).thenExecute(() -> {
+            float lost = 2000 - husks[0].getHealth() - husks[1].getHealth();
+            String result = weapon + " " + role + ": mean distance " + sum[0] / ticks[0] + ", within 5 blocks " + ticks[1] + " of " + ticks[0] + " ticks, no target "
+                    + ticks[2] + ", damage dealt " + lost + ", furthest " + sum[1];
+            LOGGER.info("ARCHER {}", result);
+            // A guard told to stay has little room between two enemies.
+            a.check(ticks[1] < ticks[0] / (role == GuardRole.STAY ? 5 : 10) && lost >= 20 && ticks[2] < 100, result);
             a.succeed();
         });
     }

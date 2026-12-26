@@ -1,32 +1,28 @@
 package io.github.linusx1402.garrison.rules;
 
 public final class LeashMath {
-    /** While returning, a guard still defends itself against targets this close. */
+    /** A guard always defends itself against targets this close, wherever it is. */
     public static final double SELF_DEFENCE_RANGE = 3.0;
-
-    /** How far a mounted spear guard gets from an enemy when it rides away for its next charge, with room to turn. */
-    public static final double RIDE_OUT = 16.0;
+    /** Enemies this close to the guard are fought a bit beyond the chase limit too, so it does not walk past them or break off. */
+    public static final double CLOSE_RANGE = 8.0;
+    /** How far beyond the chase limit (plus reach) that goes; further out an enemy could lure the guard away. */
+    public static final double CLOSE_EXTRA = 8.0;
 
     private LeashMath() {}
-
-    /**
-     * How far from its zone a guard may get before it is called back. Riding away between two charges is part of a mounted
-     * spear attack, not a chase: as long as the enemy itself is close enough to the zone, the guard may go further.
-     */
-    public static double leash(double chaseLimit, boolean mountedCharge, double targetDistanceToZone, double weaponReach) {
-        return mountedCharge && targetDistanceToZone <= chaseLimit + weaponReach ? chaseLimit + weaponReach + RIDE_OUT : chaseLimit;
-    }
 
     /** Distances to the zone are 0 inside it. */
     public static boolean beyondLeash(double distanceToZone, double chaseLimit) {
         return distanceToZone > chaseLimit;
     }
 
-    public static boolean mayTarget(double targetDistanceToZone, double chaseLimit, double weaponReach,
-                                    boolean returning, double targetDistanceToGuard) {
-        if (returning) {
-            return targetDistanceToZone <= 0 || targetDistanceToGuard <= SELF_DEFENCE_RANGE;
-        }
-        return targetDistanceToZone <= chaseLimit + weaponReach;
+    /**
+     * Whether a guard with a zone may fight this target. It depends on where the enemy is, not on whether the guard is on its
+     * way back: a guard that had left its post ignored everything until it stood there again.
+     */
+    public static boolean mayTarget(double targetDistanceToZone, double chaseLimit, double weaponReach, double targetDistanceToGuard) {
+        double limit = chaseLimit + weaponReach;
+        return targetDistanceToZone <= limit
+                || targetDistanceToGuard <= SELF_DEFENCE_RANGE
+                || targetDistanceToGuard <= CLOSE_RANGE && targetDistanceToZone <= limit + CLOSE_EXTRA;
     }
 }

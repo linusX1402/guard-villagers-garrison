@@ -26,7 +26,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.BowItem;
@@ -193,19 +192,14 @@ public final class DutyState {
     }
 
     boolean mayTarget(Guard guard, DutyZone zone, LivingEntity target) {
-        double toZone = zone.distance(target.blockPosition());
-        double toGuard = guard.distanceTo(target);
-        // A mounted spear guard on its way back takes up any enemy near its zone again: it needs room for a charge, so an
-        // enemy right behind its horse would otherwise follow it home unharmed.
-        if (returning && mountedSpear(guard) && LeashMath.mayTarget(toZone, zone.chaseLimit(), weaponReach(guard), false, toGuard)) return true;
-        return LeashMath.mayTarget(toZone, zone.chaseLimit(), weaponReach(guard), returning, toGuard);
+        return LeashMath.mayTarget(zone.distance(target.blockPosition()), zone.chaseLimit(), weaponReach(guard), guard.distanceTo(target));
     }
 
-    private static boolean mountedSpear(Guard guard) {
-        return Mounts.ridesOwnMount(guard) && guard.getMainHandItem().has(DataComponents.KINETIC_WEAPON);
+    static boolean holdsRanged(Guard guard) {
+        return guard.getMainHandItem().getItem() instanceof BowItem || guard.isHolding(stack -> stack.getItem() instanceof CrossbowItem);
     }
 
-    private static double weaponReach(Guard guard) {
+    static double weaponReach(Guard guard) {
         if (guard.getMainHandItem().getItem() instanceof BowItem) return BOW_REACH;
         if (guard.isHolding(stack -> stack.getItem() instanceof CrossbowItem)) {
             return ShotAim.effectiveCrossbowRange(GuardConfig.COMMON.guardCrossbowAttackRadius.get(),
@@ -563,18 +557,12 @@ public final class DutyState {
         return sameAssignment(a, b) && a.routeId().equals(b.routeId());
     }
 
-    private static double leash(Guard guard, DutyZone zone) {
-        LivingEntity target = guard.getTarget();
-        boolean charging = target != null && mountedSpear(guard);
-        return LeashMath.leash(zone.chaseLimit(), charging, charging ? zone.distance(target.blockPosition()) : 0, weaponReach(guard));
-    }
-
     private void updateReturning(Guard guard) {
         DutyZone zone = activeZone(guard);
         double distance = zone == null ? 0 : zone.distance(guard.blockPosition());
         if (distance <= 0) {
             returning = false;
-        } else if (LeashMath.beyondLeash(distance, leash(guard, zone))) {
+        } else if (LeashMath.beyondLeash(distance, zone.chaseLimit())) {
             returning = true;
         }
     }

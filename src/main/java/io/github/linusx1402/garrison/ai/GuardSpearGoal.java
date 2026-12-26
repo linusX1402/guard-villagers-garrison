@@ -13,6 +13,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.util.LandRandomPos;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.component.KineticWeapon;
 import net.minecraft.world.item.component.PiercingWeapon;
 import net.minecraft.world.phys.Vec3;
@@ -35,11 +36,12 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
     private static final int LANE_CHECK_INTERVAL = 2;
     /** The one speed modifier of a mounted charge: approach, charge and ride away (1.0 = what a player gets riding the horse). */
     private static final double MOUNTED_SPEED = 1.0;
-    private static final int MOUNT_DISTANCE = 2;
     private static final int AWAY_CANDIDATES = 12;
-    private static final int RIDE_RANGE = 14;
-    /** Blocks a charge needs between the guard and its enemy. */
-    private static final double CHARGE_ROOM = 8.0;
+    /** A spot to ride to is at least this far (blocks) from the enemy. */
+    private static final double CHARGE_ROOM = 9.0;
+    private static final double TURN_ROOM = 3.0;
+    /** Blocks per second of a sprinting player. */
+    private static final double PLAYER_SPEED = 5.6;
     /** Closer than this the enemy is inside the spear's minimum reach. */
     private static final double TOO_CLOSE = 2.0;
     /** Ticks a hit counts as this charge's hit: the guard rides on instead of jabbing. */
@@ -177,11 +179,10 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
     }
 
     /** Distance at which the charge starts: the spear must be past its delay before contact, also with a fast horse. */
-    private double approachDistance() {
+    private double approachDistance(LivingEntity target) {
         KineticWeapon weapon = weapon();
-        int delay = weapon == null ? 0 : weapon.delayTicks();
-        double value = guard.getRootVehicle() instanceof LivingEntity mount ? mount.getAttributeValue(Attributes.MOVEMENT_SPEED) : 0.0;
-        return MountedSpeedRules.approachDistance(approachMin, MountedSpeedRules.groundSpeed(value, MOUNTED_SPEED), delay);
+        int delay = weapon == null ? 0 : SpearJab.setupTicks(weapon.delayTicks());
+        return MountedSpeedRules.approachDistance(approachMin, rideSpeed() + enemySpeed(target), delay);
     }
 
     /**
@@ -199,7 +200,7 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
         if (mounted.fleeingTime < 0 && stalledAt(target)) jabAndLeave(target);
         if (mounted.done) return;
         if (mounted.engageTime < 0) {
-            double approach = approachDistance();
+            double approach = approachDistance(target);
             if (targetDistSqr > approach * approach) {
                 guard.getNavigation().moveTo(target, MOUNTED_SPEED);
                 return;
@@ -210,58 +211,82 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
         }
         if (mounted.engageTime > 0 && --mounted.engageTime == 0) {
             guard.stopUsingItem();
-            double distance = Math.sqrt(targetDistSqr);
-            mounted.awayPos = awayPos(target, Math.max(0.0, 9 + MOUNT_DISTANCE - distance), Math.max(1.0, 11 + MOUNT_DISTANCE - distance));
+            mounted.awayPos = awayPos(target);
             mounted.fleeingTime = 1;
         }
-        if (mounted.fleeingTime > 0 && ++mounted.fleeingTime > MAX_FLEEING_TIME) {
-            mounted.done = true;
-            return;
+        // Also ends a ride through the enemy: beyond the follow range the guard would lose sight of it.
+        double room = chargeRoom(target);
+        boolean gapOpen = targetDistSqr >= room * room;
+        if (gapOpen && mounted.fleeingTime < 0) mounted.awayPos = null;
+        if (mounted.fleeingTime > 0) {
+            // Far enough for the next charge: no need to ride to the very end. An enemy on the horse's heels: ride on.
+            if (gapOpen || ++mounted.fleeingTime > MAX_FLEEING_TIME) {
+                mounted.done = true;
+                return;
+            }
         }
         if (mounted.awayPos != null) {
             guard.getNavigation().moveTo(mounted.awayPos.x, mounted.awayPos.y, mounted.awayPos.z, MOUNTED_SPEED);
             if (guard.getNavigation().isDone()) {
-                if (mounted.fleeingTime > 0) {
-                    mounted.done = true;
-                    return;
-                }
-                mounted.awayPos = null;
+                mounted.awayPos = mounted.fleeingTime > 0 ? awayPos(target) : null;
+                if (mounted.fleeingTime > 0 && mounted.awayPos == null) mounted.done = true;
             }
         } else {
             guard.getNavigation().moveTo(target, MOUNTED_SPEED);
             if (targetDistSqr < inRangeSq || guard.getNavigation().isDone()) {
-                double distance = Math.sqrt(targetDistSqr);
-                mounted.awayPos = awayPos(target, 6 + MOUNT_DISTANCE - distance, 7 + MOUNT_DISTANCE - distance);
+                mounted.awayPos = awayPos(target);
             }
         }
     }
 
+    /** Blocks per second of the horse at full pace, as far as a mob can move that fast. */
+    private double rideSpeed() {
+        double value = guard.getRootVehicle() instanceof LivingEntity mount ? mount.getAttributeValue(Attributes.MOVEMENT_SPEED) : 0.0;
+        return Math.min(MountedSpeedRules.TOP_SPEED, MountedSpeedRules.groundSpeed(value, MOUNTED_SPEED));
+    }
+
+    private static double enemySpeed(LivingEntity target) {
+        if (target instanceof Player) return PLAYER_SPEED;
+        return Math.min(MountedSpeedRules.TOP_SPEED, MountedSpeedRules.groundSpeed(target.getAttributeValue(Attributes.MOVEMENT_SPEED), 1.0));
+    }
+
+    /** The gap a charge needs: room to turn and to lower the spear before the enemy, which may come closer, is reached. */
+    private double chargeRoom(LivingEntity target) {
+        return approachDistance(target) + TURN_ROOM;
+    }
+
     /**
-     * Where to ride for the next charge: a random place away from the target. A guard on duty looks at a few more places,
-     * also past the enemy, and takes the one closest to its zone: an enemy that runs after the horse would otherwise draw
-     * the fight further and further away, until the guard has to break it off.
+     * Where to ride for the next charge: a random place away from the target, further for a fast enemy that runs after the
+     * horse. A guard on duty looks at a few more places, also past the enemy, and takes the one that exceeds its chase
+     * limit the least: the enemy would otherwise draw the fight further and further away, until the guard has to break it off.
      */
-    private @Nullable Vec3 awayPos(LivingEntity target, double min, double max) {
-        Vec3 best = LandRandomPos.getPosAway(guard, min, max, 7, target.position());
+    private @Nullable Vec3 awayPos(LivingEntity target) {
+        double room = chargeRoom(target);
+        double ride = MountedSpeedRules.rideAway(guard.distanceTo(target), room, rideSpeed(), enemySpeed(target));
+        Vec3 best = LandRandomPos.getPosAway(guard, ride - 3, ride, 7, target.position());
         DutyZone zone = DutyState.of(guard).activeZone(guard);
         if (zone == null) return best;
-        double bestDistance = best == null ? Double.POSITIVE_INFINITY : zone.distance(BlockPos.containing(best));
-        for (int i = 0; i < AWAY_CANDIDATES && bestDistance > 0; i++) {
-            Vec3 pos = LandRandomPos.getPos(guard, RIDE_RANGE, 7);
+        double bestExcess = best == null ? Double.POSITIVE_INFINITY : excess(zone, best);
+        for (int i = 0; i < AWAY_CANDIDATES && bestExcess > 0; i++) {
+            Vec3 pos = LandRandomPos.getPos(guard, (int) Math.ceil(ride), 7);
             if (pos == null || pos.distanceToSqr(target.position()) < CHARGE_ROOM * CHARGE_ROOM) continue;
-            double distance = zone.distance(BlockPos.containing(pos));
-            if (distance < bestDistance) {
+            double excess = excess(zone, pos);
+            if (excess < bestExcess) {
                 best = pos;
-                bestDistance = distance;
+                bestExcess = excess;
             }
         }
         return best;
     }
 
+    private static double excess(DutyZone zone, Vec3 pos) {
+        return Math.max(0, zone.distance(BlockPos.containing(pos)) - zone.chaseLimit());
+    }
+
     /** The enemy is at the horse, and the horse too slow (or the spear not lowered yet) for the charge to do damage. */
     private boolean stalledAt(LivingEntity target) {
         Vec3 to = target.position().subtract(guard.position()).multiply(1, 0, 1);
-        if (!guard.isWithinMeleeAttackRange(target) && to.length() > TOO_CLOSE) return false;
+        if (!SpearStab.reaches(guard, target) && to.length() > TOO_CLOSE) return false;
         if (guard.wasRecentlyStabbed(target, HIT_MEMORY)) return false;
         KineticWeapon weapon = weapon();
         if (weapon == null || weapon.damageConditions().isEmpty() || to.lengthSqr() < 1.0E-6) return true;
@@ -274,15 +299,14 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
     /** Jabs like a guard on foot, if the enemy is not too close even for that, and rides away for a proper charge. */
     private void jabAndLeave(LivingEntity target) {
         guard.stopUsingItem();
-        if (guard.tickCount >= nextJab && guard.isWithinMeleeAttackRange(target) && guard.getSensing().hasLineOfSight(target)
+        if (guard.tickCount >= nextJab && SpearStab.reaches(guard, target) && guard.getSensing().hasLineOfSight(target)
                 && guard.level() instanceof ServerLevel level) {
             nextJab = guard.tickCount + JAB_COOLDOWN;
-            guard.swingForAttack(InteractionHand.MAIN_HAND);
-            guard.doHurtTarget(level, target);
+            SpearStab.jab(guard, level, target);
         }
         mounted.engageTime = 0;
         mounted.fleeingTime = 1;
-        mounted.awayPos = awayPos(target, 9, 11);
+        mounted.awayPos = awayPos(target);
         if (mounted.awayPos == null) mounted.done = true;
     }
 

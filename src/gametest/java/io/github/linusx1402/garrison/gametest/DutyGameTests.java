@@ -80,6 +80,8 @@ public final class DutyGameTests {
         GameTestArena.register(event, "duty_patrol_assigned_route", 2500, DutyGameTests::patrolAssignedRoute);
         GameTestArena.register(event, "duty_area_stays_inside", 1500, DutyGameTests::areaStaysInside);
         GameTestArena.register(event, "duty_two_areas", 8000, DutyGameTests::movesBetweenAreas);
+        GameTestArena.register(event, "duty_post_fights_on_way_back", 500, a -> fightsOnWayBack(a, true));
+        GameTestArena.register(event, "duty_stay_fights_on_way_back", 500, a -> fightsOnWayBack(a, false));
         GameTestArena.register(event, "duty_leash_drops_target", 1200, DutyGameTests::leashDropsTarget);
         GameTestArena.register(event, "duty_out_of_reach_not_targeted", 400, DutyGameTests::outOfReachNotTargeted);
         GameTestArena.register(event, "duty_base_patrol_suspends", 300, DutyGameTests::basePatrolSuspends);
@@ -98,6 +100,7 @@ public final class DutyGameTests {
         GameTestArena.register(event, "duty_spear_backs_off_from_chaser", 700, DutyGameTests::spearBacksOffFromChaser);
         GameTestArena.register(event, "duty_spear_no_backing_off_ledge", 400, DutyGameTests::spearDoesNotBackOffLedge);
         GameTestArena.register(event, "duty_spear_aims_at_body", 200, DutyGameTests::spearAimsAtBody);
+        GameTestArena.register(event, "duty_spear_jabs_vindicator", 800, DutyGameTests::spearJabsVindicator);
         GameTestArena.register(event, "duty_spear_jab_aims_at_body", 200, DutyGameTests::spearJabAimsAtBody);
         GameTestArena.register(event, "duty_unstuck_hop_around_wall", 600, DutyGameTests::unstuckAroundWall);
         GameTestArena.register(event, "duty_unstuck_detour_resumes", 800, DutyGameTests::unstuckDetourResumes);
@@ -241,6 +244,26 @@ public final class DutyGameTests {
         a.helper.startSequence()
                 .thenWaitUntil(() -> a.check(guard.getBlockX() >= a.centre.getX() + 20, "guard visits the second area"))
                 .thenWaitUntil(() -> a.check(guard.getBlockX() <= a.centre.getX() + 4, "guard comes back to the first area"))
+                .thenExecute(a::succeed);
+    }
+
+    /** A guard that a fight has led off its post takes on an enemy near its way back instead of walking past it. */
+    private static void fightsOnWayBack(GameTestArena a, boolean post) {
+        spearPlatform(a);
+        Territory t = a.territory(List.of(), List.of(a.centre), List.of());
+        Guard guard = a.guard(a.at(0, -12), post ? assigned(GuardRole.POST, t) : a.home(a.centre).withRole(GuardRole.STAY));
+        guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        Mob[] husk = {null};
+        boolean[] seen = {false};
+        a.helper.startSequence()
+                .thenWaitUntil(() -> a.check(DutyState.of(guard).isReturning(), "the guard is on its way back"))
+                .thenExecute(() -> husk[0] = a.spawn(EntityTypes.HUSK, a.at(6, -8), h -> h.setNoAi(true)))
+                .thenWaitUntil(() -> {
+                    seen[0] |= guard.getTarget() == husk[0];
+                    a.check(flatDistance(guard, a.centre) > 1.5 || seen[0], "the guard walked past the enemy");
+                    a.check(husk[0].isDeadOrDying(), "the guard fights it until it is dead");
+                })
+                .thenWaitUntil(() -> a.check(guard.blockPosition().equals(a.centre), "and returns to its place"))
                 .thenExecute(a::succeed);
     }
 
@@ -393,6 +416,39 @@ public final class DutyGameTests {
         });
     }
 
+    /** An enemy as fast as the guard cannot be backed away from: the guard fights it up close, and its jabs push it back. */
+    private static void spearJabsVindicator(GameTestArena a) {
+        spearPlatform(a);
+        Guard guard = a.guard(a.centre, a.home(a.centre));
+        guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SPEAR));
+        guard.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        Mob vindicator = a.spawn(EntityTypes.VINDICATOR, a.at(4, 0), z -> {
+            z.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+            z.setHealth(1000);
+            z.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(0);
+        });
+        int[] n = {0, 0, 0, 0}; // hits, hits that pushed it away, ticks since the last hit, longest gap
+        float[] health = {1000};
+        a.helper.startSequence().thenExecuteFor(600, () -> {
+            if (guard.getTarget() != vindicator) guard.setTarget(vindicator);
+            if (vindicator.getTarget() == null) vindicator.setTarget(guard);
+            n[2]++;
+            if (vindicator.getHealth() < health[0]) {
+                health[0] = vindicator.getHealth();
+                n[0]++;
+                var push = vindicator.getDeltaMovement();
+                if (push.x * (vindicator.getX() - guard.getX()) + push.z * (vindicator.getZ() - guard.getZ()) > 0.05) n[1]++;
+                n[3] = Math.max(n[3], n[2]);
+                n[2] = 0;
+            }
+        }).thenExecute(() -> {
+            String result = "hits " + n[0] + ", pushed back " + n[1] + ", longest gap " + Math.max(n[3], n[2]) + " of 600 ticks, damage " + (1000 - vindicator.getHealth());
+            com.mojang.logging.LogUtils.getLogger().info("FOOT {}", result);
+            a.check(n[0] >= 12 && n[1] * 2 >= n[0] && Math.max(n[3], n[2]) < 100, result);
+            a.succeed();
+        });
+    }
+
     /** Between charges a spear guard jabs through the melee goal, which looked at the enemy's eyes: it aims at the body too. */
     private static void spearJabAimsAtBody(GameTestArena a) {
         spearPlatform(a);
@@ -496,7 +552,8 @@ public final class DutyGameTests {
             if (now && !using[0]) charges[0]++;
             using[0] = now;
             double d = guard.distanceTo(zombie);
-            if (d < 2.0) contact[0] = true;
+            // The zombie may never reach the guard: its first hit counts as contact as well.
+            if (d < 2.0 || zombie.getHealth() < zombie.getMaxHealth()) contact[0] = true;
             if (contact[0]) far[0] = Math.max(far[0], d);
             if (!Double.isNaN(last[0]) && !now && d > last[2] + 0.01) {
                 moved[0] += Math.hypot(guard.getX() - last[0], guard.getZ() - last[1]);

@@ -14,7 +14,19 @@ public final class MountedSpeedRules {
     /** Distance (blocks, from the guard's eye) a mob's spear reaches at most. */
     public static final double SPEAR_REACH = 2.25;
 
+    /** Mob movement levels off here, however high the speed value (measured). */
+    public static final double TOP_SPEED = 10.5;
+    private static final double MIN_RIDE = 8;
+    private static final double MAX_RIDE = 28;
+
     private MountedSpeedRules() {}
+
+    /** How far to ride to open the gap to an enemy that runs after the horse from {@code gap} to {@code room} blocks. */
+    public static double rideAway(double gap, double room, double rideSpeed, double enemySpeed) {
+        double gain = rideSpeed <= 0 ? 0 : 1 - enemySpeed / rideSpeed;
+        if (gain <= 0) return MAX_RIDE;
+        return Math.clamp((room - gap) / gain, MIN_RIDE, MAX_RIDE);
+    }
 
     /** The attribute value without the given ADD_MULTIPLIED_TOTAL modifiers, which multiply it by (1 + amount) each. */
     public static double raw(double current, double... multipliedTotalAmounts) {

@@ -1,6 +1,6 @@
 package io.github.linusx1402.garrison.ai;
 
-import net.minecraft.core.component.DataComponents;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import tallestegg.guardvillagers.common.entities.Guard;
 
@@ -28,10 +28,30 @@ public class GuardChaseGoal extends Guard.GuardMeleeGoal {
         super.tick();
         fixSpeed();
         LivingEntity target = guard.getTarget();
-        if (target == null || !guard.getMainHandItem().has(DataComponents.KINETIC_WEAPON)) return;
+        if (target == null || !SpearStab.holdsSpear(guard)) return;
         // Up close the base tick also turns the head to the eyes at once; undo that tilt, the look control aims it now.
         guard.setXRot(pitch);
         GuardSpearGoal.lookAtBody(guard, target);
+    }
+
+    @Override
+    protected boolean canPerformAttack(LivingEntity target) {
+        return super.canPerformAttack(target)
+                || SpearStab.holdsSpear(guard) && isTimeToAttack() && SpearStab.reaches(guard, target) && guard.getSensing().hasLineOfSight(target);
+    }
+
+    @Override
+    protected void checkAndPerformAttack(LivingEntity target) {
+        if (!SpearStab.holdsSpear(guard)) {
+            super.checkAndPerformAttack(target);
+            return;
+        }
+        // As the base mod does it, but with the knockback of a spear.
+        if (!canPerformAttack(target) || !(guard.level() instanceof ServerLevel level)) return;
+        resetAttackCooldown();
+        guard.stopUsingItem();
+        if (guard.shieldCoolDown == 0) guard.shieldCoolDown = 8;
+        SpearStab.jab(guard, level, target);
     }
 
     private void fixSpeed() {

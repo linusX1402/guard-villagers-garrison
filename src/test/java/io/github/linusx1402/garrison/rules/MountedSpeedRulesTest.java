@@ -6,6 +6,17 @@ import org.junit.jupiter.api.Test;
 
 class MountedSpeedRulesTest {
     @Test
+    void ridesFurtherFromAFasterEnemy() {
+        double zombie = MountedSpeedRules.rideAway(2, 13, 8.6, 2.3);
+        double vindicator = MountedSpeedRules.rideAway(2, 13, 8.6, 5.3);
+        assertEquals(15, zombie, 0.1);
+        assertEquals(28, vindicator, 0.5);
+        // It cannot get away at all: as far as it goes.
+        assertEquals(28, MountedSpeedRules.rideAway(2, 13, 4.3, 5.3));
+        assertEquals(8, MountedSpeedRules.rideAway(12, 13, 8.6, 0));
+    }
+
+    @Test
     void attributeBecomesSqrtOfFactorTimesRaw() {
         for (double raw : new double[] {0.1125, 0.225, 0.3375}) {
             double amount = MountedSpeedRules.amount(1.0, raw).orElseThrow();

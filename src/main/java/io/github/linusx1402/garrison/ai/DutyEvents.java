@@ -60,6 +60,8 @@ public final class DutyEvents {
         // again. At equal rank the melee goal took over after the first charge and the guard only jabbed.
         guard.goalSelector.addGoal(2, new GuardSpearGoal(guard, SPEAR_CHARGE_SPEED, SPEAR_REPOSITION_SPEED, 10.0F, 2.0F));
         guard.goalSelector.addGoal(3, new GuardChaseGoal(guard, MELEE_CHASE_SPEED, true));
+        // No flags, and added after the base mod's ranged goals: it overrides their movement while they keep shooting.
+        guard.goalSelector.addGoal(3, new MountedKeepDistanceGoal(guard));
         // Only where the base config lets guards use doors at all.
         boolean doors = guard.goalSelector.getAvailableGoals().stream().anyMatch(g -> g.getGoal() instanceof Guard.GuardInteractDoorGoal);
         if (doors) {

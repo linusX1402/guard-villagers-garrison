@@ -98,6 +98,7 @@
   "guardvillagersgarrison.configuration.mounted.remountRadius": "Remount radius",
   "guardvillagersgarrison.configuration.mounted.remountTimeoutTicks": "Remount timeout",
   "guardvillagersgarrison.configuration.mounted.mountedSpeedFactor": "Mounted speed factor",
+  "guardvillagersgarrison.configuration.mounted.mountedRangedDistance": "Mounted archer distance",
   "guardvillagersgarrison.configuration.mounted.mountedFollowStartDistance": "Follow start distance",
   "guardvillagersgarrison.configuration.mounted.mountedFollowStopDistance": "Follow stop distance",
   "guardvillagersgarrison.configuration.mounted.mountedCatchUpDistance": "Catch-up distance",
