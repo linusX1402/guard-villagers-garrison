@@ -533,7 +533,7 @@ final class GuardPanel {
         InkText name = new InkText(font, x, y, nameW, shown.copy().withStyle(ChatFormatting.BOLD)).maxLines(1);
         if (shown != full) name.setTooltip(Tooltip.create(full));
         host.add(name);
-        if (mounted) host.add(new MountIcon(x + w - MOUNT_ICON, y - 3, Component.translatable(K + "status.mounted")));
+        if (mounted) host.add(new MountIcon(x + w - MOUNT_ICON, y, Component.translatable(K + "status.mounted")));
         y += name.getHeight() + 2;
 
         // A guard without territory has "home" or no role at all; neither is a duty, so say so instead of "Home".
@@ -604,7 +604,8 @@ final class GuardPanel {
         return Component.translatable(K + (loaded ? "status.mounted" : "status.mounted_unloaded"));
     }
 
-    private static final int MOUNT_ICON = 16;
+    /** As tall as the name line: a taller icon would stick out of the content area, and a widget that does is hidden. */
+    private static final int MOUNT_ICON = 11;
 
     /** A saddle item that only shows (and narrates) its tooltip text: the guard rides its own mount. */
     private static final class MountIcon extends AbstractWidget {
@@ -618,7 +619,11 @@ final class GuardPanel {
 
         @Override
         protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
-            graphics.item(stack, getX(), getY());
+            graphics.pose().pushMatrix();
+            graphics.pose().translate(getX(), getY());
+            graphics.pose().scale(MOUNT_ICON / 16F, MOUNT_ICON / 16F);
+            graphics.item(stack, 0, 0);
+            graphics.pose().popMatrix();
         }
 
         @Override
