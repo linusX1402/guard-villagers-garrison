@@ -206,8 +206,14 @@ public final class CapsAuthorityGameTests {
         // As a member of a settlement the guard is a settlement guard again: rename and release need the rank.
         a.check(key(Moving.moveIn(owner, guard, a.level, s.center(), s)).equals("ok"), "moved into S, still without the rank");
         a.check(key(GuardOrders.rename(owner, guard, "Rex")).equals("denied"), "settlement guard: rename denied without the rank");
-        a.check(key(GuardOrders.release(owner, guard)).equals("denied") && duty(guard).owner().equals(Optional.of(owner.getUUID())),
-                "settlement guard: release denied without the rank");
+        // Release at the guard itself needs no rank for its own player; another rankless player is still refused.
+        ServerPlayer stranger = a.player(a.ground(1, 2), false);
+        a.check(key(GuardOrders.release(stranger, guard)).equals("denied") && duty(guard).owner().equals(Optional.of(owner.getUUID())),
+                "settlement guard: release by a player without rights denied");
+        Guard second = guard(a, a.ground(3, 3), ownedBy(owner));
+        a.check(key(Moving.moveIn(owner, second, a.level, s.center(), s)).equals("ok"), "second guard moved into S");
+        a.check(key(GuardOrders.release(owner, second)).equals("ok") && duty(second).owner().isEmpty(),
+                "settlement guard: its own player releases it without the rank");
 
         a.data().updateStanding(owner.getUUID(), st -> st.withCommander(true));
         a.check(key(GuardOrders.assign(owner, guard, gate.id(), GuardRole.AREA, Optional.empty())).equals("ok")

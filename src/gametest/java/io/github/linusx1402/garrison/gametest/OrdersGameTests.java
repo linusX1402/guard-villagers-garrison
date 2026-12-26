@@ -155,14 +155,17 @@ public final class OrdersGameTests {
 
     // ---- matrix ---------------------------------------------------------------------------------------------
 
-    /** OWN is a personal guard (P1: its owner renames and releases without the rank); OWN_MEMBER is an owned settlement guard (full orders need the rank). */
-    private enum Owner { OWN, OWN_MEMBER, UNCLAIMED, OTHER, OTHER_TRUSTS }
+    /** OWN is a personal guard (P1: its owner renames and releases without the rank); OWN_MEMBER is a guard of an unowned settlement, OWN_MEMBER_OWNED one of a settlement owned by someone else (the own player does not manage it). */
+    private enum Owner { OWN, OWN_MEMBER, OWN_MEMBER_OWNED, UNCLAIMED, OTHER, OTHER_TRUSTS }
 
     /** The permission table (M3b-S1: an unclaimed guard here is a stray, which takes no orders), written out independently of CommandPolicy. */
     private static boolean expected(Owner owner, boolean rank, CommandKind kind) {
         return switch (owner) {
             case OWN -> true; // simple orders, and rename and release (P1); mayCommand(FULL) counts any full bit
-            case OWN_MEMBER -> rank || kind == CommandKind.SIMPLE;
+            // Unowned settlement: as before ownership, and the own player may always release (so a full bit is always held).
+            case OWN_MEMBER -> true;
+            // Owned by someone else and not managed: only release at the guard itself (a full bit); simple orders are refused.
+            case OWN_MEMBER_OWNED -> kind == CommandKind.FULL;
             case UNCLAIMED -> false;
             case OTHER -> false;
             case OTHER_TRUSTS -> rank;
@@ -179,6 +182,12 @@ public final class OrdersGameTests {
                         case OWN -> guard(helper, commandedBy(actor));
                         case OWN_MEMBER -> guard(helper, commandedBy(actor).withMembership(
                                 io.github.linusx1402.garrison.model.Membership.NONE.joined(settlementAt(helper).id(), 1L)));
+                        case OWN_MEMBER_OWNED -> {
+                            UUID id = settlementAt(helper).id();
+                            data(helper).setAccess(id, io.github.linusx1402.garrison.model.SettlementAccess.NONE.withOwner(Optional.of(other.getUUID())));
+                            yield guard(helper, commandedBy(actor).withMembership(
+                                    io.github.linusx1402.garrison.model.Membership.NONE.joined(id, 1L)));
+                        }
                         case UNCLAIMED -> guard(helper);
                         case OTHER, OTHER_TRUSTS -> guard(helper, commandedBy(other));
                     };
@@ -214,13 +223,21 @@ public final class OrdersGameTests {
         GuardDuty before = duty(own);
         expectDenied(helper, GuardOrders.assign(owner, own, UUID.randomUUID(), GuardRole.AREA, Optional.empty()), "assign without rank");
         expect(helper, duty(own).equals(before) && own.getCustomName() == null, "denied assign changes nothing");
-        // An owned settlement guard still needs the rank for rename and release.
+        // A guard of an unowned settlement still needs the rank for rename; its own player may release it without rank.
         Guard member = guard(helper, commandedBy(owner).withMembership(
                 io.github.linusx1402.garrison.model.Membership.NONE.joined(settlementAt(helper).id(), 1L)));
         GuardDuty memberBefore = duty(member);
         expectDenied(helper, GuardOrders.rename(owner, member, "Bob"), "member rename without rank");
-        expectDenied(helper, GuardOrders.release(owner, member), "member release without rank");
         expect(helper, duty(member).equals(memberBefore) && member.getCustomName() == null, "denied member orders change nothing");
+        expect(helper, GuardOrders.release(owner, member).success() && duty(member).owner().isEmpty(),
+                "own player releases a member without rank");
+        // Another player without rights over the settlement is still refused.
+        ServerPlayer outsider = player(helper, false);
+        Guard ownersMember = guard(helper, commandedBy(owner).withMembership(
+                io.github.linusx1402.garrison.model.Membership.NONE.joined(settlementAt(helper).id(), 1L)));
+        GuardDuty ownersMemberBefore = duty(ownersMember);
+        expectDenied(helper, GuardOrders.release(outsider, ownersMember), "member release by a player without rights");
+        expect(helper, duty(ownersMember).equals(ownersMemberBefore), "denied release changes nothing");
         expect(helper, GuardOrders.rename(owner, own, "Bob").success() && own.getCustomName() != null
                 && own.getCustomName().getString().equals("Bob"), "P1: rename of an own personal guard without rank");
         expect(helper, GuardOrders.release(owner, own).success() && duty(own).owner().isEmpty(), "P1: release of an own personal guard without rank");
@@ -271,6 +288,7 @@ public final class OrdersGameTests {
         Territory territory = new Territory(UUID.randomUUID(), "T", settlement.id(),
                 List.of(area()), List.of(new Post(post, BlockPos.ZERO)), List.of());
         data.putTerritory(territory);
+        data.setAccess(settlement.id(), io.github.linusx1402.garrison.model.SettlementAccess.NONE.withOwner(Optional.of(owner.getUUID())));
 
         // M3b-S3: only members are assigned; the owner's own guard is an owned member of the settlement.
         GuardDuty member = GuardDuty.UNASSIGNED.withMembership(io.github.linusx1402.garrison.model.Membership.NONE.joined(settlement.id(), 1L));
@@ -294,8 +312,8 @@ public final class OrdersGameTests {
         Guard free = guard(helper, member.withCommander(Optional.of(stranger.getUUID())));
         expectDenied(helper, GuardOrders.assign(stranger, free, territory.id(), GuardRole.AREA, Optional.empty()), "territory not editable");
         expect(helper, duty(free).equals(member.withCommander(Optional.of(stranger.getUUID()))), "guard untouched after refused assign");
-        data.updateStanding(owner.getUUID(), s -> s.withTrusted(stranger.getUUID(), true));
-        expect(helper, GuardOrders.assign(stranger, free, territory.id(), GuardRole.AREA, Optional.empty()).success(), "trusted editor assigns");
+        data.setAccess(settlement.id(), data.access(settlement.id()).withWhitelisted(stranger.getUUID()));
+        expect(helper, GuardOrders.assign(stranger, free, territory.id(), GuardRole.AREA, Optional.empty()).success(), "whitelisted player assigns");
         // Own territory, but a guard whose commander does not trust them.
         ServerPlayer third = player(helper, true);
         Guard ownersGuard = guard(helper, commandedBy(owner));

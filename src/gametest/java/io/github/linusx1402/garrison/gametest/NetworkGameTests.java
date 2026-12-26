@@ -332,7 +332,8 @@ public final class NetworkGameTests {
         GuardEntry freeEntry = s.guards().stream().filter(g -> g.entityId() == free.getId()).findFirst().orElseThrow();
         a.check(ownEntry.relation() == GuardEntry.Relation.OWN && ownEntry.maySimple() && ownEntry.mayFull()
                 && ownEntry.role() == GuardRole.HOME, "own guard entry");
-        a.check(theirEntry.relation() == GuardEntry.Relation.OTHER && !theirEntry.maySimple() && !theirEntry.mayFull(), "other player's guard: no orders");
+        // Unowned settlement: a commander manages it, so orders on a member another player moved in are expected; no rank gets none (strangerView below).
+        a.check(theirEntry.relation() == GuardEntry.Relation.OTHER && theirEntry.maySimple() && theirEntry.mayFull(), "other player's member in an unowned settlement: a commander manages it");
         a.check(freeEntry.relation() == GuardEntry.Relation.UNCLAIMED && freeEntry.mayFull() && freeEntry.commanderName().isEmpty(), "unclaimed guard");
         a.check(s.territories().size() == 2
                         && s.territories().stream().filter(t -> t.territory().id().equals(mine.id())).allMatch(TerritoryEntry::mayEdit)
@@ -348,6 +349,8 @@ public final class NetworkGameTests {
         a.check(ss.trusted().isEmpty() && ss.rank().reputation() == 0 && !ss.rank().commander(), "stranger sees only their own standing");
         GuardEntry strangerView = ss.guards().stream().filter(g -> g.entityId() == own.getId()).findFirst().orElseThrow();
         a.check(strangerView.relation() == GuardEntry.Relation.OTHER && !strangerView.maySimple(), "stranger may not order that guard");
+        GuardEntry strangerOnTheirs = ss.guards().stream().filter(g -> g.entityId() == theirs.getId()).findFirst().orElseThrow();
+        a.check(!strangerOnTheirs.maySimple() && !strangerOnTheirs.mayFull(), "a player without rank gets no orders on another player's member either");
         a.check(ss.guards().stream().noneMatch(g -> g.entityId() == ownFaraway.getId()), "own far guard of another player is not listed");
 
         // Orders view.
@@ -599,12 +602,13 @@ public final class NetworkGameTests {
         a.check(a.data().members(a.settlement.id()).stream().anyMatch(e -> e.guard().equals(near.getUUID()) && e.owner().isEmpty()),
                 "the roster keeps it as an unowned member");
 
-        // Refusals leave the guard as it was.
+        // Refusals leave the guard as it was. The settlement is owned now: a ranked player who is not whitelisted manages nothing here.
+        a.data().setAccess(a.settlement.id(), io.github.linusx1402.garrison.model.SettlementAccess.NONE.withOwner(Optional.of(owner.getUUID())));
         Guard mine = a.guard(a.at(4, -2), memberOf(a.settlement).withCommander(Optional.of(owner.getUUID())).withRole(GuardRole.HOME)
                 .withHome(Optional.of(net.minecraft.core.GlobalPos.of(a.level.dimension(), a.at(4, -2)))));
         GuardDuty before = duty(mine);
         refused(a, ranklessBox, ORDER + "denied", "no rank, someone else's guard", () -> guardAction(rankless, mine, noBoard, new GuardAction.Stay()));
-        refused(a, rivalBox, ORDER + "denied", "ranked but not trusted", () -> guardAction(rival, mine, noBoard, new GuardAction.Stay()));
+        refused(a, rivalBox, ORDER + "denied", "ranked but not whitelisted", () -> guardAction(rival, mine, noBoard, new GuardAction.Stay()));
         refused(a, ranklessBox, ORDER + "denied", "no rank, full order", () -> guardAction(rankless, mine, noBoard, new GuardAction.Release()));
         refused(a, box, NET + "foreign_territory", "territory of another settlement", () -> guardAction(owner, mine, noBoard, new GuardAction.Assign(foreign.id(), GuardRole.AREA, Optional.empty(), Optional.empty())));
         refused(a, box, NET + "unknown_territory", "unknown territory", () -> guardAction(owner, mine, noBoard, new GuardAction.Assign(UUID.randomUUID(), GuardRole.AREA, Optional.empty(), Optional.empty())));
@@ -798,12 +802,12 @@ public final class NetworkGameTests {
         a.check(a.data().territory(id).orElseThrow().posts().isEmpty() && duty(postGuard).role() == GuardRole.AREA && duty(postGuard).postId().isEmpty(),
                 "post removed, guard back on the area");
 
-        // A trusted ranked player may edit too.
+        // A whitelisted player may edit too (trust gives nothing over a settlement).
         ServerPlayer helper2 = a.player(true);
         Inbox helperBox = listen(helper2);
         hold(helper2);
-        a.data().updateStanding(owner.getUUID(), s -> s.withTrusted(helper2.getUUID(), true));
-        accepted(a, helperBox, "trusted editor", () -> orders(helper2, id, new OrdersAction.AddPost(spot, "")));
+        a.data().setAccess(a.settlement.id(), io.github.linusx1402.garrison.model.SettlementAccess.NONE.withOwner(java.util.Optional.of(owner.getUUID())).withWhitelisted(helper2.getUUID()));
+        accepted(a, helperBox, "whitelisted editor", () -> orders(helper2, id, new OrdersAction.AddPost(spot, "")));
         a.succeed();
     }
 
@@ -912,6 +916,7 @@ public final class NetworkGameTests {
         ServerPlayer edge = a.player(true, a.at(0, 62));
         Inbox edgeBox = listen(edge);
         hold(edge);
+        a.data().setAccess(a.settlement.id(), a.data().access(a.settlement.id()).withWhitelisted(edge.getUUID()));
         UUID edgeTerritory = a.territory(a.settlement, edge, "Edge").id();
         BlockPos beyond = a.at(0, 100);
         a.check(!a.level.isLoaded(beyond), "the test spot lies in an unloaded chunk");
