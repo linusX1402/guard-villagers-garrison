@@ -13,6 +13,7 @@ public final class HelpKeys {
     public static final String PERSONAL = "personal";
     public static final String ORDERS = "orders";
     public static final String SENDING = "sending";
+    public static final String MOUNTED = "mounted";
     public static final String ROLES = "roles";
     public static final String STATES = "states";
     public static final String TRUST = "trust";
@@ -20,7 +21,7 @@ public final class HelpKeys {
     public static final String ABOUT = "about";
 
     /** Every section, in the order both screens show them. */
-    public static final List<String> ORDER = List.of(RANK, SETTLEMENTS, GUARDS, GETTING, PERSONAL, ORDERS, SENDING, ROLES, STATES, TRUST, ENCHANTMENTS, ABOUT);
+    public static final List<String> ORDER = List.of(RANK, SETTLEMENTS, GUARDS, GETTING, PERSONAL, ORDERS, SENDING, MOUNTED, ROLES, STATES, TRUST, ENCHANTMENTS, ABOUT);
 
     /**
      * Help paragraphs that quote a config value, with the default numbers each must not contain literally: the lang text
@@ -45,7 +46,14 @@ public final class HelpKeys {
             Map.entry("personal.camp", List.of("24", "2")),
             Map.entry("personal.screen", List.of("8")),
             Map.entry("getting.gear", List.of("10", "5")),
-            Map.entry("roles.repair", List.of("25", "16", "5")));
+            Map.entry("roles.repair", List.of("25", "16", "5")),
+            Map.entry("mounted.from", List.of("6")),
+            Map.entry("mounted.horses", List.of("16")),
+            Map.entry("mounted.scroll", List.of("32")),
+            Map.entry("mounted.remount", List.of("6", "10")),
+            Map.entry("mounted.duties", List.of("1.5", "8")),
+            Map.entry("mounted.follow", List.of("10", "5", "20", "32")),
+            Map.entry("mounted.stable", List.of("3")));
 
     /** The custom enchantments, one help entry each (lang: {@code ...help.ench.<key>}); a test checks them against the data files. */
     public static final List<String> ENCHANTMENT_ENTRIES = List.of("brace", "impaling_charge", "forceful", "heavy_draw", "armour_piercing",
