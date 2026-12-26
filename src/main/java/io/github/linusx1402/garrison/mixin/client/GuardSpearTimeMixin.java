@@ -18,6 +18,6 @@ abstract class GuardSpearTimeMixin {
             at = @At("TAIL"))
     private void garrison$fasterSpear(Guard guard, GuardRenderState state, float partialTick, CallbackInfo ci) {
         KineticWeapon weapon = state.isUsingItem ? guard.getUseItem().get(DataComponents.KINETIC_WEAPON) : null;
-        if (weapon != null) state.ticksUsingItem = SpearJab.shownTicks(state.ticksUsingItem, weapon.delayTicks());
+        if (weapon != null) state.ticksUsingItem = SpearJab.shownTicks(guard.getTicksUsingItem(partialTick), weapon.delayTicks());
     }
 }

@@ -36,10 +36,6 @@ public final class SpearJab {
         return slowGround ? speed * SLOW_GROUND_SHARE : speed;
     }
 
-    /**
-     * Whether a charge at {@code chargeSpeed} reaches the damage threshold against a target that flees at {@code targetAway}
-     * blocks per second (negative: it comes towards the guard). A threshold of 0 is always reached.
-     */
     /** Ticks a guard saves when it lowers a spear with this vanilla delay: half of it. */
     public static int setupLead(int delayTicks) {
         return delayTicks / 2;
@@ -61,6 +57,10 @@ public final class SpearJab {
         return targetAway >= 0 || distance - nearReach >= (chargeSpeed - targetAway) * delayTicks / 20.0;
     }
 
+    /**
+     * Whether a charge at {@code chargeSpeed} reaches the damage threshold against a target that flees at {@code targetAway}
+     * blocks per second (negative: it comes towards the guard). A threshold of 0 is always reached.
+     */
     public static boolean reachesThreshold(double chargeSpeed, double targetAway, double minSpeed, double minRelativeSpeed) {
         double relative = Math.max(0, chargeSpeed - targetAway);
         return chargeSpeed >= minSpeed * MOB_FACTOR && relative >= minRelativeSpeed * MOB_FACTOR;
