@@ -97,6 +97,8 @@ public final class UiShotDriver {
     /** World to use: the second word of the flag file, default {@code uishots}. A scenario that needs a pristine world (no rank yet) names a new one. */
     static String world = "uishots";
     private static boolean structures;
+    /** A superflat world instead of the normal one (set mnt2f). */
+    private static boolean flat;
     static BlockPos board = BlockPos.ZERO;
     static BlockPos base = BlockPos.ZERO;
 
@@ -208,12 +210,16 @@ public final class UiShotDriver {
     // ---- planning --------------------------------------------------------------------------------------------
 
     static void plan(Minecraft mc, String set) {
-        structures = set.equals("m4") || set.equals("u1") || set.equals("u42");
+        flat = set.equals("mnt2f");
+        structures = set.equals("mnt2") || set.equals("mnt2v") || set.equals("m4") || set.equals("u1") || set.equals("u42");
         if (!set.equals("ownall")) enterWorld(mc);
         switch (set) {
             case "mnt1" -> MountedShots.plan(mc);
             case "mnt3" -> MountedShots.plan3(mc);
             case "mnt4" -> MountedShots.plan4(mc);
+            case "mnt2" -> MountedWorldShots.planVillage(mc);
+            case "mnt2v" -> MountedWorldShots.planVillage8(mc);
+            case "mnt2f" -> MountedWorldShots.planFlat(mc);
             case "m1" -> planM1(mc);
             case "m2" -> planM2(mc);
             case "m2tail" -> planM2Tail(mc);
@@ -255,7 +261,8 @@ public final class UiShotDriver {
                 LOG.info(P + "creating world");
                 LevelSettings settings = new LevelSettings(world, GameType.CREATIVE, LevelSettings.DifficultySettings.DEFAULT, true, WorldDataConfiguration.DEFAULT);
                 mc.createWorldOpenFlows().createFreshLevel(world, settings, new WorldOptions(1402L, structures, false),
-                        WorldPresets::createNormalWorldDimensions, new TitleScreen());
+                        flat ? r -> r.lookupOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT).value().createWorldDimensions()
+                                : WorldPresets::createNormalWorldDimensions, new TitleScreen());
             }
         });
         until("in world", () -> mc.player != null && mc.level != null && mc.gui.screen() == null && ++worldTicks > 100 && mc.player.onGround(), () -> {

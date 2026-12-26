@@ -47,12 +47,12 @@ import tallestegg.guardvillagers.common.entities.Guard;
 
 /** Dev only: scenario set {@code mnt1}, the client checks of the mounted guards. Screenshots are named {@code mnt_<item>_*}. */
 final class MountedShots {
-    private static final Map<String, UUID> ids = new HashMap<>();
-    private static final Map<String, String> names = new java.util.concurrent.ConcurrentHashMap<>();
-    private static final int[][] P640 = {{640, 480, 2}};
-    private static final int[][] WIDE = {{1280, 720, 2}};
-    private static final String S = "screen.guardvillagersgarrison.";
-    private static final String CFG = "guardvillagersgarrison.configuration.";
+    static final Map<String, UUID> ids = new HashMap<>();
+    static final Map<String, String> names = new java.util.concurrent.ConcurrentHashMap<>();
+    static final int[][] P640 = {{640, 480, 2}};
+    static final int[][] WIDE = {{1280, 720, 2}};
+    static final String S = "screen.guardvillagersgarrison.";
+    static final String CFG = "guardvillagersgarrison.configuration.";
 
     private MountedShots() {}
 
@@ -75,11 +75,11 @@ final class MountedShots {
 
     // ---- scene ------------------------------------------------------------------------------------------------
 
-    private static BlockPos at(int dx, int dy, int dz) {
+    static BlockPos at(int dx, int dy, int dz) {
         return base.offset(dx, dy, dz);
     }
 
-    private static void scene(Minecraft mc) {
+    static void scene(Minecraft mc) {
         add("platform", 40, () -> sv(mc, l -> {
             for (int x = -24; x <= 24; x++) {
                 for (int z = -24; z <= 30; z++) {
@@ -114,7 +114,7 @@ final class MountedShots {
         add("settle territory", 20, () -> {});
     }
 
-    private static void reset(Minecraft mc) {
+    static void reset(Minecraft mc) {
         add("reset entities", 25, () -> {
             mc.gui.setScreen(null);
             sv(mc, l -> {
@@ -124,7 +124,7 @@ final class MountedShots {
     }
 
     /** kind: "own" (the player's), "village". */
-    private static void rider(Minecraft mc, String key, String kind, Supplier<BlockPos> pos, float yaw, boolean noAi) {
+    static void rider(Minecraft mc, String key, String kind, Supplier<BlockPos> pos, float yaw, boolean noAi) {
         add("spawn rider " + key, 25, () -> sv(mc, l -> {
             BlockPos p = pos.get();
             Guard g = GuardSpawns.spawnMountedGuard(l, Vec3.atBottomCenterOf(p), yaw, GuardSpawns.MountType.HORSE, l.getRandom()).orElseThrow();
@@ -133,7 +133,7 @@ final class MountedShots {
         }));
     }
 
-    private static void foot(Minecraft mc, String key, String kind, Supplier<BlockPos> pos, boolean noAi) {
+    static void foot(Minecraft mc, String key, String kind, Supplier<BlockPos> pos, boolean noAi) {
         add("spawn guard " + key, 25, () -> sv(mc, l -> {
             Guard g = (Guard) net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE
                     .getValue(net.minecraft.resources.Identifier.parse("guardvillagers:guard")).create(l, EntitySpawnReason.COMMAND);
@@ -145,7 +145,7 @@ final class MountedShots {
         }));
     }
 
-    private static void setup(Minecraft mc, ServerLevel l, Guard g, String key, String kind, boolean noAi) {
+    static void setup(Minecraft mc, ServerLevel l, Guard g, String key, String kind, boolean noAi) {
         var duty = g.getData(ModAttachments.GUARD_DUTY);
         duty = kind.equals("own") ? duty.withCommander(Optional.of(mc.player.getUUID())).withMembership(Membership.NONE)
                 : duty.withCommander(Optional.empty()).withMembership(Membership.PENDING_VILLAGE);
@@ -158,7 +158,7 @@ final class MountedShots {
         LOG.info(P + "guard {} {} at {} vehicle={}", key, g.getName().getString(), g.blockPosition().toShortString(), g.getVehicle());
     }
 
-    private static void horse(Minecraft mc, String key, Supplier<BlockPos> pos, boolean tame, boolean saddle) {
+    static void horse(Minecraft mc, String key, Supplier<BlockPos> pos, boolean tame, boolean saddle) {
         add("spawn horse " + key, 25, () -> sv(mc, l -> {
             Horse h = EntityTypes.HORSE.create(l, EntitySpawnReason.COMMAND);
             Vec3 v = Vec3.atBottomCenterOf(pos.get());
@@ -175,36 +175,36 @@ final class MountedShots {
         }));
     }
 
-    private static Entity client(Minecraft mc, String key) {
+    static Entity client(Minecraft mc, String key) {
         for (Entity e : mc.level.entitiesForRendering()) if (e.getUUID().equals(ids.get(key))) return e;
         return null;
     }
 
-    private static void stand(Minecraft mc, int dx, int dz) {
+    static void stand(Minecraft mc, int dx, int dz) {
         add("stand " + dx + "," + dz, 20, () -> command(mc, String.format(java.util.Locale.ROOT, "tp @s %.2f %d %.2f",
                 base.getX() + dx + 0.5, base.getY(), base.getZ() + dz + 0.5)));
     }
 
-    private static void look(Minecraft mc, String key, double up) {
+    static void look(Minecraft mc, String key, double up) {
         add("look " + key, 8, () -> aim(mc, client(mc, key).position().add(0, up, 0)));
     }
 
-    private static void lookAt(Minecraft mc, Supplier<Vec3> v) {
+    static void lookAt(Minecraft mc, Supplier<Vec3> v) {
         add("look at", 8, () -> aim(mc, v.get()));
     }
 
-    private static void use(Minecraft mc, int after) {
+    static void use(Minecraft mc, int after) {
         add("use key", after, () -> {
             LOG.info(P + "hit before use: {}", mc.hitResult instanceof net.minecraft.world.phys.EntityHitResult e ? e.getEntity() : mc.hitResult == null ? null : mc.hitResult.getType());
             KeyMapping.click(mc.options.keyUse.getKey());
         });
     }
 
-    private static String screen(Minecraft mc) {
+    static String screen(Minecraft mc) {
         return mc.gui.screen() == null ? "none" : mc.gui.screen().getClass().getSimpleName();
     }
 
-    private static String bar(Minecraft mc) {
+    static String bar(Minecraft mc) {
         try {
             var f = mc.gui.hud.getClass().getDeclaredField("overlayMessageString");
             f.setAccessible(true);
@@ -215,30 +215,30 @@ final class MountedShots {
         }
     }
 
-    private static void check(Minecraft mc, String item, Supplier<Boolean> ok, Supplier<String> facts) {
+    static void check(Minecraft mc, String item, Supplier<Boolean> ok, Supplier<String> facts) {
         add("check " + item, 2, () -> LOG.info(P + "CHECK {} {} {}", item, ok.get() ? "PASS" : "FAIL", facts.get()));
     }
 
-    private static void snap(Minecraft mc, String name) {
+    static void snap(Minecraft mc, String name) {
         add("log " + name, 0, () -> LOG.info(P + "state {}: screen={} bar='{}' passenger={}", name, screen(mc), bar(mc), mc.player.isPassenger()));
         shoot(mc, name, null, 4, WIDE);
     }
 
-    private static void screenShots(Minecraft mc, String name) {
+    static void screenShots(Minecraft mc, String name) {
         shoot(mc, name, () -> mouseAway(mc), 10);
     }
 
-    private static void close(Minecraft mc) {
+    static void close(Minecraft mc) {
         add("close", 10, () -> mc.gui.setScreen(null));
     }
 
-    private static void scroll(Minecraft mc, boolean give) {
+    static void scroll(Minecraft mc, boolean give) {
         cmd(mc, "item replace entity @s weapon.mainhand with " + (give ? "guardvillagersgarrison:orders_scroll" : "minecraft:air"), 20);
     }
 
     // ---- items 1 and 20: config --------------------------------------------------------------------------------
 
-    private static void openSection(Minecraft mc, String sub) {
+    static void openSection(Minecraft mc, String sub) {
         add("open config screen", 10, () -> {
             var container = net.neoforged.fml.ModList.get().getModContainerById("guardvillagersgarrison").orElseThrow();
             var factory = container.getCustomExtension(net.neoforged.neoforge.client.gui.IConfigScreenFactory.class);
@@ -252,7 +252,7 @@ final class MountedShots {
         add("config open " + sub, 10, () -> scrollConfigSection(mc, CFG + sub, true));
     }
 
-    private static AbstractWidget row(Minecraft mc, String key, Class<?> type) {
+    static AbstractWidget row(Minecraft mc, String key, Class<?> type) {
         String label = Component.translatable(CFG + key).getString();
         List<AbstractWidget> flat = new ArrayList<>();
         flatten(mc.gui.screen(), flat);
@@ -264,7 +264,7 @@ final class MountedShots {
     }
 
     /** Scrolls the list until the row of {@code key} is inside it. */
-    private static void reveal(Minecraft mc, String key, Class<?> type) {
+    static void reveal(Minecraft mc, String key, Class<?> type) {
         for (int n = 0; n < 30; n++) {
             add("reveal " + key, 2, () -> {
                 AbstractWidget w = row(mc, key, type);
@@ -275,7 +275,7 @@ final class MountedShots {
         }
     }
 
-    private static void tooltipShot(Minecraft mc, String name, String key, Class<?> type) {
+    static void tooltipShot(Minecraft mc, String name, String key, Class<?> type) {
         shoot(mc, name, () -> {
             var w = row(mc, key, type);
             if (w == null) {
@@ -289,7 +289,7 @@ final class MountedShots {
         }, 15);
     }
 
-    private static void mouse(Minecraft mc, double guiX, double guiY) {
+    static void mouse(Minecraft mc, double guiX, double guiY) {
         double scale = mc.getWindow().getGuiScale();
         try {
             for (String n : new String[] {"xpos", "ypos"}) {
@@ -302,7 +302,7 @@ final class MountedShots {
         }
     }
 
-    private static void leaveConfig(Minecraft mc) {
+    static void leaveConfig(Minecraft mc) {
         for (int i = 0; i < 4; i++) add("config done", 8, () -> {
             if (mc.gui.screen() != null) {
                 String done = Component.translatable("gui.done").getString();
@@ -314,7 +314,7 @@ final class MountedShots {
         close(mc);
     }
 
-    private static void setStable(Minecraft mc, String weight, boolean toggle) {
+    static void setStable(Minecraft mc, String weight, boolean toggle) {
         openSection(mc, "villageBuildings");
         reveal(mc, "villageBuildings.stable", net.minecraft.client.gui.components.AbstractSliderButton.class);
         add("slide weight " + weight, 10, () -> {
@@ -344,7 +344,7 @@ final class MountedShots {
         leaveConfig(mc);
     }
 
-    private static void config(Minecraft mc) {
+    static void config(Minecraft mc) {
         openSection(mc, "mounted");
         screenShots(mc, "mnt_01_mounted_top");
         reveal(mc, "mounted.stableGuardMounted", CycleButton.class);
@@ -371,7 +371,7 @@ final class MountedShots {
                 () -> "weight=" + GarrisonConfig.WEIGHT_STABLE.get() + "/raw " + GarrisonConfig.WEIGHT_STABLE.getRaw() + " mounted=" + GarrisonConfig.STABLE_GUARD_MOUNTED.get() + "/raw " + GarrisonConfig.STABLE_GUARD_MOUNTED.getRaw());
     }
 
-    private static void rejoin(Minecraft mc) {
+    static void rejoin(Minecraft mc) {
         add("leave world", 40, () -> mc.disconnectFromWorld(Component.literal("mnt1 reload")));
         add("open again", 20, () -> mc.createWorldOpenFlows().openWorld(UiShotDriver.world, () -> {}));
         until("back in world", () -> mc.player != null && mc.level != null && mc.gui.screen() == null, () -> {});
@@ -380,7 +380,7 @@ final class MountedShots {
 
     // ---- help --------------------------------------------------------------------------------------------------
 
-    private static void helpPage(Minecraft mc, String name, String section, int notches, int pages) {
+    static void helpPage(Minecraft mc, String name, String section, int notches, int pages) {
         openBoard(mc);
         add("go help", 10, () -> click(mc, S + "board.menu.help"));
         add("open section", 10, () -> click(mc, S + "board.help.h." + section));
@@ -393,7 +393,7 @@ final class MountedShots {
 
     // ---- item 2 ------------------------------------------------------------------------------------------------
 
-    private static void cards(Minecraft mc) {
+    static void cards(Minecraft mc) {
         reset(mc);
         stand(mc, 0, 1);
         rider(mc, "r", "own", () -> at(0, 0, 4), 180, true);
@@ -407,7 +407,7 @@ final class MountedShots {
 
     // ---- items 5, 6, 7 -----------------------------------------------------------------------------------------
 
-    private static void refusal(Minecraft mc) {
+    static void refusal(Minecraft mc) {
         reset(mc);
         stand(mc, 4, 2);
         rider(mc, "v", "village", () -> at(4, 0, 5), 180, true);
@@ -496,14 +496,14 @@ final class MountedShots {
 
     // ---- items 11, 12, 13 --------------------------------------------------------------------------------------
 
-    private static void selectGuard(Minecraft mc) {
+    static void selectGuard(Minecraft mc) {
         scroll(mc, true);
         look(mc, "f", 1.0);
         use(mc, 30);
         add("log selected", 0, () -> LOG.info(P + "after select: bar='{}' screen={}", bar(mc), screen(mc)));
     }
 
-    private static void horses(Minecraft mc) {
+    static void horses(Minecraft mc) {
         cmd(mc, "gamemode survival", 10);
         reset(mc);
         stand(mc, -6, 0);
@@ -563,7 +563,7 @@ final class MountedShots {
 
     // ---- item 15 -----------------------------------------------------------------------------------------------
 
-    private static void rightClickHorse(Minecraft mc) {
+    static void rightClickHorse(Minecraft mc) {
         for (String mode : List.of("survival", "creative")) {
             cmd(mc, "gamemode " + mode, 10);
             reset(mc);
@@ -581,7 +581,7 @@ final class MountedShots {
 
     // ---- item 14 -----------------------------------------------------------------------------------------------
 
-    private static void board(Minecraft mc) {
+    static void board(Minecraft mc) {
         reset(mc);
         add("away", 80, () -> command(mc, "tp @s " + (base.getX() + 600) + " 150 " + base.getZ()));
         add("flying", 5, () -> mc.player.getAbilities().flying = true);
@@ -616,7 +616,7 @@ final class MountedShots {
     }
 
     /** The mouse near the right end of the n-th list row, where the icons are. */
-    private static void hoverRow(Minecraft mc, int n) {
+    static void hoverRow(Minecraft mc, int n) {
         int i = 0;
         for (AbstractWidget w : widgets(mc.gui.screen())) {
             if (w.getClass().getSimpleName().equals("RowButton") && w.isVisible() && i++ == n) {
@@ -629,7 +629,7 @@ final class MountedShots {
 
     // ---- item 16 -----------------------------------------------------------------------------------------------
 
-    private static void recruit(Minecraft mc) {
+    static void recruit(Minecraft mc) {
         cmd(mc, "gamemode survival", 10);
         reset(mc);
         stand(mc, 0, 1);
@@ -653,7 +653,7 @@ final class MountedShots {
 
     // ---- item 17 -----------------------------------------------------------------------------------------------
 
-    private static void help(Minecraft mc) {
+    static void help(Minecraft mc) {
         openBoard(mc);
         add("go help", 10, () -> click(mc, S + "board.menu.help"));
         add("open mounted", 10, () -> click(mc, S + "board.help.h.mounted"));
@@ -802,7 +802,7 @@ final class MountedShots {
     }
 
     /** The mouse on the saddle icon of the row of the named guard (right end of the first line, see RowButton). */
-    private static void hoverNamed(Minecraft mc, String key) {
+    static void hoverNamed(Minecraft mc, String key) {
         String name = names.get(key);
         for (AbstractWidget w : widgets(mc.gui.screen())) {
             if (w.getClass().getSimpleName().equals("RowButton") && w.isVisible() && w.getMessage().getString().contains(name)) {
@@ -816,7 +816,7 @@ final class MountedShots {
     }
 
     /** Scrolls a help screen in small steps until the opened heading is near the top of the view. */
-    private static void headingToTop(Minecraft mc) {
+    static void headingToTop(Minecraft mc) {
         for (int n = 0; n < 40; n++) {
             add("heading to top", 2, () -> {
                 var screen = mc.gui.screen();
