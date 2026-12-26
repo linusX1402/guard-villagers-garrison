@@ -335,10 +335,10 @@ public final class NetworkGameTests {
         // Unowned settlement: a commander manages it, so orders on a member another player moved in are expected; no rank gets none (strangerView below).
         a.check(theirEntry.relation() == GuardEntry.Relation.OTHER && theirEntry.maySimple() && theirEntry.mayFull(), "other player's member in an unowned settlement: a commander manages it");
         a.check(freeEntry.relation() == GuardEntry.Relation.UNCLAIMED && freeEntry.mayFull() && freeEntry.commanderName().isEmpty(), "unclaimed guard");
-        a.check(s.territories().size() == 2
-                        && s.territories().stream().filter(t -> t.territory().id().equals(mine.id())).allMatch(TerritoryEntry::mayEdit)
-                        && s.territories().stream().filter(t -> t.territory().id().equals(friends.id())).noneMatch(TerritoryEntry::mayEdit),
-                "territories of the settlement only, with edit flags");
+        // Unowned settlement: every commander manages all its territories, whoever made them; without the rank none (below).
+        a.check(s.territories().stream().map(t -> t.territory().id()).collect(Collectors.toSet()).equals(Set.of(mine.id(), friends.id()))
+                        && s.territories().stream().allMatch(TerritoryEntry::mayEdit),
+                "territories of the settlement only, all editable for a commander");
         a.check(s.trusted().size() == 1 && s.trusted().get(0).player().equals(friend.getUUID()), "own trust list only");
         a.check(s.activeTerritory().isEmpty() && !s.hasOrders(), "no orders, no active territory");
 
@@ -349,6 +349,7 @@ public final class NetworkGameTests {
         a.check(ss.trusted().isEmpty() && ss.rank().reputation() == 0 && !ss.rank().commander(), "stranger sees only their own standing");
         GuardEntry strangerView = ss.guards().stream().filter(g -> g.entityId() == own.getId()).findFirst().orElseThrow();
         a.check(strangerView.relation() == GuardEntry.Relation.OTHER && !strangerView.maySimple(), "stranger may not order that guard");
+        a.check(ss.territories().size() == 2 && ss.territories().stream().noneMatch(TerritoryEntry::mayEdit), "a player without rank edits no territory");
         GuardEntry strangerOnTheirs = ss.guards().stream().filter(g -> g.entityId() == theirs.getId()).findFirst().orElseThrow();
         a.check(!strangerOnTheirs.maySimple() && !strangerOnTheirs.mayFull(), "a player without rank gets no orders on another player's member either");
         a.check(ss.guards().stream().noneMatch(g -> g.entityId() == ownFaraway.getId()), "own far guard of another player is not listed");
