@@ -329,7 +329,7 @@ public final class GarrisonConfig {
         enter(b, "mounted", "Mounted guards: horse and spear guards, the Mount order, the ride check and following on horseback.");
         MOUNTED_GUARDS_IN_VILLAGES = key(b, "mountedGuardsInVillages").comment("Villages with a horse pen holding a horse get mounted guards.")
                 .define("mountedGuardsInVillages", true);
-        MOUNTED_GUARDS_PER_VILLAGE = key(b, "mountedGuardsPerVillage").comment("Mounted guards per village (one per horse pen, up to this number).")
+        MOUNTED_GUARDS_PER_VILLAGE = key(b, "mountedGuardsPerVillage").comment("Mounted guards per village: one per horse pen, then one camel pair (counts once) per desert camel yard without a garrison stable, up to this number.")
                 .defineInRange("mountedGuardsPerVillage", 1, 0, 16);
         STABLE_GUARD_MOUNTED = key(b, "stableGuardMounted").comment("The guard of a village stable rides: a horse in the plains stable, a camel pair (driver and gunner) in the desert stable.",
                 "If false, a normal guard on foot stands there instead (two in the desert stable).",
