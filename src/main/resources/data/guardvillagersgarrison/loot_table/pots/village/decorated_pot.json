@@ -1,0 +1,33 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        { "type": "minecraft:item", "name": "minecraft:book", "weight": 12,
+          "modifier": { "type": "minecraft:enchant_randomly", "options": "#guardvillagersgarrison:garrison" } },
+        { "type": "minecraft:item", "name": "minecraft:splash_potion", "weight": 10,
+          "modifier": { "type": "minecraft:set_potion", "id": "minecraft:strength" } },
+        { "type": "minecraft:item", "name": "minecraft:splash_potion", "weight": 10,
+          "modifier": { "type": "minecraft:set_potion", "id": "minecraft:swiftness" } },
+        { "type": "minecraft:item", "name": "minecraft:string", "weight": 21,
+          "modifier": { "type": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 1, "max": 3 } } },
+        { "type": "minecraft:item", "name": "minecraft:wheat_seeds", "weight": 21,
+          "modifier": { "type": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 1, "max": 4 } } },
+        { "type": "minecraft:item", "name": "minecraft:flint", "weight": 21,
+          "modifier": { "type": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 1, "max": 2 } } },
+        { "type": "minecraft:item", "name": "minecraft:stick", "weight": 21,
+          "modifier": { "type": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 1, "max": 4 } } },
+        { "type": "minecraft:item", "name": "minecraft:feather", "weight": 21,
+          "modifier": { "type": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 1, "max": 3 } } },
+        { "type": "minecraft:item", "name": "minecraft:bone", "weight": 21,
+          "modifier": { "type": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 1, "max": 2 } } },
+        { "type": "minecraft:item", "name": "minecraft:clay_ball", "weight": 21,
+          "modifier": { "type": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 1, "max": 3 } } },
+        { "type": "minecraft:item", "name": "minecraft:iron_nugget", "weight": 21,
+          "modifier": { "type": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 1, "max": 3 } } },
+        { "type": "minecraft:empty", "weight": 200 }
+      ]
+    }
+  ]
+}

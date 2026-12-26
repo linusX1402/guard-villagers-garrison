@@ -5,7 +5,7 @@
       "element": {
         "element_type": "minecraft:legacy_single_pool_element",
         "location": "guardvillagersgarrison:village/desert/barracks",
-        "processors": "minecraft:empty",
+        "processors": "guardvillagersgarrison:barracks_desert",
         "projection": "rigid"
       },
       "weight": 2

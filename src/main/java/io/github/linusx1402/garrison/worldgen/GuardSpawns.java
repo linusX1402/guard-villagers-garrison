@@ -26,6 +26,7 @@ import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.pools.SinglePoolElement;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 import net.minecraft.world.level.storage.loot.LootParams;
@@ -62,6 +63,12 @@ public final class GuardSpawns {
     private static final Pattern TOWN_CENTRE = Pattern.compile("village/(plains|desert|savanna|taiga|snowy)/town_centers/.+");
 
     private GuardSpawns() {}
+
+    /** How many guards a garrison building brings: one per {@link #MARKER} data marker in its template. */
+    public static int markerCount(StructureTemplate template) {
+        return (int) template.filterBlocks(BlockPos.ZERO, new StructurePlaceSettings(), Blocks.STRUCTURE_BLOCK).stream()
+                .filter(b -> b.nbt() != null && MARKER.equals(b.nbt().getStringOr("metadata", ""))).count();
+    }
 
     public static void afterPlace(SinglePoolElement element, Identifier template, StructureTemplateManager templates,
             WorldGenLevel level, BlockPos position, Rotation rotation, BoundingBox chunkBB) {
