@@ -107,9 +107,15 @@ public final class RecruitRules {
      */
     public static Reason check(Target target, double reputation, double minReputation, int personal, int personalCap,
                                int emeralds, int cost, boolean creative) {
+        return check(target, reputation, minReputation, personal, personalCap, emeralds, cost, creative, 1);
+    }
+
+    /** As above for {@code slots} guards at once (2 for a pair on one mount): all of them need a free personal slot. */
+    public static Reason check(Target target, double reputation, double minReputation, int personal, int personalCap,
+                               int emeralds, int cost, boolean creative, int slots) {
         if (target == null || target == Target.NONE) return Reason.NOT_RECRUITABLE;
         if (target == Target.VILLAGE && reputation < minReputation) return Reason.NO_REPUTATION;
-        if (personal >= personalCap) return Reason.NO_SLOT;
+        if (personal + Math.max(1, slots) > personalCap) return Reason.NO_SLOT;
         if (!creative && emeralds < cost) return Reason.NO_EMERALDS;
         return Reason.OK;
     }

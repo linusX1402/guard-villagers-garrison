@@ -81,6 +81,8 @@ public final class GuardOrders {
     }
 
     public static Result follow(ServerPlayer player, Guard guard) {
+        Result viaDriver = viaDriver(player, guard, Order.FOLLOW, g -> follow(player, g));
+        if (viaDriver != null) return viaDriver;
         Result check = check(player, guard, Order.FOLLOW);
         if (!check.success()) return check;
         guard.setFollowing(true);
@@ -171,6 +173,8 @@ public final class GuardOrders {
     }
 
     public static Result stopFollowing(ServerPlayer player, Guard guard) {
+        Result viaDriver = viaDriver(player, guard, Order.FOLLOW, g -> stopFollowing(player, g));
+        if (viaDriver != null) return viaDriver;
         Result check = check(player, guard, Order.FOLLOW);
         if (!check.success()) return check;
         DutyState.of(guard).orderGiven();
@@ -208,6 +212,8 @@ public final class GuardOrders {
     /** {@code routeId} is only allowed with PATROL and must be a route of the territory; any other role clears it. */
     public static Result assign(ServerPlayer player, Guard guard, UUID territoryId, GuardRole role,
                                 Optional<UUID> postId, Optional<UUID> routeId) {
+        Result viaDriver = viaDriver(player, guard, Order.ASSIGN, g -> assign(player, g, territoryId, role, postId, routeId));
+        if (viaDriver != null) return viaDriver;
         Result check = check(player, guard, Order.ASSIGN);
         if (!check.success()) return check;
         if (role != GuardRole.AREA && role != GuardRole.POST && role != GuardRole.PATROL) {
@@ -287,6 +293,8 @@ public final class GuardOrders {
     }
 
     private static Result assignCamp(ServerPlayer player, Guard guard, Optional<UUID> postId, boolean onRoute) {
+        Result viaDriver = viaDriver(player, guard, Order.CAMP, g -> assignCamp(player, g, postId, onRoute));
+        if (viaDriver != null) return viaDriver;
         if (!loaded(guard)) return Result.refuse("unavailable");
         GarrisonData data = GarrisonData.get(player.level().getServer());
         GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
@@ -384,6 +392,9 @@ public final class GuardOrders {
      * the duty itself needs: ASSIGN for a territory duty, CAMP for a camp duty.
      */
     public static Result unassign(ServerPlayer player, Guard guard) {
+        Result viaDriver = viaDriver(player, guard,
+                guard.getData(ModAttachments.GUARD_DUTY).role().isCamp() ? Order.CAMP : Order.ASSIGN, g -> unassign(player, g));
+        if (viaDriver != null) return viaDriver;
         if (!loaded(guard)) return Result.refuse("unavailable");
         GuardRole role = guard.getData(ModAttachments.GUARD_DUTY).role();
         boolean territory = role == GuardRole.AREA || role == GuardRole.POST || role == GuardRole.PATROL;
@@ -411,6 +422,8 @@ public final class GuardOrders {
      * settlement's shape reach.
      */
     public static Result moveHome(ServerPlayer player, Guard guard, BlockPos spot) {
+        Result viaDriver = viaDriver(player, guard, Order.HOME, g -> moveHome(player, g, spot));
+        if (viaDriver != null) return viaDriver;
         Result check = check(player, guard, Order.HOME);
         if (!check.success()) return check;
         if (!(player.level() instanceof ServerLevel level) || guard.level() != level) return Result.refuse("unavailable");
@@ -457,6 +470,12 @@ public final class GuardOrders {
     public static Result release(ServerPlayer player, Guard guard) {
         Result check = check(player, guard, Order.RELEASE);
         if (!check.success()) return check;
+        Optional<Guard> partner = Seats.partner(guard);
+        if (partner.isPresent()) {
+            Result other = check(player, partner.get(), Order.RELEASE);
+            if (!other.success()) return other;
+            clearAll(partner.get());
+        }
         clearAll(guard);
         return Result.OK;
     }
@@ -464,6 +483,8 @@ public final class GuardOrders {
     /** Operator command path: no player authority, the caller has checked the command permission level. */
     public static boolean adminRelease(Guard guard) {
         if (!loaded(guard)) return false;
+        Optional<Guard> partner = Seats.partner(guard);
+        if (partner.isPresent() && loaded(partner.get())) clearAll(partner.get());
         clearAll(guard);
         return true;
     }
@@ -503,6 +524,9 @@ public final class GuardOrders {
     }
 
     private static Result placeAt(ServerPlayer player, Guard guard, BlockPos spot, GuardRole role) {
+        Result viaDriver = viaDriver(player, guard, role == GuardRole.STAY ? Order.STAY : Order.HOME,
+                g -> placeAt(player, g, spot, role));
+        if (viaDriver != null) return viaDriver;
         Result check = check(player, guard, role == GuardRole.STAY ? Order.STAY : Order.HOME);
         if (!check.success()) return check;
         GlobalPos home = GlobalPos.of(guard.level().dimension(), spot.immutable());
@@ -528,6 +552,23 @@ public final class GuardOrders {
         if (order == Order.MOUNT && kind == GuardKind.VILLAGE) return Result.refuse("village_no_mount");
         if (order == Order.RELEASE && !kind.isOwned()) return Result.refuse("not_owned");
         return Result.refuse("denied");
+    }
+
+    /**
+     * A pair acts as one: an order given to either rider goes to the driver, and the player needs the permission for both.
+     * Null when the guard is alone or already the driver and the order carries on as for any guard; a refusal or the
+     * driver's result otherwise.
+     */
+    private static @Nullable Result viaDriver(ServerPlayer player, Guard guard, Order order,
+                                              java.util.function.Function<Guard, Result> again) {
+        Optional<Guard> partner = Seats.partner(guard);
+        if (partner.isEmpty()) return null;
+        Result mine = check(player, guard, order);
+        if (!mine.success()) return mine;
+        Result other = check(player, partner.get(), order);
+        if (!other.success()) return other;
+        Guard driver = Seats.driverOf(guard);
+        return driver == guard ? null : again.apply(driver);
     }
 
     private static void endFollowing(Guard guard) {
