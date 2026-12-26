@@ -1,0 +1,14 @@
+{
+  "fallback": "guardvillagersgarrison:village/common/camels_fallback",
+  "elements": [
+    {
+      "element": {
+        "element_type": "minecraft:legacy_single_pool_element",
+        "location": "guardvillagersgarrison:village/common/spawn/camel",
+        "processors": "minecraft:empty",
+        "projection": "rigid"
+      },
+      "weight": 1
+    }
+  ]
+}
