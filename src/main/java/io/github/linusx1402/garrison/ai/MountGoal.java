@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.ai;
 
 import io.github.linusx1402.garrison.GarrisonConfig;
 import com.mojang.logging.LogUtils;
+import io.github.linusx1402.garrison.command.BackSeat;
 import io.github.linusx1402.garrison.command.HorseChoice;
 import io.github.linusx1402.garrison.model.MountLink;
 import io.github.linusx1402.garrison.registry.ModAttachments;
@@ -9,6 +10,7 @@ import java.util.EnumSet;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import org.jetbrains.annotations.Nullable;
@@ -73,19 +75,26 @@ public final class MountGoal extends Goal {
             return;
         }
         AbstractHorse horse = HorseChoice.find(guard, target.horse());
-        // The (costly) usable check runs every 10 ticks only; sitting down needs just a living horse.
-        if (horse == null || !horse.isAlive() || (guard.tickCount % 10 == 0 && exclusion(guard, horse, target) != null)) {
+        // The (costly) usable check runs every 10 ticks, and again before sitting down: somebody may have got on.
+        if (horse == null || !horse.isAlive() || ((guard.tickCount % 10 == 0 || guard.distanceTo(horse) <= MOUNT_DISTANCE) && exclusion(guard, horse, target) != null)) {
             giveUp(state, horse == null ? "horse gone" : "horse no longer usable");
             return;
         }
-        horse.getNavigation().stop();
+        // A mount somebody rides is steered by its rider's navigation: leave it alone.
+        if (horse.getPassengers().isEmpty()) horse.getNavigation().stop();
         if (guard.distanceTo(horse) <= MOUNT_DISTANCE) {
             // Before riding: afterwards getNavigation() is the horse's, and the guard's own path would stay alive.
             guard.getNavigation().stop();
+            Entity front = horse.getFirstPassenger();
             if (guard.startRiding(horse)) {
-                guard.setData(ModAttachments.MOUNT, new MountLink(Optional.of(horse.getUUID()), true, 0L));
+                boolean back = front != null && guard.getVehicle() == horse && horse.getFirstPassenger() != guard;
+                guard.setData(ModAttachments.MOUNT, new MountLink(Optional.of(horse.getUUID()), true, 0L).withGunner(back));
+                if (back) BackSeat.boarded(guard, front);
                 Mounts.ensureModifiers(guard);
                 state.setMountTarget(null);
+            } else if (!(horse.getFirstPassenger() instanceof Guard)) {
+                // the base mod adds its speed before it knows whether the guard gets on
+                Mounts.removeModifiers(horse);
             }
             // a failed mount, e.g. the boarding cooldown right after an unseat, is retried until the window/timeout ends
             return;

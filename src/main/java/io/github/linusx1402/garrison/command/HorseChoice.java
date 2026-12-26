@@ -4,6 +4,7 @@ import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.ai.Mounts;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.MountLink;
+import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.rules.MountKind;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,7 +45,11 @@ public final class HorseChoice {
     }
 
     /** One horse near the guard, as plain values. {@code exclusion} is null for an eligible horse. */
-    public record Candidate(UUID horse, double distance, boolean linkedToThisGuard, @Nullable Exclusion exclusion) {
+    public record Candidate(UUID horse, double distance, boolean linkedToThisGuard, @Nullable Exclusion exclusion, boolean backSeat) {
+        public Candidate(UUID horse, double distance, boolean linkedToThisGuard, @Nullable Exclusion exclusion) {
+            this(horse, distance, linkedToThisGuard, exclusion, false);
+        }
+
         public boolean eligible() {
             return exclusion == null;
         }
@@ -84,7 +89,26 @@ public final class HorseChoice {
 
     private static boolean better(Candidate c, Candidate best) {
         if (c.linkedToThisGuard() != best.linkedToThisGuard()) return c.linkedToThisGuard();
+        // A free mount of its own before a back seat behind somebody else.
+        if (c.backSeat() != best.backSeat()) return !c.backSeat();
         return c.distance() < best.distance();
+    }
+
+    /**
+     * Whether a mount with {@code passengers} aboard has its back seat free for one more rider: a two-seater with exactly
+     * one passenger, who is a guard or the ordering player himself. Whether the player may command that guard is the
+     * server's to check ({@link #exclusion}).
+     */
+    public static boolean backSeatOpen(MountKind kind, int passengers, boolean onlyIsGuard, boolean onlyIsPlayer) {
+        return kind.seats() >= 2 && passengers == 1 && (onlyIsGuard || onlyIsPlayer);
+    }
+
+    /** The mount has one rider and a free back seat for {@code guard} (not counting the guard itself). */
+    public static boolean backSeatFree(@Nullable Guard guard, AbstractHorse horse, @Nullable Player player) {
+        var rider = horse.getPassengers();
+        if (rider.contains(guard)) return false;
+        return MountKind.of(horse.getType()).filter(k -> backSeatOpen(k, rider.size(), rider.size() == 1 && rider.getFirst() instanceof Guard,
+                rider.size() == 1 && player != null && rider.getFirst() == player)).isPresent();
     }
 
     /** The first reason this horse cannot be mounted by {@code guard} for {@code player}, or null. */
@@ -92,6 +116,9 @@ public final class HorseChoice {
         Exclusion visible = visibleExclusion(guard, horse, player);
         if (visible != null) return visible;
         if (player != null && !usableBy(horse, player)) return Exclusion.NOT_USABLE;
+        // Only a guard the player may command shares its camel; anyone else's stays ridden.
+        if (backSeatFree(guard, horse, player) && horse.getFirstPassenger() instanceof Guard front
+                && player != null && Authority.allowed((ServerPlayer) player, front) == 0) return Exclusion.RIDDEN;
         if (takenByOther(guard, horse)) return Exclusion.TAKEN;
         return null;
     }
@@ -107,7 +134,7 @@ public final class HorseChoice {
         if (!horse.isTamed()) return Exclusion.NOT_TAME;
         if (!horse.isSaddled()) return Exclusion.NOT_SADDLED;
         var rider = horse.getPassengers();
-        if (!rider.isEmpty() && (guard == null || !rider.contains(guard))) return Exclusion.RIDDEN;
+        if (!rider.isEmpty() && (guard == null || !rider.contains(guard)) && !backSeatFree(guard, horse, player)) return Exclusion.RIDDEN;
         var holder = horse.getLeashHolder();
         if (holder != null && (player == null || holder != player)) return Exclusion.LEASHED;
         return null;
@@ -124,10 +151,12 @@ public final class HorseChoice {
 
     /** Another loaded guard is linked to it and wants to ride it. */
     private static boolean takenByOther(Guard guard, AbstractHorse horse) {
+        int seats = MountKind.of(horse.getType()).map(MountKind::seats).orElse(1);
+        int others = 0;
         for (Guard other : horse.level().getEntitiesOfClass(Guard.class, horse.getBoundingBox().inflate(GarrisonConfig.MOUNT_SEARCH_RADIUS.get() * 2.0))) {
             if (other == guard || !other.isAlive()) continue;
             MountLink link = Mounts.link(other);
-            if (link.wantsMount() && link.horse().filter(horse.getUUID()::equals).isPresent()) return true;
+            if (link.wantsMount() && link.horse().filter(horse.getUUID()::equals).isPresent() && ++others >= seats) return true;
         }
         return false;
     }
@@ -140,10 +169,19 @@ public final class HorseChoice {
         List<Candidate> out = new ArrayList<>();
         if (!(guard.level() instanceof ServerLevel level)) return out;
         for (AbstractHorse horse : level.getEntitiesOfClass(AbstractHorse.class, box)) {
+            boolean backSeat = backSeatFree(guard, horse, player);
+            Exclusion exclusion = exclusion(guard, horse, player);
+            // The Mount card only uses the back seat behind a guard of the same owner, or behind the ordering player.
+            if (exclusion == null && backSeat && horse.getFirstPassenger() instanceof Guard front && !sameOwner(guard, front)) exclusion = Exclusion.RIDDEN;
             out.add(new Candidate(horse.getUUID(), Math.sqrt(horse.distanceToSqr(guard)),
-                    horse.getUUID().equals(linked), exclusion(guard, horse, player)));
+                    horse.getUUID().equals(linked), exclusion, backSeat));
         }
         return out;
+    }
+
+    private static boolean sameOwner(Guard a, Guard b) {
+        var owner = a.getData(ModAttachments.GUARD_DUTY).owner();
+        return owner.isPresent() && owner.equals(b.getData(ModAttachments.GUARD_DUTY).owner());
     }
 
     /** Looks the chosen horse up again (it may have gone since the order); loaded chunks only. */

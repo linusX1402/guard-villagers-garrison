@@ -35,6 +35,22 @@ class HorseChoiceTest {
         assertEquals(A, choice.horse().orElseThrow());
     }
 
+    @Test void aFreeMountWinsOverANearerBackSeat() {
+        var back = new HorseChoice.Candidate(A, 2, false, null, true);
+        assertEquals(B, HorseChoice.choose(List.of(back, horse(B, 9, false, null)), R).horse().orElseThrow());
+        assertEquals(A, HorseChoice.choose(List.of(back), R).horse().orElseThrow(), "a back seat is better than nothing");
+    }
+
+    @Test void backSeatNeedsATwoSeaterWithOneGuardOrThePlayer() {
+        var camel = io.github.linusx1402.garrison.rules.MountKind.CAMEL;
+        assertTrue(HorseChoice.backSeatOpen(camel, 1, true, false));
+        assertTrue(HorseChoice.backSeatOpen(camel, 1, false, true));
+        assertEquals(false, HorseChoice.backSeatOpen(camel, 1, false, false), "another player or mob in front");
+        assertEquals(false, HorseChoice.backSeatOpen(camel, 0, false, false), "nobody in front: the front seat");
+        assertEquals(false, HorseChoice.backSeatOpen(camel, 2, true, false), "full");
+        assertEquals(false, HorseChoice.backSeatOpen(io.github.linusx1402.garrison.rules.MountKind.HORSE, 1, true, false));
+    }
+
     @Test void everyExclusionRefusesAsNotUsable() {
         for (Exclusion e : Exclusion.values()) {
             var choice = HorseChoice.choose(List.of(horse(A, 2, true, e)), R);

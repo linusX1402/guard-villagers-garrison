@@ -5,6 +5,7 @@ import io.github.linusx1402.garrison.ai.DutyState;
 import io.github.linusx1402.garrison.ai.GuardDuties;
 import io.github.linusx1402.garrison.ai.MountGoal;
 import io.github.linusx1402.garrison.ai.Mounts;
+import io.github.linusx1402.garrison.ai.Seats;
 import io.github.linusx1402.garrison.ai.Rosters;
 import io.github.linusx1402.garrison.settlement.Memberships;
 import io.github.linusx1402.garrison.data.GarrisonData;
@@ -95,12 +96,14 @@ public final class GuardOrders {
     public static Result mount(ServerPlayer player, Guard guard) {
         Result check = check(player, guard, Order.MOUNT);
         if (!check.success()) return check;
-        if (Mounts.ridesOwnMount(guard)) return Result.OK;
+        if (Seats.ridesLinkedMount(guard)) return Result.OK;
         if (guard.getVehicle() != null) return Result.refuse("already_riding");
         HorseChoice.Choice choice = HorseChoice.choose(HorseChoice.candidates(guard, player), GarrisonConfig.MOUNT_SEARCH_RADIUS.get());
         if (!choice.success()) return Result.refuse(choice.refusal());
         AbstractHorse chosen = HorseChoice.find(guard, choice.horse().get());
-        Result ride = rideRefusalForCurrentDuty(player, guard, kindOf(chosen));
+        // The back seat: the guard gives its duty up there, so the ride check of that duty does not apply.
+        Result ride = chosen != null && HorseChoice.backSeatFree(guard, chosen, player) ? null
+                : rideRefusalForCurrentDuty(player, guard, kindOf(chosen));
         if (ride != null) return ride;
         walkToHorse(player, guard, choice.horse().get());
         return Result.OK;
@@ -118,10 +121,10 @@ public final class GuardOrders {
         int range = GarrisonConfig.SCROLL_ORDER_RANGE.get();
         if (player.distanceToSqr(horse) > (double) range * range) return Result.refuse("horse_too_far", range);
         if (guard.getVehicle() == horse) return Result.refuse("horse_already_ridden");
-        if (guard.getVehicle() != null && !Mounts.ridesOwnMount(guard)) return Result.refuse("already_riding");
+        if (guard.getVehicle() != null && !Seats.ridesLinkedMount(guard)) return Result.refuse("already_riding");
         HorseChoice.Exclusion exclusion = HorseChoice.exclusion(guard, horse, player);
         if (exclusion != null) return Result.refuse(exclusion.refusal());
-        Result ride = rideRefusalForCurrentDuty(player, guard, kindOf(horse));
+        Result ride = HorseChoice.backSeatFree(guard, horse, player) ? null : rideRefusalForCurrentDuty(player, guard, kindOf(horse));
         if (ride != null) return ride;
         if (guard.getVehicle() != null) leaveMount(guard);
         walkToHorse(player, guard, horseId);
@@ -138,7 +141,9 @@ public final class GuardOrders {
     /** Wish first: the unseat detection in MountEvents treats a dismount with wantsMount still set as an unordered one. */
     private static void leaveMount(Guard guard) {
         guard.setData(ModAttachments.MOUNT, Mounts.link(guard).withWants(false).withUnseatedAt(0L));
-        if (guard.getVehicle() != null && Mounts.ridesOwnMount(guard)) guard.stopRiding();
+        if (guard.getVehicle() != null && Seats.ridesLinkedMount(guard)) guard.stopRiding();
+        // After the dismount (the unseat check reads the flag before): no seat any more.
+        guard.setData(ModAttachments.MOUNT, Mounts.link(guard).withGunner(false));
     }
 
     /** The guard leaves its horse and stays on foot; the horse link is kept, but nothing remounts it until a Mount order. */

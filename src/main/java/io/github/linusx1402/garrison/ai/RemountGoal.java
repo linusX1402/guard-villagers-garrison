@@ -72,17 +72,24 @@ public final class RemountGoal extends Goal {
             giveUp("horse gone or out of reach");
             return;
         }
-        horse.getNavigation().stop();
-        if (guard.distanceTo(horse) <= MOUNT_DISTANCE) {
+        // Somebody rides it: leave its navigation to the rider.
+        if (horse.getPassengers().isEmpty()) horse.getNavigation().stop();
+        // A gunner only takes the back seat: with nobody in front it waits (the window still runs) and never steals the front.
+        boolean waiting = link.gunner() && horse.getPassengers().isEmpty();
+        if (!waiting && guard.distanceTo(horse) <= MOUNT_DISTANCE) {
             // Before riding: afterwards getNavigation() is the horse's, and the guard's own path would stay alive.
             guard.getNavigation().stop();
             if (guard.startRiding(horse)) {
                 guard.setData(ModAttachments.MOUNT, Mounts.link(guard).withUnseatedAt(0L));
                 Mounts.ensureModifiers(guard);
+            } else if (!(horse.getFirstPassenger() instanceof Guard)) {
+                // the base mod adds its speed before it knows whether the guard gets on
+                Mounts.removeModifiers(horse);
             }
             // a failed mount, e.g. the boarding cooldown right after an unseat, is retried until the window/timeout ends
             return;
         }
+        if (waiting) return;
         guard.getLookControl().setLookAt(horse);
         if (guard.getNavigation().isDone() || guard.tickCount % 10 == 0) {
             guard.getNavigation().moveTo(horse, WALK_SPEED);
@@ -97,7 +104,9 @@ public final class RemountGoal extends Goal {
     static @Nullable AbstractHorse horse(Guard guard, MountLink link) {
         if (link.horse().isEmpty() || !(guard.level() instanceof ServerLevel level)) return null;
         if (!(level.getEntity(link.horse().get()) instanceof AbstractHorse horse)) return null;
-        if (!horse.isAlive() || horse.isRemoved() || !horse.isSaddled() || !horse.getPassengers().isEmpty()) return null;
+        if (!horse.isAlive() || horse.isRemoved() || !horse.isSaddled()) return null;
+        // A driver needs it empty; a gunner also takes it with one rider in front.
+        if (horse.getPassengers().size() > (link.gunner() ? 1 : 0)) return null;
         double radius = GarrisonConfig.REMOUNT_RADIUS.get();
         return guard.distanceToSqr(horse) <= radius * radius ? horse : null;
     }
