@@ -7,6 +7,7 @@ import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.mixin.worldgen.SinglePoolElementAccessor;
 import io.github.linusx1402.garrison.mixin.worldgen.StructureTemplatePoolAccessor;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.core.Holder;
@@ -36,9 +37,10 @@ import org.slf4j.Logger;
  * <ul>
  *   <li>add the garrison streets ({@code legacy_single_pool_element}, terrain matching, the processor list vanilla
  *       streets of the style use) to {@code minecraft:village/<style>/streets} with the configured street weight;</li>
- *   <li>re-weight the garrison pool from the barracks, guard tower and armoury weights of the config (0 removes a type;
- *       if all are 0 no garrison streets are added);</li>
- *   <li>hand the building count weights and the number of building types left in the pool to {@link GarrisonQuota}.</li>
+ *   <li>re-weight the garrison pool from the barracks, guard tower, armoury and stable weights of the config (0 removes
+ *       a type; a style whose pool is left without a building gets no garrison streets; only plains has a stable);</li>
+ *   <li>hand the building count weights and the number of building types left in each style's pool to
+ *       {@link GarrisonQuota}.</li>
  * </ul>
  * Worldgen registries are rebuilt for every server start, so this runs once per pool; the duplicate check only guards
  * against the event firing twice for the same registries. Zombie village pools are left alone: zombie villages get no
@@ -63,8 +65,12 @@ public final class VillagePieces {
 
     private VillagePieces() {}
 
-    /** Processor list the vanilla houses of a village style use, e.g. {@code minecraft:mossify_10_percent} for plains. */
-    public static String processorsFor(String style) {
+    /**
+     * Processor list a garrison building uses in {@code template_pool/village/<style>/garrison.json}: the one of the vanilla
+     * houses of its style, e.g. {@code minecraft:mossify_10_percent} for plains. The desert barracks have their own.
+     */
+    public static String processorsFor(String style, String type) {
+        if (style.equals("desert") && type.equals("barracks")) return GarrisonMod.MOD_ID + ":barracks_desert";
         return STYLES.stream().filter(s -> s.name().equals(style)).map(Style::houseProcessors).findFirst().orElse("minecraft:empty");
     }
 
@@ -79,10 +85,13 @@ public final class VillagePieces {
         Map<String, Integer> weights = Map.of(
                 "barracks", GarrisonConfig.WEIGHT_BARRACKS.get(),
                 "guard_tower", GarrisonConfig.WEIGHT_GUARD_TOWER.get(),
-                "armoury", GarrisonConfig.WEIGHT_ARMOURY.get());
-        GarrisonQuota.configure(new int[] {
-                GarrisonConfig.COUNT_0.get(), GarrisonConfig.COUNT_1.get(), GarrisonConfig.COUNT_2.get(), GarrisonConfig.COUNT_3.get()},
-                GarrisonConfig.GARRISON_STREET_PROMOTE.get(), (int) weights.values().stream().filter(w -> w > 0).count());
+                "armoury", GarrisonConfig.WEIGHT_ARMOURY.get(),
+                "stable", GarrisonConfig.WEIGHT_STABLE.get());
+        int[] countWeights = {
+                GarrisonConfig.COUNT_0.get(), GarrisonConfig.COUNT_1.get(), GarrisonConfig.COUNT_2.get(), GarrisonConfig.COUNT_3.get()};
+        double promote = GarrisonConfig.GARRISON_STREET_PROMOTE.get();
+        // no types until the pools are re-weighted below, so nothing is left over from an earlier server
+        GarrisonQuota.configure(countWeights, promote, Map.of());
         int streetWeight = GarrisonConfig.GARRISON_STREET_WEIGHT.get();
         if (weights.values().stream().allMatch(w -> w <= 0)) {
             LOGGER.warn("All garrison building weights are 0, so villages get no garrison streets or buildings");
@@ -97,6 +106,7 @@ public final class VillagePieces {
         Registry<StructureTemplatePool> pools = access.lookupOrThrow(Registries.TEMPLATE_POOL);
         Registry<StructureProcessorList> processorLists = access.lookupOrThrow(Registries.PROCESSOR_LIST);
         int added = 0;
+        Map<String, Integer> types = new HashMap<>();
 
         for (Style style : STYLES) {
             StructureTemplatePool garrison = pools.getValue(Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "village/" + style.name() + "/garrison"));
@@ -107,6 +117,13 @@ public final class VillagePieces {
                 continue;
             }
             reweight(garrison, weights);
+            int styleTypes = GarrisonQuota.countTypes(((StructureTemplatePoolAccessor) garrison).garrison$rawTemplates().stream()
+                    .map(p -> templateId(p.getFirst())).toList());
+            if (styleTypes == 0) {
+                LOGGER.info("The garrison pool of {} villages has no garrison building left, so they get no garrison streets", style.name());
+                continue;
+            }
+            types.put(style.name(), styleTypes);
             for (String street : STREETS) {
                 String location = GarrisonMod.MOD_ID + ":village/" + style.name() + "/streets/" + street;
                 StructurePoolElement element = StructurePoolElement.legacy(location, processors)
@@ -114,6 +131,7 @@ public final class VillagePieces {
                 if (add(streets, element, location, streetWeight)) added++;
             }
         }
+        GarrisonQuota.configure(countWeights, promote, types);
         LOGGER.info("Added {} garrison streets to the village street pools", added);
     }
 
@@ -122,8 +140,7 @@ public final class VillagePieces {
         StructureTemplatePoolAccessor accessor = (StructureTemplatePoolAccessor) pool;
         List<Pair<StructurePoolElement, Integer>> raw = new ArrayList<>();
         for (Pair<StructurePoolElement, Integer> entry : accessor.garrison$rawTemplates()) {
-            GarrisonQuota.Classified c = GarrisonQuota.classify(templateId(entry.getFirst()));
-            int weight = c.kind() == GarrisonQuota.Kind.BUILDING ? weights.getOrDefault(c.type(), entry.getSecond()) : entry.getSecond();
+            int weight = GarrisonQuota.weightOf(templateId(entry.getFirst()), entry.getSecond(), weights);
             if (weight > 0) raw.add(Pair.of(entry.getFirst(), weight));
         }
         accessor.garrison$setRawTemplates(raw);

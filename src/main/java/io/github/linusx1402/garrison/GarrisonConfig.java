@@ -2,8 +2,17 @@ package io.github.linusx1402.garrison;
 
 import net.neoforged.neoforge.common.ModConfigSpec;
 
-/** Server config. Values are read at use time with {@code .get()}; nothing is cached. */
+/**
+ * Gameplay config, registered as a SYNCED config (NeoForge's server config, sent to every client that joins). Values
+ * are read at use time with {@code .get()}; nothing is cached. Outside a running world the spec is not loaded and
+ * {@code .get()} throws, so help text reads values through {@link io.github.linusx1402.garrison.config.LiveConfig}.
+ * Every value and section has a translation key {@code guardvillagersgarrison.configuration.<section>[.<name>]} for
+ * NeoForge's config screen (Mods list, Config).
+ */
 public final class GarrisonConfig {
+    /** Prefix of every translation key of this config. */
+    public static final String LANG_PREFIX = "guardvillagersgarrison.configuration.";
+
     public static final ModConfigSpec SPEC;
 
     // Reputation and rank
@@ -42,7 +51,48 @@ public final class GarrisonConfig {
     // Distances
     public static final ModConfigSpec.IntValue HOME_RADIUS;
     public static final ModConfigSpec.IntValue SETTLEMENT_RADIUS;
+    public static final ModConfigSpec.IntValue VILLAGE_SHAPE_MARGIN;
+    public static final ModConfigSpec.IntValue BOARD_SHAPE_REACH;
+    public static final ModConfigSpec.BooleanValue AUTO_DETECT_VILLAGES;
     public static final ModConfigSpec.IntValue MAX_RETURN_DISTANCE;
+    public static final ModConfigSpec.IntValue SCROLL_ORDER_RANGE;
+    public static final ModConfigSpec.IntValue CROSSBOW_RANGE;
+
+    // Duty: stuck guards, followers without a leader, patrol spacing
+    public static final ModConfigSpec.IntValue STUCK_AFTER_FAILURES;
+    public static final ModConfigSpec.IntValue STUCK_RETRY_TICKS;
+    public static final ModConfigSpec.IntValue FOLLOW_HOLD_TIMEOUT_TICKS;
+    public static final ModConfigSpec.IntValue MAX_PATROL_SPACING;
+    public static final ModConfigSpec.IntValue MAX_PATH_SEARCHES_PER_TICK;
+    public static final ModConfigSpec.DoubleValue GUARD_TOP_SPEED;
+    public static final ModConfigSpec.DoubleValue GUARD_REPAIR_THRESHOLD;
+    public static final ModConfigSpec.DoubleValue GUARD_REPAIR_AMOUNT;
+    public static final ModConfigSpec.IntValue GUARD_REPAIR_RANGE;
+    public static final ModConfigSpec.IntValue GUARD_REPAIR_COOLDOWN_TICKS;
+
+    // Saved data and caches
+    public static final ModConfigSpec.IntValue TOMBSTONE_DAYS;
+    public static final ModConfigSpec.IntValue NO_VILLAGE_CACHE_TICKS;
+    public static final ModConfigSpec.IntValue ROSTER_STALE_DAYS;
+    public static final ModConfigSpec.IntValue ROSTER_UPDATE_TICKS;
+
+    // Guard caps, recruiting, converting and strays
+    public static final ModConfigSpec.IntValue SETTLEMENT_GUARD_CAP;
+    public static final ModConfigSpec.IntValue PERSONAL_GUARD_CAP;
+    public static final ModConfigSpec.DoubleValue RECRUIT_MIN_REPUTATION;
+    public static final ModConfigSpec.IntValue RECRUIT_BASE_COST;
+    public static final ModConfigSpec.IntValue RECRUIT_COST_STEP;
+    public static final ModConfigSpec.IntValue STRAY_RECRUIT_COST;
+    public static final ModConfigSpec.IntValue RECRUIT_GEAR_ARMOUR_PERCENT;
+    public static final ModConfigSpec.IntValue RECRUIT_GEAR_WEAPON_PERCENT;
+    public static final ModConfigSpec.IntValue RECRUIT_GEAR_OFFHAND_PERCENT;
+    public static final ModConfigSpec.DoubleValue CONVERT_MIN_REPUTATION;
+    public static final ModConfigSpec.IntValue STRAY_SCAN_TICKS;
+    public static final ModConfigSpec.IntValue STRAY_VILLAGE_RANGE;
+
+    // Camp (Phase 4)
+    public static final ModConfigSpec.IntValue CAMP_MAX_RADIUS;
+    public static final ModConfigSpec.IntValue CAMP_MAX_POSTS;
 
     // Village buildings (read when a server starts)
     public static final ModConfigSpec.IntValue COUNT_0;
@@ -54,36 +104,61 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue WEIGHT_BARRACKS;
     public static final ModConfigSpec.IntValue WEIGHT_GUARD_TOWER;
     public static final ModConfigSpec.IntValue WEIGHT_ARMOURY;
+    public static final ModConfigSpec.IntValue WEIGHT_STABLE;
 
     // Guards placed by world generation
     public static final ModConfigSpec.IntValue VILLAGE_GUARDS;
+    public static final ModConfigSpec.BooleanValue MOUNTED_GUARDS_IN_VILLAGES;
+    public static final ModConfigSpec.IntValue MOUNTED_GUARDS_PER_VILLAGE;
+    public static final ModConfigSpec.BooleanValue STABLE_GUARD_MOUNTED;
+    public static final ModConfigSpec.IntValue MOUNTED_SPAWN_SEARCH_RADIUS;
+    public static final ModConfigSpec.IntValue MOUNT_SEARCH_RADIUS;
+    public static final ModConfigSpec.IntValue MOUNT_WALK_TIMEOUT_TICKS;
+    public static final ModConfigSpec.IntValue REMOUNT_RADIUS;
+    public static final ModConfigSpec.IntValue REMOUNT_TIMEOUT_TICKS;
+    public static final ModConfigSpec.DoubleValue MOUNTED_SPEED_BONUS;
+    public static final ModConfigSpec.IntValue MOUNTED_FOLLOW_START_DISTANCE;
+    public static final ModConfigSpec.IntValue MOUNTED_FOLLOW_STOP_DISTANCE;
+    public static final ModConfigSpec.IntValue MOUNTED_CATCH_UP_DISTANCE;
+    public static final ModConfigSpec.IntValue MOUNTED_FOLLOW_TELEPORT_DISTANCE;
+    public static final ModConfigSpec.DoubleValue MOUNTED_DETOUR_FACTOR;
+    public static final ModConfigSpec.IntValue MOUNTED_DETOUR_SLACK;
+    public static final ModConfigSpec.DoubleValue MOUNTED_AREA_MIN_SHARE;
+    public static final ModConfigSpec.IntValue MOUNTED_CHECK_MAX_DISTANCE;
+    public static final ModConfigSpec.IntValue MOUNTED_CHECK_CACHE_TICKS;
+    public static final ModConfigSpec.IntValue RIDE_BLOCKERS_HIGHLIGHT_SECONDS;
+    public static final ModConfigSpec.IntValue RECRUIT_MOUNTED_SURCHARGE;
+    public static final ModConfigSpec.DoubleValue SPAWN_ARMOUR_ENCHANT_CHANCE;
+
+    /** Section being built; only used while the static initialiser runs. */
+    private static String section = "";
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
 
-        b.comment("Commander rank and reputation").push("reputation");
-        REPUTATION_THRESHOLD = b.comment("Reputation needed (together with service) to become a commander. The rank is permanent.")
+        enter(b, "reputation", "Commander rank and reputation");
+        REPUTATION_THRESHOLD = key(b, "threshold").comment("Reputation needed (together with service) to become a commander. The rank is permanent.")
                 .defineInRange("threshold", 100.0, 1.0, 1000.0);
-        REPUTATION_MIN = b.comment("Lowest possible reputation.")
+        REPUTATION_MIN = key(b, "min").comment("Lowest possible reputation.")
                 .defineInRange("min", -200.0, -10000.0, 0.0);
-        REPUTATION_MAX = b.comment("Highest possible reputation.")
+        REPUTATION_MAX = key(b, "max").comment("Highest possible reputation.")
                 .defineInRange("max", 1000.0, 1.0, 10000.0);
-        REWARD_TRADE = b.comment("Reputation for one villager trade.")
+        REWARD_TRADE = key(b, "rewardTrade").comment("Reputation for one villager trade.")
                 .defineInRange("rewardTrade", 2.0, 0.0, 100.0);
-        REWARD_HOSTILE_KILL = b.comment("Reputation for killing a hostile mob inside a settlement.")
+        REWARD_HOSTILE_KILL = key(b, "rewardHostileKill").comment("Reputation for killing a hostile mob inside a settlement.")
                 .defineInRange("rewardHostileKill", 2.0, 0.0, 100.0);
-        REWARD_CURE = b.comment("Reputation for curing a zombie villager.")
+        REWARD_CURE = key(b, "rewardCure").comment("Reputation for curing a zombie villager.")
                 .defineInRange("rewardCure", 15.0, 0.0, 500.0);
-        REWARD_RAID = b.comment("Reputation for winning a raid.")
+        REWARD_RAID = key(b, "rewardRaid").comment("Reputation for winning a raid.")
                 .defineInRange("rewardRaid", 60.0, 0.0, 1000.0);
-        PENALTY_HURT = b.comment("Reputation lost for hurting a villager or guard (stored as a positive number).")
+        PENALTY_HURT = key(b, "penaltyHurt").comment("Reputation lost for hurting a villager or guard (stored as a positive number).")
                 .defineInRange("penaltyHurt", 5.0, 0.0, 1000.0);
-        PENALTY_KILL = b.comment("Reputation lost for killing a villager or guard (stored as a positive number).")
+        PENALTY_KILL = key(b, "penaltyKill").comment("Reputation lost for killing a villager or guard (stored as a positive number).")
                 .defineInRange("penaltyKill", 25.0, 0.0, 1000.0);
         b.pop();
 
-        b.comment("Diminishing returns. 'decay' multiplies the reward weight after every action of that kind;",
-                "'recovery' is how much the repeat counter drops per in-game day.").push("repeats");
+        enter(b, "repeats", "Diminishing returns. 'decay' multiplies the reward weight after every action of that kind;",
+                "'recovery' is how much the repeat counter drops per in-game day.");
         DECAY_TRADE = decay(b, "decayTrade", 0.95);
         RECOVERY_TRADE = recovery(b, "recoveryTrade", 12.0);
         DECAY_KILL = decay(b, "decayKill", 0.93);
@@ -94,46 +169,143 @@ public final class GarrisonConfig {
         RECOVERY_RAID = recovery(b, "recoveryRaid", 0.1);
         DECAY_VILLAGE_HELP = decay(b, "decayVillageHelp", 0.99);
         RECOVERY_VILLAGE_HELP = recovery(b, "recoveryVillageHelp", 20.0);
-        DECAY_FLOOR = b.comment("Smallest reward weight; rewards never drop below this fraction.")
+        DECAY_FLOOR = key(b, "floor").comment("Smallest reward weight; rewards never drop below this fraction.")
                 .defineInRange("floor", 0.01, 0.0, 1.0);
         b.pop();
 
-        b.comment("Service requirement for the commander rank").push("service");
-        KILLS_FOR_SERVICE = b.comment("Hostile kills inside settlements that count as service (one raid win also counts).")
+        enter(b, "service", "Service requirement for the commander rank");
+        KILLS_FOR_SERVICE = key(b, "killsForService").comment("Hostile kills inside settlements that count as service (one raid win also counts).")
                 .defineInRange("killsForService", 25, 1, 10000);
         b.pop();
 
-        b.comment("How far beyond its territory a guard chases a target before dropping it").push("chase");
-        CHASE_AREA = chase(b, "area", 24);
-        CHASE_HOME = chase(b, "home", 24);
-        CHASE_POST = chase(b, "post", 8);
-        CHASE_PATROL = chase(b, "patrol", 24);
+        enter(b, "chase", "How far beyond its territory a guard chases a target before dropping it");
+        CHASE_AREA = chase(b, "area", "Blocks beyond its area that a guard on an area chases a target.", 24);
+        CHASE_HOME = chase(b, "home", "Blocks beyond its home radius that a home guard chases a target.", 24);
+        CHASE_POST = chase(b, "post", "Blocks from its post that a posted guard chases a target.", 8);
+        CHASE_PATROL = chase(b, "patrol", "Blocks from its route that a patrolling guard chases a target.", 24);
         b.pop();
 
-        b.comment("Distances in blocks").push("distances");
-        HOME_RADIUS = b.comment("Radius around the settlement centre in which home guards stay.")
+        enter(b, "distances", "Distances in blocks");
+        HOME_RADIUS = key(b, "homeRadius").comment("Radius around the settlement centre in which home guards stay.")
                 .defineInRange("homeRadius", 32, 4, 128);
-        SETTLEMENT_RADIUS = b.comment("Horizontal distance from a settlement centre that still belongs to the settlement.")
+        SETTLEMENT_RADIUS = key(b, "settlementRadius").comment("Horizontal distance from a settlement centre that still belongs to the settlement.")
                 .defineInRange("settlementRadius", 96, 16, 512);
-        MAX_RETURN_DISTANCE = b.comment("A dismissed guard farther than this from its home takes the spot as its new home (home guards) or waits there (assigned guards).")
+        MAX_RETURN_DISTANCE = key(b, "maxReturnDistance").comment("A dismissed guard farther than this from its home takes the spot as its new home (home guards) or waits there (assigned guards).")
                 .defineInRange("maxReturnDistance", 160, 16, 1024);
+        SCROLL_ORDER_RANGE = key(b, "scrollOrderRange").comment("Farthest a guard may be from the player to get orders with the Garrison Orders scroll.",
+                        "Guards farther away get their orders at a Scribe's Desk or in their orders screen.")
+                .defineInRange("scrollOrderRange", 32, 4, 64);
+        CROSSBOW_RANGE = key(b, "guardCrossbowRange").comment("Distance in blocks from which guards with a crossbow open fire (bow guards use 15).",
+                        "If the Guard Villagers setting guardCrossbowAttackRadius is higher, that one applies.")
+                .defineInRange("guardCrossbowRange", 15, 4, 32);
         b.pop();
 
-        b.comment("Garrison buildings in new villages (plains, desert, savanna, taiga, snowy; not zombie villages).",
+        enter(b, "settlements", "How far territory shapes may reach from a settlement centre, and how villages are found");
+        VILLAGE_SHAPE_MARGIN = key(b, "villageShapeMargin").comment("Added to settlementRadius for the shape reach of naturally generated villages.",
+                        "Areas, posts and patrol points must lie within that many blocks of the village centre.")
+                .defineInRange("villageShapeMargin", 32, 0, 256);
+        BOARD_SHAPE_REACH = key(b, "boardShapeReach").comment("Shape reach in blocks of settlements founded with a Scribe's Desk.")
+                .defineInRange("boardShapeReach", 192, 32, 512);
+        AUTO_DETECT_VILLAGES = key(b, "autoDetectVillages").comment("Whether villages are registered automatically when guards or reputation first meet them.",
+                        "When false only already known settlements are used; a village is then only registered when a player uses a Scribe's Desk in it.")
+                .define("autoDetectVillages", true);
+        b.pop();
+
+        enter(b, "duty", "Guards on duty: stuck guards, followers whose leader is gone, patrol routes, path searches");
+        STUCK_AFTER_FAILURES = key(b, "stuckAfterFailures").comment("Failed attempts to reach a post, home or area after which a guard stays where it is,",
+                        "defends itself and is shown as stuck.")
+                .defineInRange("stuckAfterFailures", 5, 1, 100);
+        STUCK_RETRY_TICKS = key(b, "stuckRetryTicks").comment("Ticks between two tries of a stuck guard to reach its duty (20 ticks = 1 second).")
+                .defineInRange("stuckRetryTicks", 2400, 100, 72000);
+        FOLLOW_HOLD_TIMEOUT_TICKS = key(b, "followHoldTimeoutTicks").comment("Ticks a following guard waits for a leader who went offline or to another dimension",
+                        "before it returns to its duty or home (6000 = 5 minutes).")
+                .defineInRange("followHoldTimeoutTicks", 6000, 200, 144000);
+        MAX_PATROL_SPACING = key(b, "maxPatrolSpacing").comment("Largest distance in blocks between two neighbouring points of a patrol route.")
+                .defineInRange("maxPatrolSpacing", 64, 8, 256);
+        MAX_PATH_SEARCHES_PER_TICK = key(b, "maxPathSearchesPerTick").comment("Path searches of guards on duty per dimension and tick. Guards over the limit try again on the next tick.",
+                        "Lower it if many guards slow the server down; they then take a little longer to set out.")
+                .defineInRange("maxPathSearchesPerTick", 6, 1, 64);
+        GUARD_TOP_SPEED = key(b, "guardTopSpeed").comment("Top movement speed of guards on foot. 0.35 is the speed of a vindicator, 0.23 that of a zombie.",
+                        "Small changes matter: the real speed grows with about the square of this. Strolling guards go slower, followers that fell behind a little faster.")
+                .defineInRange("guardTopSpeed", 0.35, 0.1, 1.0);
+        GUARD_REPAIR_THRESHOLD = key(b, "guardRepairThreshold").comment("Fraction of durability below which a guard walks to a grindstone to repair a weapon or worn armour piece (0.25 = 25%).")
+                .defineInRange("guardRepairThreshold", 0.25, 0.01, 1.0);
+        GUARD_REPAIR_AMOUNT = key(b, "guardRepairAmount").comment("Fraction of an item's maximum durability a grindstone visit restores, per worn-out item (0.25 = 25%). Free.")
+                .defineInRange("guardRepairAmount", 0.25, 0.01, 1.0);
+        GUARD_REPAIR_RANGE = key(b, "guardRepairRange").comment("Distance in blocks within which a guard looks for a grindstone to repair its gear.")
+                .defineInRange("guardRepairRange", 16, 4, 48);
+        GUARD_REPAIR_COOLDOWN_TICKS = key(b, "guardRepairCooldownTicks").comment("Ticks a guard waits after a repair before it visits a grindstone again (20 ticks = 1 second; 6000 = 5 minutes).")
+                .defineInRange("guardRepairCooldownTicks", 6000, 200, 72000);
+        b.pop();
+
+        enter(b, "data", "Saved data and caches");
+        TOMBSTONE_DAYS = key(b, "tombstoneDays").comment("In-game days a deleted territory is remembered, so unloaded guards that were assigned to it",
+                        "go to the settlement centre when they load again.")
+                .defineInRange("tombstoneDays", 30, 1, 3650);
+        NO_VILLAGE_CACHE_TICKS = key(b, "noVillageCacheTicks").comment("Ticks a chunk where no village was found is not searched again (20 ticks = 1 second).")
+                .defineInRange("noVillageCacheTicks", 6000, 0, 72000);
+        ROSTER_STALE_DAYS = key(b, "rosterStaleDays").comment("In-game days a guard listed on a roster may go unseen before it is forgotten; guards that are loaded are never forgotten.")
+                .defineInRange("rosterStaleDays", 30, 1, 3650);
+        ROSTER_UPDATE_TICKS = key(b, "rosterUpdateTicks").comment("Ticks between roster updates of a loaded guard (20 ticks = 1 second); changes to its orders are saved at once.")
+                .defineInRange("rosterUpdateTicks", 200, 20, 6000);
+        b.pop();
+
+        enter(b, "guards", "Guard caps, recruiting, converting and strays");
+        SETTLEMENT_GUARD_CAP = key(b, "settlementGuardCap").comment("Most guards a settlement can have as members, owned or not.",
+                        "Guards already over the cap (after lowering it) stay; no new guard joins until the settlement is below it.")
+                .defineInRange("settlementGuardCap", 32, 0, 1024);
+        PERSONAL_GUARD_CAP = key(b, "personalGuardCap").comment("Most personal guards a player can own (owned guards that belong to no settlement).",
+                        "Guards already over the cap stay; the player gets no new personal guard until below it.")
+                .defineInRange("personalGuardCap", 8, 0, 256);
+        RECRUIT_MIN_REPUTATION = key(b, "recruitMinReputation").comment("Global reputation a player needs to recruit a village guard (no commander rank needed).")
+                .defineInRange("recruitMinReputation", 150.0, -10000.0, 10000.0);
+        RECRUIT_BASE_COST = key(b, "recruitBaseCost").comment("Emeralds the first village guard recruited from a settlement costs. Taken from the player's inventory.")
+                .defineInRange("recruitBaseCost", 8, 0, 2304);
+        RECRUIT_COST_STEP = key(b, "recruitCostStep").comment("Extra emeralds per guard the player already owns that was recruited from the same settlement.")
+                .defineInRange("recruitCostStep", 4, 0, 576);
+        STRAY_RECRUIT_COST = key(b, "strayRecruitCost").comment("Emeralds recruiting a stray costs (flat, no reputation needed). Taken from the player's inventory.",
+                        "The player also needs a free personal guard slot.")
+                .defineInRange("strayRecruitCost", 6, 0, 2304);
+        RECRUIT_GEAR_ARMOUR_PERCENT = key(b, "recruitGearArmourPercent").comment("Percent of the recruit price added per armour piece of iron quality the guard wears (leather counts half, diamond 1.5 times, netherite twice).",
+                        "Applies to village guards and strays. 4 iron pieces and an iron sword with the defaults add 50%.")
+                .defineInRange("recruitGearArmourPercent", 10, 0, 100);
+        RECRUIT_GEAR_WEAPON_PERCENT = key(b, "recruitGearWeaponPercent").comment("Percent of the recruit price added for the weapon in the guard's main hand (iron quality or a bow or crossbow; better material costs more).")
+                .defineInRange("recruitGearWeaponPercent", 10, 0, 100);
+        RECRUIT_GEAR_OFFHAND_PERCENT = key(b, "recruitGearOffhandPercent").comment("Percent of the recruit price added for a shield in the guard's off hand.")
+                .defineInRange("recruitGearOffhandPercent", 5, 0, 100);
+        CONVERT_MIN_REPUTATION = key(b, "convertMinReputation").comment("Global reputation a player needs to turn a villager into a guard (sneak and right-click it with a sword or crossbow).",
+                        "The player also needs a free personal guard slot. Creative players are checked too.")
+                .defineInRange("convertMinReputation", 200.0, -10000.0, 10000.0);
+        STRAY_SCAN_TICKS = key(b, "strayScanTicks").comment("Ticks between two looks of a stray for a village to drift to (20 ticks = 1 second). Each stray looks at its own moment.")
+                .defineInRange("strayScanTicks", 1200, 20, 72000);
+        STRAY_VILLAGE_RANGE = key(b, "strayVillageRange").comment("Blocks from a stray to a village centre within which the stray drifts toward that village (the nearest with room below its guard cap) and joins it.",
+                        "Only while the stray is loaded; no chunk is loaded for it. 0 turns drifting off.")
+                .defineInRange("strayVillageRange", 512, 0, 4096);
+        b.pop();
+
+        enter(b, "camp", "Each player's camp: one guard area and a few posts their personal guards can guard, in any dimension");
+        CAMP_MAX_RADIUS = key(b, "campMaxRadius").comment("Horizontal blocks from the camp centre that every part of the camp area and every camp post must stay within.",
+                        "Lowering it keeps existing camps as they are; the next change to a camp is checked against the new value.")
+                .defineInRange("campMaxRadius", 24, 4, 64);
+        CAMP_MAX_POSTS = key(b, "campMaxPosts").comment("Most guard posts a camp can have. 0 allows none (the camp area only).")
+                .defineInRange("campMaxPosts", 2, 0, 8);
+        b.pop();
+
+        enter(b, "villageBuildings", "Garrison buildings in new villages (plains, desert, savanna, taiga, snowy; not zombie villages).",
                 "They stand on their own garrison streets, in addition to the normal houses, and never take a house slot.",
-                "A village gets at most one barracks, one guard tower and one armoury.",
-                "Read when a world or server starts; only newly generated villages are affected.").push("villageBuildings");
-        COUNT_0 = b.comment("Chance that a village gets no garrison building, as a weight against count1 to count3 (the defaults add",
+                "A village gets at most three of them: one barracks, one guard tower, one armoury and, in plains villages, one stable.",
+                "Read when a world or server starts; only newly generated villages are affected.");
+        COUNT_0 = key(b, "count0").worldRestart().comment("Chance that a village gets no garrison building, as a weight against count1 to count3 (the defaults add",
                 "up to 100, so they read as percentages). A village can only get as many buildings as it has room for,",
                 "so the number actually reached can be slightly lower than rolled.")
                 .defineInRange("count0", 30, 0, 1000);
-        COUNT_1 = b.comment("Relative chance of exactly one garrison building.").defineInRange("count1", 55, 0, 1000);
-        COUNT_2 = b.comment("Relative chance of exactly two garrison buildings.").defineInRange("count2", 13, 0, 1000);
-        COUNT_3 = b.comment("Relative chance of all three garrison buildings.").defineInRange("count3", 2, 0, 1000);
-        GARRISON_STREET_WEIGHT = b.comment("Weight of each garrison street in the village street pool of a style.",
+        COUNT_1 = key(b, "count1").worldRestart().comment("Relative chance of exactly one garrison building.").defineInRange("count1", 55, 0, 1000);
+        COUNT_2 = key(b, "count2").worldRestart().comment("Relative chance of exactly two garrison buildings.").defineInRange("count2", 13, 0, 1000);
+        COUNT_3 = key(b, "count3").worldRestart().comment("Relative chance of three garrison buildings.").defineInRange("count3", 2, 0, 1000);
+        GARRISON_STREET_WEIGHT = key(b, "garrisonStreetWeight").worldRestart().comment("Weight of each garrison street in the village street pool of a style.",
                         "Vanilla streets weigh 3 or 4 each. 0 removes the garrison streets, and with them every garrison building.")
                 .defineInRange("garrisonStreetWeight", 4, 0, 50);
-        GARRISON_STREET_PROMOTE = b.comment("Chance that a garrison street is tried first whenever the village has fewer garrison streets",
+        GARRISON_STREET_PROMOTE = key(b, "garrisonStreetPromote").worldRestart().comment("Chance that a garrison street is tried first whenever the village has fewer garrison streets",
                         "than it was rolled for. Higher puts the garrison closer to the village centre and makes it more likely",
                         "that the rolled number of buildings is reached.")
                 .defineInRange("garrisonStreetPromote", 0.3, 0.0, 1.0);
@@ -141,31 +313,97 @@ public final class GarrisonConfig {
                 "0 removes it. A garrison street is only added while its village still has a type and a count slot free.", 2);
         WEIGHT_GUARD_TOWER = weight(b, "guardTower", "Weight of the guard tower in the garrison pool. 0 removes it.", null, 1);
         WEIGHT_ARMOURY = weight(b, "armoury", "Weight of the armoury in the garrison pool. 0 removes it.", null, 1);
+        WEIGHT_STABLE = weight(b, "stable", "Weight of the stable in the garrison pool of plains villages (only plains has one). 0 removes it.",
+                "It is too big for about half of the lots, so with the default about 20% of the garrison streets there get one.", 3);
         b.pop();
 
-        b.comment("Guards placed by world generation (only newly generated villages are affected).").push("worldgenGuards");
-        VILLAGE_GUARDS = b.comment("Guards that spawn around the town centre of every plains, desert, savanna, taiga and snowy village",
+        enter(b, "worldgenGuards", "Guards placed by world generation (only newly generated villages are affected).");
+        VILLAGE_GUARDS = key(b, "villageGuards").comment("Guards that spawn around the town centre of every plains, desert, savanna, taiga and snowy village",
                         "(not zombie villages). Replaces the base mod's own village guards, which it only placed in the first",
-                        "village of each server run. 0 turns village guards off. Garrison buildings always add 2 guards each.")
+                        "village of each server run. 0 turns village guards off. Garrison buildings always add their own guards.")
                 .defineInRange("villageGuards", 6, 0, 32);
+        b.pop();
+
+        enter(b, "mounted", "Mounted guards: horse and spear guards, the Mount order, the ride check and following on horseback.");
+        MOUNTED_GUARDS_IN_VILLAGES = key(b, "mountedGuardsInVillages").comment("Villages with a horse pen holding a horse get mounted guards.")
+                .define("mountedGuardsInVillages", true);
+        MOUNTED_GUARDS_PER_VILLAGE = key(b, "mountedGuardsPerVillage").comment("Mounted guards per village (one per horse pen, up to this number).")
+                .defineInRange("mountedGuardsPerVillage", 1, 0, 16);
+        STABLE_GUARD_MOUNTED = key(b, "stableGuardMounted").comment("The guard of a village stable rides a horse. If false, a normal guard on foot stands there instead.",
+                "Independent of mountedGuardsInVillages, which is only about horse pens.")
+                .define("stableGuardMounted", true);
+        MOUNTED_SPAWN_SEARCH_RADIUS = key(b, "mountedSpawnSearchRadius").comment("Blocks searched around the pen for a spawn spot.")
+                .defineInRange("mountedSpawnSearchRadius", 8, 1, 32);
+        MOUNT_SEARCH_RADIUS = key(b, "mountSearchRadius").comment("What counts as nearby for the Mount order, in blocks.")
+                .defineInRange("mountSearchRadius", 16, 1, 64);
+        MOUNT_WALK_TIMEOUT_TICKS = key(b, "mountWalkTimeoutTicks").comment("Ticks a guard may walk to its horse before the Mount order is given up.")
+                .defineInRange("mountWalkTimeoutTicks", 400, 20, 24000);
+        REMOUNT_RADIUS = key(b, "remountRadius").comment("The horse must be this close (blocks) for the self-remount after an unseat.")
+                .defineInRange("remountRadius", 6, 1, 32);
+        REMOUNT_TIMEOUT_TICKS = key(b, "remountTimeoutTicks").comment("Ticks of the remount window after an unseat.")
+                .defineInRange("remountTimeoutTicks", 200, 1, 24000);
+        MOUNTED_SPEED_BONUS = key(b, "mountedSpeedBonus").comment("Extra horse speed on top of the base mod's compensator.")
+                .defineInRange("mountedSpeedBonus", 0.4, 0.0, 5.0);
+        MOUNTED_FOLLOW_START_DISTANCE = key(b, "mountedFollowStartDistance").comment("A mounted guard starts following at this distance (blocks).")
+                .defineInRange("mountedFollowStartDistance", 10, 1, 128);
+        MOUNTED_FOLLOW_STOP_DISTANCE = key(b, "mountedFollowStopDistance").comment("A mounted guard stops following at this distance (blocks).")
+                .defineInRange("mountedFollowStopDistance", 5, 1, 128);
+        MOUNTED_CATCH_UP_DISTANCE = key(b, "mountedCatchUpDistance").comment("Above this distance (blocks) a mounted follower catches up at higher speed.")
+                .defineInRange("mountedCatchUpDistance", 20, 1, 256);
+        MOUNTED_FOLLOW_TELEPORT_DISTANCE = key(b, "mountedFollowTeleportDistance").comment("Above this distance (blocks) the horse and its rider are teleported to the player.")
+                .defineInRange("mountedFollowTeleportDistance", 32, 1, 512);
+        MOUNTED_DETOUR_FACTOR = key(b, "mountedDetourFactor").comment("Path checker: allowed horse path length compared with the foot path.")
+                .defineInRange("mountedDetourFactor", 1.5, 1.0, 10.0);
+        MOUNTED_DETOUR_SLACK = key(b, "mountedDetourSlack").comment("Path checker: extra blocks allowed per leg.")
+                .defineInRange("mountedDetourSlack", 8, 0, 128);
+        MOUNTED_AREA_MIN_SHARE = key(b, "mountedAreaMinShare").comment("Path checker: share of an area that must be rideable (0.5 = half).")
+                .defineInRange("mountedAreaMinShare", 0.5, 0.0, 1.0);
+        MOUNTED_CHECK_MAX_DISTANCE = key(b, "mountedCheckMaxDistance").comment("Post check: largest distance (blocks) for the reachability search.")
+                .defineInRange("mountedCheckMaxDistance", 96, 8, 512);
+        MOUNTED_CHECK_CACHE_TICKS = key(b, "mountedCheckCacheTicks").comment("Path checker: how long a result is cached, in ticks.")
+                .defineInRange("mountedCheckCacheTicks", 1200, 0, 72000);
+        RIDE_BLOCKERS_HIGHLIGHT_SECONDS = key(b, "rideBlockersHighlightSeconds").comment("How long blocks that stop a horse stay highlighted, in seconds.")
+                .defineInRange("rideBlockersHighlightSeconds", 30, 1, 600);
+        RECRUIT_MOUNTED_SURCHARGE = key(b, "recruitMountedSurcharge").comment("Extra emeralds for recruiting a mounted guard.")
+                .defineInRange("recruitMountedSurcharge", 6, 0, 64);
+        SPAWN_ARMOUR_ENCHANT_CHANCE = key(b, "spawnArmourEnchantChance").comment("Chance that the horse armour of a spawned village mounted guard carries one custom horse armour enchantment (level I). At most 5%.")
+                .defineInRange("spawnArmourEnchantChance", 0.05, 0.0, 0.05);
+
         b.pop();
 
         SPEC = b.build();
     }
 
+    /** Translation key of a section ({@code name} null) or of a value in a section. */
+    public static String translationKey(String sectionName, String name) {
+        return LANG_PREFIX + sectionName + (name == null ? "" : "." + name);
+    }
+
+    private static void enter(ModConfigSpec.Builder b, String name, String... comment) {
+        section = name;
+        b.comment(comment).translation(translationKey(name, null)).push(name);
+    }
+
+    private static ModConfigSpec.Builder key(ModConfigSpec.Builder b, String name) {
+        return b.translation(translationKey(section, name));
+    }
+
     private static ModConfigSpec.DoubleValue decay(ModConfigSpec.Builder b, String name, double def) {
-        return b.defineInRange(name, def, 0.0, 1.0);
+        return key(b, name).comment("Factor the reward weight is multiplied by after every action of this kind.")
+                .defineInRange(name, def, 0.0, 1.0);
     }
 
     private static ModConfigSpec.DoubleValue recovery(ModConfigSpec.Builder b, String name, double def) {
-        return b.defineInRange(name, def, 0.0, 1000.0);
+        return key(b, name).comment("How much the repeat counter of this kind drops per in-game day.")
+                .defineInRange(name, def, 0.0, 1000.0);
     }
 
-    private static ModConfigSpec.IntValue chase(ModConfigSpec.Builder b, String name, int def) {
-        return b.defineInRange(name, def, 0, 128);
+    private static ModConfigSpec.IntValue chase(ModConfigSpec.Builder b, String name, String comment, int def) {
+        return key(b, name).comment(comment).defineInRange(name, def, 0, 128);
     }
 
     private static ModConfigSpec.IntValue weight(ModConfigSpec.Builder b, String name, String comment, String more, int def) {
+        key(b, name).worldRestart();
         if (more != null) b.comment(comment, more); else b.comment(comment);
         return b.defineInRange(name, def, 0, 50);
     }

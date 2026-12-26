@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -17,14 +18,18 @@ class BuildingDecorTest {
     private static final String MOD = "guardvillagersgarrison";
 
     @Test
-    void onlyTheFifteenBuildingsMatch() {
-        int matches = 0;
+    void onlyTheSixteenBuildingsMatch() {
+        // the buildings that exist: three per style, and the stable in plains only
+        List<String> buildings = new ArrayList<>(List.of("plains/stable"));
         for (String style : List.of("plains", "desert", "savanna", "taiga", "snowy"))
-            for (String type : List.of("barracks", "guard_tower", "armoury")) {
-                assertEquals(Optional.of(new BuildingDecor.Building(style, type)), BuildingDecor.building(MOD, MOD, "village/" + style + "/" + type));
-                matches++;
-            }
-        assertEquals(15, matches);
+            for (String type : List.of("barracks", "guard_tower", "armoury")) buildings.add(style + "/" + type);
+        assertEquals(16, buildings.size());
+        assertTrue(buildings.contains("plains/stable"));
+        assertFalse(buildings.contains("desert/stable"));
+        for (String building : buildings) {
+            String[] parts = building.split("/");
+            assertEquals(Optional.of(new BuildingDecor.Building(parts[0], parts[1])), BuildingDecor.building(MOD, MOD, "village/" + building));
+        }
         assertTrue(BuildingDecor.building("minecraft", MOD, "village/plains/barracks").isEmpty());
         assertTrue(BuildingDecor.building(MOD, MOD, "village/plains/streets/garrison_street_1").isEmpty());
         assertTrue(BuildingDecor.building(MOD, MOD, "village/plains/barracks_street").isEmpty());
@@ -38,6 +43,12 @@ class BuildingDecorTest {
         assertEquals("barracks", BuildingDecor.shelfKind("plains", "barracks"));
         assertEquals("armoury", BuildingDecor.shelfKind("snowy", "armoury"));
         assertEquals("guard_tower", BuildingDecor.shelfKind("taiga", "guard_tower"));
+    }
+
+    @Test
+    void onlyTheStableKeepsItsShelvesEmpty() {
+        assertFalse(BuildingDecor.hasShelfLoot("stable"));
+        for (String type : List.of("barracks", "guard_tower", "armoury")) assertTrue(BuildingDecor.hasShelfLoot(type), type);
     }
 
     @Test

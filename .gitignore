@@ -16,3 +16,13 @@ bin/
 *.log
 hs_err_pid*
 eula.txt
+
+docs/curseforge-description.html
+
+# Private dev notes: kept locally, never pushed
+CLAUDE.md
+CLAUDE.local.md
+TODO.md
+DECISIONS.md
+guard_villagers_expansion_design_v0.5.md
+docs/plans/

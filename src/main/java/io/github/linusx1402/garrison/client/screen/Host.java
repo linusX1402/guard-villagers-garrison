@@ -5,7 +5,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /** What the reusable pieces (lists, guard panel) need from the screen that hosts them. */
-interface Host {
+public interface Host {
     <T extends AbstractWidget> T add(T widget);
 
     /** The widgets form one row: when the content scrolls, they show together or not at all. */
@@ -16,6 +16,14 @@ interface Host {
 
     /** Rebuilds after a change of what is shown (tab, selection): content scrolls back to the top. */
     void rebuildFromTop();
+
+    /** The content scroll offset in pixels (0 when the host does not scroll). */
+    default int contentScroll() {
+        return 0;
+    }
+
+    /** Sets the content scroll offset; applied on the next layout and clamped to the content. */
+    default void setContentScroll(int scroll) {}
 
     Font font();
 
@@ -32,4 +40,9 @@ interface Host {
 
     /** Lowest y (screen pixels, before content scrolling) that content may use. */
     int contentBottom();
+
+    /** False when the screen draws the 3D guard itself and the guard panel's header must not add a second one. */
+    default boolean showsGuardPreview() {
+        return true;
+    }
 }

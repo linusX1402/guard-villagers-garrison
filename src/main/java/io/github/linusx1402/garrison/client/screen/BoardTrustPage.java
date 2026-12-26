@@ -9,7 +9,7 @@ import io.github.linusx1402.garrison.network.BoardSnapshot;
 import io.github.linusx1402.garrison.network.NetLimits;
 import io.github.linusx1402.garrison.network.TrustEntry;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.components.EditBox;
+import io.github.linusx1402.garrison.client.screen.widget.FocusEditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 
@@ -31,11 +31,10 @@ final class BoardTrustPage {
         y = Ui.text(host, cx, y, c.w(), Component.translatable(K + "trust_what", NetLimits.TRUSTED_PLAYERS));
         y += 2;
         int addW = Math.max(40, host.font().width(Component.translatable(K + "trust_add")) + 14);
-        EditBox box = new EditBox(host.font(), cx, y, cw - addW - 3, Ui.BUTTON_H, Component.translatable(K + "trust_field"));
+        FocusEditBox box = new FocusEditBox(host.font(), cx, y, cw - addW - 3, Ui.BUTTON_H, Component.translatable(K + "trust_field"));
         box.setMaxLength(Limits.NAME_LENGTH);
         box.setHint(Component.translatable(K + "trust_hint"));
         box.setValue(c.trustName);
-        box.setResponder(v -> c.trustName = v);
         box.setEditable(commander);
         host.add(box);
         SpriteButton add = new SpriteButton(host.font(), cx + cw - addW, y, addW, Ui.BUTTON_H, Component.translatable(K + "trust_add"),
@@ -43,7 +42,12 @@ final class BoardTrustPage {
                     c.act(new BoardAction.AddTrust(Limits.clampName(c.trustName)));
                     c.trustName = "";
                 });
-        add.active = commander;
+        // Nothing to add while the field is empty; typing wakes the button up without a rebuild.
+        add.active = commander && !c.trustName.isBlank();
+        box.setResponder(v -> {
+            c.trustName = v;
+            add.active = commander && !v.isBlank();
+        });
         if (!commander) add.whyNot(Component.translatable(K + "trust_need_rank"));
         host.add(add);
         y += Ui.ROW_PITCH + 4;

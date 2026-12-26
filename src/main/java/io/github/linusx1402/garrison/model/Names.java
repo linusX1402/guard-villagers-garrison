@@ -1,6 +1,7 @@
 package io.github.linusx1402.garrison.model;
 
 import java.text.Normalizer;
+import java.util.Collection;
 
 /** What may stand in a territory name, and when two names look the same. Letters of every language are fine. */
 public final class Names {
@@ -25,6 +26,37 @@ public final class Names {
     /** Equal for names a reader cannot tell apart by their characters' shape variants, spacing or hidden characters. */
     public static String key(String name) {
         return clean(Normalizer.normalize(clean(name), Normalizer.Form.NFKC));
+    }
+
+    /**
+     * Like {@link #key}, but also ignoring case: posts, routes and areas of one territory share one namespace in which
+     * "Gate" and "gate" are the same name.
+     */
+    public static String folded(String name) {
+        return key(name).toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** "prefix n" for the smallest n from 1 that no name in {@code used} already has (compared like {@link #folded}). */
+    public static String lowestFree(String prefix, Collection<String> used) {
+        java.util.Set<String> taken = new java.util.HashSet<>();
+        for (String u : used) if (u != null) taken.add(folded(u));
+        for (int n = 1; ; n++) {
+            String candidate = prefix + " " + n;
+            if (!taken.contains(folded(candidate))) return candidate;
+        }
+    }
+
+    /**
+     * Like {@link #lowestFree}, but against what is shown: a blank stored name is shown as "prefix n" (1-based
+     * position), so the new default must not repeat that either.
+     */
+    public static String lowestFreeShown(String prefix, java.util.List<String> stored) {
+        java.util.List<String> shown = new java.util.ArrayList<>();
+        for (int i = 0; i < stored.size(); i++) {
+            String n = stored.get(i);
+            shown.add(n == null || n.isBlank() ? prefix + " " + (i + 1) : n);
+        }
+        return lowestFree(prefix, shown);
     }
 
     private static boolean invisible(int c) {

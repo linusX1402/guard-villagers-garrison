@@ -23,6 +23,9 @@ config="guardvillagersgarrison.client.mixins.json"
 [[mixins]]
 config="guardvillagersgarrison.worldgen.mixins.json"
 
+[[mixins]]
+config="guardvillagersgarrison.server.mixins.json"
+
 [[dependencies.${mod_id}]]
     modId="neoforge"
     type="required"

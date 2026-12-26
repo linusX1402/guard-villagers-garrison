@@ -27,9 +27,34 @@ public final class DutyEvents {
     @SubscribeEvent
     static void onJoin(EntityJoinLevelEvent event) {
         if (event.getLevel().isClientSide() || !(event.getEntity() instanceof Guard guard)) return;
+        // Saved while the base mod's screen was open and never closed (a crash): the guard would load frozen.
+        if (guard.interacting) guard.interacting = false;
+        // Before the early return, on every join (also on reload): the base mod adds the horse compensator only in startRiding.
+        Mounts.ensureModifiers(guard);
         if (guard.goalSelector.getAvailableGoals().stream().anyMatch(g -> g.getGoal() instanceof DutyGoal)) return;
         guard.goalSelector.addGoal(0, new LeashGoal(guard));
+        // Above duty (3), repair (2) and drift (4); it only runs without a target, so combat is never held back.
+        guard.goalSelector.addGoal(1, new ViewerHoldGoal(guard));
         guard.goalSelector.addGoal(3, new DutyGoal(guard));
+        // Above the duty mover so a worn-out guard can leave its post for a grindstone; it ends when a target appears.
+        guard.goalSelector.addGoal(2, new GuardRepairGoal(guard));
+        // Walks to the horse of a Mount order; only runs with a pending order and no target.
+        guard.goalSelector.addGoal(2, new MountGoal(guard));
+        // Above duty (3): below it, the guard walks off to its post during the boarding cooldown and gets out of reach of
+        // its horse. Bounded by the remount window, never during a fight, and it yields to a Mount order.
+        guard.goalSelector.addGoal(2, new RemountGoal(guard));
+        // Same rank: an idle guard without food walks to a nearby farmer or fisherman; never with a target.
+        guard.goalSelector.addGoal(2, new GuardFoodGoal(guard));
+        // Below combat (2, 3) and above the base mod's strolls (5, 8): a stray with a village to drift to drifts instead
+        // of strolling. Same rank as the base mod's MoveBackToVillageGoal and FollowHeroGoal, so neither cuts the other off.
+        guard.goalSelector.addGoal(4, new StrayDriftGoal(guard));
+        // Same rank as the base mod's FollowHeroGoal, which the mixins switch off while the guard rides its own mount.
+        guard.goalSelector.addGoal(4, new MountedFollowGoal(guard));
+        // No flags: reloads an empty crossbow while the guard walks its duty and has no target.
+        guard.goalSelector.addGoal(5, new CrossbowReloadGoal(guard));
+        // Above duty (3), like repair and food, so a posted guard gets to it: loose armour and shields for empty slots,
+        // only when idle and for items inside the duty zone.
+        guard.goalSelector.addGoal(2, new GearPickupGoal(guard));
         guard.goalSelector.removeAllGoals(g -> g instanceof Guard.GuardMeleeGoal || g instanceof Guard.PassiveMobSpearUseGoal);
         // As vanilla zombies do: the spear charge ranks above melee, so after each charge and retreat the guard charges
         // again. At equal rank the melee goal took over after the first charge and the guard only jabbed.

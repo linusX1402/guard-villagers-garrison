@@ -121,14 +121,26 @@ abstract class GarrisonScreen extends Screen implements Host {
             add(new IconButton(IconButton.Kind.BACK, titleX, barY + (Theme.TITLE_BAR_H - closeSize) / 2, closeSize,
                     Component.translatable("screen.guardvillagersgarrison.back"), b -> onBack()));
             titleX += closeSize + 4;
+        } else {
+            titleX += 4; // air between the banner and a title with no arrow
         }
-        add(new InkText(font, titleX, barY + (Theme.TITLE_BAR_H - 8) / 2 + 1, closeX - 4 - titleX, titleText(), Theme.TITLE).shadow(true).maxLines(1));
+        int titleW = closeX - 4 - titleX;
+        Component titleFull = titleText();
+        Component titleShown = titleFull;
+        // A long settlement name is cut with an ellipsis; the full title is the tooltip.
+        if (font.width(titleFull) > titleW) {
+            titleShown = Component.literal(font.plainSubstrByWidth(titleFull.getString(), titleW - font.width("\u2026")) + "\u2026");
+        }
+        InkText titleInk = new InkText(font, titleX, barY + (Theme.TITLE_BAR_H - 8) / 2 + 1, titleW, titleShown, Theme.TITLE).shadow(true).maxLines(1);
+        if (titleShown != titleFull) titleInk.setTooltip(net.minecraft.client.gui.components.Tooltip.create(titleFull));
+        add(titleInk);
         contentTop = buildHeader();
         int statusRows = Math.max(1, Math.min(STATUS_ROWS, font.split(status, pw - 16).size()));
         statusRowsShown = statusRows;
         int statusH = statusRows * 9 + 2;
         int statusY = py + ph - statusH - 4;
-        contentBottom = statusY - 3;
+        rideShown = io.github.linusx1402.garrison.client.RideBlockersState.buttonNow();
+        contentBottom = statusY - 3 - (rideShown == io.github.linusx1402.garrison.client.RideBlockersState.Button.NONE ? 0 : Ui.BUTTON_H + 2);
         collecting = true;
         buildContent();
         collecting = false;
@@ -138,7 +150,12 @@ abstract class GarrisonScreen extends Screen implements Host {
         for (AbstractWidget w : fixedWidgets) measuredBottom = Math.max(measuredBottom, w.getBottom());
         applyScroll();
         statusWidget = add(new InkText(font, cx, statusY, pw - 16, status, statusColour).maxLines(STATUS_ROWS));
+        if (rideShown != io.github.linusx1402.garrison.client.RideBlockersState.Button.NONE) {
+            add(Ui.rideBlockersButton(cx, statusY - 2 - Ui.BUTTON_H, pw - 16, rideShown, this::rebuild));
+        }
     }
+
+    private io.github.linusx1402.garrison.client.RideBlockersState.Button rideShown = io.github.linusx1402.garrison.client.RideBlockersState.Button.NONE;
 
     private void applyScroll() {
         int bottom = contentTop;
@@ -201,10 +218,15 @@ abstract class GarrisonScreen extends Screen implements Host {
     public void tick() {
         super.tick();
         if (isGone()) onClose();
+        else if (io.github.linusx1402.garrison.client.RideBlockersState.buttonNow() != rideShown) rebuild();
     }
 
     /** Server answer to the last action: shown in the status line with a text prefix, not only a colour. */
+    /** A refused action: a screen that swapped a card ahead of the answer puts the server state back. */
+    void onRefused() {}
+
     void showResult(ActionResultPayload result) {
+        if (!result.success()) onRefused();
         Component message = result.message();
         status = result.success()
                 ? Component.translatable("screen.guardvillagersgarrison.status.ok", message.getString().isEmpty() ? Component.translatable("screen.guardvillagersgarrison.status.done") : message)
@@ -248,7 +270,12 @@ abstract class GarrisonScreen extends Screen implements Host {
     }
 
     protected ScrollList list(String key, int x, int y, int w, int rowH, List<ScrollList.Row> rows) {
-        int h = Math.max(rowH, Math.min(rows.size() * rowH, contentBottom - y));
+        return list(key, x, y, w, rowH, rows, contentBottom - y);
+    }
+
+    /** As above, at most {@code maxH} high (one row at least). */
+    protected ScrollList list(String key, int x, int y, int w, int rowH, List<ScrollList.Row> rows, int maxH) {
+        int h = Math.max(rowH, Math.min(rows.size() * rowH, Math.min(maxH, contentBottom - y)));
         ScrollList list = new ScrollList(key, scroll, x, y, w, h, rowH, rows);
         (fixedMode ? fixedLists : lists).add(list);
         list.build(this);
@@ -303,6 +330,16 @@ abstract class GarrisonScreen extends Screen implements Host {
             GuiEventListener again = children().get(index);
             if (again instanceof AbstractWidget w && w.isActive()) setInitialFocus(again);
         }
+    }
+
+    @Override
+    public int contentScroll() {
+        return contentScroll;
+    }
+
+    @Override
+    public void setContentScroll(int scroll) {
+        contentScroll = Math.max(0, scroll);
     }
 
     @Override

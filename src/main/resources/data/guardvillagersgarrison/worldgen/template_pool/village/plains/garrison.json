@@ -27,6 +27,15 @@
         "projection": "rigid"
       },
       "weight": 1
+    },
+    {
+      "element": {
+        "element_type": "minecraft:legacy_single_pool_element",
+        "location": "guardvillagersgarrison:village/plains/stable",
+        "processors": "guardvillagersgarrison:stable_plains",
+        "projection": "rigid"
+      },
+      "weight": 1
     }
   ]
 }

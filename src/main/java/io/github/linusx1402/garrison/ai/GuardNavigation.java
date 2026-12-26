@@ -1,11 +1,16 @@
 package io.github.linusx1402.garrison.ai;
 
+import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.rules.GuardSpeed;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.Level;
@@ -37,16 +42,27 @@ public class GuardNavigation extends Guard.GuardGroundPathNavigation {
     /** The detour spot lies 3 to 6 blocks away. */
     static final int DETOUR_MIN = 3;
     static final int DETOUR_MAX = 6;
+    /** Extra path length for the way back: a detour away from the destination would otherwise put it out of range and the guard stopped short. */
+    static final int DETOUR_SLACK = 2 * DETOUR_MAX;
     /** A detour that has not arrived by now is abandoned and the destination resumed. */
     static final int DETOUR_LIMIT = 100;
     /** An enemy this close (squared) explains standing still: the guard is fighting, not stuck. */
     static final double FIGHT_DISTANCE_SQR = 3.5 * 3.5;
+
+    /** Blocks per tick a guard is nudged towards the centre of a ladder column while it climbs down. */
+    static final double CENTRE_STEP = 0.06;
+    /** Blocks per tick a guard is nudged off the ladder sideways, at the foot or on a landing. */
+    static final double STEP_OFF_STEP = 0.1;
+
+    /** A follower farther than this (squared) from its leader hurries. */
+    static final double CATCH_UP_DISTANCE_SQR = 10 * 10;
 
     private final Guard guard;
     private @Nullable BlockPos goal;
     private @Nullable Entity followed;
     private double goalSpeed = 1.0;
     private boolean internal;
+    private boolean blockingAtMove;
 
     private Vec3 windowPos = Vec3.ZERO;
     private int windowTicks;
@@ -83,7 +99,24 @@ public class GuardNavigation extends Guard.GuardGroundPathNavigation {
             goalSpeed = speedModifier;
             if (detouring) return true;
         }
-        return super.moveTo(newPath, speedModifier);
+        blockingAtMove = shieldUp();
+        return super.moveTo(newPath, limited(speedModifier));
+    }
+
+    /** From the first tick the shield is in use: the base mod slows the guard at once, isBlocking() follows five ticks later. */
+    private boolean shieldUp() {
+        return guard.isUsingItem() && guard.getUseItem().has(DataComponents.BLOCKS_ATTACKS);
+    }
+
+    /** The goal's speed modifier within {@link GuardSpeed}'s limit; potions and the shield penalty still count on top. */
+    private double limited(double speedModifier) {
+        return GuardSpeed.limit(speedModifier, guard.getAttributeBaseValue(Attributes.MOVEMENT_SPEED), GarrisonConfig.GUARD_TOP_SPEED.get(), catchingUp(), shieldUp());
+    }
+
+    private boolean catchingUp() {
+        if (!guard.isFollowing() || guard.getTarget() != null) return false;
+        LivingEntity leader = guard.getOwner();
+        return leader != null && guard.distanceToSqr(leader) > CATCH_UP_DISTANCE_SQR;
     }
 
     @Override
@@ -104,6 +137,11 @@ public class GuardNavigation extends Guard.GuardGroundPathNavigation {
 
     @Override
     public void tick() {
+        // The speed cap depends on the shield; when it changes during a path, apply the cap anew to the goal's wish.
+        if (shieldUp() != blockingAtMove) {
+            blockingAtMove = shieldUp();
+            if (!isDone()) speedModifier = limited(goalSpeed);
+        }
         recoverFromStanding();
         // Off the ground the base navigation only passes a node it is above, so a guard over the top of a ladder
         // kept aiming at that node and climbed back up to it. In a ladder column, a node is reached once the guard is
@@ -119,11 +157,59 @@ public class GuardNavigation extends Guard.GuardGroundPathNavigation {
         int before = path == null ? 0 : path.getNextNodeIndex();
         super.tick();
         holdLadderNode(before);
-        if (path == null || isDone() || !mob.onClimbable()) return;
+        if (path == null || isDone()) return;
         Vec3i next = path.getNextNodePos();
+        if (goesDownLadder(next)) {
+            slideDown(next);
+            return;
+        }
+        if (!mob.onClimbable()) return;
+        if (leavesLadderSideways(next)) {
+            nudgeTowards(next, STEP_OFF_STEP);
+            return;
+        }
         if (next.getY() <= mob.getY()) return;
         mob.getJumpControl().jump();
         if (next.getX() == mob.getBlockX() && next.getZ() == mob.getBlockZ()) leanOnWall(next);
+    }
+
+    /** The guard is in the column of a ladder that the path follows down from here (or about to drop into it). */
+    private boolean goesDownLadder(Vec3i next) {
+        if (next.getX() != mob.getBlockX() || next.getZ() != mob.getBlockZ()) return false;
+        if (!mob.level().getBlockState(new BlockPos(next.getX(), next.getY(), next.getZ())).is(BlockTags.CLIMBABLE)) return false;
+        if (next.getY() + 0.05 < mob.getY()) return true;
+        int index = path.getNextNodeIndex() + 1;
+        if (!mob.onClimbable() || index >= path.getNodeCount() || mob.getY() > next.getY() + 0.05) return false;
+        Node after = path.getNode(index);
+        return after.x == next.getX() && after.z == next.getZ() && after.y < next.getY();
+    }
+
+    /**
+     * Why: the move control steers a guard on a ladder towards the centre of the node and, with the ladder's own
+     * collision box around it, jumps ("step up") on every tick it is off centre. On a ladder a jump is a climb, and
+     * any brush against the rim of a hole in a floor climbs too: in a loft hole the guard hovered between the top
+     * rungs and the floor for good. Going down a ladder column it is told to stand still and is nudged to the centre
+     * by hand; the ladder lets it slide down.
+     */
+    private void slideDown(Vec3i next) {
+        nudgeTowards(next, CENTRE_STEP);
+    }
+
+    /** On a ladder, with the next node beside it at the same height or lower: the guard walks off the ladder. */
+    private boolean leavesLadderSideways(Vec3i next) {
+        int dx = next.getX() - mob.getBlockX();
+        int dz = next.getZ() - mob.getBlockZ();
+        return (dx != 0 || dz != 0) && Math.abs(dx) <= 1 && Math.abs(dz) <= 1 && next.getY() <= mob.getY() + 0.05
+                && mob.level().getBlockState(new BlockPos(mob.getBlockX(), mob.getBlockY(), mob.getBlockZ())).is(BlockTags.CLIMBABLE);
+    }
+
+    /** Stands the move control down and moves the guard by hand: the move control would jump, which climbs on a ladder. */
+    private void nudgeTowards(Vec3i node, double step) {
+        mob.getMoveControl().setWantedPosition(mob.getX(), mob.getY(), mob.getZ(), speedModifier);
+        double dx = node.getX() + 0.5 - mob.getX();
+        double dz = node.getZ() + 0.5 - mob.getZ();
+        double scale = Math.min(1.0, step / Math.max(1.0E-6, Math.hypot(dx, dz)));
+        mob.setDeltaMovement(dx * scale, mob.getDeltaMovement().y, dz * scale);
     }
 
     /**
@@ -170,7 +256,7 @@ public class GuardNavigation extends Guard.GuardGroundPathNavigation {
     /** Only a guard that is on the ground, on a path in progress and not in a fight can be stuck; anything else resets. */
     private void recoverFromStanding() {
         if (detouring) {
-            if (isDone() || ++detourTicks > DETOUR_LIMIT) endDetour();
+            if (isDone() || mob.getTarget() != null || ++detourTicks > DETOUR_LIMIT) endDetour();
             return;
         }
         if (isDone() || !mob.onGround() || fighting()) {
@@ -219,7 +305,7 @@ public class GuardNavigation extends Guard.GuardGroundPathNavigation {
             } finally {
                 internal = false;
             }
-            return;
+            if (detouring) return;
         }
     }
 
@@ -229,7 +315,7 @@ public class GuardNavigation extends Guard.GuardGroundPathNavigation {
         internal = true;
         try {
             if (followed != null && followed.isAlive()) moveTo(followed, 1, goalSpeed);
-            else if (goal != null) moveTo(createPath(goal, 0), goalSpeed);
+            else if (goal != null) moveTo(createPath(goal, 0, (int) guard.getAttributeValue(Attributes.FOLLOW_RANGE) + DETOUR_SLACK), goalSpeed);
         } finally {
             internal = false;
         }

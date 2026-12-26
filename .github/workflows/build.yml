@@ -2,8 +2,10 @@ name: Build
 
 on:
   pull_request:
+    branches: [dev, main]
   push:
-    branches: [main]
+    branches: [dev, main]
+  workflow_dispatch:
 
 concurrency:
   group: build-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -14,18 +16,19 @@ permissions:
 
 jobs:
   build:
-    # GitHub-hosted runner on purpose (explicit project choice), not self-hosted.
+    # GitHub-hosted on purpose: public repo, fork PRs must not run on a self-hosted machine
+    # (explicit user decision, overrides the self-hosted default).
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '25'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
 
       - name: Make gradlew executable
         run: chmod +x gradlew
@@ -39,7 +42,7 @@ jobs:
         run: ./gradlew runGameTestServer --no-daemon
 
       - name: Upload mod jar
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: guardvillagersgarrison-jar
           path: |
@@ -50,7 +53,7 @@ jobs:
 
       - name: Upload logs on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: gametest-logs
           path: |

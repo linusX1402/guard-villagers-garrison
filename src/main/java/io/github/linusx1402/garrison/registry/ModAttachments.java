@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.registry;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.ai.DutyState;
 import io.github.linusx1402.garrison.model.GuardDuty;
+import io.github.linusx1402.garrison.model.MountLink;
 import java.util.function.Supplier;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
@@ -24,6 +25,10 @@ public final class ModAttachments {
     public static final Supplier<AttachmentType<GuardDuty>> GUARD_DUTY = ATTACHMENT_TYPES.register("guard_duty",
             () -> AttachmentType.builder(() -> GuardDuty.UNASSIGNED).serialize(new DutySerializer()).build());
 
+    /** Which horse the guard rides. Saved only for mounted guards; never synced and not copied on death. */
+    public static final Supplier<AttachmentType<MountLink>> MOUNT = ATTACHMENT_TYPES.register("mount",
+            () -> AttachmentType.builder(() -> MountLink.EMPTY).serialize(new MountSerializer()).build());
+
     /**
      * Set on mobs that arrived by a farmable route (spawner, spawn egg, dispenser, command), and on what they
      * convert or split into. Killing or curing such a mob earns nothing. Copied on conversion by NeoForge.
@@ -36,6 +41,11 @@ public final class ModAttachments {
     /** Working state of the duty AI. Only whether an assigned guard was on its way is saved, see {@link DutyState}. */
     public static final Supplier<AttachmentType<DutyState>> DUTY_STATE = ATTACHMENT_TYPES.register("duty_state",
             () -> AttachmentType.builder(DutyState::new).serialize(new DutyState.Serializer()).build());
+
+    /** Game time from which the guard may be given food again by a farmer or fisherman. Missing in old saves: ready. */
+    public static final Supplier<AttachmentType<Long>> FOOD_READY_AT = ATTACHMENT_TYPES.register("food_ready_at",
+            () -> AttachmentType.builder(() -> 0L)
+                    .serialize(com.mojang.serialization.Codec.LONG.fieldOf("food_ready_at"), t -> t != 0L).build());
 
     private ModAttachments() {}
 
@@ -57,6 +67,28 @@ public final class ModAttachments {
         public boolean write(GuardDuty duty, ValueOutput output) {
             if (duty.equals(GuardDuty.UNASSIGNED)) return false;
             output.store(GuardDuty.MAP_CODEC, duty);
+            return true;
+        }
+    }
+
+    /** Reads leniently like {@link DutySerializer}; foot guards write nothing. */
+    static final class MountSerializer implements IAttachmentSerializer<MountLink> {
+        @Override
+        public MountLink read(IAttachmentHolder holder, ValueInput input) {
+            try {
+                var parsed = input.read(MountLink.MAP_CODEC);
+                if (parsed.isPresent()) return parsed.get();
+                LOGGER.warn("Malformed mount link on {}; resetting to empty", holder);
+            } catch (RuntimeException e) {
+                LOGGER.warn("Unreadable mount link on {}; resetting to empty", holder, e);
+            }
+            return MountLink.EMPTY;
+        }
+
+        @Override
+        public boolean write(MountLink link, ValueOutput output) {
+            if (link.equals(MountLink.EMPTY)) return false;
+            output.store(MountLink.MAP_CODEC, link);
             return true;
         }
     }

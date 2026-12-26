@@ -5,7 +5,7 @@ import com.mojang.logging.LogUtils;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.worldgen.BuildingDecor;
 import io.github.linusx1402.garrison.worldgen.BuildingDecorProcessor;
-import io.github.linusx1402.garrison.worldgen.VillagePieces;
+import io.github.linusx1402.garrison.worldgen.GuardSpawns;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -95,7 +95,7 @@ public final class LootDevCommands {
     private static final Rotation[] ROTATIONS = {Rotation.NONE, Rotation.CLOCKWISE_90, Rotation.CLOCKWISE_180,
             Rotation.COUNTERCLOCKWISE_90, Rotation.NONE, Rotation.CLOCKWISE_90};
     private static final EquipmentSlot[] ARMOUR = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
-    private static final Pattern PIECE = Pattern.compile(GarrisonMod.MOD_ID + ":village/(plains|desert|savanna|taiga|snowy)/(barracks|guard_tower|armoury)");
+    private static final Pattern PIECE = Pattern.compile(GarrisonMod.MOD_ID + ":village/(plains|desert|savanna|taiga|snowy)/(barracks|guard_tower|armoury|stable)");
 
     /** Number of finished lootcheck commands, so the driver can wait for them. */
     public static volatile int finished;
@@ -147,11 +147,12 @@ public final class LootDevCommands {
         Stats stats = new Stats();
         shots.clear();
         List<Placed> placed = new ArrayList<>();
-        for (int b = 0; b < 15; b++) {
-            String style = DevCommands.STYLES.get(b / 3), type = DevCommands.TYPES.get(b % 3);
-            String location = GarrisonMod.MOD_ID + ":village/" + style + "/" + type;
+        List<DevCommands.Building> buildings = DevCommands.buildings(templates);
+        for (int b = 0; b < buildings.size(); b++) {
+            String style = buildings.get(b).style(), type = buildings.get(b).type();
+            String location = buildings.get(b).location();
             var processors = level.registryAccess().lookupOrThrow(Registries.PROCESSOR_LIST)
-                    .getOrThrow(ResourceKey.create(Registries.PROCESSOR_LIST, Identifier.parse(VillagePieces.processorsFor(style))));
+                    .getOrThrow(ResourceKey.create(Registries.PROCESSOR_LIST, buildings.get(b).processors()));
             StructurePoolElement element = StructurePoolElement.legacy(location, processors).apply(StructureTemplatePool.Projection.RIGID);
             StructureTemplate template = templates.getOrEmpty(Identifier.parse(location));
             for (int k = 0; k < PLACEMENTS; k++) {
@@ -170,6 +171,7 @@ public final class LootDevCommands {
                                 chunkBox, RandomSource.create(BuildingDecor.mix(pos.asLong(), cx, cz)), LiquidSettings.APPLY_WATERLOGGING, false);
                         calls++;
                     }
+                DevCommands.placeSpawns(level, template, pos, rotation);
                 Placed p = new Placed(style + "/" + type + " #" + k, style, type, pos, rotation, box, template);
                 LOG.info(P + "placed {} at {} rotation {} box {}..{} in {} chunk calls", p.name(), pos.toShortString(), rotation,
                         new BlockPos(box.minX(), box.minY(), box.minZ()).toShortString(), new BlockPos(box.maxX(), box.maxY(), box.maxZ()).toShortString(), calls);
@@ -357,14 +359,16 @@ public final class LootDevCommands {
         // entrance block
         String entrance = "?";
         var jigsaws = p.template().filterBlocks(p.pos(), new StructurePlaceSettings().setRotation(p.rotation()), Blocks.JIGSAW);
-        if (jigsaws.size() == 1) {
-            BlockPos at = jigsaws.get(0).pos();
+        // the stable also has spawn, villager and cat jigsaws: only the entrances are checked
+        jigsaws = jigsaws.stream().filter(j -> j.nbt() != null
+                && "minecraft:building_entrance".equals(j.nbt().getStringOr("name", ""))).toList();
+        if (jigsaws.isEmpty()) stats.problem(p, "no entrance jigsaw in the template");
+        for (var jigsaw : jigsaws) {
+            BlockPos at = jigsaw.pos();
             entrance = BuiltInRegistries.BLOCK.getKey(level.getBlockState(at).getBlock()) + " at " + at.toShortString();
             if (p.style().equals("snowy") && !p.type().equals("armoury") && !level.getBlockState(at).is(Blocks.SPRUCE_PLANKS))
                 stats.problem(p, "entrance is " + entrance + ", needs minecraft:spruce_planks");
             if (level.getBlockState(at).is(Blocks.JIGSAW)) stats.problem(p, "jigsaw left at " + at.toShortString());
-        } else {
-            stats.problem(p, jigsaws.size() + " jigsaws in the template");
         }
 
         // guards and item entities
@@ -374,11 +378,13 @@ public final class LootDevCommands {
         int structureBlocks = 0;
         for (BlockPos pos : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ()))
             if (level.getBlockState(pos).is(Blocks.STRUCTURE_BLOCK)) structureBlocks++;
+        // the stable has one mounted guard, every other building one guard per marker
+        int wanted = p.type().equals("stable") ? 1 : GuardSpawns.markerCount(p.template());
         if (natural) {
             // natural villages: villagers' guards or other buildings' guards may walk in; only the minimum is certain
-            if (guards < 2) stats.problem(p, guards + " guards, needs 2");
+            if (guards < wanted) stats.problem(p, guards + " guards, needs " + wanted);
         } else {
-            if (guards != 2) stats.problem(p, guards + " guards, needs 2");
+            if (guards != wanted) stats.problem(p, guards + " guards, needs " + wanted);
             if (nearby != guards) stats.problem(p, (nearby - guards) + " stray guards next to the building");
         }
         if (itemEntities != 0) stats.problem(p, itemEntities + " item entities");
@@ -430,8 +436,9 @@ public final class LootDevCommands {
         overall.forEach(s -> LOG.warn(P + "PROBLEM overall: {}", s));
         stats.problems.addAll(overall);
 
-        for (String style : DevCommands.STYLES) for (String type : DevCommands.TYPES)
-            LOG.info(P + "summary {}/{}: {} problems", style, type, stats.problemsPerBuilding.getOrDefault(style + "/" + type, 0));
+        for (DevCommands.Building building : DevCommands.buildings(level.getStructureTemplateManager()))
+            LOG.info(P + "summary {}/{}: {} problems", building.style(), building.type(),
+                    stats.problemsPerBuilding.getOrDefault(building.style() + "/" + building.type(), 0));
         LOG.info(P + "summary {}: {} placements, {} problems; containers {} (tables {}); shelves filled {} empty {} (slots filled {} empty {}); chiseled bookshelves {} with books {}; "
                         + "stands with gear {} bare {}; beds recoloured {} original {} (no coloured beds {}); torches {}{}",
                 what, stats.placements, stats.problems.size(), stats.containers, samples.size(), stats.shelvesFilled, stats.shelvesEmpty, stats.shelfSlotsFilled, stats.shelfSlotsEmpty,

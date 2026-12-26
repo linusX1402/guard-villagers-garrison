@@ -1,9 +1,7 @@
 package io.github.linusx1402.garrison.command;
 
-import io.github.linusx1402.garrison.model.GuardDuty;
-import io.github.linusx1402.garrison.model.GuardRole;
-import io.github.linusx1402.garrison.registry.ModAttachments;
-import io.github.linusx1402.garrison.rules.CommandKind;
+import io.github.linusx1402.garrison.model.GuardKind;
+import io.github.linusx1402.garrison.rules.CommandPolicy.Order;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -28,9 +26,10 @@ public final class Gates {
     static FollowRoute routeFollow(ServerPlayer player, Guard guard, boolean baseAllows) {
         // The base route does not check the mode, and a bell or an open menu outlives a mode change.
         if (!Authority.isActing(player)) return FollowRoute.DENY;
-        if (Authority.mayCommand(player, guard, CommandKind.SIMPLE)) return FollowRoute.ORDERS;
-        // Unclaimed guards keep the base behaviour: whoever passes the base check (Hero of the Village) may call them.
-        if (Authority.effectiveCommander(guard).isEmpty() && baseAllows) return FollowRoute.BASE;
+        if (Authority.mayOrder(player, guard, Order.FOLLOW)) return FollowRoute.ORDERS;
+        // Only strays keep the base behaviour: whoever passes the base check (Hero of the Village) may call them.
+        // Village guards stay in their village, so they ignore the bell and the follow button.
+        if (baseAllows && Authority.kindOf(guard) == GuardKind.STRAY) return FollowRoute.BASE;
         return FollowRoute.DENY;
     }
 
@@ -54,7 +53,7 @@ public final class Gates {
         };
     }
 
-    /** @return true when the base handler may run (only the unclaimed, Hero of the Village case) */
+    /** @return true when the base handler may run (only a stray, through Hero of the Village) */
     public static boolean followPacket(GuardFollowPacket packet, IPayloadContext context) {
         if (!(context.player() instanceof ServerPlayer player)) return false;
         Guard guard = target(player, packet.entityId());
@@ -76,17 +75,14 @@ public final class Gates {
         }
     }
 
-    /** @return true when the base handler may run (an unclaimed, unassigned guard) */
+    /** @return true when the base handler may run (only for a stray, which keeps the base mod behaviour) */
     public static boolean patrolPacket(GuardSetPatrolPosPacket packet, IPayloadContext context) {
         if (!(context.player() instanceof ServerPlayer player)) return false;
         Guard guard = target(player, packet.entityId());
         if (guard == null) return false;
         if (!Authority.isActing(player)) return false;
         if (!inventoryOpen(player, guard)) return refuse(player, "no_inventory");
-        GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
-        boolean governed = Authority.effectiveCommander(guard).isPresent()
-                || (duty.role() != GuardRole.UNASSIGNED && duty.role() != GuardRole.HOME);
-        if (!governed) return true;
+        if (Authority.kindOf(guard) == GuardKind.STRAY) return true;
         // Press means "stand here", release means "back to the home spot", both as ordinary orders.
         var result = packet.pressed() ? GuardOrders.stay(player, guard, player.blockPosition())
                 : GuardOrders.setHome(player, guard);

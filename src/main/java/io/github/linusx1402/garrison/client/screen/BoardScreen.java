@@ -11,7 +11,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * The Garrison Board: a hub with a page each for standing, guards, territories, trust and help. Built from the
+ * The Scribe's Desk (class and registry id still say board): a hub with a page each for standing, guards, territories, trust, the settlement and help. Built from the
  * newest {@link BoardViewPayload}; every action goes to the server, whose answer (a result and a fresh snapshot)
  * redraws the screen. The pages live in the {@code Board*Page} classes; this class owns the frame and the navigation.
  */
@@ -20,7 +20,7 @@ public final class BoardScreen extends GarrisonScreen {
     private static final int REFRESH_TICKS = 100;
 
     enum Page {
-        HOME, STANDING, GUARDS, TERRITORIES, TRUST, HELP;
+        HOME, STANDING, GUARDS, TERRITORIES, TRUST, SETTLEMENT, HELP;
 
         /** Lang key part of this page ({@code board.menu.<key>}). */
         String key() {
@@ -46,10 +46,17 @@ public final class BoardScreen extends GarrisonScreen {
         ctx.view = fresh;
         BoardSnapshot s = fresh.snapshot();
         if (ctx.selectedGuard != null && s.guards().stream().noneMatch(g -> g.entityId() == ctx.selectedGuard)) ctx.selectedGuard = null;
+        if (ctx.selectedUnloaded != null && s.members().unloaded().stream().noneMatch(r -> r.guard().equals(ctx.selectedUnloaded))) ctx.selectedUnloaded = null;
         if (ctx.selectedTerritory != null && s.territories().stream().noneMatch(t -> t.territory().id().equals(ctx.selectedTerritory))) {
             ctx.selectedTerritory = null;
             ctx.confirmDelete = false;
         }
+        rebuild();
+    }
+
+    @Override
+    void onRefused() {
+        ctx.guardState.clearFollow();
         rebuild();
     }
 
@@ -61,13 +68,20 @@ public final class BoardScreen extends GarrisonScreen {
 
     void open(Page next) {
         page = next;
+        ctx.picker = null;
+        ctx.pickerScroll = 0;
         ctx.confirmDelete = false;
+        ctx.confirmDissolve = false;
         rebuildFromTop();
     }
 
     @Override
     protected Component titleText() {
-        return page == Page.HOME ? title : Component.translatable(K + "page_title", Component.translatable(K + "menu." + page.key()));
+        if (page == Page.HOME) {
+            String name = ctx.snap().settlement().name();
+            return name.isEmpty() ? title : Component.translatable(K + "home_title", name);
+        }
+        return Component.translatable(K + "page_title", Component.translatable(K + "menu." + page.key()));
     }
 
     @Override
@@ -119,7 +133,9 @@ public final class BoardScreen extends GarrisonScreen {
             case GUARDS -> BoardGuardsPage.build(ctx);
             case TERRITORIES -> BoardTerritoriesPage.build(ctx);
             case TRUST -> BoardTrustPage.build(ctx);
-            case HELP -> BoardHelpPage.build(ctx);
+            case SETTLEMENT -> BoardSettlementPage.build(ctx);
+            case HELP -> io.github.linusx1402.garrison.client.screen.help.HelpBook.build(this, ctx.helpState,
+                    new io.github.linusx1402.garrison.client.screen.help.HelpContext(ctx.snap().rank()), ctx.x(), ctx.top(), ctx.w());
         }
     }
 }

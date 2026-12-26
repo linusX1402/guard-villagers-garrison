@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.client.screen;
 
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.network.ActionResultPayload;
+import io.github.linusx1402.garrison.network.BoardPromptPayload;
 import io.github.linusx1402.garrison.network.BoardViewPayload;
 import io.github.linusx1402.garrison.network.ClientHooks;
 import io.github.linusx1402.garrison.network.ClientListener;
@@ -36,19 +37,36 @@ public final class ScreenClientEvents {
         }
 
         @Override
-        public void onGuardOrdersView(GuardOrdersViewPayload view, boolean open) {
+        public void onBoardClosed(io.github.linusx1402.garrison.network.BoardClosedPayload closed) {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.gui.screen() instanceof BoardScreen board && board.boardPos().equals(closed.board())) board.onClose();
+        }
+
+        @Override
+        public void onBoardPrompt(BoardPromptPayload prompt) {
+            Minecraft.getInstance().gui.setScreen(new BoardPromptScreen(prompt));
+        }
+
+        @Override
+        public void onGuardOrdersView(GuardOrdersViewPayload view) {
             Minecraft mc = Minecraft.getInstance();
             Screen current = mc.gui.screen();
-            if (open) {
-                mc.gui.setScreen(new GuardOrdersScreen(view));
-            } else if (current instanceof GuardOrdersScreen orders && orders.guardId() == view.snapshot().guard().entityId()) {
-                orders.refresh(view);
+            // The guard screen (a container) is the only way to give orders; views only refresh it.
+            if (current instanceof GuardScreen guardScreen && guardScreen.guardId() == view.snapshot().guard().entityId()) {
+                guardScreen.refresh(view);
             }
         }
 
         @Override
+        public void onPersonalView(io.github.linusx1402.garrison.network.PersonalViewPayload view) {
+            PersonalClient.onView(view);
+        }
+
+        @Override
         public void onActionResult(ActionResultPayload result) {
-            if (Minecraft.getInstance().gui.screen() instanceof GarrisonScreen screen) screen.showResult(result);
+            Screen shown = Minecraft.getInstance().gui.screen();
+            if (shown instanceof GarrisonScreen screen) screen.showResult(result);
+            else if (shown instanceof GuardScreen guardScreen) guardScreen.showResult(result);
         }
     }
 }

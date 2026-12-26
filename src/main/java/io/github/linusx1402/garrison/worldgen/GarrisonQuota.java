@@ -1,7 +1,11 @@
 package io.github.linusx1402.garrison.worldgen;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -17,11 +21,12 @@ import java.util.regex.Pattern;
  *
  * <p>The rules, with {@code quota} drawn once per village from the configured weights for 0, 1, 2 and 3:
  * <ul>
- *   <li>a garrison building is dropped when its type (barracks, guard tower, armoury) is already in the village, the
- *       village already has {@code quota} garrison buildings, or the garrison street asking already has its building
+ *   <li>a garrison building is dropped when its type (barracks, guard tower, armoury, and for plains the stable) is
+ *       already in the village, the village already has {@code quota} garrison buildings (at most 3, however many
+ *       types there are), or the garrison street asking already has its building
  *       (one building per street);</li>
  *   <li>a garrison street is dropped once the village has {@code quota} garrison streets, or as many as there are
- *       building types in the garrison pool, or when it would sit too deep in the jigsaw tree for its own children to
+ *       building types in the garrison pool of the street's village style, or when it would sit too deep in the jigsaw tree for its own children to
  *       come from the garrison pool. Together with one building per street this means every garrison street that is
  *       placed still has a building type and a quota slot left for it: no empty garrison streets;</li>
  *   <li>while a street may still be added, the garrison streets move to the front of the candidates with a
@@ -36,9 +41,12 @@ public final class GarrisonQuota {
     /** What a pool element is, as far as the quota cares. */
     public enum Kind { BUILDING, STREET, OTHER }
 
-    /** A classified template id; {@code type} is the building type (barracks, guard_tower, armoury) and empty otherwise. */
-    public record Classified(Kind kind, String type) {
-        static final Classified OTHER = new Classified(Kind.OTHER, "");
+    /**
+     * A classified template id. {@code type} is the building type (barracks, guard_tower, armoury, stable) and empty
+     * otherwise; {@code style} is the village style (plains, desert, ...) of a building or street and empty otherwise.
+     */
+    public record Classified(Kind kind, String type, String style) {
+        static final Classified OTHER = new Classified(Kind.OTHER, "", "");
     }
 
     /**
@@ -52,26 +60,56 @@ public final class GarrisonQuota {
         }
     }
 
-    private static final Pattern BUILDING = Pattern.compile("^guardvillagersgarrison:village/[a-z]+/(barracks|guard_tower|armoury)$");
-    private static final Pattern STREET = Pattern.compile("^guardvillagersgarrison:village/[a-z]+/streets/garrison_[a-z0-9_]+$");
+    private static final Pattern BUILDING = Pattern.compile("^guardvillagersgarrison:village/([a-z]+)/(barracks|guard_tower|armoury|stable)$");
+    private static final Pattern STREET = Pattern.compile("^guardvillagersgarrison:village/([a-z]+)/streets/garrison_[a-z0-9_]+$");
 
     /** Weights for 0, 1, 2 and 3 garrison buildings; copied from the config when a server starts. */
     private static volatile int[] countWeights = {30, 55, 13, 2};
     private static volatile double promoteChance = 0.3;
-    /** Building types left in the garrison pool after re-weighting (a type with weight 0 is removed). */
-    private static volatile int buildingTypes = 3;
+    /**
+     * Building types left in the garrison pool of each style after re-weighting (a type with weight 0 is removed). A
+     * style that is not listed has none.
+     */
+    private static volatile Map<String, Integer> typesByStyle =
+            Map.of("plains", 3, "desert", 3, "savanna", 3, "taiga", 3, "snowy", 3);
 
     private GarrisonQuota() {}
 
-    public static void configure(int[] weightsFor0123, double promote, int typesInPool) {
+    public static void configure(int[] weightsFor0123, double promote, Map<String, Integer> types) {
         if (weightsFor0123.length != 4) throw new IllegalArgumentException("need weights for 0, 1, 2 and 3 buildings");
         countWeights = weightsFor0123.clone();
         promoteChance = promote;
-        buildingTypes = Math.clamp(typesInPool, 0, 3);
+        Map<String, Integer> clamped = new HashMap<>();
+        types.forEach((style, count) -> clamped.put(style, Math.clamp(count, 0, 4)));
+        typesByStyle = Map.copyOf(clamped);
     }
 
-    public static int buildingTypes() {
-        return buildingTypes;
+    /** Building types in the garrison pool of a village style; 0 for a style that is not configured. */
+    public static int typesInPool(String style) {
+        return typesByStyle.getOrDefault(style, 0);
+    }
+
+    public static Map<String, Integer> typesByStyle() {
+        return typesByStyle;
+    }
+
+    /**
+     * The weight a garrison pool element gets: a building takes the configured weight of its type, everything else
+     * keeps {@code own}. 0 removes the element.
+     */
+    static int weightOf(String id, int own, Map<String, Integer> weights) {
+        Classified c = classify(id);
+        return c.kind() == Kind.BUILDING ? weights.getOrDefault(c.type(), own) : own;
+    }
+
+    /** The number of distinct building types among the template ids of a pool. */
+    static int countTypes(Collection<String> ids) {
+        Set<String> types = new HashSet<>();
+        for (String id : ids) {
+            Classified c = classify(id);
+            if (c.kind() == Kind.BUILDING) types.add(c.type());
+        }
+        return types.size();
     }
 
     /**
@@ -89,6 +127,12 @@ public final class GarrisonQuota {
      * its entrance, which on a slope can be lower or higher. Below that range (a cliff, a ravine) the street is refused.
      */
     public static final int STREET_ROOM_DOWN = 16, STREET_ROOM_UP = 12;
+
+    /**
+     * Extra depth reserved under a garrison street, if it is free, for a cellar below its building. A building's children
+     * only get the space its street reserved, so a cellar deeper than this never spawns.
+     */
+    public static final int CELLAR_ROOM = 8;
 
     private static final AtomicInteger streetsRefused = new AtomicInteger();
 
@@ -123,8 +167,9 @@ public final class GarrisonQuota {
     public static Classified classify(String id) {
         if (id == null || !id.startsWith(PREFIX)) return Classified.OTHER;
         Matcher building = BUILDING.matcher(id);
-        if (building.matches()) return new Classified(Kind.BUILDING, building.group(1));
-        if (STREET.matcher(id).matches()) return new Classified(Kind.STREET, "");
+        if (building.matches()) return new Classified(Kind.BUILDING, building.group(2), building.group(1));
+        Matcher street = STREET.matcher(id);
+        if (street.matches()) return new Classified(Kind.STREET, "", street.group(1));
         return Classified.OTHER;
     }
 
@@ -175,7 +220,16 @@ public final class GarrisonQuota {
      */
     public static <T> List<T> filter(List<T> shuffled, Function<T, String> idOf, Supplier<Placed> placed, int quota,
             RandomGenerator random, double promote) {
-        return filter(shuffled, idOf, placed, quota, random, promote, buildingTypes);
+        // all candidates of one street pool share a style; without a street candidate the number is not used
+        int types = 0;
+        for (T element : shuffled) {
+            Classified c = classify(idOf.apply(element));
+            if (c.kind() == Kind.STREET) {
+                types = typesInPool(c.style());
+                break;
+            }
+        }
+        return filter(shuffled, idOf, placed, quota, random, promote, types);
     }
 
     /** As above, with the number of building types in the garrison pool given instead of the configured one. */

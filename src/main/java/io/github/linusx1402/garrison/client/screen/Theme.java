@@ -16,6 +16,9 @@ public final class Theme {
     }
 
     // Frame
+    /** Empty pixels between the bottom of a button and the text or widget that follows it. */
+    public static final int GAP_AFTER_BUTTON = 4;
+
     public static final Identifier PANEL = sprite("frame/panel");
     public static final Identifier INSET = sprite("frame/inset");
     public static final Identifier TITLE_BAR = sprite("frame/title_bar");
@@ -40,6 +43,7 @@ public final class Theme {
     public static final Identifier BAR_FILL = sprite("bar/fill");
     public static final Identifier CHECK = sprite("icon/check");
     public static final Identifier EMPTY = sprite("icon/empty");
+    public static final Identifier LOCK = sprite("icon/lock");
 
     // Map markers (used from M4)
     public static final Identifier MAP_POST = sprite("map/post");
@@ -54,6 +58,10 @@ public final class Theme {
     public static final int TITLE = 0xFFF2E6C8;
     public static final int POSITIVE = 0xFF2E7D32;
     public static final int NEGATIVE = 0xFFB5413A;
+    /** Warnings such as a stuck guard: amber ink, darker than the selection gold so it reads on parchment. */
+    public static final int WARNING = 0xFFB0620A;
+    /** A shape beyond the settlement's reach: a bright amber frame on the map (and its legend sample) that stands out from the territory colours. */
+    public static final int BEYOND_REACH = 0xFFFF9A1F;
     /** Outline of the selected row. */
     public static final int SELECTED = 0xFFD9A441;
     /** Dim of the world behind the panel. */
@@ -70,7 +78,7 @@ public final class Theme {
     /** The banner hangs this far above the panel's top edge. */
     public static final int BANNER_Y = -3;
     /** First y (relative to the panel top) below the title bar and the banner tail where content may start. */
-    public static final int BELOW_TITLE = 28;
+    public static final int BELOW_TITLE = 31;
     public static final int CLOSE_SIZE = 12;
 
     private static WidgetSprites pair(String enabled, String disabled, String highlighted) {

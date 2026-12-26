@@ -20,6 +20,7 @@ import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.Vec3i;
@@ -37,6 +38,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.zombie.Zombie;
@@ -48,6 +50,7 @@ import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.JigsawBlock;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.StandingSignBlock;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
@@ -65,6 +68,7 @@ import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
 import net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
@@ -81,13 +85,14 @@ import tallestegg.guardvillagers.loot_tables.GuardLootTables;
  * Dev only (gametest source set: loaded by runClient and runClientBackground, never in the release jar).
  *
  * <ul>
- *   <li>{@code /garrisondev grid}: (re)builds the test grid of all 15 garrison buildings at a fixed spot (see
+ *   <li>{@code /garrisondev grid}: (re)builds the test grid of all 16 existing garrison buildings at a fixed spot (see
  *       {@link #ORIGIN}). Two copies: the <b>worldgen</b> grid (x 0..) is placed exactly like world generation does
- *       (pool element with the style's processors, markers become 2 guards, jigsaws become their final state), the
+ *       (pool element with the style's processors, markers become guards, the stable gets 1 mounted guard,
+ *       jigsaws become their final state), the
  *       <b>edit</b> grid (x {@value #EDIT_OFFSET}..) is the raw template with markers and jigsaw kept and a structure
  *       block in Save mode at its north-west corner, ready to save an edited building. Rows are the village styles
- *       (north to south plains, desert, savanna, taiga, snowy), columns barracks, guard tower, armoury. Signs name
- *       each building.</li>
+ *       (north to south plains, desert, savanna, taiga, snowy), columns barracks, guard tower, armoury, stable (only
+ *       styles that have a template; only plains has a stable). Signs name each building.</li>
  *   <li>{@code /garrisondev spearcheck}: rolls the base guard table and the building guard table and logs the result.</li>
  *   <li>{@code /garrisondev villages <perStyle>}: locates and generates villages of all five styles and logs how many
  *       guards stand at each town centre and at each garrison building.</li>
@@ -105,8 +110,8 @@ public final class DevCommands {
     public static final BlockPos ORIGIN = new BlockPos(0, -61, 0); // grass layer of the default superflat
     public static final int EDIT_OFFSET = 80;
     static final List<String> STYLES = List.of("plains", "desert", "savanna", "taiga", "snowy");
-    static final List<String> TYPES = List.of("barracks", "guard_tower", "armoury");
-    static final int[] COLUMN_X = {0, 18, 35};
+    static final List<String> TYPES = List.of("barracks", "guard_tower", "armoury", "stable");
+    static final int[] COLUMN_X = {0, 18, 35, 53};
     static final int ROW_PITCH = 24;
     private static UUID spearGuard, spearZombie;
     /** Number of finished /garrisondev commands, so the dev driver can wait for long ones. */
@@ -134,58 +139,102 @@ public final class DevCommands {
 
     // ------------------------------------------------------------------ grid
 
+    /** A garrison building that exists: a style and type with a structure template. */
+    record Building(String style, String type) {
+        String location() {
+            return GarrisonMod.MOD_ID + ":village/" + style + "/" + type;
+        }
+
+        /** The processor list of the building's element in the garrison pool. */
+        Identifier processors() {
+            return Identifier.parse(type.equals("stable") ? GarrisonMod.MOD_ID + ":stable_" + style : VillagePieces.processorsFor(style, type));
+        }
+    }
+
+    /** Every existing building, by style and then by type. Not every style has every type (only plains has a stable). */
+    static List<Building> buildings(StructureTemplateManager templates) {
+        List<Building> out = new ArrayList<>();
+        for (String style : STYLES)
+            for (String type : TYPES) {
+                Building building = new Building(style, type);
+                if (templates.get(Identifier.parse(building.location())).isPresent()) out.add(building);
+            }
+        return out;
+    }
+
+    /**
+     * Places the mod's spawn pieces (horse, mounted guard) at a building's jigsaws. {@code element.place} alone puts down
+     * the building but, unlike a village, does not follow its jigsaws. Vanilla's villager and cat pools are left out.
+     */
+    static void placeSpawns(ServerLevel level, StructureTemplate template, BlockPos pos, Rotation rotation) {
+        var pools = level.registryAccess().lookupOrThrow(Registries.TEMPLATE_POOL);
+        for (var jigsaw : template.filterBlocks(pos, new StructurePlaceSettings().setRotation(rotation), Blocks.JIGSAW)) {
+            String pool = jigsaw.nbt() == null ? "" : jigsaw.nbt().getStringOr("pool", "");
+            if (!pool.startsWith(GarrisonMod.MOD_ID + ":village/common/")) continue;
+            BlockPos cell = jigsaw.pos().relative(JigsawBlock.getFrontFacing(jigsaw.state()));
+            // the spawn pieces' jigsaw has its top to the south, and aligned joints turn it to the parent's top
+            Direction top = JigsawBlock.getTopFacing(jigsaw.state());
+            Rotation turn = Rotation.NONE;
+            for (Rotation r : Rotation.values()) if (r.rotate(Direction.SOUTH) == top) turn = r;
+            RandomSource random = RandomSource.create(cell.asLong());
+            pools.getOrThrow(ResourceKey.create(Registries.TEMPLATE_POOL, Identifier.parse(pool))).value().getRandomTemplate(random)
+                    .place(level.getStructureTemplateManager(), level, level.structureManager(), level.getChunkSource().getGenerator(),
+                            cell, cell, turn, new BoundingBox(cell), random, LiquidSettings.APPLY_WATERLOGGING, false);
+        }
+    }
+
     static int grid(CommandSourceStack source) {
         ServerLevel level = source.getLevel();
         var templates = level.getStructureTemplateManager();
         BoundingBox all = new BoundingBox(ORIGIN.getX() - 8, ORIGIN.getY(), ORIGIN.getZ() - 8,
-                ORIGIN.getX() + EDIT_OFFSET + 60, ORIGIN.getY() + 30, ORIGIN.getZ() + ROW_PITCH * STYLES.size() + 4);
+                ORIGIN.getX() + EDIT_OFFSET + 72, ORIGIN.getY() + 30, ORIGIN.getZ() + ROW_PITCH * STYLES.size() + 4);
         clear(level, all);
         int ok = 0, problems = 0;
-        for (int b = 0; b < STYLES.size(); b++) {
-            String style = STYLES.get(b);
+        for (Building building : buildings(templates)) {
+            String style = building.style(), type = building.type(), location = building.location();
+            int b = STYLES.indexOf(style), t = TYPES.indexOf(type);
             var processors = level.registryAccess().lookupOrThrow(Registries.PROCESSOR_LIST)
-                    .getOrThrow(ResourceKey.create(Registries.PROCESSOR_LIST, Identifier.parse(VillagePieces.processorsFor(style))));
-            for (int t = 0; t < TYPES.size(); t++) {
-                String type = TYPES.get(t);
-                String location = GarrisonMod.MOD_ID + ":village/" + style + "/" + type;
-                StructureTemplate template = templates.getOrEmpty(Identifier.parse(location));
-                Vec3i size = template.getSize();
-                BlockPos pos = ORIGIN.offset(COLUMN_X[t], 0, b * ROW_PITCH);
-                BlockPos edit = pos.offset(EDIT_OFFSET, 0, 0);
+                    .getOrThrow(ResourceKey.create(Registries.PROCESSOR_LIST, building.processors()));
+            StructureTemplate template = templates.getOrEmpty(Identifier.parse(location));
+            Vec3i size = template.getSize();
+            BlockPos pos = ORIGIN.offset(COLUMN_X[t], 0, b * ROW_PITCH);
+            BlockPos edit = pos.offset(EDIT_OFFSET, 0, 0);
 
-                // worldgen copy: the same element type, processors and projection as the village house pools
-                StructurePoolElement element = StructurePoolElement.legacy(location, processors).apply(StructureTemplatePool.Projection.RIGID);
-                BoundingBox box = element.getBoundingBox(templates, pos, Rotation.NONE);
-                element.place(templates, level, level.structureManager(), level.getChunkSource().getGenerator(), pos, pos,
-                        Rotation.NONE, box.inflatedBy(1), RandomSource.create(pos.asLong()), LiquidSettings.APPLY_WATERLOGGING, false);
-                sign(level, pos.offset(size.getX() / 2, 1, -2), style, type, "worldgen");
+            // worldgen copy: the same element type, processors and projection as the village house pools
+            StructurePoolElement element = StructurePoolElement.legacy(location, processors).apply(StructureTemplatePool.Projection.RIGID);
+            BoundingBox box = element.getBoundingBox(templates, pos, Rotation.NONE);
+            element.place(templates, level, level.structureManager(), level.getChunkSource().getGenerator(), pos, pos,
+                    Rotation.NONE, box.inflatedBy(1), RandomSource.create(pos.asLong()), LiquidSettings.APPLY_WATERLOGGING, false);
+            placeSpawns(level, template, pos, Rotation.NONE);
+            sign(level, pos.offset(size.getX() / 2, 1, -2), style, type, "worldgen");
 
-                // edit copy: raw template, markers and jigsaw kept, Save structure block at the corner
-                template.placeInWorld(level, edit, edit, new StructurePlaceSettings(), RandomSource.create(0), Block.UPDATE_CLIENTS);
-                sign(level, edit.offset(size.getX() / 2, 1, -2), style, type, "edit + save");
-                BlockPos sb = edit.offset(-1, 0, -1);
-                level.setBlock(sb, Blocks.STRUCTURE_BLOCK.defaultBlockState(), Block.UPDATE_CLIENTS);
-                if (level.getBlockEntity(sb) instanceof StructureBlockEntity be) {
-                    be.setMode(StructureMode.SAVE);
-                    be.setStructureName(location);
-                    be.setStructurePos(new BlockPos(1, 0, 1));
-                    be.setStructureSize(size);
-                    be.setIgnoreEntities(false);
-                    be.setShowBoundingBox(true);
-                    be.setChanged();
-                }
-
-                // check the worldgen copy
-                AABB area = AABB.of(box).inflate(1);
-                List<Guard> guards = level.getEntitiesOfClass(Guard.class, area);
-                int markers = 0;
-                for (BlockPos p : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ()))
-                    if (level.getBlockState(p).is(Blocks.STRUCTURE_BLOCK)) markers++;
-                boolean good = guards.size() == 2 && markers == 0;
-                if (good) ok++; else problems++;
-                LOG.info(P + "grid {} {}: {} guards, {} structure blocks left {}", style, type, guards.size(), markers, good ? "OK" : "PROBLEM");
-                for (Guard g : guards) LOG.info(P + "  guard at {}: {}", g.blockPosition().toShortString(), gear(g));
+            // edit copy: raw template, markers and jigsaw kept, Save structure block at the corner
+            template.placeInWorld(level, edit, edit, new StructurePlaceSettings(), RandomSource.create(0), Block.UPDATE_CLIENTS);
+            sign(level, edit.offset(size.getX() / 2, 1, -2), style, type, "edit + save");
+            BlockPos sb = edit.offset(-1, 0, -1);
+            level.setBlock(sb, Blocks.STRUCTURE_BLOCK.defaultBlockState(), Block.UPDATE_CLIENTS);
+            if (level.getBlockEntity(sb) instanceof StructureBlockEntity be) {
+                be.setMode(StructureMode.SAVE);
+                be.setStructureName(location);
+                be.setStructurePos(new BlockPos(1, 0, 1));
+                be.setStructureSize(size);
+                be.setIgnoreEntities(false);
+                be.setShowBoundingBox(true);
+                be.setChanged();
             }
+
+            // check the worldgen copy
+            AABB area = AABB.of(box).inflate(1);
+            List<Guard> guards = level.getEntitiesOfClass(Guard.class, area);
+            int markers = 0;
+            for (BlockPos p : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ()))
+                if (level.getBlockState(p).is(Blocks.STRUCTURE_BLOCK)) markers++;
+            boolean good = markers == 0 && (type.equals("stable")
+                    ? guards.size() == 1 && guards.get(0).getVehicle() instanceof AbstractHorse
+                    : guards.size() == GuardSpawns.markerCount(template));
+            if (good) ok++; else problems++;
+            LOG.info(P + "grid {} {}: {} guards, {} structure blocks left {}", style, type, guards.size(), markers, good ? "OK" : "PROBLEM");
+            for (Guard g : guards) LOG.info(P + "  guard at {}: {}", g.blockPosition().toShortString(), gear(g));
         }
         LOG.info(P + "grid done: {} buildings OK, {} with problems", ok, problems);
         int okF = ok, problemsF = problems;
@@ -195,7 +244,8 @@ public final class DevCommands {
 
     private static void clear(ServerLevel level, BoundingBox box) {
         for (Entity e : level.getEntities((Entity) null, AABB.of(box).inflate(8),
-                e -> e instanceof Guard || e instanceof ArmorStand || e instanceof ItemEntity)) e.discard();
+                e -> e instanceof Guard || e instanceof ArmorStand || e instanceof ItemEntity || e instanceof AbstractHorse
+                        || BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath().equals("cushion"))) e.discard();
         int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         for (int x = box.minX(); x <= box.maxX(); x++) for (int z = box.minZ(); z <= box.maxZ(); z++) {

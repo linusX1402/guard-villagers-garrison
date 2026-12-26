@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.mixin.basemod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import io.github.linusx1402.garrison.ai.GuardDuties;
 import io.github.linusx1402.garrison.command.Gates;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.registry.ModAttachments;
@@ -27,7 +28,7 @@ public abstract class HandlerEventsMixin {
                                                  CallbackInfo ci, @Local Guard guard) {
         if (player instanceof ServerPlayer) {
             GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
-            guard.setData(ModAttachments.GUARD_DUTY, duty.withCommander(Optional.of(player.getUUID())));
+            GuardDuties.set(guard, duty.withCommander(Optional.of(player.getUUID())));
         }
     }
 

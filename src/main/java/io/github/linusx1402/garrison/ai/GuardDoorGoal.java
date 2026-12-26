@@ -28,6 +28,12 @@ public final class GuardDoorGoal extends OpenDoorGoal {
         super(guard, true);
     }
 
+    /** A rider does not open doors: the mounted path check keeps routes clear of them. */
+    @Override
+    public boolean canUse() {
+        return !(mob instanceof Guard guard && Mounts.ridesOwnMount(guard)) && super.canUse();
+    }
+
     @Override
     public void stop() {
         // Left open: the last one through closes it.

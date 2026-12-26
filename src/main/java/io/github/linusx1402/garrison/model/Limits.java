@@ -15,11 +15,12 @@ public final class Limits {
     public static final int TERRITORIES_PER_SETTLEMENT = 32;
     public static final int AREAS_PER_TERRITORY = 32;
     public static final int POSTS_PER_TERRITORY = 32;
+    public static final int ROUTES_PER_TERRITORY = 8;
+    /** Points per route. */
     public static final int PATROL_POINTS = 32;
     public static final int RECT_SIDE = 128;
     public static final int CIRCLE_RADIUS = 64;
     public static final int SHAPE_HEIGHT = 64;
-    public static final int SHAPE_DISTANCE_FROM_CENTRE = 192;
 
     private Limits() {}
 }

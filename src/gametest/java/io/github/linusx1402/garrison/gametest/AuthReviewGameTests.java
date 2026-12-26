@@ -15,11 +15,15 @@ import io.github.linusx1402.garrison.model.PlayerStanding;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.SettlementKind;
 import io.github.linusx1402.garrison.model.Territory;
+import io.github.linusx1402.garrison.menu.GuardMenu;
+import io.github.linusx1402.garrison.network.GuardScreens;
 import io.github.linusx1402.garrison.network.ServerHandlers;
 import io.github.linusx1402.garrison.network.GarrisonNetwork;
 import io.github.linusx1402.garrison.network.GuardAction;
 import io.github.linusx1402.garrison.network.GuardActionPayload;
 import io.github.linusx1402.garrison.network.GuardOrdersViewPayload;
+import io.github.linusx1402.garrison.network.OrdersAction;
+import io.github.linusx1402.garrison.network.OrdersActionPayload;
 import io.github.linusx1402.garrison.registry.ModDataComponents;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.registry.ModItems;
@@ -98,7 +102,7 @@ public final class AuthReviewGameTests {
         register(event, "fix_m2_spawner_with_custom_data", 60, AuthReviewGameTests::m2CustomDataSpawner);
         register(event, "fix_l1_refused_action_sends_no_view", 60, AuthReviewGameTests::l1);
         register(event, "fix_l2_spectator_and_dead_refused", 60, AuthReviewGameTests::l2);
-        register(event, "fix_l3_led_guard_stays_claimed", 60, AuthReviewGameTests::l3);
+        register(event, "fix_l3_order_claims_no_guard", 60, AuthReviewGameTests::l3);
         register(event, "fix_l5_moved_home_guard_keeps_home", 20_000, AuthReviewGameTests::l5);
         register(event, "fix_r2_revoked_follow_keeps_home", 20_000, AuthReviewGameTests::r2);
         register(event, "fix_r3_away_clears_when_back", 20_000, AuthReviewGameTests::r3);
@@ -190,17 +194,29 @@ public final class AuthReviewGameTests {
 
     // ---- M1 -------------------------------------------------------------------------------------------------
 
-    /** Guards only run their duty in an entity-ticking chunk, which a far test site gets late; force the chunk and wait. */
+    /**
+     * Guards only run their duty in an entity-ticking chunk, which a far test site gets late; force the chunks and wait.
+     * The neighbours too: a site can lie on a chunk border, and a guard that steps over it would stop ticking for good.
+     */
     private static void whenTicking(GameTestHelper helper, Runnable body) {
         BlockPos spot = helper.absolutePos(new BlockPos(2, 1, 2));
         ServerLevel level = helper.getLevel();
-        level.setChunkForced(spot.getX() >> 4, spot.getZ() >> 4, true);
-        helper.startSequence().thenWaitUntil(() -> expect(helper, level.isPositionEntityTicking(spot), "chunk ticks")).thenExecute(body);
+        forceAround(level, spot, true);
+        helper.startSequence().thenWaitUntil(() -> expect(helper, TickingArea.loaded(level.isPositionEntityTicking(spot)
+                && level.isPositionEntityTicking(spot.offset(16, 0, 16)) && level.isPositionEntityTicking(spot.offset(-16, 0, -16))
+                && level.isPositionEntityTicking(spot.offset(16, 0, -16)) && level.isPositionEntityTicking(spot.offset(-16, 0, 16))),
+                "chunks tick")).thenExecute(body);
+    }
+
+    private static void forceAround(ServerLevel level, BlockPos spot, boolean forced) {
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) level.setChunkForced((spot.getX() >> 4) + x, (spot.getZ() >> 4) + z, forced);
+        }
     }
 
     private static void done(GameTestHelper helper) {
         BlockPos spot = helper.absolutePos(new BlockPos(2, 1, 2));
-        helper.getLevel().setChunkForced(spot.getX() >> 4, spot.getZ() >> 4, false);
+        forceAround(helper.getLevel(), spot, false);
         helper.succeed();
     }
 
@@ -433,35 +449,37 @@ public final class AuthReviewGameTests {
 
     // ---- L3 -------------------------------------------------------------------------------------------------
 
+    /** The territory with one small area, so an area assignment has something to guard. */
+    private static Territory withArea(Territory t) {
+        return t.withAreas(List.of(new io.github.linusx1402.garrison.model.AreaEntry(UUID.randomUUID(),
+                io.github.linusx1402.garrison.model.CircleArea.of(0, 0, 5, -64, 300))));
+    }
+
+    /**
+     * M3b-S1: no order claims a guard any more. A led guard without an owner is a stray here (no settlement), which takes
+     * no orders: every order of a trusted, ranked deputy is refused with {@code order.stray} and the guard stays unowned.
+     */
     private static void l3(GameTestHelper helper) {
         ServerPlayer leader = player(helper, true);
         ServerPlayer deputy = player(helper, true);
         trust(helper, leader, deputy);
         for (int order = 0; order < 3; order++) {
-            Guard led = guard(helper, GuardDuty.UNASSIGNED);
-            expect(helper, GuardOrders.follow(leader, led).success() && duty(led).commander().isEmpty(), "ranked leader leads an unclaimed guard");
+            Guard led = guard(helper, GuardDuty.UNASSIGNED.withLeader(Optional.of(leader.getUUID())));
+            led.setFollowing(true);
             GuardOrders.Result result = switch (order) {
                 case 0 -> GuardOrders.stay(deputy, led);
                 case 1 -> GuardOrders.setHome(deputy, led);
                 default -> {
                     Settlement s = data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(BlockPos.ZERO));
-                    Territory t = Territory.create(UUID.randomUUID(), "T", s.id(), deputy.getUUID());
+                    Territory t = withArea(Territory.create(UUID.randomUUID(), "T", s.id(), deputy.getUUID()));
                     data(helper).putTerritory(t);
                     yield GuardOrders.assign(deputy, led, t.id(), GuardRole.AREA, Optional.empty());
                 }
             };
-            expect(helper, result.success(), "the deputy's order " + order + " is accepted");
-            expect(helper, !led.isFollowing() && duty(led).commander().equals(Optional.of(leader.getUUID())),
-                    "order " + order + " leaves the guard claimed by the leader, not unclaimed: " + duty(led));
+            expect(helper, !result.success() && result.refusal().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents tc
+                    && tc.getKey().endsWith("order.stray"), "the deputy's order " + order + " is refused as a stray: " + result.refusal());
+            expect(helper, duty(led).commander().isEmpty(), "order " + order + " claims nothing: " + duty(led));
         }
-        // A leader without the rank cannot hold the claim, so the acting player does.
-        ServerPlayer plain = player(helper, false);
-        ServerPlayer boss = player(helper, true);
-        data(helper).updateStanding(plain.getUUID(), s -> s.withTrusted(boss.getUUID(), true));
-        Guard led = guard(helper, GuardDuty.UNASSIGNED.withLeader(Optional.of(plain.getUUID())));
-        led.setFollowing(true);
-        expect(helper, GuardOrders.stay(boss, led).success() && duty(led).commander().equals(Optional.of(boss.getUUID())),
-                "an unranked leader's guard is claimed by the ranked player who orders it");
         helper.succeed();
     }
 
@@ -536,25 +554,20 @@ public final class AuthReviewGameTests {
         helper.succeed();
     }
 
+    /** M3b-S1: authority comes from the stored owner only; a leader gives none, online or not. */
     private static void l8Leader(GameTestHelper helper) {
         ServerPlayer leader = player(helper, true);
         ServerPlayer rival = player(helper, true);
         Guard led = guard(helper, GuardDuty.UNASSIGNED.withLeader(Optional.of(leader.getUUID())));
         led.setFollowing(true);
-        expect(helper, Authority.effectiveCommander(led).equals(Optional.of(leader.getUUID())), "an online leader acts as commander");
-        expect(helper, !Authority.mayCommand(rival, led, CommandKind.SIMPLE) && !Authority.mayCommand(rival, led, CommandKind.FULL),
-                "so a ranked rival who is not trusted cannot take the led guard");
-        expect(helper, Authority.mayCommand(leader, led, CommandKind.FULL), "while the leader can");
+        expect(helper, Authority.allowed(leader, led) == 0 && Authority.allowed(rival, led) == 0,
+                "a led guard without an owner (a stray) takes orders from nobody, not even its online leader");
 
-        Guard abandoned = guard(helper, GuardDuty.UNASSIGNED.withLeader(Optional.of(UUID.randomUUID())));
-        abandoned.setFollowing(true);
-        expect(helper, Authority.effectiveCommander(abandoned).isEmpty(), "an offline leader gives no authority");
-        expect(helper, Authority.mayCommand(rival, abandoned, CommandKind.FULL), "so a ranked player may take the guard");
-
-        // A stored commander always wins over the leader.
-        Guard claimed = guard(helper, commandedBy(rival).withLeader(Optional.of(leader.getUUID())));
-        claimed.setFollowing(true);
-        expect(helper, Authority.effectiveCommander(claimed).equals(Optional.of(rival.getUUID())), "the stored commander wins");
+        // The stored owner decides, whoever leads the guard.
+        Guard owned = guard(helper, commandedBy(rival).withLeader(Optional.of(leader.getUUID())));
+        owned.setFollowing(true);
+        expect(helper, Authority.allowed(rival, owned) == (io.github.linusx1402.garrison.rules.CommandPolicy.SIMPLE_ORDERS | io.github.linusx1402.garrison.rules.CommandPolicy.FULL_ORDERS), "the owner gives every order (M4-S2: camp included)");
+        expect(helper, Authority.allowed(leader, owned) == 0, "the untrusted leader gives none");
         helper.succeed();
     }
 
@@ -577,26 +590,30 @@ public final class AuthReviewGameTests {
     private static void l8Reach(GameTestHelper helper) {
         ServerPlayer p = player(helper, true);
         Settlement settlement = data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)));
-        Territory t = Territory.create(UUID.randomUUID(), "T", settlement.id(), p.getUUID());
+        Territory t = withArea(Territory.create(UUID.randomUUID(), "T", settlement.id(), p.getUUID()));
         data(helper).putTerritory(t);
-        p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.BATON.get()));
+        p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.ORDERS_SCROLL.get()));
         p.getMainHandItem().set(ModDataComponents.ACTIVE_TERRITORY.get(), t.id());
-        Guard guard = guard(helper, GuardDuty.UNASSIGNED);
+        // M3b-S3: only members are assigned, so the player's own guard is an owned member of the settlement.
+        GuardDuty owned = commandedBy(p).withMembership(io.github.linusx1402.garrison.model.Membership.NONE.joined(settlement.id(), 1L));
+        Guard guard = guard(helper, owned);
         Vec3 spot = guard.position();
+        p.setPos(spot.x + 33, spot.y, spot.z);
+        OrdersActionPayload assign = new OrdersActionPayload(t.id(), new OrdersAction.AssignArea(guard.getUUID()));
+        ServerHandlers.onOrdersAction(p, assign);
+        expect(helper, duty(guard).equals(owned), "orders scroll assign from 33 blocks is refused");
         p.setPos(spot.x + 9, spot.y, spot.z);
-        ServerHandlers.assignWithBaton(p, guard);
-        expect(helper, duty(guard).equals(GuardDuty.UNASSIGNED), "baton assign from 9 blocks is refused");
         List<CustomPacketPayload> got = new ArrayList<>();
         GarrisonNetwork.intercept(p.getUUID(), got::add);
-        guard.setData(ModAttachments.GUARD_DUTY, commandedBy(p));
-        ServerHandlers.openOrders(p, guard);
-        expect(helper, got.stream().noneMatch(GuardOrdersViewPayload.class::isInstance), "the orders view does not open from 9 blocks");
+        guard.setData(ModAttachments.GUARD_DUTY, owned);
+        GuardScreens.open(p, guard);
+        expect(helper, !(p.containerMenu instanceof GuardMenu), "the guard screen does not open from 9 blocks");
         p.setPos(spot.x + 5, spot.y, spot.z);
-        guard.setData(ModAttachments.GUARD_DUTY, GuardDuty.UNASSIGNED);
-        ServerHandlers.assignWithBaton(p, guard);
-        expect(helper, duty(guard).role() == GuardRole.AREA, "the same baton assign from 5 blocks works: " + duty(guard));
-        ServerHandlers.openOrders(p, guard);
-        expect(helper, got.stream().anyMatch(GuardOrdersViewPayload.class::isInstance), "and so does the orders view");
+        guard.setData(ModAttachments.GUARD_DUTY, owned);
+        ServerHandlers.onOrdersAction(p, assign);
+        expect(helper, duty(guard).role() == GuardRole.AREA, "the same orders scroll assign from 5 blocks works: " + duty(guard));
+        GuardScreens.open(p, guard);
+        expect(helper, p.containerMenu instanceof GuardMenu, "and so does the guard screen");
         helper.succeed();
     }
 

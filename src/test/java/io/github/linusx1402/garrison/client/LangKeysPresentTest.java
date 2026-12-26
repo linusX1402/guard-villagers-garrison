@@ -32,8 +32,8 @@ class LangKeysPresentTest {
     private static final List<String> PREFIXES = List.of("screen.guardvillagersgarrison.", "message.guardvillagersgarrison.",
             "commands.guardvillagersgarrison.", "key.guardvillagersgarrison.", "garrison.");
     private static final Pattern CONSTANT = Pattern.compile("\\bString\\s+(\\w+)\\s*=\\s*([^;]+);");
-    private static final Pattern LITERAL = Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"");
-    private static final Pattern CONCAT = Pattern.compile("\\b([A-Za-z_][\\w.]*)\\s*\\+\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+    private static final Pattern LITERAL = Pattern.compile("\"((?:[^\"\\\\]++|\\\\.)*+)\"");
+    private static final Pattern CONCAT = Pattern.compile("\\b([A-Za-z_][\\w.]*)\\s*\\+\\s*\"((?:[^\"\\\\]++|\\\\.)*+)\"");
 
     /** The main source root, found by walking up from the compiled test classes (the working directory is not the project). */
     private static Path sources() {
@@ -95,7 +95,7 @@ class LangKeysPresentTest {
             Matcher c = CONCAT.matcher(src);
             while (c.find()) {
                 String base = constants.get(c.group(1));
-                if (base != null) keys.add(base + c.group(2));
+                if (base != null && (base + c.group(2)).indexOf(' ') < 0) keys.add(base + c.group(2));
             }
             for (String key : keys) {
                 if (key.equals("garrison.") || key.endsWith(".")) {
@@ -121,6 +121,21 @@ class LangKeysPresentTest {
             if (value != null) constants.put(m.group(1), value);
         }
         return constants;
+    }
+
+    @Test
+    void enUsHasNoDuplicateKeys() throws Exception {
+        // Gson keeps the last of two equal keys without complaint, so the raw text is scanned instead.
+        String text;
+        try (InputStream in = LangKeysPresentTest.class.getResourceAsStream("/assets/guardvillagersgarrison/lang/en_us.json")) {
+            text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        Matcher m = Pattern.compile("^\\s*\"((?:[^\"\\\\]|\\\\.)*)\"\\s*:", Pattern.MULTILINE).matcher(text);
+        Set<String> seen = new java.util.HashSet<>();
+        TreeSet<String> duplicates = new TreeSet<>();
+        while (m.find()) if (!seen.add(m.group(1))) duplicates.add(m.group(1));
+        assertTrue(seen.size() > 100, "the scan found only " + seen.size() + " keys");
+        assertTrue(duplicates.isEmpty(), "duplicate keys in en_us.json: " + duplicates);
     }
 
     @Test

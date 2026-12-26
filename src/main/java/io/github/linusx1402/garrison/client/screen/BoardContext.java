@@ -17,12 +17,34 @@ final class BoardContext {
     private final BoardScreen screen;
     BoardViewPayload view;
     Integer selectedGuard;
+    /** A member that is not loaded, selected for its read-only detail. Only one of the two selections is set. */
+    UUID selectedUnloaded;
     UUID selectedTerritory;
     final GuardPanel.State guardState = new GuardPanel.State();
     String createName = "";
     String renameName = "";
     String trustName = "";
+    /** The Settlement page's rename field; null until the page first shows the current name. */
+    String settlementName;
+    /** The settlement name the rename field was last filled from, to notice when a rename changes it. */
+    String shownSettlementName;
     boolean confirmDelete;
+    /** The Settlement page's dissolve confirmation is showing. */
+    boolean confirmDissolve;
+    /** The post or route whose name is being edited in the Territories list, its text, and the route waiting for a delete confirmation. */
+    UUID renaming;
+    /** The marked place whose row is expanded in the Territories details (one at a time). */
+    UUID expandedPlace;
+    /** The place whose "Assign guard" picker shows in the Territories details; null when the details show. */
+    PlaceGuards.Target picker;
+    /** The details scroll before the picker opened; restored on cancel and pick. */
+    int pickerScroll;
+    /** Marked-place groups ("areas", "posts", "routes") the viewer folded; all open at first. */
+    final java.util.Set<String> markedClosed = new java.util.HashSet<>();
+    String renameEntry = "";
+    UUID confirmRoute;
+    /** The help page's open sections. All folded at first. */
+    final io.github.linusx1402.garrison.client.screen.help.HelpState helpState = new io.github.linusx1402.garrison.client.screen.help.HelpState();
     /** The territory map's terrain image: lives with the screen, closed in {@code removed()}. */
     final io.github.linusx1402.garrison.client.screen.map.MapTerrain terrain = new io.github.linusx1402.garrison.client.screen.map.MapTerrain();
     /** The territory map's zoom and pan: survives rebuilds, falls back to the fit when the selection changes. */

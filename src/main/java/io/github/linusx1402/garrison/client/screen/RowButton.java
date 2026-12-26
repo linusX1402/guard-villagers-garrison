@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.client.screen;
 
+import io.github.linusx1402.garrison.client.highlight.FollowMarkers;
 import io.github.linusx1402.garrison.client.screen.widget.Swatch;
 import java.util.List;
 import net.minecraft.client.gui.Font;
@@ -10,6 +11,7 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -18,6 +20,12 @@ import org.jspecify.annotations.Nullable;
  * has a gold outline.
  */
 final class RowButton extends Button.Plain {
+    private static final int FOLLOW_ICON = 10;
+    private static final int MOUNT_ICON = 10;
+    private static final ItemStack SADDLE = new ItemStack(Items.SADDLE);
+    /** Washes out the saddle of a guard that is not loaded. */
+    private static final int MOUNT_GREY = 0xA0505050;
+
     private final Font font;
     private final List<Component> lines;
     private final @Nullable Identifier icon;
@@ -26,6 +34,11 @@ final class RowButton extends Button.Plain {
     private final boolean selected;
     private final Swatch.@Nullable Shape swatchShape;
     private final int swatchColour;
+    private final boolean dim;
+    private final boolean following;
+    private final boolean mounted;
+    private final boolean locked;
+    private final boolean header;
 
     RowButton(int x, int y, int width, int height, ScrollList.Row row, Font font, OnPress onPress) {
         super(x, y, width, height, row.narration(), onPress, DEFAULT_NARRATION);
@@ -37,6 +50,11 @@ final class RowButton extends Button.Plain {
         this.selected = row.selected();
         this.swatchShape = row.swatchShape();
         this.swatchColour = row.swatch();
+        this.dim = row.dim();
+        this.following = row.following();
+        this.mounted = row.mounted();
+        this.locked = row.locked();
+        this.header = row.header();
         Component all = Component.empty();
         for (int i = 0; i < row.tooltip().size(); i++) {
             if (i > 0) all = all.copy().append("\n");
@@ -73,16 +91,40 @@ final class RowButton extends Button.Plain {
         if (swatchShape != null) {
             Swatch.draw(graphics, swatchShape, left, single ? getY() + (getHeight() - Swatch.SIZE) / 2 : getY() + 2, swatchColour);
         }
-        left += swatchShape != null ? Swatch.SIZE + 4 : 15;
+        left += swatchShape != null ? Swatch.SIZE + 4 : header ? 0 : 15;
         int full = getX() + getWidth() - 3 - left;
-        int firstRoom = full;
+        if (locked) {
+            graphics.blitSprite(GuiPipeline.TEXTURED, Theme.LOCK, getX() + getWidth() - 3 - 9, single ? getY() + (getHeight() - 9) / 2 : getY() + 1, 9, 9);
+        }
+        int lockW = locked ? 9 + 3 : 0; // the lock sits at the right edge of the first line; follow icon and badge go left of it
+        int firstRoom = full - lockW;
+        if (following) {
+            // The follow icon sits at the right edge of the first line, left of the badge.
+            graphics.blitSprite(GuiPipeline.TEXTURED, FollowMarkers.ICON, getX() + getWidth() - 3 - lockW - FOLLOW_ICON, single ? getY() + (getHeight() - FOLLOW_ICON) / 2 : getY() + 1, FOLLOW_ICON, FOLLOW_ICON);
+            firstRoom -= FOLLOW_ICON + 3;
+        }
+        int followW = following ? FOLLOW_ICON + 3 : 0;
+        if (mounted) {
+            // The saddle sits left of the follow icon.
+            int mx = getX() + getWidth() - 3 - lockW - followW - MOUNT_ICON;
+            int my = single ? getY() + (getHeight() - MOUNT_ICON) / 2 : getY() + 1;
+            var pose = graphics.pose();
+            pose.pushMatrix();
+            pose.translate(mx, my);
+            pose.scale(MOUNT_ICON / 16f, MOUNT_ICON / 16f);
+            graphics.item(SADDLE, 0, 0);
+            pose.popMatrix();
+            if (dim && !locked) graphics.fill(mx, my, mx + MOUNT_ICON, my + MOUNT_ICON, MOUNT_GREY);
+            followW += MOUNT_ICON + 3;
+            firstRoom -= MOUNT_ICON + 3;
+        }
         if (badge != null) {
             int bw = font.width(badge);
-            graphics.text(font, badge.getVisualOrderText(), getX() + getWidth() - 3 - bw, single ? textY() : getY() + 2, Theme.MUTED, false);
+            graphics.text(font, badge.getVisualOrderText(), getX() + getWidth() - 3 - lockW - bw - followW, single ? textY() : getY() + 2, Theme.MUTED, false);
             firstRoom -= bw + 4;
         }
         for (int i = 0; i < lines.size(); i++) {
-            graphics.text(font, Ui.fit(lines.get(i), font, i == 0 ? firstRoom : full), left, (single ? textY() : getY() + 2) + i * 10, i == 0 && active ? Theme.TEXT : Theme.MUTED, false);
+            graphics.text(font, Ui.fit(lines.get(i), font, i == 0 ? firstRoom : full), left, (single ? textY() : getY() + 2) + i * 10, i == 0 && active && !dim ? Theme.TEXT : Theme.MUTED, false);
         }
     }
 }

@@ -7,9 +7,9 @@ import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.entity.EntityTypeTest;
+import io.github.linusx1402.garrison.model.RosterEntry;
+import io.github.linusx1402.garrison.settlement.RosterLookup;
 import tallestegg.guardvillagers.common.entities.Guard;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.registry.ModAttachments;
@@ -60,14 +60,16 @@ public final class TrustService {
         GarrisonData data = GarrisonData.get(sender.level().getServer());
         if (!data.standing(sender.getUUID()).trusts(target)) return refuse("not_trusted");
         data.updateStanding(sender.getUUID(), s -> s.withTrusted(target, false));
-        // A guard that target leads for this sender loses its leader at once; unloaded ones are caught by the duty check.
-        for (ServerLevel level : sender.level().getServer().getAllLevels()) {
-            for (Guard guard : level.getEntities(EntityTypeTest.forClass(Guard.class), Guard::isAlive)) {
-                GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
-                if (guard.isFollowing() && duty.commander().equals(Optional.of(sender.getUUID()))
-                        && duty.leader().equals(Optional.of(target))) {
-                    GuardOrders.endUntrustedFollow(guard);
-                }
+        // A loaded guard of the sender that target leads loses its leader at once, found through the saved roster in every
+        // level (no box scan). Unloaded ones are caught by the duty check when they load (DutyState.endRevokedFollow).
+        MinecraftServer server = sender.level().getServer();
+        for (RosterEntry entry : List.copyOf(data.ownedGuards(sender.getUUID()))) {
+            Guard guard = RosterLookup.loaded(server, entry).orElse(null);
+            if (guard == null) continue;
+            GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
+            if (guard.isFollowing() && duty.commander().equals(Optional.of(sender.getUUID()))
+                    && duty.leader().equals(Optional.of(target))) {
+                GuardOrders.endUntrustedFollow(guard);
             }
         }
         return GuardOrders.Result.OK;

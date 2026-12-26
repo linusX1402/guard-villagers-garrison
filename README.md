@@ -1,86 +1,296 @@
+<p align="center"><img src="docs/assets/logo.png" width="160" alt="Scribe's Desk"></p>
+
 # Guard Villagers: Garrison
+
+[![Build](https://github.com/linusX1402/guard-villagers-garrison/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/linusX1402/guard-villagers-garrison/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/linusX1402/guard-villagers-garrison)](https://github.com/linusX1402/guard-villagers-garrison/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A NeoForge add-on for [Guard Villagers](https://modrinth.com/mod/guard-villagers). Guards get a home, a post or a
 territory, and players who prove themselves to the villages earn the rank of commander to give them orders.
 
+CurseForge page: coming soon.
+
 **Singleplayer and LAN only for now.** Guard Villagers 6.0.0 crashes dedicated servers at startup, with or without
 this add-on. We wait for a fix there. Guard Villagers and this add-on must be installed by everyone who joins.
+
+## Features
+
+- Guards get a home, a post, a patrol or a territory.
+- Earn reputation in villages, then the rank of commander.
+- Scribe's Desk block: standing, guards, territories, trust, the settlement and an in-game guide.
+- Guard ownership: personal guards (yours, with a cap), settlement guards and strays. Recruit strays and village guards for emeralds; strays drift toward villages by themselves.
+- Personal Guards screen (key J): all your guards on one screen, even far away ones, with a map and a Recall all button.
+- Your own camp: set it up anywhere, in any dimension, and draw its area and posts with the Garrison Orders scroll.
+- Every settlement has a name: the name of a Waystones waystone in it (when that mod is installed), else a generated medieval name; commanders can rename it.
+- Guards get generated names, building guards an epithet.
+- Garrison Orders scroll to draw areas, posts and patrol routes.
+- Mounted guards: horse and spear guards, a Mount order, and a plains village stable.
+- Map of each territory and a 3D guard preview in the guard screens.
+
+## Enchantments
+
+Nine new enchantments. They work for every wielder: players, guards and other mobs.
+
+- Brace (spear): extra damage when the target runs at you.
+- Impaling Charge (spear): makes the Brace bonus stronger.
+- Forceful (crossbow): faster bolts and arrows.
+- Heavy Draw (crossbow): slower to load, hits harder. Not with Quick Charge.
+- Armour Piercing (crossbow): ignores some armour.
+- Concussive Guard (shield): a blocked melee hit stuns the attacker for a moment.
+- Galloping (horse armour): faster horse. Not with Leaping.
+- Leaping (horse armour): higher jumps. Not with Galloping.
+- War Barding (horse armour): less knockback, and less damage while charging.
+
+Find them in the enchanting table, from villagers and in loot. Garrison buildings and their guards carry them more often.
+Shields and horse armour can now be enchanted at the table.
 
 ## Requirements
 
 - Minecraft 26.4.x, NeoForge 26.4.0.32-beta or newer
 - Guard Villagers 6.x
 
+## Installation
+
+1. Install NeoForge for Minecraft 26.4.x.
+2. Download Guard Villagers 6.x and this mod's jar, `guardvillagersgarrison-<mc>-<modver>.jar`.
+3. Put both jars into the `mods` folder.
+
+Versions look like `26.4.1-0.1.0`: the Minecraft version, a dash, then the mod's own version.
+
 ## Becoming a commander
 
 1. Earn reputation (100 by default): trade with villagers, cure zombie villagers, kill hostile mobs in a village, win raids.
    Repeating the same thing earns less for a while. Hurting villagers or guards costs reputation.
 2. Complete one defence service: win a raid, or kill 25 hostile mobs inside settlements.
-3. Confirm the rank at a Garrison Board. It is permanent and counts everywhere.
+3. Confirm the rank at a Scribe's Desk. It is permanent and counts everywhere.
 
-The board's Standing page shows this as a ladder with a check for each step (reputation, defence service, commander) and says what to do next.
+The desk's Standing page shows this as a ladder with a check for each step (reputation, defence service, commander) and says what to do next.
 Once everything is checked, a Confirm rank button appears there.
 
-To recruit a guard, right-click it while holding a sword. A guard converted this way is yours, and you can open its inventory right away.
-Without the rank you can still tell guards you recruited yourself to follow, stay or make a place their home.
-Ringing a village bell makes your nearby guards follow you; ringing it again sends them back to their duty. Guards of another commander ignore your bell.
-Guards without orders stay around their village.
+To get a guard of your own, sneak and right-click a villager while holding a sword or crossbow. This needs 200 reputation (`convertMinReputation`) and a free personal guard slot (`personalGuardCap`, 8), creative mode included; otherwise the villager stays a villager and you keep the sword. A guard converted this way is your personal guard, and you can open its inventory right away. Recruiting village guards is covered in Guards, caps and recruiting below.
+Without the rank you can still tell your own guards to follow (the same card unfollows), stay or make a place their home. Commanders can also tell a village's own guards to stay, go home or guard one of that village's territories, but village guards never follow anyone. Strays take no orders, but anyone can recruit one.
+Ringing a village bell makes your nearby guards follow you; ringing it again sends them back to their duty. Village guards and guards that belong to another player ignore your bell.
+Guards without orders stay around the village they belong to. Guards that belong to no village and no player wander like Guard Villagers guards.
 
-## Garrison Board
+## Guards, caps and recruiting
 
-Craft it from 6 planks, 2 paper and an iron sword (sword in the middle, paper beside it). Right-click it to open an overview with five cards:
-Standing (reputation, rank and the next step), Guards (the list, orders and assignments), Territories (areas, posts and patrol points),
-Trust (players who may command your guards) and Help. Each page has a back button. The Help page is an in-game guide: how to earn the rank, recruiting and the bell, the baton, guard roles and trust. Place it in a village to manage that village, or anywhere else, such as a castle,
-to found a settlement of its own.
+The defaults below are configurable (section `guards` of the synced config); the in-game help (Getting and keeping guards) shows the values of the current world.
+
+- **Kinds:** village guard, settlement guard, personal guard and stray, see Guard kinds and membership.
+- **Caps:** a settlement holds at most 32 guards (`settlementGuardCap`; every member counts, village or owned). A player keeps at most 8 personal guards (`personalGuardCap`; owned, in no settlement). Over a cap (the config was lowered, or an old world) the guards stay, but nothing new joins until there are fewer. The desk's Settlement page has a Garrison card with both numbers. Upgrades are coming later.
+- **Recruiting a village guard:** 150 reputation (`recruitMinReputation`), a free personal slot and emeralds from your inventory: 8 (`recruitBaseCost`) plus 4 (`recruitCostStep`) for each guard you already own that was recruited from the same settlement. No rank is needed. The Recruit card on the guard (on the desk or in Guard Orders) shows the cost or what is missing. The guard leaves its village, which gets no replacement, and waits where it stands. Creative players pay nothing.
+- **Recruiting a stray:** 6 emeralds (`strayRecruitCost`, flat) and a free personal slot; no reputation and no rank needed. Use the same Recruit card. The stray becomes your personal guard and waits where it stands; released later, it becomes a stray again. A guard of a newly generated village that has not joined its village yet cannot be recruited. Creative players pay nothing.
+- **Converting a villager:** sneak + right-click it with a sword or crossbow; needs 200 reputation (`convertMinReputation`) and a free personal slot. The guard is your personal guard.
+- **Move in and out:** at a settlement's desk its owner moves a personal guard in (the settlement needs room; the guard stays yours) and out again (needs a free personal slot). No rank is needed.
+- **Release:** needs the rank (operators: `/garrison release`). The guard goes back to the settlement it was recruited from if that still exists, is in the same world and has room; otherwise it becomes a stray. No emeralds are refunded.
+- **Who can order which guard:** village guards take orders from commanders, only inside their settlement, and never follow. Your own guards take simple orders from you without the rank, all orders with it; trusted players with the rank can order them too. Strays take no orders; they can only be recruited.
+- **What a guard card shows:** its settlement, its owner ("you" for yours) and, when it differs, the settlement it was recruited from.
+- **Names:** every guard gets a generated first name shortly after it appears; guards from garrison buildings also get an epithet, such as "Hendrik the Grim". A name you give (a name tag, or Rename, which needs the rank) or one from a villager-names mod always wins. If you clear a name, a generated one is given about 2 seconds later.
+
+## Personal Guards screen
+
+Press **J** (rebindable under Controls, "Garrison Orders" category) to open it anywhere in the world; there is also a Help button on it that opens the guide at its own section.
+
+- **Lists:** "Personal guards (n / cap)", in red when over the cap, and "Settlement guards (n)", your guards that serve a settlement. The rows come from the saved roster, so far-away and unloaded guards are listed too (greyed, with their last seen position); no chunk is loaded for it. Each row shows the name, the distance in blocks (same dimension only), the state (following, holding for you, guarding the camp, on duty, waiting, idle, stuck, not loaded) and the position with its dimension. The screen refreshes every 2 seconds.
+- **Map:** the current dimension with your camp, you and your loaded personal guards as dots; hover for name and state, click to select, wheel to zoom, drag to pan, double-click to reset.
+- **Controls for the selected guard:** Follow or Unfollow, Stay, Guard camp (area or a post), Move in (at a Scribe's Desk within 8 blocks, the guard loaded, the settlement with room; owner only), Move out (settlement guards, from anywhere but only while the guard is loaded, needs a free personal slot), Rename and Dismiss (these two need the commander rank). Dismiss asks for confirmation, then releases the guard by the usual rule (back to the village it came from if that has room, else a stray). A greyed button says why in its tooltip.
+- **Recall all:** every loaded personal guard in your dimension follows you, at any distance. The message says how many follow and how many could not (not loaded, another dimension, refused).
+
+### Camp
+
+A camp is a scaled-down settlement of your own: one per player, in any dimension (Overworld, Nether or End), inside or outside villages, and no rank is needed.
+
+- **Set up camp here** (Personal Guards screen, on the ground) puts the centre at your feet. A second set-up is refused until you break the first. **Break camp** asks for confirmation and deletes it; its guards go home to the old centre (unloaded ones when they load).
+- **Area and posts:** one area (it starts as a circle of 12 blocks, or `campMaxRadius` if smaller) and up to `campMaxPosts` posts (2). Every part must stay within `campMaxRadius` (24) blocks of the centre. Drawing a new area replaces the old one.
+- **Drawing it:** hold the Garrison Orders, sneak and right-click the air to select your camp (again to deselect). Rectangle and circle replace the area, Post adds a post after a name prompt, Remove removes an aimed post, the rename key (K by default) renames it. Patrol draws a patrol route for the camp. The camp is drawn in blue, the same blue as on the Personal Guards map, with a pillar on its centre and a faint ring for the reach. Selecting a territory at a desk replaces the camp selection. You must be in the camp's dimension to draw it.
+- **Guards:** only personal guards can guard the camp (area, a post or a patrol route), by Guard camp on the Personal Guards screen or by selecting the guard with the scroll while you have your camp selected, then right-clicking the camp area or a camp post. Camp guards keep their duty while you are offline, dead or in another dimension. A camp guard in another dimension than its camp waits where it is (shown as away) and resumes when brought back. Moving it into a settlement or releasing it ends its camp duty.
+
+## Scribe's Desk
+
+Craft it from a book and quill, red carpet and a book on top, a bookshelf, crafting table and bookshelf in the middle, and 3 planks along the bottom. Right-click it to open an overview with six cards:
+Standing (reputation, rank and the next step), Guards (the list, orders and assignments), Territories (areas, named posts and routes),
+Trust (players who may command your guards), Settlement (its name, centre, shape reach and garrison) and Help. The overview's title is "<settlement> – Scribe's Desk". Each page has a back button. The Help page is an in-game guide: how to earn the rank, settlements and desks, the guard kinds and membership, getting and keeping guards (caps, recruiting, moving, release), the Garrison Orders scroll, guard roles and orders, what stuck or blocked guards mean, and trust. Place it in a village to manage that village, or anywhere else, such as a castle,
+to found a settlement of its own. A desk placed outside every settlement but within twice the settlement radius (192 blocks by default, see `settlementRadius`) of one asks first: join that settlement (the desk works as that settlement's desk, the settlement does not grow) or found a new one here. Closing the question decides nothing; the desk asks again the next time it is used. Breaking a desk never deletes its settlement, territories or name, and a desk placed again inside the settlement reconnects to it.
+
+Every settlement gets a name when it is registered, such as "Hohenbrück" or "Ober-Lindenau", made from original medieval word parts and not repeated in a world. With the [Waystones](https://www.curseforge.com/minecraft/mc-mods/waystones) mod installed (checked with Waystones 26.4.0.1), the name of the waystone nearest to the centre (within the settlement radius) is used instead; it is read again when a desk of the settlement opens. Only ordinary waystones count, and only once a player has named them: a freshly placed waystone has no name, and the generated one stays until it gets one. Colour codes are stripped. A name a commander gave always wins; clearing it brings the waystone's name back. Commanders can rename the settlement on the Settlement page; such a name always wins over a waystone, and an empty name goes back to the automatic one. Generated names and names a commander types are never taken by two settlements; a waystone's name is used as it is, so two settlements can show the same waystone name. The Settlement page also has a Dissolve button (commanders only, with a confirmation): the settlement and its territories are deleted and its guards are sorted out (see Settlements, Dissolving); the desks stay but no longer belong to anything, and the next use of such a desk asks again or founds a new settlement.
 
 The overview and the Standing page list your recent activity in that settlement: the last 8 events, such as trading, curing, killing hostile mobs, or hurting a villager, each with its reputation change and age. Repeats of the same kind within five minutes of play merge into one entry ("x3"). Only you see your own list, and operator commands do not appear in it.
 
-Sneak + right-click a guard, or pick it on the Guards page, to open its orders as command cards: follow, stay, set home, assign, rename and release. Assign, Rename and Release open their own page with a back arrow. Without the rank you only get the simple cards (follow, stay, set home).
+Right-click a guard (with the Garrison Orders in hand: sneak + right-click), or pick it on the Guards page, to open its guard screen with the orders as command cards: follow, stay, set home, assign, rename and release. Assign, Rename and Release open their own page with a back arrow. Releasing sends the guard back to the village it was recruited from if that village still exists and has room; otherwise it becomes a stray, and no emeralds are refunded. A village guard's card also shows a Recruit card with its cost, greyed out with the reason when you cannot recruit it yet; it shows even without the rank. Strays near you are listed on the Guards page too; they take no orders, but show a Recruit card. Only the cards for orders you may give are shown: without the rank you only get the simple cards (follow, stay, set home) for your own guards; a village guard has no Follow card and, having no owner, no Release card. Your own guards also get a Move in or Move out card on the desk (greyed out with the reason when it is not possible). The Settlement page has a Garrison card: members against the cap (`settlementGuardCap`, 32), in red when it is over, your personal guards against theirs (`personalGuardCap`, 8) and a note that upgrades are coming later. A guard only joins while the settlement has room.
+
+On the Assign page, choosing the Patrol role lists the territory's routes (name and number of points). Pick one to send the guard on it; routes with fewer than 2 points are greyed out. A patrol guard's header shows its route name, or "first route" when none is set.
 
 The guard screens show a 3D preview of the guard with its armour, weapon and shield, gently idling. It is on the Guard Orders screen, and on the Guards page when the window is tall enough. It is only a picture and also works for guards that are not loaded on your client.
 
-The Territories page also shows a map of the selected territory (all territories when none is selected): areas, guard posts, patrol routes, the settlement centre and you, with tooltips and a legend. It is read-only; use the baton to change a territory. Scroll down to see it; it appears once it fits fully on screen.
+The Territories page lists each territory's marked places in three folding groups, Areas, Posts and Routes, each sorted A to Z with its count. Click a row to select it and show Rename (in place) and Remove, which asks "Really remove?" first. Areas have names too ("Area 1", ...); a name is unique within its territory.
+
+The Territories page also shows a map of the selected territory (all territories when none is selected): areas, guard posts, every patrol route with its closing line, the settlement centre and you, with tooltips and a legend. It is read-only; use the Garrison Orders scroll to change a territory. Scroll down to see it; it appears once it fits fully on screen.
 
 Players you trust may command all your guards and edit all your territories. They need the rank too.
 
-## Commander's Baton
+## Mounted guards
 
-Craft it from a gold ingot and 2 sticks, diagonally. Choose a territory on the board with "Edit with baton" first.
+Guards can ride horses and fight with a spear. The defaults below are configurable (section `mounted` of the synced config); the in-game help (Mounted guards) shows the values of the current world.
+
+- **Where they come from:** villages with a horse pen holding a horse get a mounted guard when they are generated (`mountedGuardsInVillages`, `mountedGuardsPerVillage` 1), and your own guards can be ordered to mount. Recruiting a mounted guard costs 6 emeralds more (`recruitMountedSurcharge`). A recruited or released guard keeps its horse.
+- **Mount order:** the Mount card on a guard's screen sends it to the nearest usable horse within 16 blocks (`mountSearchRadius`): a tamed, saddled, adult horse that is yours, has no owner or belongs to a player who trusts you, and is not ridden, on somebody else's lead or taken by another guard. With the Garrison Orders scroll, select a guard and click such a horse; guard and horse must be within `scrollOrderRange` of you. Clicking a horse a guard rides counts as clicking that guard. Village guards cannot be told to mount.
+- **Only on command:** guards mount and dismount when told to. One knocked off its horse (for example by a spear lunge) gets back on by itself if the horse is within 6 blocks (`remountRadius`), for 10 seconds (`remountTimeoutTicks`, 200). After that, or if the horse dies, it fights on foot until ordered to mount again.
+- **Duties:** patrol, area and post. A duty is refused when a horse cannot do it; the horse path may be up to 1.5 times as long as on foot (`mountedDetourFactor`) plus 8 blocks per leg (`mountedDetourSlack`). After a refusal, Show blocking blocks marks what is in the way. Check for riders, on the desk's Territories page, tests a territory in advance.
+- **Following:** a mounted follower sets off at 10 blocks, stops at 5, hurries beyond 20 and is teleported with its horse beyond 32 (`mountedFollowStartDistance`, `mountedFollowStopDistance`, `mountedCatchUpDistance`, `mountedFollowTeleportDistance`).
+- **Horses** work like vanilla: nothing protects them, and the horse of a dead guard is an ordinary horse. A guard's spear lunge never hurts villagers, golems, guards or you.
+
+### Plains stable
+
+Plains villages can have a stable as a fourth garrison building. It counts towards the at most three garrison buildings of a village; its weight is `villageBuildings.stable` (3, about 20% of the garrison streets in plains; 0 removes it). It holds one mounted guard on top of the village's normal mounted guards, one loose untamed horse (tame and saddle it yourself), two villagers and a cat, and has its own loot. With `mounted.stableGuardMounted` off, it gets one guard on foot instead. Stables only appear in newly generated villages; other village styles have none yet.
+
+## Guard kinds and membership
+
+Every guard is one of four kinds. The Guards page shows the kind on each row, and the in-game help (Guard kinds) says the same.
+
+- **Village guard:** belongs to a settlement, has no owner.
+- **Settlement guard:** belongs to a settlement and has an owner, who keeps it.
+- **Personal guard:** has an owner, belongs to no settlement.
+- **Stray:** neither; it gets no home. About once a minute (`strayScanTicks`, 1200 ticks) it looks for the nearest village with room below its cap within 512 blocks (`strayVillageRange`; 0 turns this off), wanders loosely toward it and joins it as a village guard once inside its radius. Desk settlements do not attract strays, and nothing happens while the stray is not loaded. A guard of a newly generated village that has not joined its village yet waits for it instead.
+
+Membership is saved on the guard. Where a guard stands does not change it. Guards born in a village (from world generation) belong to that village. A stray joins a village it drifts into (see Stray above). Any other guard becomes a member only when its owner moves it in: with the Move in card in its orders on that settlement's Guards page (the guard must be loaded and in the same dimension), while the settlement has room. It stays yours, forgets its old orders and settles at the centre. Move out makes it your personal guard again (it needs a free personal slot) and it waits where it stands. Only members can be assigned to a settlement's territories. Releasing a guard frees it from its owner: it goes back to the village it was recruited from while that village exists and has room, otherwise it becomes a stray. When a settlement is dissolved its members leave: owned guards go back to their owner as personal guards while the owner has room, the others become strays (see Settlements, Dissolving).
+
+The Guards page lists a settlement's members even when they are not loaded: greyed, read-only, with the place they were last seen. Orders need a loaded guard. A guard nobody has seen for 30 in-game days (default, `rosterStaleDays`) is forgotten; loaded guards never are.
+
+**Existing worlds.** Guards saved by an older version are sorted once, the first time they load:
+
+1. A guard that already has an owner keeps it.
+2. An owned guard assigned to a territory becomes a member of that territory's settlement; the assignment decides, not where the guard stands.
+3. Every other owned guard becomes a personal guard and keeps its role, home and follow.
+4. An unowned guard at home in a village becomes a village guard of it.
+5. An unowned guard assigned to a territory becomes a village guard of that territory's settlement.
+6. Every other unowned guard becomes a stray, including one at home in a desk settlement. Guards Garrison never touched (they have no saved duty) are strays too.
+
+## Settlements
+
+A settlement is a village or a place founded with a Scribe's Desk. It has a name (see Scribe's Desk), territories and guards. The numbers below are the defaults; the in-game help shows the values of the current world.
+
+- **Shape reach:** areas, posts and patrol points must lie within 128 blocks of a village centre (`settlementRadius` 96 plus `villageShapeMargin` 32) or 192 blocks of the centre of a desk settlement (`boardShapeReach`). Shapes that are already beyond the reach, from an older version or a changed config, keep working and are marked on the desk, but a route with such a point cannot be extended.
+- **Placing a desk:** inside a settlement (within `settlementRadius`, 96) it joins that settlement. In a village that is not registered yet it registers the village at its bell. Between 96 and 192 blocks (twice `settlementRadius`) from a settlement centre it asks whether to join that settlement or found a new one; farther away it founds a new one. A closed question founds nothing.
+- **Breaking and placing again:** breaking a desk keeps the settlement, its territories and names. A desk placed again within 96 blocks of the centre reconnects.
+- **Dissolving:** commanders can dissolve a settlement on its Settlement page; operators use `/garrison settlement list` and `dissolve`. All its territories are deleted and its guards leave the settlement:
+  - village guards (no owner) become strays;
+  - guards with an owner go back to that owner as personal guards, longest-serving first, while the owner has a free personal slot (`personalGuardCap`), and wait at the old centre;
+  - the rest lose their owner and become strays (they wander and may drift into a village);
+  - players who are not members keep their home.
+
+  Guards that are not loaded are decided at once and changed when they load; their owner's slots count immediately. The outcome of a dissolve is remembered for `tombstoneDays` (30); an unloaded guard that loads after that becomes personal if its owner has a free slot, else a stray. Owners who are online get a chat line.
+- **Automatic detection:** `autoDetectVillages` (default on) registers villages when a guard or your reputation first meets them. When off, only known settlements count, but a desk used in a village still registers it.
+
+## Garrison Orders
+
+Craft the scroll shapeless from 2 paper, 1 string and 1 ink sac. Choose a territory on the desk first. Areas, posts and patrol points must lie within 128 blocks of a village centre (192 for a settlement founded with a desk; see `villageShapeMargin` and `boardShapeReach`). Shapes already beyond that keep working but a route with such a point cannot be extended; the desk marks them in amber. While you hold the scroll, the territory's areas, posts and routes are drawn in the world, with the name of each post and route above it.
 
 | Input | Effect |
 |---|---|
 | Right-click a block | Set a corner, centre, post or patrol point, or remove what you aim at |
-| Sneak + scroll | Change mode: rectangle, circle, post, patrol, remove |
+| Sneak + scroll | Change mode: rectangle, circle, post, patrol, remove (with a guard selected: leave guard mode) |
 | Scroll (circle) | Change the radius |
 | Left Alt + scroll | Move the top edge, with Sneak the bottom edge (the key can be changed) |
-| Right-click a guard | Assign it to the territory as area guard |
-| Sneak + right-click a guard | Open its orders (also with an empty hand) |
+| K | Rename the area, post or route you aim at (the key can be changed) |
+| Right-click a guard | Select it: it glows, and its home and roam circle show |
+| Right-click a post, route point or area | Send the selected guard there (a post takes one guard) |
+| Right-click a horse | Make the selected guard mount it (the horse must be tamed and saddled) |
+| Sneak + right-click a block | Move the selected guard's home (the duty stays) |
+| Sneak + scroll, Esc, or a click into the air | Leave guard mode (back to drawing) |
+| Sneak + right-click a guard | Open its guard screen (also with an empty hand; a plain right-click opens it too, except with the scroll in hand, which selects the guard) |
+
+- **Posts:** placing one opens a small name box with a default such as "Post 3".
+- **Patrol mode:** a territory can have up to 8 routes of up to 32 points each. Click free ground to start a new, named route. Click a point to select it, then each click inserts a point after the selection. Sneak + click a point to finish: the route links back to that point. Points A B C D E F finished at C are walked A B C D E F C B A and then again from A. Finished at A the route is a loop, at the last point it goes there and back. An unfinished route is a loop.
+- **Remove mode:** click removes the point you aim at, sneak + click removes the whole route.
+- **Sending a guard on a route:** right-click the guard with the scroll to select it, then right-click a point of the route. A patrol guard without a route of its own walks the first route.
+- **Ground:** a post or point stands on a standable block: full blocks, stairs, dirt paths, soul sand and similar. Aiming at snow layers, carpets, grass, flowers, ferns or a double plant puts the spot in that block (the lower half of a double plant) instead of above it. It needs room for the guard above it. Bottom slabs, fences and other blocks without a full top, and fluids, are refused as ground.
+- **Open routes:** spacing is checked between neighbouring points only. A route that is not joined has no limit from its last point back to its first, and its guard walks that leg in a straight line, which can be long. Joining a route needs the joined point within the spacing limit of the last point.
+- **Previews:** posts and points show their air blocks as an outline. Areas outline every standable block inside them, at any height, so tower floors count. Overlapping areas are drawn once, and a hovered area or route is highlighted in Remove mode.
 
 A territory can have several separate areas. Its guards are area guards, post guards or patrols. They chase enemies a
 limited distance and then return.
+
+## Sending guards
+
+Hold the scroll in your main hand and right-click a guard to select it. The same works from the Select with scroll card on the guard screens.
+
+- **Reach:** the guard must be within 32 blocks of you (`distances.scrollOrderRange`, 4 to 64). Farther guards take orders at a Scribe's Desk or on their orders screen.
+- **Guard mode:** the guard glows. Its home, roam circle and a line to it are drawn; the duty is untouched until you click. An unloaded guard of yours can be selected from its screen, but only to look at its home; it takes no orders until it is loaded.
+- **Assign:** right-click a post, a route point or an area. The guard goes there and is deselected. A guard serves all areas of a territory, not one area. If the order is refused, the guard stays selected and the message says why.
+- **One guard per post:** a taken post is red and names its guard. Routes and areas take any number. Worlds from older versions keep a double on one post, and nobody new is added until it is free.
+- **Move home:** sneak + right-click a block. The duty stays; the home is used when the guard is off duty. The Set home card on the guard screens still takes the guard off duty.
+- **Leave:** sneak + scroll, Esc, a click into the air or another hotbar slot. Sneak + right-click a guard opens its orders instead.
+- **Unassign:** a card on the guard screens, and on the Territories page. The guard is off duty and goes back to its home. It keeps its owner and settlement. Release is a different thing: it frees the guard from its owner.
+- **Numbers:** guards with the same name get a fixed number ("Ulf #2"), per settlement (per owner for personal guards). It shows on screens and in scroll messages, never on the name tag.
+- **Highlight:** a card on the guard screens makes the guard glow for `highlightSeconds` (10). Client file `config/guardvillagersgarrison-client.toml`; also under Mods, Guard Villagers: Garrison, Display settings.
+- **Follow icon:** a gold arrow above the head of a guard that follows you (only you see it, up to 32 blocks) and next to its row in the lists. `followMarker` in the client file turns both off.
+- **Territories page:** posts, routes and the area guards show how many guards they have. Expand one to see them, to Unassign one or to press Assign guard. This needs no scroll, only the right to edit the territory.
+
+## Guard states
+
+- **Stuck:** a guard that fails 5 times in a row to reach its post, area, route or home stays where it gave up, still defends, and tries again every 2 minutes. It is marked "Stuck" on the Guards page, in its orders and on the territory map.
+- **Blocked:** a post or route point with no floor or headroom is marked with a red cross on the map until it is repaired or moved.
+- **Leader gone:** a following guard whose leader logs out or leaves the dimension holds for 5 minutes, then goes back to its duty.
+- **Pulled away:** a guard led away on a lead, or dismounted from a boat or cart (riding its own horse does not count as being a passenger), farther than 160 blocks from its duty stays where it stands; closer it walks back.
+- **Empty territories:** a territory with no area, post or route has nothing to guard; guards cannot be assigned to it. Route points may be at most 64 blocks apart (horizontal distance).
+
+These numbers are the defaults (`stuckAfterFailures`, `stuckRetryTicks`, `followHoldTimeoutTicks`, `maxReturnDistance`, `maxPatrolSpacing`); the in-game help shows the values of the current world.
 
 ## Commands
 
 All need operator permission (cheats in singleplayer).
 
-- `/garrison territory list [<position>]`: territories of the nearest settlement. Click a command in the list to put it in the chat box.
+- `/garrison territory list [<position>]`: territories of the nearest settlement, shown with its name and centre. Click a command in the list to put it in the chat box.
 - `/garrison territory delete <territory> [<position>]`: delete any territory, whoever owns it. This cannot be undone.
   You, or the position, must be inside the settlement. When names look alike, use the ID shown in the list.
   Behind `/execute in <dimension> run`, names are not suggested, because the game only tells us where you stand.
+- `/garrison settlement list`: every settlement with name, kind, dimension, centre and number of territories. Click a command in the list to put it in the chat box.
+- `/garrison settlement dissolve [<position>]`: shows what dissolving that settlement does and a command ending in `confirm`; only that command dissolves it (territories deleted, guards leave the settlement by the rule under Settlements, Dissolving; names and desk bindings gone, standings and trust kept). This cannot be undone.
 - `/garrison reputation get|set|add <player> ...`, `/garrison commander grant <player>`
-- `/garrison release <guards>`: free guards from their commander
+- `/garrison release <guards>`: free guards from their owner, by the same rule as the Release card: a guard goes back to the village it was recruited from if that village still exists and has room, otherwise it becomes a stray. No emeralds are refunded
 
 ## Configuration
 
-`config/guardvillagersgarrison-local.toml`: reputation, rewards and how fast they shrink, service, chase distances and settlement size.
+`config/guardvillagersgarrison-synced.toml`: reputation, rewards and how fast they shrink, service, chase distances, settlement size and shape reach, whether villages are detected automatically (`autoDetectVillages`), guard caps, recruiting and stray values, the camp, guard duty timings, mounted guards and the village buildings. The server sends these values to every player who joins, and the help shows them.
+
+**Per-world copy.** Gameplay values live per world, in `<world>/syncedconfig/guardvillagersgarrison-synced.toml` (singleplayer: `saves/<world>/syncedconfig/`; a server: `<level-name>/syncedconfig/`). A world copies the global file the first time it starts with this version, so the global file is the template for new worlds. **After that the world keeps its own copy: editing the global file later does not reach it.** To change one world, edit its own file (with the game stopped) or use the config screen while in that singleplayer world. To apply a changed global file to an existing world, delete the world's copy; it is copied again at the next start. New options of later versions are added to existing copies with their defaults.
+
+In singleplayer you can also change them in game: Mods, Guard Villagers: Garrison, Config (it saves into the world you are in; on the main menu it only shows defaults and saves nothing). On a remote server, or with LAN open, these values cannot be edited in the screen: edit the file. The last entry of the gameplay settings page, "Guard Villagers (base mod)", opens the base mod's own settings (a separate file, per game instance, not per world; on a server the server's file counts).
+
+Values added since the first version, with their defaults:
+
+| Key | Section | Default | Meaning |
+|---|---|---|---|
+| `settlementGuardCap` | `guards` | 32 | Guards one settlement holds |
+| `personalGuardCap` | `guards` | 8 | Personal guards per player |
+| `recruitMinReputation` / `recruitBaseCost` / `recruitCostStep` | `guards` | 150 / 8 / 4 | Recruiting a village guard |
+| `convertMinReputation` | `guards` | 200 | Converting a villager |
+| `strayRecruitCost` | `guards` | 6 | Emeralds for a stray |
+| `strayScanTicks` | `guards` | 1200 | How often a stray looks for a village |
+| `strayVillageRange` | `guards` | 512 | Blocks a stray looks; 0 turns drifting off |
+| `rosterStaleDays` | `data` | 30 | Days before an unseen guard is forgotten |
+| `campMaxRadius` | `camp` | 24 | Camp reach in blocks (4 to 64) |
+| `campMaxPosts` | `camp` | 2 | Posts per camp (0 to 8) |
+| `scrollOrderRange` | `distances` | 32 | How far (in blocks, 4 to 64) a guard may be for scroll orders |
+
+`config/guardvillagersgarrison-client.toml` (this client only): `highlightSeconds` (10, 1 to 60) and `followMarker` (true).
+
+Values from the old `config/guardvillagersgarrison-local.toml` are moved over once, on the first start of this version. The old file is then renamed to `guardvillagersgarrison-local.toml.migrated`.
+
+`config/guardvillagersgarrison-enchantments.toml`: values of the enchantments (Brace, Impaling Charge, Concussive Guard, War Barding and more).
 
 ## Known limits
 
-- Only loaded guards are listed.
-- The territory map only shows terrain from chunks your client has loaded, within 192 blocks of the settlement centre. Unloaded parts stay blank paper.
-- Guards never teleport home. One left more than 160 blocks from its assignment waits there until you fetch it or give it new orders.
+- Orders only reach loaded guards. The desk's Guards page also lists the settlement's members that are not loaded, greyed and read-only, with where they were last seen. Each row says whether the guard is a village guard, owned by a player, a personal guard of yours or a stray.
+- A village without a bell can be noticed up to 5 minutes late, because the search is cached (`noVillageCacheTicks`).
+- The territory map only shows terrain from chunks your client has loaded, within 96 blocks of the settlement centre in each direction (the map is 192 blocks wide). Shapes farther out, up to the shape reach of 128 or 192 blocks, are not on the map. Unloaded parts stay blank paper.
+- Guards never teleport home. One led away or dismounted more than 160 blocks from its assignment waits there until you fetch it or give it new orders.
 - Trust covers all your guards and territories; it cannot be limited to some.
-- When a territory is deleted, its loaded guards go to the centre of the settlement. Unloaded ones go back to the home they had before.
+- Waystones names are read through reflection (no dependency) and were checked with Waystones 26.4.0.1 and Balm 26.4.0.3; if the mod's API differs in another version, the generated name stays.
+- A camp's reach is capped (`campMaxRadius`). Lowering the value keeps existing camps; the next edit is checked against the new value.
+- Guards can climb down ladders as well as up, so towers with a ladder are reachable.
+- When a territory is deleted, its loaded guards go to the centre of the settlement. Unloaded ones go there too when they load: the deletion is remembered for 30 days (`tombstoneDays`); after that they fall back to the centre of the settlement they belong to, else the centre of the settlement of their territory, else the settlement where they stand.
 
 ## Building
 
@@ -97,14 +307,29 @@ Needs JDK 25.
 
 To screenshot the UI at two window sizes, put a line such as `m1 myworld` into `runs/clientBackground/uishots.txt` and start `runClientBackground`. The driver (`UiShotDriver`) runs once, writes the pictures and quits.
 
-Guard Villagers is fetched from Modrinth Maven and is never bundled. Design decisions are in `DECISIONS.md`,
-placeholder textures in `TODO.md`.
+Guard Villagers is fetched from Modrinth Maven and is never bundled.
 
 ## CI
 
-`.github/workflows/build.yml` runs on every pull request and on pushes to `main`, on a GitHub-hosted `ubuntu-latest` runner with JDK 25.
+`.github/workflows/build.yml` runs on every pull request to `dev` or `main` and on pushes to both, on a GitHub-hosted `ubuntu-latest` runner with JDK 25.
 It runs `./gradlew build` (compile and unit tests), then `./gradlew runGameTestServer`; a failing GameTest fails the job.
 The mod jar is attached to the run as the `guardvillagersgarrison-jar` artifact (Actions run page, "Artifacts"). On failure the run logs are uploaded as `gametest-logs`.
+`.github/workflows/pr-title.yml` checks that the pull request title is a Conventional Commit.
+
+## Releases and branches
+
+- Feature branches start from `dev` and are squash-merged into `dev`. The PR title is a Conventional Commit, such as `feat: add patrol pairs`.
+- `dev` is merged into `main` with a merge commit. `main` is the released code and the default branch.
+- [Release Please](https://github.com/googleapis/release-please) opens a release PR on `main`. Merging it creates the tag `vX.Y.Z` and a GitHub Release titled `<mc>-<modver>`, for example `26.4.1-0.1.0`, with the jar attached.
+- The release workflow uploads the jar to CurseForge and opens a PR that merges `main` back into `dev`.
+
+Details for maintainers: [docs/RELEASING.md](docs/RELEASING.md).
+
+## Reporting bugs and requesting features
+
+- Bugs and feature requests: [open an issue](https://github.com/linusX1402/guard-villagers-garrison/issues/new/choose) and fill in the form.
+- Questions and ideas: [Discussions](https://github.com/linusX1402/guard-villagers-garrison/discussions).
+- How to report well and how to contribute: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

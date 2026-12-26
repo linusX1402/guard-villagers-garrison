@@ -16,7 +16,7 @@ import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Names;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.Territory;
-import io.github.linusx1402.garrison.network.BatonSync;
+import io.github.linusx1402.garrison.network.OrdersSync;
 import io.github.linusx1402.garrison.network.SnapshotFactory;
 import io.github.linusx1402.garrison.reputation.GarrisonCommand;
 import java.util.Collection;
@@ -104,14 +104,14 @@ public final class TerritoryCommand {
         Settlement settlement = settlement(source, near);
         GarrisonData data = GarrisonData.get(source.getServer());
         Collection<Territory> territories = data.territoriesOf(settlement.id());
-        Component centre = centre(settlement);
+        Component centre = centre(source.getServer(), settlement);
         int count = territories.size();
         source.sendSuccess(() -> Component.translatable(KEY + (count == 0 ? "list.empty" : "list.header"), centre, count), false);
         for (Territory t : territories) {
             String command = command(argument(t, territories), settlement);
             Component hint = fillsChat(command, command);
             source.sendSuccess(() -> Component.translatable(KEY + "list.entry", shown(t.name()), owner(source.getServer(), data, t),
-                    t.areas().size(), t.posts().size(), t.patrol().size(), hint), false);
+                    t.areas().size(), t.posts().size(), t.routes().stream().mapToInt(r -> r.points().size()).sum(), hint), false);
         }
         return count;
     }
@@ -129,8 +129,9 @@ public final class TerritoryCommand {
         Territory territory = matches.getFirst();
         Component owner = owner(source.getServer(), data, territory);
         if (!TerritoryService.adminDelete(source.getServer(), territory.id())) throw GONE.create();
-        BatonSync.refreshAll(source.getServer());
-        source.sendSuccess(() -> Component.translatable(KEY + "deleted", shown(territory.name()), owner, centre(settlement)), true);
+        OrdersSync.pushViews(source.getServer(), settlement.id(), -1, null);
+        OrdersSync.refreshAll(source.getServer());
+        source.sendSuccess(() -> Component.translatable(KEY + "deleted", shown(territory.name()), owner, centre(source.getServer(), settlement)), true);
         return 1;
     }
 
@@ -236,8 +237,8 @@ public final class TerritoryCommand {
         return pos.getX() + " " + pos.getY() + " " + pos.getZ();
     }
 
-    private static MutableComponent centre(Settlement settlement) {
-        return Component.translatable(KEY + "centre", settlement.center().getX(), settlement.center().getY(), settlement.center().getZ(),
+    private static MutableComponent centre(MinecraftServer server, Settlement settlement) {
+        return Component.translatable(KEY + "centre", GarrisonData.get(server).name(settlement.id()), settlement.center().getX(), settlement.center().getY(), settlement.center().getZ(),
                 settlement.dimension().identifier().toString());
     }
 

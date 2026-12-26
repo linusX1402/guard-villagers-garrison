@@ -12,8 +12,8 @@ import io.github.linusx1402.garrison.model.RectArea;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.network.ActionResultPayload;
-import io.github.linusx1402.garrison.network.BatonAction;
-import io.github.linusx1402.garrison.network.BatonActionPayload;
+import io.github.linusx1402.garrison.network.OrdersAction;
+import io.github.linusx1402.garrison.network.OrdersActionPayload;
 import io.github.linusx1402.garrison.network.BoardAction;
 import io.github.linusx1402.garrison.network.BoardActionPayload;
 import io.github.linusx1402.garrison.network.GarrisonNetwork;
@@ -183,8 +183,8 @@ public final class ReleaseGameTests {
             return last(player == hero ? heroResults : rivalResults);
         }
 
-        private boolean baton(ServerPlayer player, BatonAction action) {
-            ServerHandlers.onBatonAction(player, new BatonActionPayload(territory, action));
+        private boolean orders(ServerPlayer player, OrdersAction action) {
+            ServerHandlers.onOrdersAction(player, new OrdersActionPayload(territory, action));
             return last(player == hero ? heroResults : rivalResults);
         }
 
@@ -195,14 +195,14 @@ public final class ReleaseGameTests {
 
         private GuardAction assign(GuardRole role, int post) {
             Territory t = data().territory(territory).orElseThrow();
-            return new GuardAction.Assign(territory, role, post < 0 ? Optional.empty() : Optional.of(t.posts().get(post).id()));
+            return new GuardAction.Assign(territory, role, post < 0 ? Optional.empty() : Optional.of(t.posts().get(post).id()), Optional.empty());
         }
 
         // ---- the story ------------------------------------------------------------------------------------------
 
         void start() {
             helper.startSequence()
-                    .thenWaitUntil(() -> check(ready(), "chunks tick"))
+                    .thenWaitUntil(() -> check(TickingArea.loaded(ready()), "chunks tick"))
                     .thenExecute(this::recruit)
                     .thenExecute(() -> {
                         check(order(hero, areaGuard, false, new GuardAction.Follow()), "the recruit follows without the rank");
@@ -256,7 +256,7 @@ public final class ReleaseGameTests {
                     .thenExecute(() -> {
                         check(board(hero, new BoardAction.DeleteTerritory(territory)), "the owner deletes the territory");
                         for (Guard g : List.of(areaGuard, postGuard, patrolGuard)) {
-                            check(duty(g).role() == GuardRole.HOME && duty(g).territoryId().isEmpty() && duty(g).commander().equals(Optional.of(hero.getUUID()))
+                            check(duty(g).role() == GuardRole.HOME && duty(g).territoryId().isEmpty() && duty(g).commander().equals(g == areaGuard ? Optional.of(hero.getUUID()) : Optional.empty())
                                     && duty(g).home().equals(Optional.of(GlobalPos.of(level.dimension(), settlement.center()))), "a loaded guard goes home: " + duty(g));
                         }
                         check(level.getEntity(remoteGuard) == null, "the remote guard is still unloaded");
@@ -283,7 +283,14 @@ public final class ReleaseGameTests {
             hero.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
             hero.addEffect(new MobEffectInstance(MobEffects.HERO_OF_THE_VILLAGE, 200));
             hero.setPose(Pose.CROUCHING);
-            CommonHooks.onInteractEntity(hero, villager, InteractionHand.MAIN_HAND, villager.position());
+            // M3b-S3: converting needs convertMinReputation; the story's hero has none yet, so the gate is opened for this click.
+            double gate = io.github.linusx1402.garrison.GarrisonConfig.CONVERT_MIN_REPUTATION.get();
+            io.github.linusx1402.garrison.GarrisonConfig.CONVERT_MIN_REPUTATION.set(0.0);
+            try {
+                CommonHooks.onInteractEntity(hero, villager, InteractionHand.MAIN_HAND, villager.position());
+            } finally {
+                io.github.linusx1402.garrison.GarrisonConfig.CONVERT_MIN_REPUTATION.set(gate);
+            }
             hero.setPose(Pose.STANDING);
             hero.removeEffect(MobEffects.HERO_OF_THE_VILLAGE);
             List<Guard> recruits = level.getEntitiesOfClass(Guard.class, new AABB(centre).inflate(10));
@@ -304,29 +311,36 @@ public final class ReleaseGameTests {
             check(board(hero, new BoardAction.CreateTerritory("North Gate")), "create a territory");
             territory = data().territoriesOf(settlement.id()).iterator().next().id();
             hero.getInventory().clearContent();
-            hero.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.BATON.get()));
-            check(board(hero, new BoardAction.SelectTerritory(territory)), "put it on the baton");
+            hero.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.ORDERS_SCROLL.get()));
+            check(board(hero, new BoardAction.SelectTerritory(territory)), "put it on the orders scroll");
             int y = centre.getY();
-            check(baton(hero, new BatonAction.AddArea(RectArea.of(at(10, 0).getX(), y, at(0, 10).getZ(), at(18, 0).getX(), y + 4, at(0, 18).getZ()))), "first area");
-            check(baton(hero, new BatonAction.AddArea(CircleArea.of(at(-30, 0).getX(), at(0, -20).getZ(), 5, y, y + 4))), "second, separate area");
-            check(baton(hero, new BatonAction.AddPost(at(-20, 10))), "a post");
-            for (BlockPos p : patrol()) check(baton(hero, new BatonAction.AddPatrolPoint(p)), "a patrol point");
-            check(!baton(hero, new BatonAction.AddPost(at(REMOTE, 4))), "a post out of reach is refused");
+            check(orders(hero, new OrdersAction.AddArea(RectArea.of(at(10, 0).getX(), y, at(0, 10).getZ(), at(18, 0).getX(), y + 4, at(0, 18).getZ()))), "first area");
+            check(orders(hero, new OrdersAction.AddArea(CircleArea.of(at(-30, 0).getX(), at(0, -20).getZ(), 5, y, y + 4))), "second, separate area");
+            check(orders(hero, new OrdersAction.AddPost(at(-20, 10), "")), "a post");
+            List<BlockPos> route = routePoints();
+            check(orders(hero, new OrdersAction.StartRoute("", route.getFirst())), "start the patrol route");
+            for (int i = 1; i < route.size(); i++) {
+                var r = data().territory(territory).orElseThrow().routes().getFirst();
+                check(orders(hero, new OrdersAction.InsertRoutePoint(r.id(), i - 1, route.get(i - 1), route.get(i))), "a patrol point");
+            }
+            check(!orders(hero, new OrdersAction.AddPost(at(REMOTE, 4), "")), "a post out of reach is refused");
             hero.setPos(at(REMOTE - 10, 0).getX(), y, at(REMOTE - 10, 0).getZ());
-            check(baton(hero, new BatonAction.AddPost(at(REMOTE, 4))), "a post at the far end, standing near it");
+            check(orders(hero, new OrdersAction.AddPost(at(REMOTE, 4), "")), "a post at the far end, standing near it");
             hero.setPos(at(2, 0).getX() + 0.5, y, at(2, 0).getZ() + 0.5);
             Territory t = data().territory(territory).orElseThrow();
-            check(t.areas().size() == 2 && t.posts().size() == 2 && t.patrol().equals(patrol()), "everything is stored: " + t);
+            check(t.areas().size() == 2 && t.posts().size() == 2 && t.routes().getFirst().points().equals(routePoints()), "everything is stored: " + t);
         }
 
-        private List<BlockPos> patrol() {
+        private List<BlockPos> routePoints() {
             return List.of(at(0, 20), at(12, 24), at(0, 30));
         }
 
         /** The rival holds the rank too, so every refusal here is about whose guards and territories they are. */
         private void twoPlayers() {
             data().updateStanding(rival.getUUID(), s -> s.withCommander(true));
-            rival.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.BATON.get()));
+            rival.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.ORDERS_SCROLL.get()));
+            // M3b-S3: only members are assigned; the hero moves the converted guard into the settlement at the board first.
+            check(board(hero, new BoardAction.MoveIn(areaGuard.getId())), "the converted guard moves into the settlement");
             areaGuard.setPos(at(3, 3).getX() + 0.5, centre.getY(), at(3, 3).getZ() + 0.5);
             check(rivalMay() == 0, "a stranger changes nothing, " + rivalMay());
             check(board(hero, new BoardAction.AddTrust("storyrival")), "trust by name");
@@ -340,15 +354,22 @@ public final class ReleaseGameTests {
         private int rivalMay() {
             int allowed = 0;
             if (order(rival, areaGuard, false, new GuardAction.Stay())) allowed++;
-            if (order(rival, areaGuard, true, assign(GuardRole.AREA, -1))) allowed++;
+            // Without the board: the Guard Orders path (the guard is near the rival). Since M3b-S3 the hero's recruit is an owned
+            // member of the settlement (moved in), so a trusted commander may assign it to the settlement's territory.
+            if (order(rival, areaGuard, false, assign(GuardRole.AREA, -1))) allowed++;
             if (board(rival, new BoardAction.RenameTerritory(territory, "North Gate"))) allowed++;
-            if (baton(rival, new BatonAction.RemoveArea(UUID.randomUUID())) || rivalResults.getLast().message().getString().contains("area")) allowed++;
+            if (orders(rival, new OrdersAction.RemoveArea(UUID.randomUUID())) || rivalResults.getLast().message().getString().contains("area")) allowed++;
             return allowed;
         }
 
         private void assignGuards() {
             postGuard = spawn(GuardEntityType.GUARD.get(), at(-5, 5));
             patrolGuard = spawn(GuardEntityType.GUARD.get(), at(5, 5));
+            // Village guards of this settlement (M3a-S3: the board lists members, not guards that merely stand there). Since
+            // M3b-S1 the commander orders them without claiming them: they stay unowned village guards.
+            for (Guard g : List.of(postGuard, patrolGuard)) {
+                g.setData(ModAttachments.GUARD_DUTY, GuardDuty.UNASSIGNED.withMembership(io.github.linusx1402.garrison.model.Membership.NONE.joined(settlement.id(), 1L)));
+            }
             Guard remote = spawn(GuardEntityType.GUARD.get(), at(REMOTE, 0));
             remoteGuard = remote.getUUID();
             check(order(hero, areaGuard, true, assign(GuardRole.AREA, -1)), "area guard");
@@ -359,7 +380,7 @@ public final class ReleaseGameTests {
                     .withTerritoryId(Optional.of(territory)).withPostId(Optional.of(data().territory(territory).orElseThrow().posts().get(1).id())));
             helper.onEachTick(() -> {
                 for (int i = 0; i < 3; i++) {
-                    if (flat(patrolGuard, patrol().get(i)) <= 1.5 && (visits.isEmpty() || visits.getLast() != i)) visits.add(i);
+                    if (flat(patrolGuard, routePoints().get(i)) <= 1.5 && (visits.isEmpty() || visits.getLast() != i)) visits.add(i);
                 }
             });
         }

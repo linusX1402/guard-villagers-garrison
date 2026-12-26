@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import io.github.linusx1402.garrison.worldgen.GarrisonQuota;
+import io.github.linusx1402.garrison.worldgen.VillagePieces;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -16,7 +17,6 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
-import net.minecraft.world.level.levelgen.structure.pools.SinglePoolElement;
 import net.minecraft.world.level.levelgen.structure.pools.StructurePoolElement;
 import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
 import net.minecraft.world.phys.AABB;
@@ -49,6 +49,7 @@ import org.spongepowered.asm.mixin.injection.At;
  * and the street stayed empty. So when a garrison street is about to be placed, the terrain under it is checked
  * ({@link GarrisonQuota#streetLotFits}) and the space just below and above its box is reserved for its building; a
  * street on a cliff or with something already in that space is refused, and vanilla tries its next candidate instead.
+ * If it is free, some more depth is reserved for a cellar, which as the building's child has to fit that space too.
  */
 @Mixin(targets = "net.minecraft.world.level.levelgen.structure.pools.JigsawPlacement$Placer")
 public abstract class JigsawPlacerMixin {
@@ -88,7 +89,7 @@ public abstract class JigsawPlacerMixin {
             @Local(ordinal = 1) StructurePoolElement targetElement, @Local(argsOnly = true) LevelHeightAccessor heightAccessor,
             @Local(argsOnly = true) RandomState randomState) {
         boolean collides = original.call(free, candidate, op);
-        if (collides || GarrisonQuota.classify(garrison$idOf(targetElement)).kind() != GarrisonQuota.Kind.STREET) return collides;
+        if (collides || GarrisonQuota.classify(VillagePieces.templateId(targetElement)).kind() != GarrisonQuota.Kind.STREET) return collides;
         // the candidate is the street's box deflated by 0.25
         AABB b = candidate.bounds();
         BoundingBox box = new BoundingBox((int) Math.floor(b.minX), (int) Math.floor(b.minY), (int) Math.floor(b.minZ),
@@ -111,6 +112,9 @@ public abstract class JigsawPlacerMixin {
             GarrisonQuota.streetRefused();
             return true;
         }
+        AABB deep = new AABB(box.minX(), Math.min(box.minY(), lo - 2) - GarrisonQuota.CELLAR_ROOM, box.minZ(), box.maxX() + 1, box.minY(), box.maxZ() + 1);
+        // room for a cellar is optional: without it the street and its building still stand
+        if (!original.call(free, Shapes.create(deep.deflate(0.25)), BooleanOp.ONLY_SECOND)) below = deep;
         AABB above = new AABB(box.minX(), box.maxY() + 1, box.minZ(), box.maxX() + 1, box.maxY() + 1 + GarrisonQuota.STREET_ROOM_UP, box.maxZ() + 1);
         VoxelShape room = below.getYsize() > 0 ? Shapes.create(below) : Shapes.empty();
         room = Shapes.joinUnoptimized(room, Shapes.joinUnoptimized(Shapes.create(above), free, BooleanOp.AND), BooleanOp.OR);
@@ -124,7 +128,7 @@ public abstract class JigsawPlacerMixin {
     private boolean garrison$reserveStreetRoom(List<Object> list, Object piece, Operation<Boolean> original,
             @Local(argsOnly = true) MutableObject<VoxelShape> contextFree) {
         if (piece instanceof PoolElementStructurePiece street && garrison$pendingBox != null && street.getBoundingBox().equals(garrison$pendingBox)
-                && GarrisonQuota.classify(garrison$idOf(street.getElement())).kind() == GarrisonQuota.Kind.STREET) {
+                && GarrisonQuota.classify(VillagePieces.templateId(street.getElement())).kind() == GarrisonQuota.Kind.STREET) {
             garrison$room.put(street, garrison$pendingRoom);
             contextFree.setValue(Shapes.joinUnoptimized(contextFree.getValue(), garrison$pendingRoom, BooleanOp.ONLY_FIRST));
         }
@@ -148,7 +152,7 @@ public abstract class JigsawPlacerMixin {
             Operation<List<StructurePoolElement>> original, @Local(argsOnly = true) PoolElementStructurePiece sourcePiece,
             @Local(argsOnly = true) int depth) {
         List<StructurePoolElement> shuffled = original.call(pool, random);
-        return GarrisonQuota.filter(shuffled, JigsawPlacerMixin::garrison$idOf, () -> garrison$placed(sourcePiece, depth),
+        return GarrisonQuota.filter(shuffled, VillagePieces::templateId, () -> garrison$placed(sourcePiece, depth),
                 garrison$village().quota(), garrison$village().random(), GarrisonQuota.promoteChance());
     }
 
@@ -164,14 +168,14 @@ public abstract class JigsawPlacerMixin {
     /** The garrison building types and garrison streets among the pieces placed so far, seen from {@code source}. */
     @Unique
     private GarrisonQuota.Placed garrison$placed(PoolElementStructurePiece source, int depth) {
-        boolean sourceIsStreet = GarrisonQuota.classify(garrison$idOf(source.getElement())).kind() == GarrisonQuota.Kind.STREET;
+        boolean sourceIsStreet = GarrisonQuota.classify(VillagePieces.templateId(source.getElement())).kind() == GarrisonQuota.Kind.STREET;
         BoundingBox street = source.getBoundingBox();
         Set<String> types = new HashSet<>();
         int streets = 0;
         boolean sourceHasBuilding = false;
         for (Object piece : pieces) {
             if (!(piece instanceof PoolElementStructurePiece pooled)) continue;
-            GarrisonQuota.Classified c = GarrisonQuota.classify(garrison$idOf(pooled.getElement()));
+            GarrisonQuota.Classified c = GarrisonQuota.classify(VillagePieces.templateId(pooled.getElement()));
             if (c.kind() == GarrisonQuota.Kind.BUILDING) {
                 types.add(c.type());
                 if (sourceIsStreet && garrison$insideXZ(pooled.getBoundingBox(), street)) sourceHasBuilding = true;
@@ -185,11 +189,5 @@ public abstract class JigsawPlacerMixin {
     @Unique
     private static boolean garrison$insideXZ(BoundingBox inner, BoundingBox outer) {
         return inner.minX() >= outer.minX() && inner.maxX() <= outer.maxX() && inner.minZ() >= outer.minZ() && inner.maxZ() <= outer.maxZ();
-    }
-
-    @Unique
-    private static String garrison$idOf(StructurePoolElement element) {
-        if (!(element instanceof SinglePoolElement)) return null;
-        return ((SinglePoolElementAccessor) element).garrison$template().left().map(Object::toString).orElse(null);
     }
 }

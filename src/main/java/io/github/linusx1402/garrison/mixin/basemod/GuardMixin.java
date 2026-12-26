@@ -1,14 +1,17 @@
 package io.github.linusx1402.garrison.mixin.basemod;
 
 import io.github.linusx1402.garrison.ai.GuardNavigation;
+import io.github.linusx1402.garrison.ai.Mounts;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.registry.ModAttachments;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import tallestegg.guardvillagers.common.entities.Guard;
 
@@ -32,5 +35,24 @@ public abstract class GuardMixin {
         GuardDuty duty = self.getData(ModAttachments.GUARD_DUTY);
         if (duty.leader().isEmpty()) return;
         cir.setReturnValue(self.level().getPlayerByUUID(duty.leader().get()));
+    }
+
+    /**
+     * Why: the base mod's inventory screen is replaced by {@code GuardScreens}. {@code openGui} first overwrites the
+     * guard's owner with whoever opens it (which would hand a personal guard to a stranger) and then opens the base
+     * screen; nothing of that may happen on any path, so it never runs.
+     */
+    @Inject(method = "openGui", at = @At("HEAD"), cancellable = true)
+    private void garrison$noBaseInventory(ServerPlayer player, CallbackInfo ci) {
+        ci.cancel();
+    }
+
+    /**
+     * Why: the base teleport would {@code snapTo} only the rider and leave the horse behind. A mounted follower is
+     * teleported with its horse by {@code MountedFollowGoal}.
+     */
+    @Inject(method = "tryToTeleportToOwner", at = @At("HEAD"), cancellable = true)
+    private void garrison$noRiderOnlyTeleport(CallbackInfo ci) {
+        if (Mounts.ridesOwnMount((Guard) (Object) this)) ci.cancel();
     }
 }

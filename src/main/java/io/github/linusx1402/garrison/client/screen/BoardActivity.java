@@ -17,11 +17,16 @@ final class BoardActivity {
      * Standing. Returns the y below.
      */
     static int build(BoardContext c, int x, int y, int w, int max, boolean seeAll) {
+        return build(c, x, y, w, max, seeAll, Integer.MAX_VALUE);
+    }
+
+    /** As above; the empty-state sentence takes at most {@code emptyLines} lines, cut with "…" and a tooltip. */
+    static int build(BoardContext c, int x, int y, int w, int max, boolean seeAll, int emptyLines) {
         Host host = c.host();
         List<LogEntry> recent = c.snap().recent();
         y = Ui.text(host, x, y, w, Component.translatable(K + "title").withStyle(ChatFormatting.BOLD));
         if (recent.isEmpty()) {
-            return Ui.text(host, x, y, w, Component.translatable(K + "empty"), Theme.MUTED);
+            return Ui.text(host, x, y, w, Component.translatable(K + "empty"), Theme.MUTED, emptyLines);
         }
         for (LogEntry entry : recent.subList(0, Math.min(max, recent.size()))) {
             host.add(new ActivityRow(host.font(), x, y, w, entry));

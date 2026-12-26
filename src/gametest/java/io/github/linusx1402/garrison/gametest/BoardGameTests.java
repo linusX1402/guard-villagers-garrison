@@ -13,13 +13,17 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestData;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeType;
+import java.util.List;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 
-/** S07: board placement joins settlements; baton component. */
+/** S07: board placement joins settlements; orders scroll component. */
 // Dedicated-server dist only: the integrated server of runClient would otherwise sync these tests to the client and fail the join.
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
 public final class BoardGameTests {
@@ -28,7 +32,8 @@ public final class BoardGameTests {
     @SubscribeEvent
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         register(event, "boards_join_or_split", BoardGameTests::boardsJoinOrSplit);
-        register(event, "baton_component", BoardGameTests::batonComponent);
+        register(event, "orders_component", BoardGameTests::ordersComponent);
+        register(event, "orders_scroll_recipe", BoardGameTests::ordersScrollRecipe);
     }
 
     private static void register(RegisterGameTestsEvent event, String name, Consumer<GameTestHelper> body) {
@@ -62,12 +67,37 @@ public final class BoardGameTests {
         helper.succeed();
     }
 
-    private static void batonComponent(GameTestHelper helper) {
-        ItemStack baton = new ItemStack(ModItems.BATON.get());
-        helper.assertTrue(baton.getMaxStackSize() == 1, "baton stacks to 1");
+    private static void ordersComponent(GameTestHelper helper) {
+        ItemStack orders = new ItemStack(ModItems.ORDERS_SCROLL.get());
+        helper.assertTrue(orders.getMaxStackSize() == 1, "orders scroll stacks to 1");
         UUID id = UUID.randomUUID();
-        baton.set(ModDataComponents.ACTIVE_TERRITORY.get(), id);
-        helper.assertTrue(id.equals(baton.get(ModDataComponents.ACTIVE_TERRITORY.get())), "active_territory stored");
+        orders.set(ModDataComponents.ACTIVE_TERRITORY.get(), id);
+        helper.assertTrue(id.equals(orders.get(ModDataComponents.ACTIVE_TERRITORY.get())), "active_territory stored");
+        helper.succeed();
+    }
+
+    private static void ordersScrollRecipe(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var manager = level.getServer().getRecipeManager();
+        ItemStack paper = new ItemStack(Items.PAPER);
+        ItemStack string = new ItemStack(Items.STRING);
+        ItemStack ink = new ItemStack(Items.INK_SAC);
+        List<List<ItemStack>> layouts = List.of(
+                List.of(paper, paper, string, ink), List.of(ink, string, paper, paper),
+                List.of(paper, ink, paper, string), List.of(string, paper, ink, paper));
+        for (List<ItemStack> layout : layouts) {
+            var input = CraftingInput.of(2, 2, layout);
+            var holder = manager.getRecipeFor(RecipeType.CRAFTING, input, level);
+            helper.assertTrue(holder.isPresent(), "paper, paper, string, ink sac craft in any order");
+            ItemStack out = holder.get().value().assemble(input);
+            helper.assertTrue(out.is(ModItems.ORDERS_SCROLL.get()) && out.getCount() == 1, "recipe yields 1 orders scroll");
+        }
+        helper.assertTrue(manager.getRecipeFor(RecipeType.CRAFTING,
+                CraftingInput.of(2, 2, List.of(paper, string, ink, ItemStack.EMPTY)), level).isEmpty(),
+                "one paper is not enough");
+        helper.assertTrue(net.minecraft.core.registries.BuiltInRegistries.ITEM
+                .getOptional(Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "baton")).isEmpty(),
+                "the old baton id is not registered");
         helper.succeed();
     }
 }
