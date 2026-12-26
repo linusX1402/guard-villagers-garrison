@@ -130,14 +130,20 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
 
         contentTop = py + Theme.BELOW_TITLE;
         int statusY = py + imageHeight - 8 - STATUS_H + 3;
-        contentBottom = statusY - 6;
+        rideShown = io.github.linusx1402.garrison.client.RideBlockersState.buttonNow();
+        contentBottom = statusY - 6 - (rideShown == io.github.linusx1402.garrison.client.RideBlockersState.Button.NONE ? 0 : Ui.BUTTON_H + 2);
         collecting = true;
         GuardPanel.build(this, cardX, contentTop, cardW, snapshot.guard(), snapshot.territories(), Optional.empty(), state);
         collecting = false;
         for (AbstractWidget w : footerPending) addRenderableWidget(w);
         applyScroll();
         addRenderableWidget(new InkText(font, cardX, statusY, cardW + STRIP, status, statusColour).maxLines(2));
+        if (rideShown != io.github.linusx1402.garrison.client.RideBlockersState.Button.NONE) {
+            addRenderableWidget(Ui.rideBlockersButton(cardX, statusY - 2 - Ui.BUTTON_H, cardW + STRIP, rideShown, this::rebuild));
+        }
     }
+
+    private io.github.linusx1402.garrison.client.RideBlockersState.Button rideShown = io.github.linusx1402.garrison.client.RideBlockersState.Button.NONE;
 
     private void applyScroll() {
         int bottom = contentTop;
@@ -227,7 +233,7 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
     @Override
     protected void containerTick() {
         super.containerTick();
-        if (editable() != shownEditable) rebuild();
+        if (editable() != shownEditable || io.github.linusx1402.garrison.client.RideBlockersState.buttonNow() != rideShown) rebuild();
     }
 
     @Override

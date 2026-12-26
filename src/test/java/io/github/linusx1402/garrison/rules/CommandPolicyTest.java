@@ -22,9 +22,9 @@ class CommandPolicyTest {
      */
     private static final Map<String, Set<String>> TABLE = Map.ofEntries(
             Map.entry("VILLAGE/*/rank", Set.of("STAY", "HOME", "ASSIGN", "RENAME")),
-            Map.entry("OWNED/OWNER/rank", Set.of("FOLLOW", "STAY", "HOME", "ASSIGN", "RENAME", "RELEASE", "CAMP")),
-            Map.entry("OWNED/OWNER/none", Set.of("FOLLOW", "STAY", "HOME", "CAMP")),
-            Map.entry("OWNED/TRUSTED/rank", Set.of("FOLLOW", "STAY", "HOME", "ASSIGN", "RENAME", "RELEASE", "CAMP")));
+            Map.entry("OWNED/OWNER/rank", Set.of("FOLLOW", "STAY", "HOME", "ASSIGN", "RENAME", "RELEASE", "CAMP", "MOUNT")),
+            Map.entry("OWNED/OWNER/none", Set.of("FOLLOW", "STAY", "HOME", "CAMP", "MOUNT")),
+            Map.entry("OWNED/TRUSTED/rank", Set.of("FOLLOW", "STAY", "HOME", "ASSIGN", "RENAME", "RELEASE", "CAMP", "MOUNT")));
 
     private static boolean expected(GuardKind kind, Relation relation, boolean rank, Order order) {
         String k = switch (kind) {
@@ -84,8 +84,19 @@ class CommandPolicyTest {
         assertEquals(0, CommandPolicy.allowed(GuardKind.VILLAGE, ME, false, Optional.empty(), false), "no rank, no orders");
     }
 
+    @Test void mountFollowsFollow() {
+        assertEquals(7, Order.MOUNT.ordinal(), "appended: the older bits are unchanged");
+        assertEquals(CommandKind.SIMPLE, Order.MOUNT.kind());
+        assertTrue(Order.MOUNT.in(CommandPolicy.SIMPLE_ORDERS));
+        assertFalse(CommandPolicy.mayOrder(Order.MOUNT, GuardKind.VILLAGE, ME, true, Optional.empty(), false), "village guard");
+        assertFalse(CommandPolicy.mayOrder(Order.MOUNT, GuardKind.STRAY, ME, true, Optional.empty(), true), "stray");
+        assertTrue(CommandPolicy.mayOrder(Order.MOUNT, GuardKind.PERSONAL, ME, false, Optional.of(ME), false), "owner without rank");
+        assertTrue(CommandPolicy.mayOrder(Order.MOUNT, GuardKind.SETTLEMENT_OWNED, ME, true, Optional.of(OTHER), true), "trusted with rank");
+        assertFalse(CommandPolicy.mayOrder(Order.MOUNT, GuardKind.PERSONAL, ME, false, Optional.of(OTHER), true), "trusted without rank");
+    }
+
     @Test void orderBitsAndKinds() {
-        assertEquals(0b1111111, CommandPolicy.SIMPLE_ORDERS | CommandPolicy.FULL_ORDERS);
+        assertEquals(0b11111111, CommandPolicy.SIMPLE_ORDERS | CommandPolicy.FULL_ORDERS);
         assertEquals(0, CommandPolicy.SIMPLE_ORDERS & CommandPolicy.FULL_ORDERS);
         for (Order o : Order.values()) {
             assertEquals(o.kind() == CommandKind.SIMPLE, (o.bit() & CommandPolicy.SIMPLE_ORDERS) != 0, o.name());

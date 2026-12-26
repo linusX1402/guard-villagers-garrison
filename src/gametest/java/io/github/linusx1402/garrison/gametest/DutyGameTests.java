@@ -68,167 +68,64 @@ import tallestegg.guardvillagers.common.entities.Guard;
 // Dedicated-server dist only: the integrated server of runClient would otherwise sync these tests to the client and fail the join.
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
 public final class DutyGameTests {
-    private static int arenas;
-
     private DutyGameTests() {}
 
     @SubscribeEvent
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
-        register(event, "duty_home_returns", 1500, DutyGameTests::homeReturns);
-        register(event, "duty_home_does_not_drift", 2500, DutyGameTests::homeDoesNotDrift);
-        register(event, "duty_post_holds", 800, DutyGameTests::postHolds);
-        register(event, "duty_patrol_in_order", 2500, DutyGameTests::patrolInOrder);
-        register(event, "duty_patrol_join_back", 3000, DutyGameTests::patrolJoinBack);
-        register(event, "duty_patrol_assigned_route", 2500, DutyGameTests::patrolAssignedRoute);
-        register(event, "duty_area_stays_inside", 1500, DutyGameTests::areaStaysInside);
-        register(event, "duty_two_areas", 8000, DutyGameTests::movesBetweenAreas);
-        register(event, "duty_leash_drops_target", 1200, DutyGameTests::leashDropsTarget);
-        register(event, "duty_out_of_reach_not_targeted", 400, DutyGameTests::outOfReachNotTargeted);
-        register(event, "duty_base_patrol_suspends", 300, DutyGameTests::basePatrolSuspends);
-        register(event, "duty_goals_added_once", 40, DutyGameTests::goalsAddedOnce);
-        register(event, "duty_ladder_up", 1200, DutyGameTests::ladderUp);
-        register(event, "duty_ladder_down", 1200, DutyGameTests::ladderDown);
-        register(event, "duty_loft_ladder_down_post", 1500, a -> loftDown(a, GuardRole.POST, 3));
-        register(event, "duty_loft_ladder_down_post_high", 1500, a -> loftDown(a, GuardRole.POST, 4));
-        register(event, "duty_loft_ladder_down_patrol", 1500, a -> loftDown(a, GuardRole.PATROL, 3));
-        register(event, "duty_loft_ladder_down_area", 1500, a -> loftDown(a, GuardRole.AREA, 3));
-        register(event, "duty_door_swap", 1500, DutyGameTests::doorSwap);
-        register(event, "duty_stuck_patrol_moves_on", 1000, DutyGameTests::stuckPatrolMovesOn);
-        register(event, "duty_spear_charges_repeatedly", 800, DutyGameTests::spearChargesRepeatedly);
-        register(event, "duty_spear_keeps_distance", 500, DutyGameTests::spearKeepsDistance);
-        register(event, "duty_spear_cornered_still_hits", 400, DutyGameTests::spearCorneredStillHits);
-        register(event, "duty_spear_backs_off_from_chaser", 700, DutyGameTests::spearBacksOffFromChaser);
-        register(event, "duty_spear_no_backing_off_ledge", 400, DutyGameTests::spearDoesNotBackOffLedge);
-        register(event, "duty_spear_aims_level", 200, DutyGameTests::spearAimsLevel);
-        register(event, "duty_unstuck_hop_around_wall", 600, DutyGameTests::unstuckAroundWall);
-        register(event, "duty_unstuck_detour_resumes", 800, DutyGameTests::unstuckDetourResumes);
-        register(event, "duty_dangling_ids_repaired", 100, DutyGameTests::danglingIdsRepaired);
-        register(event, "duty_offline_leader_holds", 600, DutyGameTests::offlineLeaderHolds);
-        register(event, "duty_present_leader_suspends", 300, DutyGameTests::presentLeaderSuspends);
-        register(event, "duty_far_dismissed_assigned_waits", 400, DutyGameTests::farDismissedAssignedWaits);
-        register(event, "duty_far_return_survives_reload", 1500, DutyGameTests::farReturnSurvivesReload);
-        register(event, "duty_deleted_while_unloaded", 600, DutyGameTests::deletedWhileUnloaded);
-        register(event, "duty_fifty_idle_guards", 1200, DutyGameTests::fiftyIdleGuards);
-        register(event, "duty_unreachable_post_becomes_stuck", 5000, DutyGameTests::unreachablePostBecomesStuck);
-        register(event, "duty_given_up_trip_counts_towards_stuck", 2000, DutyGameTests::givenUpTripCounts);
-        register(event, "duty_stuck_guard_defends_fully", 4000, DutyGameTests::stuckGuardDefendsFully);
-        register(event, "duty_stuck_retries_and_recovers", 4000, DutyGameTests::stuckRetriesAndRecovers);
-        register(event, "duty_blocked_post_marked", 3000, DutyGameTests::blockedPostMarked);
-        register(event, "duty_stuck_state_saved", 4000, DutyGameTests::stuckStateSaved);
-        register(event, "duty_lead_drop_far_settles", 400, DutyGameTests::leadDropFarSettles);
-        register(event, "duty_lead_drop_near_returns", 900, DutyGameTests::leadDropNearReturns);
-        register(event, "duty_boat_dismount_checks_distance", 400, DutyGameTests::boatDismountChecksDistance);
-        register(event, "duty_passenger_does_not_run_duty", 400, DutyGameTests::passengerDoesNotRunDuty);
-        register(event, "duty_leader_offline_holds_then_returns", 1500, DutyGameTests::leaderOfflineHoldsThenReturns);
-        register(event, "duty_deleted_territory_unloaded_guard_goes_home", 400, DutyGameTests::deletedTerritoryUnloadedGuardGoesHome);
-        register(event, "duty_zone_fallbacks", 40, DutyGameTests::zoneFallbacks);
-        register(event, "duty_crowd_reaches_posts", 800, DutyGameTests::crowdReachesPosts);
-        register(event, "duty_path_search_cost", 40, DutyGameTests::pathSearchCost);
-        register(event, "settlement_bell", 200, DutyGameTests::bellSettlement);
-        register(event, "settlement_dissolved_village_stays_gone", 200, DutyGameTests::dissolvedVillageStaysGone);
-        register(event, "settlement_board_ignores_no_village_cache", 200, DutyGameTests::boardIgnoresNoVillageCache);
-        register(event, "settlement_without_bell", 200, DutyGameTests::settlementWithoutBell);
-    }
-
-    private static void register(RegisterGameTestsEvent event, String name, int ticks, Consumer<Arena> body) {
-        Identifier id = Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, name);
-        var env = event.registerEnvironment(id);
-        event.registerTest(id, new GarrisonGameTests.LambdaTest(
-                // The server ticks as fast as it can, so loading the arena takes many ticks.
-                new TestData<>(env, Identifier.withDefaultNamespace("empty"), ticks + 20_000, 1, true), helper -> {
-                    Arena arena = new Arena(helper);
-                    helper.startSequence().thenWaitUntil(() -> helper.assertTrue(TickingArea.loaded(arena.ready()), "chunks tick"))
-                            .thenExecute(() -> body.accept(arena));
-                }));
-    }
-
-    /** Open flat ground far from all other tests, so settlements and guards of different tests never meet. */
-    private static final class Arena {
-        private static final int CHUNKS = 5;
-        final GameTestHelper helper;
-        final ServerLevel level;
-        final BlockPos centre;
-        private final List<Entity> spawned = new ArrayList<>();
-
-        Arena(GameTestHelper helper) {
-            this.helper = helper;
-            this.level = helper.getLevel();
-            BlockPos corner = helper.absolutePos(BlockPos.ZERO).offset(0, 0, 1000 + 400 * arenas++);
-            forceChunks(corner, true);
-            this.centre = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, corner);
-        }
-
-        private void forceChunks(BlockPos around, boolean forced) {
-            int cx = around.getX() >> 4;
-            int cz = around.getZ() >> 4;
-            for (int x = -CHUNKS; x <= CHUNKS; x++) {
-                for (int z = -CHUNKS; z <= CHUNKS; z++) level.setChunkForced(cx + x, cz + z, forced);
-            }
-        }
-
-        boolean ready() {
-            int r = CHUNKS * 16 - 16;
-            return level.isPositionEntityTicking(centre) && level.isPositionEntityTicking(at(r, 0)) && level.isPositionEntityTicking(at(-r, 0))
-                    && level.isPositionEntityTicking(at(0, r)) && level.isPositionEntityTicking(at(0, -r));
-        }
-
-        BlockPos at(int x, int z) {
-            return centre.offset(x, 0, z);
-        }
-
-        <T extends Mob> T spawn(EntityType<T> type, BlockPos pos, Consumer<T> setup) {
-            T mob = type.create(level, EntitySpawnReason.COMMAND);
-            mob.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
-            // Mock players from other tests stay in the world; without this a far-away mob despawns under them.
-            mob.setPersistenceRequired();
-            setup.accept(mob);
-            level.addFreshEntity(mob);
-            spawned.add(mob);
-            return mob;
-        }
-
-        Guard guard(BlockPos pos, GuardDuty duty) {
-            return spawn(GuardEntityType.GUARD.get(), pos, g -> g.setData(ModAttachments.GUARD_DUTY, duty));
-        }
-
-        GarrisonData data() {
-            return GarrisonData.get(level.getServer());
-        }
-
-        Territory territory(List<Area> areas, List<BlockPos> posts, List<BlockPos> patrol) {
-            Settlement s = data().registerSettlement(SettlementKind.BOARD, level.dimension(), centre);
-            Territory t = Territory.create(UUID.randomUUID(), "Test", s.id(), UUID.randomUUID())
-                    .withAreas(areas.stream().map(a -> new AreaEntry(UUID.randomUUID(), a)).toList())
-                    .withPosts(posts.stream().map(p -> new Post(UUID.randomUUID(), p)).toList())
-                    .withRoutes(TestRoutes.of(patrol));
-            data().putTerritory(t);
-            return t;
-        }
-
-        Territory territoryWithRoutes(List<PatrolRoute> routes) {
-            Settlement s = data().registerSettlement(SettlementKind.BOARD, level.dimension(), centre);
-            Territory t = Territory.create(UUID.randomUUID(), "Test", s.id(), UUID.randomUUID()).withRoutes(routes);
-            data().putTerritory(t);
-            return t;
-        }
-
-        RectArea rect(int x1, int z1, int x2, int z2) {
-            return RectArea.of(centre.getX() + x1, centre.getY(), centre.getZ() + z1, centre.getX() + x2, centre.getY() + 4, centre.getZ() + z2);
-        }
-
-        GuardDuty home(BlockPos pos) {
-            return GuardDuty.UNASSIGNED.withRole(GuardRole.HOME).withHome(Optional.of(GlobalPos.of(level.dimension(), pos)));
-        }
-
-        void check(boolean condition, String message) {
-            helper.assertTrue(condition, message);
-        }
-
-        void succeed() {
-            spawned.forEach(Entity::discard);
-            forceChunks(centre, false);
-            helper.succeed();
-        }
+        GameTestArena.register(event, "duty_home_returns", 1500, DutyGameTests::homeReturns);
+        GameTestArena.register(event, "duty_home_does_not_drift", 2500, DutyGameTests::homeDoesNotDrift);
+        GameTestArena.register(event, "duty_post_holds", 800, DutyGameTests::postHolds);
+        GameTestArena.register(event, "duty_patrol_in_order", 2500, DutyGameTests::patrolInOrder);
+        GameTestArena.register(event, "duty_patrol_join_back", 3000, DutyGameTests::patrolJoinBack);
+        GameTestArena.register(event, "duty_patrol_assigned_route", 2500, DutyGameTests::patrolAssignedRoute);
+        GameTestArena.register(event, "duty_area_stays_inside", 1500, DutyGameTests::areaStaysInside);
+        GameTestArena.register(event, "duty_two_areas", 8000, DutyGameTests::movesBetweenAreas);
+        GameTestArena.register(event, "duty_leash_drops_target", 1200, DutyGameTests::leashDropsTarget);
+        GameTestArena.register(event, "duty_out_of_reach_not_targeted", 400, DutyGameTests::outOfReachNotTargeted);
+        GameTestArena.register(event, "duty_base_patrol_suspends", 300, DutyGameTests::basePatrolSuspends);
+        GameTestArena.register(event, "duty_goals_added_once", 40, DutyGameTests::goalsAddedOnce);
+        GameTestArena.register(event, "duty_ladder_up", 1200, DutyGameTests::ladderUp);
+        GameTestArena.register(event, "duty_ladder_down", 1200, DutyGameTests::ladderDown);
+        GameTestArena.register(event, "duty_loft_ladder_down_post", 1500, a -> loftDown(a, GuardRole.POST, 3));
+        GameTestArena.register(event, "duty_loft_ladder_down_post_high", 1500, a -> loftDown(a, GuardRole.POST, 4));
+        GameTestArena.register(event, "duty_loft_ladder_down_patrol", 1500, a -> loftDown(a, GuardRole.PATROL, 3));
+        GameTestArena.register(event, "duty_loft_ladder_down_area", 1500, a -> loftDown(a, GuardRole.AREA, 3));
+        GameTestArena.register(event, "duty_door_swap", 1500, DutyGameTests::doorSwap);
+        GameTestArena.register(event, "duty_stuck_patrol_moves_on", 1000, DutyGameTests::stuckPatrolMovesOn);
+        GameTestArena.register(event, "duty_spear_charges_repeatedly", 800, DutyGameTests::spearChargesRepeatedly);
+        GameTestArena.register(event, "duty_spear_keeps_distance", 500, DutyGameTests::spearKeepsDistance);
+        GameTestArena.register(event, "duty_spear_cornered_still_hits", 400, DutyGameTests::spearCorneredStillHits);
+        GameTestArena.register(event, "duty_spear_backs_off_from_chaser", 700, DutyGameTests::spearBacksOffFromChaser);
+        GameTestArena.register(event, "duty_spear_no_backing_off_ledge", 400, DutyGameTests::spearDoesNotBackOffLedge);
+        GameTestArena.register(event, "duty_spear_aims_level", 200, DutyGameTests::spearAimsLevel);
+        GameTestArena.register(event, "duty_unstuck_hop_around_wall", 600, DutyGameTests::unstuckAroundWall);
+        GameTestArena.register(event, "duty_unstuck_detour_resumes", 800, DutyGameTests::unstuckDetourResumes);
+        GameTestArena.register(event, "duty_dangling_ids_repaired", 100, DutyGameTests::danglingIdsRepaired);
+        GameTestArena.register(event, "duty_offline_leader_holds", 600, DutyGameTests::offlineLeaderHolds);
+        GameTestArena.register(event, "duty_present_leader_suspends", 300, DutyGameTests::presentLeaderSuspends);
+        GameTestArena.register(event, "duty_far_dismissed_assigned_waits", 400, DutyGameTests::farDismissedAssignedWaits);
+        GameTestArena.register(event, "duty_far_return_survives_reload", 1500, DutyGameTests::farReturnSurvivesReload);
+        GameTestArena.register(event, "duty_deleted_while_unloaded", 600, DutyGameTests::deletedWhileUnloaded);
+        GameTestArena.register(event, "duty_fifty_idle_guards", 1200, DutyGameTests::fiftyIdleGuards);
+        GameTestArena.register(event, "duty_unreachable_post_becomes_stuck", 5000, DutyGameTests::unreachablePostBecomesStuck);
+        GameTestArena.register(event, "duty_given_up_trip_counts_towards_stuck", 2000, DutyGameTests::givenUpTripCounts);
+        GameTestArena.register(event, "duty_stuck_guard_defends_fully", 4000, DutyGameTests::stuckGuardDefendsFully);
+        GameTestArena.register(event, "duty_stuck_retries_and_recovers", 4000, DutyGameTests::stuckRetriesAndRecovers);
+        GameTestArena.register(event, "duty_blocked_post_marked", 3000, DutyGameTests::blockedPostMarked);
+        GameTestArena.register(event, "duty_stuck_state_saved", 4000, DutyGameTests::stuckStateSaved);
+        GameTestArena.register(event, "duty_lead_drop_far_settles", 400, DutyGameTests::leadDropFarSettles);
+        GameTestArena.register(event, "duty_lead_drop_near_returns", 900, DutyGameTests::leadDropNearReturns);
+        GameTestArena.register(event, "duty_boat_dismount_checks_distance", 400, DutyGameTests::boatDismountChecksDistance);
+        GameTestArena.register(event, "duty_passenger_does_not_run_duty", 400, DutyGameTests::passengerDoesNotRunDuty);
+        GameTestArena.register(event, "duty_leader_offline_holds_then_returns", 1500, DutyGameTests::leaderOfflineHoldsThenReturns);
+        GameTestArena.register(event, "duty_deleted_territory_unloaded_guard_goes_home", 400, DutyGameTests::deletedTerritoryUnloadedGuardGoesHome);
+        GameTestArena.register(event, "duty_zone_fallbacks", 40, DutyGameTests::zoneFallbacks);
+        GameTestArena.register(event, "duty_crowd_reaches_posts", 800, DutyGameTests::crowdReachesPosts);
+        GameTestArena.register(event, "duty_path_search_cost", 40, DutyGameTests::pathSearchCost);
+        GameTestArena.register(event, "settlement_bell", 200, DutyGameTests::bellSettlement);
+        GameTestArena.register(event, "settlement_dissolved_village_stays_gone", 200, DutyGameTests::dissolvedVillageStaysGone);
+        GameTestArena.register(event, "settlement_board_ignores_no_village_cache", 200, DutyGameTests::boardIgnoresNoVillageCache);
+        GameTestArena.register(event, "settlement_without_bell", 200, DutyGameTests::settlementWithoutBell);
     }
 
     private static GuardDuty assigned(GuardRole role, Territory t) {
@@ -248,14 +145,14 @@ public final class DutyGameTests {
         return guard.goalSelector.getAvailableGoals().stream().anyMatch(g -> type.isInstance(g.getGoal()) && g.isRunning());
     }
 
-    private static void homeReturns(Arena a) {
+    private static void homeReturns(GameTestArena a) {
         Guard guard = a.guard(a.at(60, 0), a.home(a.centre));
         a.helper.startSequence()
                 .thenWaitUntil(() -> a.check(flatDistance(guard, a.centre) <= 32, "guard walks home, at " + flatDistance(guard, a.centre)))
                 .thenExecute(a::succeed);
     }
 
-    private static void homeDoesNotDrift(Arena a) {
+    private static void homeDoesNotDrift(GameTestArena a) {
         Guard guard = a.guard(a.at(25, 0), a.home(a.centre));
         double[] walked = {0};
         BlockPos[] last = {guard.blockPosition()};
@@ -269,7 +166,7 @@ public final class DutyGameTests {
         });
     }
 
-    private static void postHolds(Arena a) {
+    private static void postHolds(GameTestArena a) {
         BlockPos post = a.at(14, 5);
         Guard guard = a.guard(a.centre, assigned(GuardRole.POST, a.territory(List.of(), List.of(post), List.of())));
         a.helper.startSequence()
@@ -278,7 +175,7 @@ public final class DutyGameTests {
                 .thenExecute(a::succeed);
     }
 
-    private static void patrolInOrder(Arena a) {
+    private static void patrolInOrder(GameTestArena a) {
         List<BlockPos> points = List.of(a.at(0, 0), a.at(12, 0), a.at(6, 10));
         a.guard(a.at(-3, 0), assigned(GuardRole.PATROL, a.territory(List.of(), List.of(), points)));
         Guard guard = (Guard) a.spawned.getFirst();
@@ -294,7 +191,7 @@ public final class DutyGameTests {
         });
     }
 
-    private static void patrolJoinBack(Arena a) {
+    private static void patrolJoinBack(GameTestArena a) {
         List<BlockPos> points = List.of(a.at(0, 0), a.at(12, 0), a.at(12, 10), a.at(0, 10));
         Territory t = a.territoryWithRoutes(List.of(new PatrolRoute(UUID.randomUUID(), "Loop", points, Optional.of(1))));
         Guard guard = a.guard(a.at(-3, 0), assigned(GuardRole.PATROL, t));
@@ -310,7 +207,7 @@ public final class DutyGameTests {
         });
     }
 
-    private static void patrolAssignedRoute(Arena a) {
+    private static void patrolAssignedRoute(GameTestArena a) {
         List<BlockPos> first = List.of(a.at(0, 0), a.at(12, 0));
         List<BlockPos> second = List.of(a.at(0, 14), a.at(12, 14));
         PatrolRoute routeA = new PatrolRoute(UUID.randomUUID(), "A", first);
@@ -328,7 +225,7 @@ public final class DutyGameTests {
         a.helper.startSequence().thenWaitUntil(() -> a.check(reached[0] && reached[1], "both guards walk their own route")).thenExecute(a::succeed);
     }
 
-    private static void areaStaysInside(Arena a) {
+    private static void areaStaysInside(GameTestArena a) {
         Territory t = a.territory(List.of(a.rect(-6, -6, 6, 6)), List.of(), List.of());
         Guard guard = a.guard(a.at(30, 0), assigned(GuardRole.AREA, t));
         a.helper.startSequence()
@@ -337,7 +234,7 @@ public final class DutyGameTests {
                 .thenExecute(a::succeed);
     }
 
-    private static void movesBetweenAreas(Arena a) {
+    private static void movesBetweenAreas(GameTestArena a) {
         Territory t = a.territory(List.of(a.rect(-4, -4, 4, 4), a.rect(20, -4, 28, 4)), List.of(), List.of());
         Guard guard = a.guard(a.centre, assigned(GuardRole.AREA, t));
         a.helper.startSequence()
@@ -346,7 +243,7 @@ public final class DutyGameTests {
                 .thenExecute(a::succeed);
     }
 
-    private static void leashDropsTarget(Arena a) {
+    private static void leashDropsTarget(GameTestArena a) {
         Territory t = a.territory(List.of(), List.of(a.centre), List.of());
         Guard guard = a.guard(a.centre, assigned(GuardRole.POST, t));
         Mob husk = a.spawn(EntityTypes.HUSK, a.at(9, 0), h -> h.setNoAi(true));
@@ -369,7 +266,7 @@ public final class DutyGameTests {
                 });
     }
 
-    private static void outOfReachNotTargeted(Arena a) {
+    private static void outOfReachNotTargeted(GameTestArena a) {
         Territory t = a.territory(List.of(), List.of(a.centre), List.of());
         Guard guard = a.guard(a.centre, assigned(GuardRole.POST, t));
         Mob husk = a.spawn(EntityTypes.HUSK, a.at(14, 0), h -> h.setNoAi(true));
@@ -386,7 +283,7 @@ public final class DutyGameTests {
         });
     }
 
-    private static void basePatrolSuspends(Arena a) {
+    private static void basePatrolSuspends(GameTestArena a) {
         Guard guard = a.guard(a.centre, a.home(a.centre));
         a.helper.startSequence()
                 .thenWaitUntil(() -> a.check(running(guard, DutyGoal.class), "duty runs"))
@@ -401,7 +298,7 @@ public final class DutyGameTests {
                 .thenExecute(a::succeed);
     }
 
-    private static void goalsAddedOnce(Arena a) {
+    private static void goalsAddedOnce(GameTestArena a) {
         Guard guard = a.guard(a.centre, a.home(a.centre));
         NeoForge.EVENT_BUS.post(new EntityJoinLevelEvent(guard, a.level));
         NeoForge.EVENT_BUS.post(new EntityJoinLevelEvent(guard, a.level, true));
@@ -416,7 +313,7 @@ public final class DutyGameTests {
     }
 
     /** A solid 3x3 tower with a ladder on its west face; the top is reachable only by the ladder. Returns the top centre. */
-    private static BlockPos ladderTower(Arena a, int x, int height) {
+    private static BlockPos ladderTower(GameTestArena a, int x, int height) {
         BlockPos base = a.at(x, 0);
         for (BlockPos pos : BlockPos.betweenClosed(base.offset(-12, -1, -4), base.offset(4, height + 3, 4))) {
             a.level.setBlockAndUpdate(pos, pos.getY() < base.getY() ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState());
@@ -430,7 +327,7 @@ public final class DutyGameTests {
         return base.offset(1, height, 0);
     }
 
-    private static void ladderUp(Arena a) {
+    private static void ladderUp(GameTestArena a) {
         BlockPos top = ladderTower(a, 4, 5);
         Guard guard = a.guard(a.at(-6, 0), assigned(GuardRole.POST, a.territory(List.of(), List.of(top), List.of())));
         a.helper.startSequence()
@@ -439,7 +336,7 @@ public final class DutyGameTests {
     }
 
     /** Vanilla spear users charge, back off and charge again; the old ranking left guards jabbing after one charge. */
-    private static void spearChargesRepeatedly(Arena a) {
+    private static void spearChargesRepeatedly(GameTestArena a) {
         Guard guard = a.guard(a.centre, a.home(a.centre));
         guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SPEAR));
         guard.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
@@ -463,7 +360,7 @@ public final class DutyGameTests {
     }
 
     /** The base goal looked at the enemy's eyes, tilting the guard up at anything taller than itself. */
-    private static void spearAimsLevel(Arena a) {
+    private static void spearAimsLevel(GameTestArena a) {
         Guard guard = a.guard(a.centre, a.home(a.centre));
         guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SPEAR));
         guard.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
@@ -491,7 +388,7 @@ public final class DutyGameTests {
     }
 
     /** A flat stone floor under the centre, 25 by 25, with three blocks of air above it. */
-    private static void spearPlatform(Arena a) {
+    private static void spearPlatform(GameTestArena a) {
         for (int x = -12; x <= 12; x++) {
             for (int z = -12; z <= 12; z++) {
                 a.level.setBlockAndUpdate(a.at(x, z).below(), Blocks.STONE.defaultBlockState());
@@ -500,14 +397,14 @@ public final class DutyGameTests {
         }
     }
 
-    private static Guard spearGuard(Arena a, BlockPos pos) {
+    private static Guard spearGuard(GameTestArena a, BlockPos pos) {
         Guard guard = a.guard(pos, a.home(pos));
         guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SPEAR));
         guard.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
         return guard;
     }
 
-    private static Zombie spearDummy(Arena a, BlockPos pos) {
+    private static Zombie spearDummy(GameTestArena a, BlockPos pos) {
         return a.spawn(EntityTypes.ZOMBIE, pos, z -> {
             z.setNoAi(true);
             z.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
@@ -516,7 +413,7 @@ public final class DutyGameTests {
     }
 
     /** After a hit the guard steps back instead of running on: it is rarely inside the enemy's melee reach, and it charges again. */
-    private static void spearKeepsDistance(Arena a) {
+    private static void spearKeepsDistance(GameTestArena a) {
         spearPlatform(a);
         Guard guard = spearGuard(a, a.at(0, 0));
         Zombie zombie = spearDummy(a, a.at(7, 0));
@@ -540,7 +437,7 @@ public final class DutyGameTests {
     }
 
     /** A zombie that chases: the guard backs off at a real pace, gets back to charging distance and charges again. */
-    private static void spearBacksOffFromChaser(Arena a) {
+    private static void spearBacksOffFromChaser(GameTestArena a) {
         spearPlatform(a);
         Guard guard = spearGuard(a, a.at(0, 0));
         guard.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
@@ -583,7 +480,7 @@ public final class DutyGameTests {
     }
 
     /** With a wall behind it the guard cannot step back; it still fights (jabs) instead of freezing. */
-    private static void spearCorneredStillHits(Arena a) {
+    private static void spearCorneredStillHits(GameTestArena a) {
         spearPlatform(a);
         for (int z = -3; z <= 3; z++) {
             for (int y = 0; y < 3; y++) a.level.setBlockAndUpdate(a.at(-1, z).above(y), Blocks.STONE.defaultBlockState());
@@ -599,7 +496,7 @@ public final class DutyGameTests {
     }
 
     /** The step back never goes off a ledge. */
-    private static void spearDoesNotBackOffLedge(Arena a) {
+    private static void spearDoesNotBackOffLedge(GameTestArena a) {
         spearPlatform(a);
         for (int x = -12; x <= -2; x++) {
             for (int z = -12; z <= 12; z++) a.level.setBlockAndUpdate(a.at(x, z).below(), Blocks.AIR.defaultBlockState());
@@ -618,7 +515,7 @@ public final class DutyGameTests {
     }
 
     /** A guard without goals of its own, so nothing but the test steers the navigation. */
-    private static Guard walker(Arena a, BlockPos pos) {
+    private static Guard walker(GameTestArena a, BlockPos pos) {
         // After the spawn: joining the world adds the mod's own goals (drift, duty, food), which walked the guard away.
         Guard guard = a.spawn(GuardEntityType.GUARD.get(), pos, g -> {});
         guard.goalSelector.removeAllGoals(goal -> true);
@@ -627,7 +524,7 @@ public final class DutyGameTests {
     }
 
     /** A wall that goes up after the path was planned: the guard stops at it, hops, re-plans and walks around. */
-    private static void unstuckAroundWall(Arena a) {
+    private static void unstuckAroundWall(GameTestArena a) {
         BlockPos start = a.at(0, 0);
         BlockPos goal = a.at(12, 0);
         Guard guard = walker(a, start);
@@ -654,8 +551,9 @@ public final class DutyGameTests {
     }
 
     /** Held in place for 90 ticks, the guard hops, then detours; released, it resumes its original destination. */
-    private static void unstuckDetourResumes(Arena a) {
-        BlockPos goal = a.at(14, 0);
+    private static void unstuckDetourResumes(GameTestArena a) {
+        // The detour goes up to 6 blocks any way: from the far side the goal must still be inside the search range (20 blocks).
+        BlockPos goal = a.at(8, 0);
         Guard guard = walker(a, a.centre);
         GuardNavigation navigation = (GuardNavigation) guard.getNavigation();
         Vec3 held = guard.position();
@@ -688,7 +586,7 @@ public final class DutyGameTests {
     }
 
     /** Two guards swap sides through one door; the base goal shut the door on the second guard again and again. */
-    private static void doorSwap(Arena a) {
+    private static void doorSwap(GameTestArena a) {
         BlockPos door = a.at(0, 0);
         for (BlockPos pos : BlockPos.betweenClosed(door.offset(-8, -1, -6), door.offset(8, 4, 6))) {
             a.level.setBlockAndUpdate(pos, pos.getY() < door.getY() ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState());
@@ -710,7 +608,7 @@ public final class DutyGameTests {
     }
 
     /** A trip that keeps a path but gets nowhere is given up: the patrol moves on to its next point. */
-    private static void stuckPatrolMovesOn(Arena a) {
+    private static void stuckPatrolMovesOn(GameTestArena a) {
         BlockPos first = a.at(20, 0);
         BlockPos second = a.at(-20, 0);
         Guard guard = a.guard(a.centre, assigned(GuardRole.PATROL, a.territory(List.of(), List.of(), List.of(first, second))));
@@ -724,7 +622,7 @@ public final class DutyGameTests {
                 .thenExecute(a::succeed);
     }
 
-    private static void ladderDown(Arena a) {
+    private static void ladderDown(GameTestArena a) {
         BlockPos top = ladderTower(a, 4, 5);
         BlockPos post = a.at(-6, 0);
         Guard guard = a.guard(top, assigned(GuardRole.POST, a.territory(List.of(), List.of(post), List.of())));
@@ -746,7 +644,7 @@ public final class DutyGameTests {
      * that has a 1x1 hole at x 1; a ladder against the west wall runs from the room floor up through the hole to
      * {@code ladderTop}. The guard starts on the loft and has to climb down to a target in the room.
      */
-    private static void loftDown(Arena a, GuardRole role, int ladderTop) {
+    private static void loftDown(GameTestArena a, GuardRole role, int ladderTop) {
         BlockPos base = a.at(0, 0);
         for (BlockPos pos : BlockPos.betweenClosed(base.offset(-2, -1, -5), base.offset(8, 9, 5))) {
             a.level.setBlockAndUpdate(pos, pos.getY() < base.getY() ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState());
@@ -791,7 +689,7 @@ public final class DutyGameTests {
                 });
     }
 
-    private static String pathInfo(Arena a, Guard guard) {
+    private static String pathInfo(GameTestArena a, Guard guard) {
         Path p = guard.getNavigation().getPath();
         if (p == null) return "[-]";
         StringBuilder sb = new StringBuilder("[").append(p.getNextNodeIndex()).append(':');
@@ -799,7 +697,7 @@ public final class DutyGameTests {
         return sb.append(']').toString();
     }
 
-    private static void danglingIdsRepaired(Arena a) {
+    private static void danglingIdsRepaired(GameTestArena a) {
         Optional<UUID> commander = Optional.of(UUID.randomUUID());
         Territory t = a.territory(List.of(a.rect(-4, -4, 4, 4)), List.of(), List.of());
         Guard lostTerritory = a.guard(a.at(3, 3), GuardDuty.UNASSIGNED.withRole(GuardRole.PATROL)
@@ -817,7 +715,7 @@ public final class DutyGameTests {
         });
     }
 
-    private static void offlineLeaderHolds(Arena a) {
+    private static void offlineLeaderHolds(GameTestArena a) {
         BlockPos spot = a.at(50, 0);
         // Home lies beyond the return distance, so dismissing the guard here must move its home.
         Guard guard = a.spawn(GuardEntityType.GUARD.get(), spot, g -> {
@@ -837,7 +735,7 @@ public final class DutyGameTests {
                 });
     }
 
-    private static void presentLeaderSuspends(Arena a) {
+    private static void presentLeaderSuspends(GameTestArena a) {
         var player = a.helper.makeMockServerPlayerInLevel();
         Guard guard = a.spawn(GuardEntityType.GUARD.get(), a.centre, g -> {
             g.setData(ModAttachments.GUARD_DUTY, a.home(a.centre).withLeader(Optional.of(player.getUUID())));
@@ -855,7 +753,7 @@ public final class DutyGameTests {
                 });
     }
 
-    private static void farDismissedAssignedWaits(Arena a) {
+    private static void farDismissedAssignedWaits(GameTestArena a) {
         BlockPos spot = a.at(50, 0);
         BlockPos far = a.at(-150, 0);
         Guard guard = a.guard(spot, assigned(GuardRole.POST, a.territory(List.of(), List.of(far, a.at(50, 8)), List.of())));
@@ -874,7 +772,7 @@ public final class DutyGameTests {
     }
 
     /** What unloading and loading does: the entity data goes through NBT into a new guard. */
-    private static Guard reload(Arena a, Guard old) {
+    private static Guard reload(GameTestArena a, Guard old) {
         var access = a.level.registryAccess();
         var out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, access);
         old.saveWithoutId(out);
@@ -884,13 +782,13 @@ public final class DutyGameTests {
         return loaded;
     }
 
-    private static Guard join(Arena a, Guard guard) {
+    private static Guard join(GameTestArena a, Guard guard) {
         a.level.addFreshEntity(guard);
         a.spawned.add(guard);
         return guard;
     }
 
-    private static void farReturnSurvivesReload(Arena a) {
+    private static void farReturnSurvivesReload(GameTestArena a) {
         BlockPos spot = a.at(50, 0);
         Territory t = a.territory(List.of(), List.of(a.at(-170, 0), a.at(-170, 4)), List.of());
         GuardDuty assigned = assigned(GuardRole.POST, t);
@@ -923,7 +821,7 @@ public final class DutyGameTests {
                 });
     }
 
-    private static void deletedWhileUnloaded(Arena a) {
+    private static void deletedWhileUnloaded(GameTestArena a) {
         BlockPos spot = a.at(50, 0);
         Territory t = a.territory(List.of(), List.of(a.at(0, 0)), List.of());
         // On its way to a nearby post, with an old home far beyond the return distance.
@@ -955,7 +853,7 @@ public final class DutyGameTests {
         other.setPos(to.getX() + 0.5, to.getY(), to.getZ() + 0.5);
     }
 
-    private static void leadDrop(Arena a, int carriedTo, boolean far) {
+    private static void leadDrop(GameTestArena a, int carriedTo, boolean far) {
         int before = GarrisonConfig.MAX_RETURN_DISTANCE.get();
         GarrisonConfig.MAX_RETURN_DISTANCE.set(40);
         Territory t = a.territory(List.of(), List.of(a.centre), List.of());
@@ -985,15 +883,15 @@ public final class DutyGameTests {
                 .thenExecute(a::succeed);
     }
 
-    private static void leadDropFarSettles(Arena a) {
+    private static void leadDropFarSettles(GameTestArena a) {
         leadDrop(a, 60, true);
     }
 
-    private static void leadDropNearReturns(Arena a) {
+    private static void leadDropNearReturns(GameTestArena a) {
         leadDrop(a, 25, false);
     }
 
-    private static void boatDismountChecksDistance(Arena a) {
+    private static void boatDismountChecksDistance(GameTestArena a) {
         int before = GarrisonConfig.MAX_RETURN_DISTANCE.get();
         GarrisonConfig.MAX_RETURN_DISTANCE.set(40);
         Territory t = a.territory(List.of(), List.of(a.centre), List.of());
@@ -1024,7 +922,7 @@ public final class DutyGameTests {
                 });
     }
 
-    private static void passengerDoesNotRunDuty(Arena a) {
+    private static void passengerDoesNotRunDuty(GameTestArena a) {
         Guard guard = a.guard(a.at(10, 0), a.home(a.centre));
         Mob ride = a.spawn(EntityTypes.PIG, a.at(10, 0), p -> p.setNoAi(true));
         a.helper.startSequence()
@@ -1037,7 +935,7 @@ public final class DutyGameTests {
                 .thenExecute(a::succeed);
     }
 
-    private static void leaderOfflineHoldsThenReturns(Arena a) {
+    private static void leaderOfflineHoldsThenReturns(GameTestArena a) {
         int before = GarrisonConfig.FOLLOW_HOLD_TIMEOUT_TICKS.get();
         GarrisonConfig.FOLLOW_HOLD_TIMEOUT_TICKS.set(200);
         BlockPos spot = a.at(30, 0);
@@ -1060,7 +958,7 @@ public final class DutyGameTests {
                 });
     }
 
-    private static void deletedTerritoryUnloadedGuardGoesHome(Arena a) {
+    private static void deletedTerritoryUnloadedGuardGoesHome(GameTestArena a) {
         GlobalPos centre = GlobalPos.of(a.level.dimension(), a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.centre).center());
         GlobalPos oldHome = GlobalPos.of(a.level.dimension(), a.at(-1000, 0));
         Territory deleted = a.territory(List.of(), List.of(a.at(0, 0)), List.of());
@@ -1094,7 +992,7 @@ public final class DutyGameTests {
     }
 
     /** Counts new path objects per guard; every plan the goal makes leaves one behind for at least a tick. */
-    private static int[] countPaths(Arena a, List<Guard> guards) {
+    private static int[] countPaths(GameTestArena a, List<Guard> guards) {
         int[] paths = {0};
         Path[] last = new Path[guards.size()];
         a.helper.onEachTick(() -> {
@@ -1107,7 +1005,7 @@ public final class DutyGameTests {
         return paths;
     }
 
-    private static void fiftyIdleGuards(Arena a) {
+    private static void fiftyIdleGuards(GameTestArena a) {
         List<Guard> guards = new ArrayList<>();
         for (int i = 0; i < 50; i++) guards.add(a.guard(a.at(i % 10 * 2 - 10, i / 10 * 2 - 5), a.home(a.centre)));
         int[] paths = countPaths(a, guards);
@@ -1119,7 +1017,7 @@ public final class DutyGameTests {
     }
 
     /** Walls around the post on all sides, 4 high: the guard can come next to it but never reach it. */
-    private static void enclose(Arena a, BlockPos post) {
+    private static void enclose(GameTestArena a, BlockPos post) {
         for (BlockPos pos : BlockPos.betweenClosed(post.offset(-1, 0, -1), post.offset(1, 3, 1))) {
             if (pos.getX() != post.getX() || pos.getZ() != post.getZ()) a.level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
         }
@@ -1129,7 +1027,7 @@ public final class DutyGameTests {
      * Phase 1.2, the fail path: after {@code stuckAfterFailures} paths that lead nowhere the guard is stuck, stays where it
      * gave up and stops searching; it used to search again every 10 seconds forever.
      */
-    private static void unreachablePostBecomesStuck(Arena a) {
+    private static void unreachablePostBecomesStuck(GameTestArena a) {
         BlockPos post = a.at(12, 0);
         enclose(a, post);
         Territory t = a.territory(List.of(), List.of(post), List.of());
@@ -1165,7 +1063,7 @@ public final class DutyGameTests {
      * Phase 1.2, the give-up path: a guard that keeps a path but makes no progress gives the trip up, and that counts as
      * a failed attempt too. Its speed is held at zero, so the path stays alive and only the give-up can end the trip.
      */
-    private static void givenUpTripCounts(Arena a) {
+    private static void givenUpTripCounts(GameTestArena a) {
         int before = GarrisonConfig.STUCK_AFTER_FAILURES.get();
         GarrisonConfig.STUCK_AFTER_FAILURES.set(1);
         Guard guard = a.guard(a.centre, assigned(GuardRole.POST, a.territory(List.of(), List.of(a.at(14, 0)), List.of())));
@@ -1184,7 +1082,7 @@ public final class DutyGameTests {
      * A guard penned in far from its post counts as returning and only defends itself within 3 blocks. Once stuck it is
      * a normal guard where it stands: a husk 7 blocks away becomes its target.
      */
-    private static void stuckGuardDefendsFully(Arena a) {
+    private static void stuckGuardDefendsFully(GameTestArena a) {
         for (BlockPos pos : BlockPos.betweenClosed(a.centre.offset(-1, 0, -1), a.centre.offset(1, 0, 1))) {
             if (!pos.equals(a.centre)) a.level.setBlockAndUpdate(pos, Blocks.OAK_FENCE.defaultBlockState());
         }
@@ -1202,7 +1100,7 @@ public final class DutyGameTests {
     }
 
     /** The wall opens; at the next retry the guard reaches its post, the flag clears and the map mark goes. */
-    private static void stuckRetriesAndRecovers(Arena a) {
+    private static void stuckRetriesAndRecovers(GameTestArena a) {
         int before = GarrisonConfig.STUCK_RETRY_TICKS.get();
         // Retries every 5 s from the start: the next retry after the wall opens comes soon.
         GarrisonConfig.STUCK_RETRY_TICKS.set(100);
@@ -1230,7 +1128,7 @@ public final class DutyGameTests {
     }
 
     /** Phase 1.3: a post without a floor is marked blocked when the guard fails to reach it, and clears once fixed. */
-    private static void blockedPostMarked(Arena a) {
+    private static void blockedPostMarked(GameTestArena a) {
         // Four blocks up in the air: unreachable and not "in the zone" from the ground below.
         BlockPos post = a.at(12, 0).above(4);
         Territory t = a.territory(List.of(), List.of(post), List.of());
@@ -1250,7 +1148,7 @@ public final class DutyGameTests {
     }
 
     /** The stuck flag survives a reload; a state saved before it existed loads as not stuck. */
-    private static void stuckStateSaved(Arena a) {
+    private static void stuckStateSaved(GameTestArena a) {
         BlockPos post = a.at(12, 0);
         enclose(a, post);
         Territory t = a.territory(List.of(), List.of(post), List.of());
@@ -1281,7 +1179,7 @@ public final class DutyGameTests {
     }
 
     /** 24 guards set out together for 24 posts: all arrive in the time one guard has for one post, within the cap. */
-    private static void crowdReachesPosts(Arena a) {
+    private static void crowdReachesPosts(GameTestArena a) {
         int count = 24;
         List<BlockPos> posts = new ArrayList<>();
         for (int i = 0; i < count; i++) {
@@ -1313,7 +1211,7 @@ public final class DutyGameTests {
      * Not a pass/fail check: times 50 duty-sized path searches through a fenced maze against copying the block
      * sections such a search may read, the price of searching off the server thread. Numbers go to the log.
      */
-    private static void pathSearchCost(Arena a) {
+    private static void pathSearchCost(GameTestArena a) {
         // Fence rows with a gap at alternating ends: every search has to wind through them.
         for (int row = -10; row <= 10; row += 4) {
             int gap = (row + 10) / 4 % 2 == 0 ? 18 : -18;
@@ -1362,7 +1260,7 @@ public final class DutyGameTests {
         });
     }
 
-    private static void zoneFallbacks(Arena a) {
+    private static void zoneFallbacks(GameTestArena a) {
         GarrisonData data = new GarrisonData();
         Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, a.centre);
         Territory empty = Territory.create(UUID.randomUUID(), "Empty", s.id(), UUID.randomUUID());
@@ -1387,14 +1285,14 @@ public final class DutyGameTests {
         a.succeed();
     }
 
-    private static void occupyPoi(Arena a, BlockPos pos) {
+    private static void occupyPoi(GameTestArena a, BlockPos pos) {
         // The world changed behind the detector: its remembered "no village here" would hide it for up to noVillageCacheTicks.
         SettlementDetector.clearNoVillageCache();
         a.check(a.level.getPoiManager().take(type -> type.is(PoiTypeTags.VILLAGE), (type, p) -> p.equals(pos), pos, 1).isPresent(),
                 "point of interest at " + pos + " can be taken");
     }
 
-    private static void bellSettlement(Arena a) {
+    private static void bellSettlement(GameTestArena a) {
         BlockPos bell = a.at(30, 0);
         a.level.setBlockAndUpdate(bell, Blocks.BELL.defaultBlockState());
         a.check(SettlementDetector.findOrRegister(a.level, a.centre).isEmpty(), "a lone bell is no village");
@@ -1415,7 +1313,7 @@ public final class DutyGameTests {
     }
 
     /** M2-S4: a dissolved bell village is not registered again by guards or reputation, only by a board used there. */
-    private static void dissolvedVillageStaysGone(Arena a) {
+    private static void dissolvedVillageStaysGone(GameTestArena a) {
         BlockPos bell = a.at(30, 0);
         a.level.setBlockAndUpdate(bell, Blocks.BELL.defaultBlockState());
         occupyPoi(a, bell);
@@ -1437,7 +1335,7 @@ public final class DutyGameTests {
     }
 
     /** M1-fix1: a "no village here" answer must not turn a board placed in the village into a BOARD settlement. */
-    private static void boardIgnoresNoVillageCache(Arena a) {
+    private static void boardIgnoresNoVillageCache(GameTestArena a) {
         BlockPos bell = a.at(30, 0);
         SettlementDetector.clearNoVillageCache();
         a.level.setBlockAndUpdate(bell, Blocks.BELL.defaultBlockState());
@@ -1452,7 +1350,7 @@ public final class DutyGameTests {
         a.succeed();
     }
 
-    private static void settlementWithoutBell(Arena a) {
+    private static void settlementWithoutBell(GameTestArena a) {
         BlockPos first = a.at(10, 0);
         BlockPos second = a.at(20, 10);
         for (BlockPos pos : List.of(first, second)) {

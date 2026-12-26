@@ -150,6 +150,7 @@ public record BuildingDecorProcessor(String style, String type) implements Struc
     }
 
     private StructureTemplate.StructureBlockInfo shelf(StructureTemplate.StructureBlockInfo processed, ServerLevel server, long worldSeed) {
+        if (!BuildingDecor.hasShelfLoot(type)) return processed;
         List<ItemStack> items = new ArrayList<>();
         for (ItemStack stack : roll(server, shelfTable(style, type), processed.pos(), BuildingDecor.mix(worldSeed, processed.pos().asLong(), BuildingDecor.SALT_SHELF)))
             if (!stack.isEmpty() && items.size() < SHELF_SLOTS) items.add(stack);

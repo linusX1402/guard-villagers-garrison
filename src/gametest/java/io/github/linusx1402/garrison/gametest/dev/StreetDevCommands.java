@@ -106,7 +106,11 @@ public final class StreetDevCommands {
 
     /** The garrison pieces of one village start and the rule breaches among them. */
     record Tally(int pieces, boolean zombie, String centre, Map<String, Integer> types, List<PoolElementStructurePiece> buildings,
-            List<PoolElementStructurePiece> streets, int streetsWrong, int buildingsOutside) {
+            List<PoolElementStructurePiece> streets, int streetsWrong, int emptyStreets, int buildingsOutside) {
+        int stables() {
+            return types.getOrDefault("stable", 0);
+        }
+
         int buildingCount() {
             return buildings.size();
         }
@@ -137,11 +141,12 @@ public final class StreetDevCommands {
                 streets.add(pooled);
             }
         }
-        int streetsWrong = 0;
+        int streetsWrong = 0, emptyStreets = 0;
         for (PoolElementStructurePiece street : streets) {
             int inside = 0;
             for (PoolElementStructurePiece b : buildings) if (insideXZ(b.getBoundingBox(), street.getBoundingBox())) inside++;
             if (inside != 1) streetsWrong++;
+            if (inside == 0) emptyStreets++;
         }
         int outside = 0;
         for (PoolElementStructurePiece b : buildings) {
@@ -149,7 +154,7 @@ public final class StreetDevCommands {
             for (PoolElementStructurePiece street : streets) in |= insideXZ(b.getBoundingBox(), street.getBoundingBox());
             if (!in) outside++;
         }
-        return new Tally(start.getPieces().size(), centre.contains("zombie"), centre, types, buildings, streets, streetsWrong, outside);
+        return new Tally(start.getPieces().size(), centre.contains("zombie"), centre, types, buildings, streets, streetsWrong, emptyStreets, outside);
     }
 
     private static boolean insideXZ(BoundingBox inner, BoundingBox outer) {
@@ -166,6 +171,7 @@ public final class StreetDevCommands {
         final Map<String, int[]> byStyle = new LinkedHashMap<>();
         final int[] overall = new int[4];
         int villages, duplicates, streetsWrong, buildingsOutside, zombieVillages, zombieWithGarrison, streets;
+        int stableVillages, twoStables, emptyStreets;
         long piecesWith, piecesWithout;
         int with, without;
 
@@ -180,6 +186,9 @@ public final class StreetDevCommands {
             byStyle.get(style)[n]++;
             if (t.duplicate()) duplicates++;
             streetsWrong += t.streetsWrong();
+            emptyStreets += t.emptyStreets();
+            if (t.stables() > 0) stableVillages++;
+            if (t.stables() > 1) twoStables++;
             buildingsOutside += t.buildingsOutside();
             streets += t.streets().size();
             if (t.zombie()) {
@@ -201,6 +210,8 @@ public final class StreetDevCommands {
             for (var e : byStyle.entrySet()) LOG.info(P + "{}:   {} {}", label, e.getKey(), row(e.getValue()));
             LOG.info(P + "{}: duplicate type {}, garrison streets without exactly one building {}, buildings outside a garrison street {}",
                     label, duplicates, streetsWrong, buildingsOutside);
+            LOG.info(P + "{}: villages with a stable {}, with two or more stables {}, garrison streets without a building {}{}", label,
+                    stableVillages, twoStables, emptyStreets, twoStables > 0 || emptyStreets > 0 ? " PROBLEM" : "");
             LOG.info(P + "{}: zombie villages {} ({} with garrison pieces); garrison streets {} (avg {} per village)", label, zombieVillages,
                     zombieWithGarrison, streets, fmt(villages == 0 ? 0 : streets / (double) villages));
             LOG.info(P + "{}: avg pieces per village: with garrison {} ({} villages), without {} ({} villages)", label,
@@ -282,7 +293,7 @@ public final class StreetDevCommands {
                 (System.currentTimeMillis() - t0) / 1000, perStyleCount);
         LOG.info(P + "garrison streets refused for terrain or room so far: {}", GarrisonQuota.streetsRefused());
         LOG.info(P + "config: count weights {}, promote {}, building types {}", java.util.Arrays.toString(GarrisonQuota.countWeights()),
-                GarrisonQuota.promoteChance(), GarrisonQuota.buildingTypes());
+                GarrisonQuota.promoteChance(), GarrisonQuota.typesByStyle());
         summary.log("startsOnly");
         int v = summary.villages;
         int[] o = summary.overall;
@@ -292,6 +303,9 @@ public final class StreetDevCommands {
 
     private static void logVillage(String style, ChunkPos chunk, Tally t) {
         List<String> b = t.buildings().stream().map(StreetDevCommands::shortId).toList();
+        if (t.stables() > 1 || t.emptyStreets() > 0)
+            LOG.warn(P + "PROBLEM village {} chunk {},{}: {} stables, {} garrison streets without a building", style, chunk.x(), chunk.z(),
+                    t.stables(), t.emptyStreets());
         LOG.info(P + "village {} chunk {},{} ({}{}): {} pieces, buildings {} {}, garrison streets {}{}{}", style, chunk.x(), chunk.z(),
                 t.centre().replaceAll(".*village/", ""), t.zombie() ? ", ZOMBIE" : "", t.pieces(), t.buildingCount(), b, t.streets().size(),
                 t.duplicate() ? " DUPLICATE" : "", t.streetsWrong() > 0 || t.buildingsOutside() > 0
@@ -338,7 +352,7 @@ public final class StreetDevCommands {
         var sampler = randomState.createClimateSampler(SamplerContext.builder().build());
         int[] before = GarrisonQuota.countWeights();
         double promote = GarrisonQuota.promoteChance();
-        int types = GarrisonQuota.buildingTypes();
+        var types = GarrisonQuota.typesByStyle();
         Summary summary = new Summary();
         try {
             GarrisonQuota.configure(weights, promote, types);
@@ -409,7 +423,8 @@ public final class StreetDevCommands {
                 AABB box = AABB.of(p.getBoundingBox());
                 int guards = level.getEntitiesOfClass(Guard.class, box.inflate(1)).size();
                 int tagged = level.getEntitiesOfClass(Villager.class, box.inflate(3), v -> v.entityTags().contains(ArmouryVillagers.TAG)).size();
-                int wanted = GuardSpawns.markerCount(level.getStructureTemplateManager().getOrEmpty(
+                // the stable has one mounted guard, every other building one guard per marker
+                int wanted = type.equals("stable") ? 1 : GuardSpawns.markerCount(level.getStructureTemplateManager().getOrEmpty(
                         Identifier.parse(VillagePieces.templateId(p.getElement()))));
                 guardBuildings++;
                 if (guards == wanted) guardsOk++;

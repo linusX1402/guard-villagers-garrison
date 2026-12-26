@@ -6,8 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.function.Function;
@@ -20,6 +22,8 @@ class GarrisonQuotaTest {
     private static final String ARMOURY = "guardvillagersgarrison:village/plains/armoury";
     private static final String STREET = "guardvillagersgarrison:village/plains/streets/garrison_straight_01";
     private static final String HOUSE = "minecraft:village/plains/houses/plains_small_house_1";
+    private static final String STABLE = "guardvillagersgarrison:village/plains/stable";
+    private static final List<String> STYLES = List.of("plains", "desert", "savanna", "taiga", "snowy");
 
     private static GarrisonQuota.Placed placed(int streets, String... types) {
         return new GarrisonQuota.Placed(new HashSet<>(List.of(types)), streets);
@@ -195,6 +199,92 @@ class GarrisonQuotaTest {
                 }
             }
             assertTrue(placedTypes.size() <= Math.min(quota, types));
+        }
+    }
+
+    @Test
+    void classifiesTheStableAndTheStyle() {
+        GarrisonQuota.Classified stable = GarrisonQuota.classify(STABLE);
+        assertEquals(GarrisonQuota.Kind.BUILDING, stable.kind());
+        assertEquals("stable", stable.type());
+        assertEquals("plains", stable.style());
+        assertEquals("plains", GarrisonQuota.classify(STREET).style());
+        assertEquals("", GarrisonQuota.classify(HOUSE).style());
+    }
+
+    @Test
+    void fourTypesStillMeanAtMostThreeBuildingsAndOneStable() {
+        List<String> pool = List.of(BARRACKS, TOWER, ARMOURY, STABLE, STABLE);
+        Random random = new Random(5);
+        int withStable = 0;
+        for (int village = 0; village < 500; village++) {
+            List<String> shuffled = new ArrayList<>(pool);
+            Collections.shuffle(shuffled, random);
+            Set<String> types = new HashSet<>();
+            int stables = 0;
+            for (int round = 0; round < 6; round++) {
+                List<String> out = GarrisonQuota.filter(shuffled, ID, () -> new GarrisonQuota.Placed(types, 3), 3, random, 0.0);
+                if (out.isEmpty()) break;
+                String type = GarrisonQuota.classify(out.get(0)).type();
+                if (type.equals("stable")) stables++;
+                assertTrue(types.add(type), type + " offered twice");
+            }
+            assertEquals(3, types.size());
+            assertTrue(stables <= 1);
+            withStable += stables;
+        }
+        assertTrue(withStable > 0, "the stable is never picked");
+    }
+
+    @Test
+    void theStreetCapFollowsTheStyleOfTheStreet() {
+        String desertStreet = "guardvillagersgarrison:village/desert/streets/garrison_straight_01";
+        withTypes(Map.of("plains", 4), () -> {
+            // quota 1: at most one street
+            assertEquals(List.of(STREET, HOUSE), filter(List.of(STREET, HOUSE), placed(0), 1, 0.0, 1));
+            assertEquals(List.of(HOUSE), filter(List.of(STREET, HOUSE), placed(1), 1, 0.0, 1));
+            // four types, but the quota still stops at three streets
+            assertEquals(List.of(STREET, HOUSE), filter(List.of(STREET, HOUSE), placed(2), 3, 0.0, 1));
+            assertEquals(List.of(HOUSE), filter(List.of(STREET, HOUSE), placed(3), 3, 0.0, 1));
+            // a style without a type gets no street
+            assertEquals(List.of(HOUSE), filter(List.of(desertStreet, HOUSE), placed(0), 3, 1.0, 1));
+        });
+        withTypes(Map.of("plains", 9, "desert", -1), () -> {
+            assertEquals(4, GarrisonQuota.typesInPool("plains"));
+            assertEquals(0, GarrisonQuota.typesInPool("desert"));
+            assertEquals(0, GarrisonQuota.typesInPool("unknown"));
+        });
+    }
+
+    @Test
+    void aStableOnlyConfigLeavesOnlyPlainsWithStreets() {
+        Map<String, Integer> weights = Map.of("barracks", 0, "guard_tower", 0, "armoury", 0, "stable", 1);
+        for (String style : STYLES) assertEquals(style.equals("plains") ? 1 : 0, typesAfterReweight(style, weights), style);
+    }
+
+    @Test
+    void stableWeightZeroLeavesPlainsThreeTypes() {
+        Map<String, Integer> weights = Map.of("barracks", 2, "guard_tower", 1, "armoury", 1, "stable", 0);
+        for (String style : STYLES) assertEquals(3, typesAfterReweight(style, weights), style);
+    }
+
+    /** The pool of a style (only plains has a stable) through the same two steps the server start uses. */
+    private static int typesAfterReweight(String style, Map<String, Integer> weights) {
+        List<String> buildings = new ArrayList<>(List.of("barracks", "guard_tower", "armoury"));
+        if (style.equals("plains")) buildings.add("stable");
+        return GarrisonQuota.countTypes(buildings.stream().map(b -> "guardvillagersgarrison:village/" + style + "/" + b)
+                .filter(id -> GarrisonQuota.weightOf(id, 1, weights) > 0).toList());
+    }
+
+    private static void withTypes(Map<String, Integer> types, Runnable test) {
+        int[] counts = GarrisonQuota.countWeights();
+        double promote = GarrisonQuota.promoteChance();
+        Map<String, Integer> before = GarrisonQuota.typesByStyle();
+        try {
+            GarrisonQuota.configure(counts, promote, types);
+            test.run();
+        } finally {
+            GarrisonQuota.configure(counts, promote, before);
         }
     }
 

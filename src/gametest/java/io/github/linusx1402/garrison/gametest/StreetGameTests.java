@@ -7,6 +7,7 @@ import io.github.linusx1402.garrison.worldgen.VillagePieces;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.stream.Stream;
 import java.util.Map;
 import java.util.function.Consumer;
 import net.minecraft.core.Holder;
@@ -71,8 +72,15 @@ public final class StreetGameTests {
             StructureTemplatePool garrison = pools.getValue(Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "village/" + style + "/garrison"));
             helper.assertTrue(garrison != null, "garrison pool for " + style + " should exist");
             List<String> buildings = garrison.getTemplates().stream().map(p -> VillagePieces.templateId(p.getFirst())).toList();
-            helper.assertTrue(buildings.size() == 3, style + " garrison pool should hold 3 buildings, has " + buildings);
-            for (String type : List.of("barracks", "guard_tower", "armoury")) {
+            // the buildings that exist for this style: only plains has a stable
+            List<String> types = Stream.of("barracks", "guard_tower", "armoury", "stable")
+                    .filter(type -> helper.getLevel().getStructureTemplateManager()
+                            .get(Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "village/" + style + "/" + type)).isPresent())
+                    .toList();
+            int wanted = style.equals("plains") ? 4 : 3;
+            helper.assertTrue(types.size() == wanted, style + " should have " + wanted + " building templates, has " + types);
+            helper.assertTrue(buildings.size() == wanted, style + " garrison pool should hold " + wanted + " buildings, has " + buildings);
+            for (String type : types) {
                 helper.assertTrue(buildings.contains(GarrisonMod.MOD_ID + ":village/" + style + "/" + type),
                         style + " garrison pool should hold the " + type + ", has " + buildings);
             }

@@ -1,22 +1,24 @@
 /*
  * Imports and builds the village buildings of Guard Villagers: Garrison as vanilla structure templates.
  *
- * 15 pieces = 3 types (barracks, guard_tower, armoury) x 5 village styles (plains, desert, savanna, taiga, snowy).
+ * 16 pieces: barracks, guard_tower and armoury for each of the 5 village styles (plains, desert, savanna, taiga, snowy),
+ * and the plains stable. Only the buildings in BUILDINGS exist; the other styles have no stable.
  * Output: src/main/resources/data/guardvillagersgarrison/structure/village/<biome>/<type>.nbt
  *
  * The buildings are built by hand in the test world and saved there with a structure block. This tool turns those saves
  * into the shipped templates. It needs only a plain JDK 25 (no build, no dependencies). Run it from the repository root:
  *
- *     java tools/structures/GenStructures.java --import [DIR]  copy the 15 saves from DIR into tools/structures/hand_built/
- *                                                               (byte for byte), then build the 15 templates. DIR is the
+ *     java tools/structures/GenStructures.java --import [DIR]  copy the listed saves from DIR into tools/structures/hand_built/
+ *                                                               (byte for byte), then build the templates. DIR is the
  *                                                               folder that holds <biome>/<type>.nbt; it defaults to
  *                                                               run/saves/Garrison Test Flat/generated/guardvillagersgarrison/structure/village
  *     java tools/structures/GenStructures.java --import [DIR] --only STYLE/TYPE  the same, but copy only that one save,
  *                                                               e.g. desert/barracks
- *     java tools/structures/GenStructures.java                  build the 15 templates from tools/structures/hand_built/ only
+ *     java tools/structures/GenStructures.java                  build the templates from tools/structures/hand_built/ only
  *     java tools/structures/GenStructures.java --validate DIR   build, then check every block id and property name against
  *                                                               the vanilla blockstate jsons in DIR (assets/minecraft/blockstates
  *                                                               extracted from build/moddev/artifacts/minecraft-patched-*-merged.jar)
+ *     java tools/structures/GenStructures.java --selftest        run the cleanup and check rules on small in-memory grids
  *     java tools/structures/GenStructures.java --dump FILE.nbt  print size, palette and special blocks of a template
  *
  * Workflow to change a building: edit it in the test world (structure block, mode Load, name e.g.
@@ -38,6 +40,12 @@
  *   generation picks one that fits), at least 1 guard spawn marker (data structure
  *   blocks with metadata guardvillagersgarrison:guard_spawn; GuardSpawns turns each into one guard), no entity outside the
  *   allowlist, no container without LootTable or with Items, and every referenced loot table file exists.
+ *
+ * The stable differs: only grass_block is dropped at y=0 (coarse_dirt and smooth_stone are its floor); besides the one
+ * entrance jigsaw it has spawn jigsaws (minecraft:bottom, facing up, non-empty final_state, pool in SPAWN_POOLS; counts
+ * are printed) and no guard markers; it is at most 17 wide with at most 9 blocks each side of the entrance, and at most
+ * 13 deep counted from the layer in front of the entrance. Its loot
+ * tables come from tools/loot/GenLootTables.java; a missing one is only a warning.
  *
  * y=0 is the foundation and floor layer and sits at street level; people walk at y=1 (the snowy barracks floor is at y=2).
  * Since 26.x palette entries are {id, properties}, not the old {Name, Properties}; old keys load as air (the loader below
@@ -61,15 +69,35 @@ public class GenStructures {
     static final Path LOOT_ROOT = Path.of("src/main/resources/data/" + NS + "/loot_table");
     static final Path DEFAULT_IMPORT = Path.of("run/saves/Garrison Test Flat/generated/" + NS + "/structure/village");
 
-    static final List<String> STYLES = List.of("plains", "desert", "savanna", "taiga", "snowy");
-    static final List<String> TYPES = List.of("barracks", "guard_tower", "armoury");
+    record Building(String style, String type) {}
+
+    /** Every building that exists. --import copies only these. */
+    static final List<Building> BUILDINGS = buildings();
+    static final String STABLE = "stable";
+    static final Set<String> SPAWN_POOLS = Set.of(NS + ":village/common/horses", NS + ":village/common/mounted_guards",
+            "minecraft:village/plains/villagers", "minecraft:village/common/cats");
+    static final String SPAWN_NAME = "minecraft:bottom";
+    static final int STABLE_MAX_WIDTH = 17, STABLE_MAX_SIDE = 9, STABLE_MAX_DEPTH = 13;
+
+    static List<Building> buildings() {
+        List<Building> list = new ArrayList<>();
+        for (String style : List.of("plains", "desert", "savanna", "taiga", "snowy"))
+            for (String type : List.of("barracks", "guard_tower", "armoury")) list.add(new Building(style, type));
+        list.add(new Building("plains", STABLE));
+        return List.copyOf(list);
+    }
     /** Entities that belong to a building. Anything else in a save (guards, dropped items, ...) is dropped. */
     static final Set<String> KEEP_ENTITIES = Set.of("minecraft:armor_stand", "minecraft:item_frame",
             "minecraft:glow_item_frame", "minecraft:painting", "minecraft:cushion");
     static final Set<String> GROUND = Set.of("minecraft:dirt", "minecraft:grass_block", "minecraft:coarse_dirt",
             "minecraft:smooth_stone", "minecraft:podzol", "minecraft:sand", "minecraft:snow_block", "minecraft:red_sand");
-    /** Ground blocks a building ships at y=0 although they are in {@link #GROUND}, because its processor list changes them. */
-    static final Map<String, Set<String>> KEEP_GROUND = Map.of("desert/barracks", Set.of("minecraft:sand"));
+    /**
+     * Ground blocks a building ships at y=0 although they are in {@link #GROUND}: the sand of the desert barracks, because
+     * their processor list changes it, and everything but grass in the stable, where it is real floor.
+     */
+    static final Map<String, Set<String>> KEEP_GROUND = Map.of("desert/barracks", Set.of("minecraft:sand"),
+            "plains/stable", Set.of("minecraft:dirt", "minecraft:coarse_dirt", "minecraft:smooth_stone", "minecraft:podzol",
+                    "minecraft:sand", "minecraft:snow_block", "minecraft:red_sand"));
     /** The loot of every decorated pot, whatever the building. */
     static final String POT_TABLE = NS + ":pots/village/decorated_pot";
 
@@ -78,6 +106,10 @@ public class GenStructures {
         String only = null;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
+                case "--selftest" -> {
+                    selftest();
+                    return;
+                }
                 case "--dump" -> {
                     if (i + 1 >= args.length) usage();
                     dump(Path.of(args[i + 1]));
@@ -99,34 +131,30 @@ public class GenStructures {
         if (importDir != null) importSaves(importDir, only);
         Set<String> used = new TreeSet<>();
         StringBuilder report = new StringBuilder();
-        for (String style : STYLES)
-            for (String type : TYPES) build(style, type, used, report);
+        for (Building b : BUILDINGS) build(b.style(), b.type(), used, report);
         System.out.print(report);
         if (validateDir != null) validate(validateDir, used);
     }
 
     static void usage() {
-        System.err.println("usage: java tools/structures/GenStructures.java [--import [DIR] [--only STYLE/TYPE]] [--validate BLOCKSTATES_DIR] | --dump FILE.nbt");
+        System.err.println("usage: java tools/structures/GenStructures.java [--import [DIR] [--only STYLE/TYPE]] [--validate BLOCKSTATES_DIR] | --selftest | --dump FILE.nbt");
         System.exit(2);
     }
 
     /**
-     * Copies <style>/<type>.nbt of all 15 buildings, or just of {@code only}, from {@code dir} to
+     * Copies <style>/<type>.nbt of the listed buildings, or just of {@code only}, from {@code dir} to
      * hand_built/<style>_<type>.nbt, byte for byte.
      */
     static void importSaves(Path dir, String only) throws IOException {
         Files.createDirectories(HAND_BUILT);
-        List<String[]> buildings = new ArrayList<>();
-        for (String style : STYLES) for (String type : TYPES)
-            if (only == null || only.equals(style + "/" + type)) buildings.add(new String[]{style, type});
+        List<Building> buildings = BUILDINGS.stream().filter(b -> only == null || only.equals(b.style() + "/" + b.type())).toList();
         if (buildings.isEmpty()) throw new IOException("import: no building named " + only);
-        for (String[] b : buildings) {
-            Path from = dir.resolve(b[0]).resolve(b[1] + ".nbt");
+        for (Building b : buildings) {
+            Path from = dir.resolve(b.style()).resolve(b.type() + ".nbt");
             if (!Files.exists(from)) throw new IOException("import: missing " + from);
         }
-        for (String[] b : buildings) {
-            String style = b[0], type = b[1];
-            Path from = dir.resolve(style).resolve(type + ".nbt"), to = HAND_BUILT.resolve(style + "_" + type + ".nbt");
+        for (Building b : buildings) {
+            Path from = dir.resolve(b.style()).resolve(b.type() + ".nbt"), to = HAND_BUILT.resolve(b.style() + "_" + b.type() + ".nbt");
             boolean same = Files.exists(to) && Files.mismatch(from, to) == -1;
             Files.copy(from, to, StandardCopyOption.REPLACE_EXISTING);
             System.out.println("import " + from + " -> " + to + (same ? " (unchanged)" : ""));
@@ -147,7 +175,7 @@ public class GenStructures {
         cleanBlocks(g, KEEP_GROUND.getOrDefault(name, Set.of()), s);
         cleanEntities(g, s);
         cleanBlockEntities(g, style, type, s);
-        checks(g, name, s);
+        checks(g, type, name, s);
         g.finish();
         write(style, type, g, used, s);
         report.append(s.render(name, g));
@@ -162,6 +190,7 @@ public class GenStructures {
         final Map<String, Integer> ground = new TreeMap<>();
         final Map<String, Integer> beds = new TreeMap<>();
         final List<String> jigsaws = new ArrayList<>();
+        final Map<String, Integer> spawns = new TreeMap<>();
 
         String render(String name, Grid g) {
             StringBuilder sb = new StringBuilder();
@@ -170,6 +199,7 @@ public class GenStructures {
             sb.append("  entities kept: ").append(keptEntities.isEmpty() ? "-" : keptEntities).append('\n');
             sb.append("  blocks dropped: ").append(ground).append(" ground at y=0, ").append(structureBlocksDropped).append(" save structure blocks\n");
             sb.append("  jigsaws: ").append(jigsaws.isEmpty() ? "none" : String.join("; ", jigsaws)).append('\n');
+            if (!spawns.isEmpty()) sb.append("  spawn jigsaws: ").append(spawns).append('\n');
             for (String c : containers) sb.append("  ").append(c).append('\n');
             sb.append("  shelves ").append(shelves).append(", chiseled bookshelves ").append(bookshelves)
                     .append(", beds ").append(beds.isEmpty() ? "-" : beds).append('\n');
@@ -212,7 +242,7 @@ public class GenStructures {
     static void cleanBlockEntities(Grid g, String style, String type, Summary s) {
         int jigsawY = Integer.MAX_VALUE; // the lowest entrance
         for (int x = 0; x < g.sx; x++) for (int y = 0; y < g.sy; y++) for (int z = 0; z < g.sz; z++)
-            if (g.get(x, y, z) != null && idOf(g.get(x, y, z)).equals("minecraft:jigsaw")) jigsawY = Math.min(jigsawY, y);
+            if (isEntrance(g, x, y, z)) jigsawY = Math.min(jigsawY, y);
         if (jigsawY == Integer.MAX_VALUE) throw new IllegalStateException(style + "/" + type + ": has no entrance jigsaw");
         for (int x = 0; x < g.sx; x++) for (int y = 0; y < g.sy; y++) for (int z = 0; z < g.sz; z++) {
             String b = g.get(x, y, z);
@@ -248,7 +278,11 @@ public class GenStructures {
                     s.bookshelves++;
                 }
                 case "minecraft:jigsaw" -> {
-                    String finalState = style.equals("snowy") && !type.equals("armoury") ? "minecraft:spruce_planks" : null;
+                    if (!isEntrance(g, x, y, z)) {
+                        if (nbt != null) s.spawns.merge(String.valueOf(nbt.get("pool")), 1, Integer::sum);
+                        continue;
+                    }
+                    String finalState = style.equals("snowy") && (type.equals("barracks") || type.equals("guard_tower")) ? "minecraft:spruce_planks" : null;
                     if (nbt != null && finalState != null) nbt.put("final_state", finalState);
                     s.jigsaws.add(x + "," + y + "," + z + " " + b.substring(id.length()) + " final_state=" + (nbt == null ? "?" : nbt.get("final_state")));
                 }
@@ -264,21 +298,32 @@ public class GenStructures {
         }
     }
 
+    static boolean isEntrance(Grid g, int x, int y, int z) {
+        String b = g.get(x, y, z);
+        Map<String, Object> nbt = g.nbt.get(key(x, y, z));
+        return b != null && idOf(b).equals("minecraft:jigsaw") && nbt != null && ENTRANCE.equals(nbt.get("name"));
+    }
+
+    /** A stable's tables may be generated after its template, so a missing one is only a warning there. */
     static void requireTable(String style, String type, String table) {
-        if (!Files.exists(LOOT_ROOT.resolve(table.substring(NS.length() + 1) + ".json")))
-            throw new IllegalStateException(style + "/" + type + ": loot table " + table + " has no file under " + LOOT_ROOT
-                    + " (run tools/loot/GenLootTables.java)");
+        if (Files.exists(LOOT_ROOT.resolve(table.substring(NS.length() + 1) + ".json"))) return;
+        String message = style + "/" + type + ": loot table " + table + " has no file under " + LOOT_ROOT
+                + " (run tools/loot/GenLootTables.java)";
+        if (!type.equals(STABLE)) throw new IllegalStateException(message);
+        System.out.println("warning: " + message);
     }
 
     /**
      * The loot table of a container, by rule (the coordinates of the old saves do not matter):
      * chest and trapped chest: chests/village/&lt;style&gt;/&lt;type&gt;; barrel in a barracks: barracks_loft on the upper floor
-     * (y at least the lowest jigsaw's y + 3, the loft), else barracks; barrel in a tower or armoury: that building's barrel table.
+     * (y at least the lowest jigsaw's y + 3, the loft), else barracks; barrel in a tower or armoury: that building's barrel table;
+     * barrel in a stable: stable_loft on the upper floor, else stable.
      */
     static String lootTable(String style, String type, String block, int y, int jigsawY) {
         String path;
         if (!block.equals("minecraft:barrel")) path = "chests/village/" + style + "/" + type;
         else if (type.equals("barracks")) path = "barrels/village/" + style + "/" + (y >= jigsawY + 3 ? "barracks_loft" : "barracks");
+        else if (type.equals(STABLE)) path = "barrels/village/" + style + "/" + (y >= jigsawY + 3 ? "stable_loft" : "stable");
         else path = "barrels/village/" + style + "/" + type;
         return NS + ":" + path;
     }
@@ -286,7 +331,8 @@ public class GenStructures {
     // ------------------------------------------------------------------ checks
 
     @SuppressWarnings("unchecked")
-    static void checks(Grid g, String name, Summary s) {
+    static void checks(Grid g, String type, String name, Summary s) {
+        boolean stable = type.equals(STABLE);
         List<String> problems = new ArrayList<>();
         int jigsaws = 0, markers = 0;
         for (int x = 0; x < g.sx; x++) for (int y = 0; y < g.sy; y++) for (int z = 0; z < g.sz; z++) {
@@ -296,9 +342,18 @@ public class GenStructures {
             Map<String, Object> nbt = g.nbt.get(key(x, y, z));
             String at = id + " at " + x + "," + y + "," + z;
             if (id.equals("minecraft:jigsaw")) {
-                jigsaws++;
-                if (nbt == null || !ENTRANCE.equals(nbt.get("name")) || !ENTRANCE.equals(nbt.get("target")))
-                    problems.add("jigsaw is not an entrance (name/target " + ENTRANCE + "): " + at);
+                if (stable && nbt != null && SPAWN_NAME.equals(nbt.get("name"))) {
+                    if (!b.contains("orientation=up_")) problems.add("spawn jigsaw is not facing up: " + at);
+                    if (!SPAWN_POOLS.contains(String.valueOf(nbt.get("pool"))))
+                        problems.add("spawn jigsaw with pool " + nbt.get("pool") + ": " + at);
+                    if (!(nbt.get("final_state") instanceof String f) || f.isEmpty())
+                        problems.add("spawn jigsaw without final_state: " + at);
+                } else {
+                    jigsaws++;
+                    if (nbt == null || !ENTRANCE.equals(nbt.get("name")) || !ENTRANCE.equals(nbt.get("target")))
+                        problems.add("jigsaw is not an entrance (name/target " + ENTRANCE + "): " + at);
+                    else if (stable) checkSize(g, b, x, z, problems);
+                }
             }
             if (nbt != null && MARKER.equals(nbt.get("metadata"))) markers++;
             if (id.equals("minecraft:chest") || id.equals("minecraft:trapped_chest") || id.equals("minecraft:barrel")
@@ -308,7 +363,8 @@ public class GenStructures {
             }
         }
         if (jigsaws < 1) problems.add("has no entrance jigsaw, needs at least 1");
-        if (markers < 1) problems.add("has no guard spawn marker, needs at least 1");
+        if (stable && jigsaws > 1) problems.add("has " + jigsaws + " entrance jigsaws, a stable needs 1");
+        if (stable ? markers != 0 : markers < 1) problems.add("has " + markers + " guard spawn markers, needs " + (stable ? "0" : "at least 1"));
         for (Map<String, Object> e : g.entities) {
             String id = String.valueOf(((Map<String, Object>) e.get("nbt")).get("id"));
             if (!KEEP_ENTITIES.contains(id)) problems.add("entity outside the allowlist: " + id);
@@ -316,7 +372,87 @@ public class GenStructures {
         if (!problems.isEmpty()) throw new IllegalStateException(name + ": " + String.join("; ", problems));
     }
 
+    /** Stable size limits, seen from the entrance jigsaw at x, z. */
+    static void checkSize(Grid g, String entrance, int x, int z, List<String> problems) {
+        Matcher m = Pattern.compile("orientation=(north|south|east|west)_").matcher(entrance);
+        if (!m.find()) {
+            problems.add("entrance does not point sideways: " + entrance);
+            return;
+        }
+        String front = m.group(1);
+        boolean alongZ = front.equals("north") || front.equals("south");
+        int width = alongZ ? g.sx : g.sz, offset = alongZ ? x : z;
+        int entranceDepth = switch (front) { // entrance layer to the back
+            case "north" -> g.sz - z;
+            case "south" -> z + 1;
+            case "west" -> g.sx - x;
+            default -> x + 1;
+        };
+        if (width > STABLE_MAX_WIDTH) problems.add("too wide: " + width + ", at most " + STABLE_MAX_WIDTH);
+        int side = Math.max(offset, width - 1 - offset);
+        if (side > STABLE_MAX_SIDE) problems.add("entrance has " + side + " blocks on one side, at most " + STABLE_MAX_SIDE);
+        if (entranceDepth + 1 > STABLE_MAX_DEPTH)
+            problems.add("too deep: " + (entranceDepth + 1) + " from the layer in front of the entrance, at most " + STABLE_MAX_DEPTH);
+    }
+
     static String key(int x, int y, int z) { return x + "," + y + "," + z; }
+
+    // ------------------------------------------------------------------ self test
+
+    static void selftest() {
+        expect(testStable(12, 14, 9), null);
+        expect(put(testStable(12, 14, 9), 2, "up_north", SPAWN_NAME, "minecraft:village/plains/houses"), "with pool");
+        expect(put(testStable(12, 14, 9), 2, "north_up", SPAWN_NAME, "minecraft:village/common/cats"), "not facing up");
+        Grid noState = put(testStable(12, 14, 9), 2, "up_north", SPAWN_NAME, "minecraft:village/common/cats");
+        noState.nbt.get(key(2, 0, 2)).put("final_state", "");
+        expect(noState, "without final_state");
+        expect(testStable(12, 18, 9), "too wide");
+        expect(testStable(14, 14, 9), "too deep");
+        expect(testStable(12, 14, 10), "on one side");
+        expect(testStable(12, 14, 2), "on one side");
+        expect(put(testStable(12, 14, 9), 2, "north_up", ENTRANCE, "minecraft:empty"), "has 2 entrance jigsaws");
+        for (String type : List.of(STABLE, "barracks")) {
+            Grid g = new Grid(3, 1, 1);
+            g.set(0, 0, 0, "grass_block");
+            g.set(1, 0, 0, "coarse_dirt");
+            g.set(2, 0, 0, "smooth_stone");
+            cleanBlocks(g, KEEP_GROUND.getOrDefault("plains/" + type, Set.of()), new Summary());
+            boolean keeps = type.equals(STABLE);
+            if (g.get(0, 0, 0) != null || (g.get(1, 0, 0) != null) != keeps || (g.get(2, 0, 0) != null) != keeps)
+                throw new IllegalStateException("selftest: ground cleanup of " + type);
+        }
+        System.out.println("selftest passed");
+    }
+
+    /** A minimal stable of the given size, with the entrance facing north in the second layer and one cat jigsaw. */
+    static Grid testStable(int sz, int sx, int entranceX) {
+        Grid g = new Grid(sx, 2, sz);
+        jigsaw(g, entranceX, 1, 1, "north_up", ENTRANCE, "minecraft:empty");
+        jigsaw(g, 0, 0, 2, "up_north", SPAWN_NAME, "minecraft:village/common/cats");
+        return g;
+    }
+
+    /** Adds a second jigsaw at 2,0,2. */
+    static Grid put(Grid g, int x, String orientation, String name, String pool) {
+        jigsaw(g, x, 0, 2, orientation, name, pool);
+        return g;
+    }
+
+    static void jigsaw(Grid g, int x, int y, int z, String orientation, String name, String pool) {
+        g.set(x, y, z, "jigsaw[orientation=" + orientation + "]");
+        g.nbt.put(key(x, y, z), new LinkedHashMap<>(Map.of("name", name, "target", name, "pool", pool, "final_state", "minecraft:air")));
+    }
+
+    static void expect(Grid g, String problem) {
+        String got = null;
+        try {
+            checks(g, STABLE, "selftest", new Summary());
+        } catch (IllegalStateException e) {
+            got = e.getMessage();
+        }
+        if (problem == null ? got != null : got == null || !got.contains(problem))
+            throw new IllegalStateException("selftest: expected " + problem + ", got " + got);
+    }
 
     // ------------------------------------------------------------------ grid
 

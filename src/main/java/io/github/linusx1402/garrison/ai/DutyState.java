@@ -27,6 +27,7 @@ import net.minecraft.core.GlobalPos;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.level.storage.ValueInput;
@@ -77,10 +78,24 @@ public final class DutyState {
     /** Last tick's lead and vehicle: losing either may leave the guard far from where it belongs (Phase 1.4). */
     private boolean wasLeashed;
     private boolean wasPassenger;
+    /** Entity id of the vehicle that was the guard's own mount; it stays "own" until the guard leaves it, even after the link was cleared (horse death). */
+    private int ownMountVehicleId = -1;
+    /** Whether the horse the guard rides (its own) was on a lead last tick. */
+    private boolean wasHorseLeashed;
     /** Ticks spent holding for a leader who is offline or in another dimension (Phase 1.5). Saved. */
     private int holdTicks;
     /** The duty last written to the roster; another duty is written at once (catches writes that bypass GuardDuties). */
     private @Nullable GuardDuty rosterDuty;
+    /** The horse a Mount order sent the guard to; transient, never saved. Set by the order, cleared by {@link MountGoal}. */
+    private MountGoal.@Nullable Target mountTarget;
+
+    public MountGoal.@Nullable Target mountTarget() {
+        return mountTarget;
+    }
+
+    public void setMountTarget(MountGoal.@Nullable Target target) {
+        this.mountTarget = target;
+    }
 
     public static DutyState of(Guard guard) {
         return guard.getData(ModAttachments.DUTY_STATE);
@@ -192,6 +207,10 @@ public final class DutyState {
         GarrisonData data = GarrisonData.get(level.getServer());
         boolean first = !ticked;
         ticked = true;
+        if (due(guard, 100)) Mounts.ensureModifiers(guard);
+        // Give-ups live here, not only in the goals: a goal that is blocked or never chosen must not leave a stale wish.
+        MountGoal.expire(guard, this);
+        RemountGoal.expire(guard);
 
         GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
         // Saved before the ownership model: migrated once, before anything else (the result has the current version).
@@ -221,10 +240,18 @@ public final class DutyState {
 
         // A dropped lead or a dismount (boat, minecart, any vehicle) may have left the guard far away: check the away rule.
         boolean leashed = guard.isLeashed();
-        boolean passenger = guard.isPassenger();
-        if (wasLeashed && !leashed || wasPassenger && !passenger) checkDistance = true;
+        // Riding its own horse is not "passenger": being unseated must not trigger the away check. A boat or cart still does.
+        boolean ownMount = Mounts.ridesOwnMount(guard);
+        if (ownMount && guard.getVehicle() != null) ownMountVehicleId = guard.getVehicle().getId();
+        boolean onFormerMount = guard.getVehicle() != null && guard.getVehicle().getId() == ownMountVehicleId;
+        if (!guard.isPassenger()) ownMountVehicleId = -1;
+        boolean passenger = guard.isPassenger() && !ownMount && !onFormerMount;
+        // A player led the pair away: the lead on the guard's own horse was dropped while the guard stayed on it.
+        boolean horseLeashed = ownMount && guard.getVehicle() instanceof Mob horse && horse.isLeashed();
+        if (wasLeashed && !leashed || wasPassenger && !passenger || wasHorseLeashed && ownMount && !horseLeashed) checkDistance = true;
         wasLeashed = leashed;
         wasPassenger = passenger;
+        wasHorseLeashed = horseLeashed;
 
         Follow follow = follow(guard, duty);
         if (follow == Follow.HOLDING) {

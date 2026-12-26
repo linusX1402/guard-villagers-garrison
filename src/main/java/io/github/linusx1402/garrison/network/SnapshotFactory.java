@@ -293,7 +293,8 @@ public final class SnapshotFactory {
                         ownership(player, data, duty),
                         new GuardStatus.Follow(io.github.linusx1402.garrison.ai.FollowStates.of(guard, player)), guard.getUUID(),
                         new GuardAssignment(duty.postId(), duty.routeId(), data.guardNumber(guard.getUUID()), duty.home(),
-                                PlaceNames.of(data, PlaceNames.campFor(data::camp, duty.owner(), player.getUUID()), duty))));
+                                PlaceNames.of(data, PlaceNames.campFor(data::camp, duty.owner(), player.getUUID()), duty)),
+                        io.github.linusx1402.garrison.ai.Mounts.ridesOwnMount(guard)));
     }
 
     /** Owner (the stored one), member settlement and origin of a guard, for the viewer. Names, except the settlement id the screens use to find the settlement. */

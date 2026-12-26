@@ -485,12 +485,17 @@ final class BoardTerritoriesPage {
         boolean may = entry.mayEdit() && g.blocked() == null;
         Component why = g.blocked() != null ? g.blocked() : Component.translatable(K + "may_not_edit");
         PlaceGuards.Target target = g.target();
+        Optional<UUID> checkShape = target.kind() == PlaceGuards.Kind.AREAS ? Optional.empty() : Optional.of(target.shape());
         y = Ui.buttons(host, x, y + 2, w, List.of(new Ui.Btn(Component.translatable(K + "place.assign"), may, why, b -> {
             c.picker = target;
             c.expandedPlace = p.id();
             c.pickerScroll = host.contentScroll();
             host.rebuildFromTop();
-        }).variant(SpriteButton.Variant.GREEN)));
+        }).variant(SpriteButton.Variant.GREEN),
+                new Ui.Btn(Component.translatable("screen.guardvillagersgarrison.button.check_for_riders"), entry.mayEdit(), Component.translatable(K + "may_not_edit"), b -> {
+                    io.github.linusx1402.garrison.client.RideBlockersState.expectShowNow();
+                    c.send(new io.github.linusx1402.garrison.network.RideCheckRequestPayload(entry.territory().id(), checkShape, Optional.of(c.view.boardPos())));
+                })));
         return y;
     }
 

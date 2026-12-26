@@ -104,9 +104,31 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue WEIGHT_BARRACKS;
     public static final ModConfigSpec.IntValue WEIGHT_GUARD_TOWER;
     public static final ModConfigSpec.IntValue WEIGHT_ARMOURY;
+    public static final ModConfigSpec.IntValue WEIGHT_STABLE;
 
     // Guards placed by world generation
     public static final ModConfigSpec.IntValue VILLAGE_GUARDS;
+    public static final ModConfigSpec.BooleanValue MOUNTED_GUARDS_IN_VILLAGES;
+    public static final ModConfigSpec.IntValue MOUNTED_GUARDS_PER_VILLAGE;
+    public static final ModConfigSpec.BooleanValue STABLE_GUARD_MOUNTED;
+    public static final ModConfigSpec.IntValue MOUNTED_SPAWN_SEARCH_RADIUS;
+    public static final ModConfigSpec.IntValue MOUNT_SEARCH_RADIUS;
+    public static final ModConfigSpec.IntValue MOUNT_WALK_TIMEOUT_TICKS;
+    public static final ModConfigSpec.IntValue REMOUNT_RADIUS;
+    public static final ModConfigSpec.IntValue REMOUNT_TIMEOUT_TICKS;
+    public static final ModConfigSpec.DoubleValue MOUNTED_SPEED_BONUS;
+    public static final ModConfigSpec.IntValue MOUNTED_FOLLOW_START_DISTANCE;
+    public static final ModConfigSpec.IntValue MOUNTED_FOLLOW_STOP_DISTANCE;
+    public static final ModConfigSpec.IntValue MOUNTED_CATCH_UP_DISTANCE;
+    public static final ModConfigSpec.IntValue MOUNTED_FOLLOW_TELEPORT_DISTANCE;
+    public static final ModConfigSpec.DoubleValue MOUNTED_DETOUR_FACTOR;
+    public static final ModConfigSpec.IntValue MOUNTED_DETOUR_SLACK;
+    public static final ModConfigSpec.DoubleValue MOUNTED_AREA_MIN_SHARE;
+    public static final ModConfigSpec.IntValue MOUNTED_CHECK_MAX_DISTANCE;
+    public static final ModConfigSpec.IntValue MOUNTED_CHECK_CACHE_TICKS;
+    public static final ModConfigSpec.IntValue RIDE_BLOCKERS_HIGHLIGHT_SECONDS;
+    public static final ModConfigSpec.IntValue RECRUIT_MOUNTED_SURCHARGE;
+    public static final ModConfigSpec.DoubleValue SPAWN_ARMOUR_ENCHANT_CHANCE;
 
     /** Section being built; only used while the static initialiser runs. */
     private static String section = "";
@@ -271,7 +293,7 @@ public final class GarrisonConfig {
 
         enter(b, "villageBuildings", "Garrison buildings in new villages (plains, desert, savanna, taiga, snowy; not zombie villages).",
                 "They stand on their own garrison streets, in addition to the normal houses, and never take a house slot.",
-                "A village gets at most one barracks, one guard tower and one armoury.",
+                "A village gets at most three of them: one barracks, one guard tower, one armoury and, in plains villages, one stable.",
                 "Read when a world or server starts; only newly generated villages are affected.");
         COUNT_0 = key(b, "count0").worldRestart().comment("Chance that a village gets no garrison building, as a weight against count1 to count3 (the defaults add",
                 "up to 100, so they read as percentages). A village can only get as many buildings as it has room for,",
@@ -279,7 +301,7 @@ public final class GarrisonConfig {
                 .defineInRange("count0", 30, 0, 1000);
         COUNT_1 = key(b, "count1").worldRestart().comment("Relative chance of exactly one garrison building.").defineInRange("count1", 55, 0, 1000);
         COUNT_2 = key(b, "count2").worldRestart().comment("Relative chance of exactly two garrison buildings.").defineInRange("count2", 13, 0, 1000);
-        COUNT_3 = key(b, "count3").worldRestart().comment("Relative chance of all three garrison buildings.").defineInRange("count3", 2, 0, 1000);
+        COUNT_3 = key(b, "count3").worldRestart().comment("Relative chance of three garrison buildings.").defineInRange("count3", 2, 0, 1000);
         GARRISON_STREET_WEIGHT = key(b, "garrisonStreetWeight").worldRestart().comment("Weight of each garrison street in the village street pool of a style.",
                         "Vanilla streets weigh 3 or 4 each. 0 removes the garrison streets, and with them every garrison building.")
                 .defineInRange("garrisonStreetWeight", 4, 0, 50);
@@ -291,6 +313,8 @@ public final class GarrisonConfig {
                 "0 removes it. A garrison street is only added while its village still has a type and a count slot free.", 2);
         WEIGHT_GUARD_TOWER = weight(b, "guardTower", "Weight of the guard tower in the garrison pool. 0 removes it.", null, 1);
         WEIGHT_ARMOURY = weight(b, "armoury", "Weight of the armoury in the garrison pool. 0 removes it.", null, 1);
+        WEIGHT_STABLE = weight(b, "stable", "Weight of the stable in the garrison pool of plains villages (only plains has one). 0 removes it.",
+                "It is too big for about half of the lots, so with the default about 20% of the garrison streets there get one.", 3);
         b.pop();
 
         enter(b, "worldgenGuards", "Guards placed by world generation (only newly generated villages are affected).");
@@ -298,6 +322,53 @@ public final class GarrisonConfig {
                         "(not zombie villages). Replaces the base mod's own village guards, which it only placed in the first",
                         "village of each server run. 0 turns village guards off. Garrison buildings always add their own guards.")
                 .defineInRange("villageGuards", 6, 0, 32);
+        b.pop();
+
+        enter(b, "mounted", "Mounted guards: horse and spear guards, the Mount order, the ride check and following on horseback.");
+        MOUNTED_GUARDS_IN_VILLAGES = key(b, "mountedGuardsInVillages").comment("Villages with a horse pen holding a horse get mounted guards.")
+                .define("mountedGuardsInVillages", true);
+        MOUNTED_GUARDS_PER_VILLAGE = key(b, "mountedGuardsPerVillage").comment("Mounted guards per village (one per horse pen, up to this number).")
+                .defineInRange("mountedGuardsPerVillage", 1, 0, 16);
+        STABLE_GUARD_MOUNTED = key(b, "stableGuardMounted").comment("The guard of a village stable rides a horse. If false, a normal guard on foot stands there instead.",
+                "Independent of mountedGuardsInVillages, which is only about horse pens.")
+                .define("stableGuardMounted", true);
+        MOUNTED_SPAWN_SEARCH_RADIUS = key(b, "mountedSpawnSearchRadius").comment("Blocks searched around the pen for a spawn spot.")
+                .defineInRange("mountedSpawnSearchRadius", 8, 1, 32);
+        MOUNT_SEARCH_RADIUS = key(b, "mountSearchRadius").comment("What counts as nearby for the Mount order, in blocks.")
+                .defineInRange("mountSearchRadius", 16, 1, 64);
+        MOUNT_WALK_TIMEOUT_TICKS = key(b, "mountWalkTimeoutTicks").comment("Ticks a guard may walk to its horse before the Mount order is given up.")
+                .defineInRange("mountWalkTimeoutTicks", 400, 20, 24000);
+        REMOUNT_RADIUS = key(b, "remountRadius").comment("The horse must be this close (blocks) for the self-remount after an unseat.")
+                .defineInRange("remountRadius", 6, 1, 32);
+        REMOUNT_TIMEOUT_TICKS = key(b, "remountTimeoutTicks").comment("Ticks of the remount window after an unseat.")
+                .defineInRange("remountTimeoutTicks", 200, 1, 24000);
+        MOUNTED_SPEED_BONUS = key(b, "mountedSpeedBonus").comment("Extra horse speed on top of the base mod's compensator.")
+                .defineInRange("mountedSpeedBonus", 0.4, 0.0, 5.0);
+        MOUNTED_FOLLOW_START_DISTANCE = key(b, "mountedFollowStartDistance").comment("A mounted guard starts following at this distance (blocks).")
+                .defineInRange("mountedFollowStartDistance", 10, 1, 128);
+        MOUNTED_FOLLOW_STOP_DISTANCE = key(b, "mountedFollowStopDistance").comment("A mounted guard stops following at this distance (blocks).")
+                .defineInRange("mountedFollowStopDistance", 5, 1, 128);
+        MOUNTED_CATCH_UP_DISTANCE = key(b, "mountedCatchUpDistance").comment("Above this distance (blocks) a mounted follower catches up at higher speed.")
+                .defineInRange("mountedCatchUpDistance", 20, 1, 256);
+        MOUNTED_FOLLOW_TELEPORT_DISTANCE = key(b, "mountedFollowTeleportDistance").comment("Above this distance (blocks) the horse and its rider are teleported to the player.")
+                .defineInRange("mountedFollowTeleportDistance", 32, 1, 512);
+        MOUNTED_DETOUR_FACTOR = key(b, "mountedDetourFactor").comment("Path checker: allowed horse path length compared with the foot path.")
+                .defineInRange("mountedDetourFactor", 1.5, 1.0, 10.0);
+        MOUNTED_DETOUR_SLACK = key(b, "mountedDetourSlack").comment("Path checker: extra blocks allowed per leg.")
+                .defineInRange("mountedDetourSlack", 8, 0, 128);
+        MOUNTED_AREA_MIN_SHARE = key(b, "mountedAreaMinShare").comment("Path checker: share of an area that must be rideable (0.5 = half).")
+                .defineInRange("mountedAreaMinShare", 0.5, 0.0, 1.0);
+        MOUNTED_CHECK_MAX_DISTANCE = key(b, "mountedCheckMaxDistance").comment("Post check: largest distance (blocks) for the reachability search.")
+                .defineInRange("mountedCheckMaxDistance", 96, 8, 512);
+        MOUNTED_CHECK_CACHE_TICKS = key(b, "mountedCheckCacheTicks").comment("Path checker: how long a result is cached, in ticks.")
+                .defineInRange("mountedCheckCacheTicks", 1200, 0, 72000);
+        RIDE_BLOCKERS_HIGHLIGHT_SECONDS = key(b, "rideBlockersHighlightSeconds").comment("How long blocks that stop a horse stay highlighted, in seconds.")
+                .defineInRange("rideBlockersHighlightSeconds", 30, 1, 600);
+        RECRUIT_MOUNTED_SURCHARGE = key(b, "recruitMountedSurcharge").comment("Extra emeralds for recruiting a mounted guard.")
+                .defineInRange("recruitMountedSurcharge", 6, 0, 64);
+        SPAWN_ARMOUR_ENCHANT_CHANCE = key(b, "spawnArmourEnchantChance").comment("Chance that the horse armour of a spawned village mounted guard carries one custom horse armour enchantment (level I). At most 5%.")
+                .defineInRange("spawnArmourEnchantChance", 0.05, 0.0, 0.05);
+
         b.pop();
 
         SPEC = b.build();

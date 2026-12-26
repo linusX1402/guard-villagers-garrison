@@ -27,6 +27,8 @@ public final class TerritoryColours {
     public static final int CAMP = 0xFF3F7FD1;
     /** The camp's index in the palette, so the map paints it with {@link #CAMP}. */
     public static final int CAMP_INDEX = 1;
+    /** Blocks that keep a horse from a duty (the ride-blocker highlight). */
+    public static final int BLOCKED_FOR_RIDERS = 0xFFE03030;
     /** Dark outline drawn around swatches. */
     public static final int OUTLINE = 0xFF2A1D10;
 

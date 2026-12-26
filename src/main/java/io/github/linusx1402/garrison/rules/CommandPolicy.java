@@ -29,7 +29,9 @@ public final class CommandPolicy {
         FOLLOW(CommandKind.SIMPLE), STAY(CommandKind.SIMPLE), HOME(CommandKind.SIMPLE),
         ASSIGN(CommandKind.FULL), RENAME(CommandKind.FULL), RELEASE(CommandKind.FULL),
         /** Guard the owner's camp (area or post); personal guards only (spec Phase 4). Appended: bits follow the ordinal. */
-        CAMP(CommandKind.SIMPLE);
+        CAMP(CommandKind.SIMPLE),
+        /** Mount or dismount (mounted guards); like follow, never for a village guard. Appended: bits follow the ordinal. */
+        MOUNT(CommandKind.SIMPLE);
 
         private final CommandKind kind;
 
@@ -53,7 +55,8 @@ public final class CommandPolicy {
     }
 
     /** Bits of the simple orders (follow, stay, set home, guard the camp). */
-    public static final int SIMPLE_ORDERS = Order.FOLLOW.bit() | Order.STAY.bit() | Order.HOME.bit() | Order.CAMP.bit();
+    public static final int SIMPLE_ORDERS = Order.FOLLOW.bit() | Order.STAY.bit() | Order.HOME.bit() | Order.CAMP.bit()
+            | Order.MOUNT.bit();
     /** Bits of the full orders (assign, rename, release). */
     public static final int FULL_ORDERS = Order.ASSIGN.bit() | Order.RENAME.bit() | Order.RELEASE.bit();
 
@@ -61,7 +64,8 @@ public final class CommandPolicy {
                                    boolean trustedByOwner) {
         return switch (kind) {
             case STRAY -> false;
-            case VILLAGE -> hasRank && order != Order.FOLLOW && order != Order.RELEASE && order != Order.CAMP;
+            case VILLAGE -> hasRank && order != Order.FOLLOW && order != Order.RELEASE && order != Order.CAMP
+                    && order != Order.MOUNT;
             case PERSONAL, SETTLEMENT_OWNED -> {
                 if (owner.isEmpty()) yield false; // an owned kind always has an owner; refuse an inconsistent call
                 if (order == Order.CAMP && kind != GuardKind.PERSONAL) yield false; // a member serves its settlement, not a camp

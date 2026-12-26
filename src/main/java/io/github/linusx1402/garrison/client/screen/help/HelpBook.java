@@ -135,6 +135,7 @@ public final class HelpBook {
         y = Ui.text(host, x, y, w, Component.translatable(K + "sending.select"));
         y = Ui.text(host, x, y, w, Component.translatable(K + "sending.assign"));
         y = Ui.text(host, x, y, w, Component.translatable(K + "sending.post"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "sending.mount"));
         y = Ui.text(host, x, y, w, Component.translatable(K + "sending.home"));
         y = Ui.text(host, x, y, w, Component.translatable(K + "sending.leave"));
         y = Ui.text(host, x, y, w, Component.translatable(K + "sending.reach", c.scrollOrderRange()));

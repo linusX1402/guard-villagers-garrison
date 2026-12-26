@@ -8,6 +8,7 @@ import io.github.linusx1402.garrison.model.BlockedSpot;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.rules.Footing;
+import java.util.ArrayList;
 import java.util.Optional;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -95,7 +96,8 @@ public final class DutyGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        return guard.getTarget() == null && !guard.interacting && !guard.isPassenger()
+        return guard.getTarget() == null && !guard.interacting
+                && (!guard.isPassenger() || Mounts.ridesOwnMount(guard))
                 && DutyState.of(guard).activeZone(guard) != null;
     }
 
@@ -163,7 +165,7 @@ public final class DutyGoal extends Goal {
             case HOME -> zone.contains(here) ? stroll(zone, now) : new Trip(Kind.RETURN, zone.anchor(), null);
             case AREA -> areaTrip(zone, here, now);
             case PATROL -> new Trip(Kind.PATROL, patrolPoint(zone), null);
-            default -> atSpot(here, zone.anchor()) ? null : new Trip(Kind.SPOT, zone.anchor(), null);
+            default -> atSpot(here, zone, zone.anchor()) ? null : new Trip(Kind.SPOT, zone.anchor(), null);
         };
     }
 
@@ -192,6 +194,19 @@ public final class DutyGoal extends Goal {
     private @Nullable Trip stroll(DutyZone zone, long now) {
         RandomSource random = guard.getRandom();
         // Positions weighted negative infinity are never picked.
+        if (Mounts.ridesOwnMount(guard)) {
+            // On a horse only cells it can stand on are targets; no candidate means staying put this round.
+            List<BlockPos> candidates = new ArrayList<>();
+            for (int i = 0; i < MountedStroll.CANDIDATES; i++) {
+                Vec3 candidate = LandRandomPos.getPos(guard, STROLL_RANGE, VERTICAL_RANGE,
+                        p -> zone.contains(p) ? random.nextDouble() : Double.NEGATIVE_INFINITY);
+                if (candidate != null) candidates.add(BlockPos.containing(candidate));
+            }
+            BlockPos picked = MountedStroll.pick(guard.level(), candidates);
+            if (picked != null) return new Trip(Kind.STROLL, picked, null);
+            pauseUntil = now + pauseAfter(Kind.STROLL);
+            return null;
+        }
         Vec3 pos = LandRandomPos.getPos(guard, STROLL_RANGE, VERTICAL_RANGE,
                 p -> zone.contains(p) ? random.nextDouble() : Double.NEGATIVE_INFINITY);
         if (pos != null) return new Trip(Kind.STROLL, BlockPos.containing(pos), null);
@@ -402,18 +417,20 @@ public final class DutyGoal extends Goal {
         patrolStep = (patrolStep + 1) % zone.route().cycle().length;
     }
 
-    private static boolean arrived(Trip trip, DutyZone zone, BlockPos here) {
+    private boolean arrived(Trip trip, DutyZone zone, BlockPos here) {
         return switch (trip.kind()) {
             case STROLL -> DutyZone.horizontal(here, trip.goal()) <= POINT_REACH;
             case RETURN -> zone.contains(here);
-            case SPOT -> atSpot(here, trip.goal());
+            case SPOT -> atSpot(here, zone, trip.goal());
             case AREA -> DutyZone.distance(trip.area(), here) <= 0;
             case PATROL -> DutyZone.horizontal(here, trip.goal()) <= POINT_REACH
                     && Math.abs(here.getY() - trip.goal().getY()) <= DutyZone.HEIGHT_TOLERANCE;
         };
     }
 
-    private static boolean atSpot(BlockPos here, BlockPos spot) {
+    /** A guard on its own mount aims at the corner of a two-wide path node, so it has arrived anywhere inside the zone. */
+    private boolean atSpot(BlockPos here, DutyZone zone, BlockPos spot) {
+        if (Mounts.ridesOwnMount(guard)) return zone.contains(here);
         return here.getX() == spot.getX() && here.getZ() == spot.getZ()
                 && Math.abs(here.getY() - spot.getY()) <= DutyZone.HEIGHT_TOLERANCE;
     }

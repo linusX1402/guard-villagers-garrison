@@ -103,6 +103,16 @@ public final class OrdersRenderer {
         List<Label> labels = eval == null ? new ArrayList<>() : labels(eval.held().active(), !eval.held().drawsCamp(), at.x, at.y, at.z);
         // The selected guard's home needs no active territory.
         GuardPreview.INSTANCE.add(scenes, labels, partial, at);
+        // The ride-blocker highlight draws without the scroll in hand; with it, aiming at a blocker names its reason.
+        var blockers = io.github.linusx1402.garrison.client.RideBlockersState.drawn();
+        if (blockers != null) {
+            scenes.add(RideBlockerScenes.build(blockers));
+            if (eval != null && eval.hit() != null) {
+                var p = eval.hit().getBlockPos();
+                Component why = RideBlockerScenes.reasonAt(blockers, p);
+                if (why != null) labels.add(new Label(p.getX() + 0.5, p.getY() + 1.6, p.getZ() + 0.5, why));
+            }
+        }
         if (!scenes.isEmpty()) event.getRenderState().setRenderData(SCENE, scenes);
         if (!labels.isEmpty()) event.getRenderState().setRenderData(LABELS, labels);
     }

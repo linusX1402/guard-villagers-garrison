@@ -35,7 +35,10 @@ public final class OrdersEvents {
 
     @SubscribeEvent
     static void setup(FMLClientSetupEvent event) {
-        event.enqueueWork(() -> ClientHooks.addListener(OrdersClient.INSTANCE));
+        event.enqueueWork(() -> {
+            ClientHooks.addListener(OrdersClient.INSTANCE);
+            ClientHooks.addListener(io.github.linusx1402.garrison.client.RideBlockersState.INSTANCE);
+        });
     }
 
     @SubscribeEvent

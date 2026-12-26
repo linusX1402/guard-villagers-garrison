@@ -1,0 +1,68 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": { "type": "minecraft:uniform", "min": 2, "max": 4 },
+      "entries": [
+        { "type": "minecraft:item", "name": "minecraft:leather", "weight": 8,
+          "modifier": { "type": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 1, "max": 3 } } },
+        { "type": "minecraft:item", "name": "minecraft:string", "weight": 8,
+          "modifier": { "type": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 1, "max": 3 } } },
+        { "type": "minecraft:item", "name": "minecraft:lead", "weight": 4 },
+        { "type": "minecraft:item", "name": "minecraft:wheat", "weight": 10,
+          "modifier": { "type": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 2, "max": 6 } } },
+        { "type": "minecraft:item", "name": "minecraft:apple", "weight": 8,
+          "modifier": { "type": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 1, "max": 3 } } },
+        { "type": "minecraft:item", "name": "minecraft:carrot", "weight": 8,
+          "modifier": { "type": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 1, "max": 3 } } },
+        { "type": "minecraft:item", "name": "minecraft:iron_ingot", "weight": 5,
+          "modifier": { "type": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 1, "max": 2 } } },
+        { "type": "minecraft:item", "name": "minecraft:hay_block", "weight": 4 },
+        { "type": "minecraft:item", "name": "minecraft:emerald", "weight": 1 },
+        { "type": "minecraft:item", "name": "minecraft:golden_carrot", "weight": 1 },
+        { "type": "minecraft:item", "name": "minecraft:name_tag", "weight": 1 }
+      ]
+    },
+    {
+      "rolls": 1,
+      "condition": { "type": "minecraft:random_chance", "chance": 0.25 },
+      "entries": [
+        { "type": "minecraft:item", "name": "minecraft:saddle", "weight": 1 }
+      ]
+    },
+    {
+      "rolls": 1,
+      "condition": { "type": "minecraft:random_chance", "chance": 0.3 },
+      "entries": [
+        { "type": "minecraft:item", "name": "minecraft:leather_horse_armor", "weight": 108 },
+        { "type": "minecraft:item", "name": "minecraft:leather_horse_armor", "weight": 4,
+          "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "guardvillagersgarrison:galloping": 1 } } },
+        { "type": "minecraft:item", "name": "minecraft:leather_horse_armor", "weight": 4,
+          "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "guardvillagersgarrison:leaping": 1 } } },
+        { "type": "minecraft:item", "name": "minecraft:leather_horse_armor", "weight": 4,
+          "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "guardvillagersgarrison:war_barding": 1 } } },
+        { "type": "minecraft:item", "name": "minecraft:copper_horse_armor", "weight": 81 },
+        { "type": "minecraft:item", "name": "minecraft:copper_horse_armor", "weight": 3,
+          "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "guardvillagersgarrison:galloping": 1 } } },
+        { "type": "minecraft:item", "name": "minecraft:copper_horse_armor", "weight": 3,
+          "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "guardvillagersgarrison:leaping": 1 } } },
+        { "type": "minecraft:item", "name": "minecraft:copper_horse_armor", "weight": 3,
+          "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "guardvillagersgarrison:war_barding": 1 } } },
+        { "type": "minecraft:item", "name": "minecraft:golden_horse_armor", "weight": 54 },
+        { "type": "minecraft:item", "name": "minecraft:golden_horse_armor", "weight": 2,
+          "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "guardvillagersgarrison:galloping": 1 } } },
+        { "type": "minecraft:item", "name": "minecraft:golden_horse_armor", "weight": 2,
+          "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "guardvillagersgarrison:leaping": 1 } } },
+        { "type": "minecraft:item", "name": "minecraft:golden_horse_armor", "weight": 2,
+          "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "guardvillagersgarrison:war_barding": 1 } } },
+        { "type": "minecraft:item", "name": "minecraft:iron_horse_armor", "weight": 54 },
+        { "type": "minecraft:item", "name": "minecraft:iron_horse_armor", "weight": 2,
+          "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "guardvillagersgarrison:galloping": 1 } } },
+        { "type": "minecraft:item", "name": "minecraft:iron_horse_armor", "weight": 2,
+          "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "guardvillagersgarrison:leaping": 1 } } },
+        { "type": "minecraft:item", "name": "minecraft:iron_horse_armor", "weight": 2,
+          "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "guardvillagersgarrison:war_barding": 1 } } }
+      ]
+    }
+  ]
+}

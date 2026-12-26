@@ -18,10 +18,11 @@ import net.minecraft.network.codec.StreamCodec;
  * server checks every order again. {@code recruit}: whether this viewer sees a Recruit card, and why it is greyed out.
  * {@code move}: the Move in / Move out card at a board (board snapshots only, the viewer's own guards only).
  * {@code follow}: whether it follows this viewer, for the Follow / Unfollow toggle. {@code guard}: its entity UUID, which
- * the scroll selects it by. {@code assignment}: its post, route, fixed number and home.
+ * the scroll selects it by. {@code assignment}: its post, route, fixed number and home. {@code mounted}: it rides its own
+ * mount (picks Mount or Dismount on the card, and shows the saddle icon by the name).
  */
 public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffer recruit, MoveOffer move,
-                          Ownership ownership, Follow follow, UUID guard, GuardAssignment assignment) {
+                          Ownership ownership, Follow follow, UUID guard, GuardAssignment assignment, boolean mounted) {
     /** Stands for "not known" (old callers and tests). */
     public static final UUID NO_GUARD = new UUID(0L, 0L);
 
@@ -61,6 +62,12 @@ public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffe
     /** No UUID and no assignment. */
     public GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffer recruit, MoveOffer move, Ownership ownership, Follow follow) {
         this(stuck, kind, orders, recruit, move, ownership, follow, NO_GUARD, GuardAssignment.NONE);
+    }
+
+    /** Not mounted. */
+    public GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffer recruit, MoveOffer move, Ownership ownership, Follow follow,
+                       UUID guard, GuardAssignment assignment) {
+        this(stuck, kind, orders, recruit, move, ownership, follow, guard, assignment, false);
     }
 
     public GuardStatus {
@@ -179,5 +186,6 @@ public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffe
             Follow.STREAM_CODEC, GuardStatus::follow,
             UUIDUtil.STREAM_CODEC, GuardStatus::guard,
             GuardAssignment.STREAM_CODEC, GuardStatus::assignment,
+            ByteBufCodecs.BOOL, GuardStatus::mounted,
             GuardStatus::new);
 }

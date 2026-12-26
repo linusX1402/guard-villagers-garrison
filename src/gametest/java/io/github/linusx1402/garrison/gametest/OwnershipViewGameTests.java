@@ -4,6 +4,12 @@ import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.ai.Rosters;
 import io.github.linusx1402.garrison.model.GuardDuty;
+import io.github.linusx1402.garrison.model.MountLink;
+import io.github.linusx1402.garrison.registry.ModAttachments;
+import io.github.linusx1402.garrison.rules.CommandPolicy;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.animal.equine.Horse;
 import io.github.linusx1402.garrison.model.GuardKind;
 import io.github.linusx1402.garrison.model.Membership;
 import io.github.linusx1402.garrison.model.Settlement;
@@ -40,6 +46,7 @@ public final class OwnershipViewGameTests {
         M3aArena.register(event, "ownership_stray_has_no_owner", 100, -94_000, Z, OwnershipViewGameTests::strayNoOwner);
         M3aArena.register(event, "ownership_members_info", 100, -96_000, Z, OwnershipViewGameTests::membersInfo);
         M3aArena.register(event, "ownership_board_controllable_first", 100, -98_000, Z, OwnershipViewGameTests::controllableFirst);
+        M3aArena.register(event, "ownership_mounted_view", 100, -100_000, Z, OwnershipViewGameTests::mountedView);
     }
 
     private static Settlement settlement(M3aArena a, BlockPos centre) {
@@ -96,6 +103,29 @@ public final class OwnershipViewGameTests {
         GuardStatus.Ownership th = theirEntry.status().ownership();
         a.check(!th.ownerIsViewer() && !th.ownerName().isEmpty() && th.ownerName().equals(theirEntry.commanderName())
                 && th.settlementName().isEmpty() && th.originName().isEmpty(), "trusted player's personal guard: their name, no settlement: " + th);
+        a.finish();
+    }
+
+    /** B1-5: the snapshot says whether the guard rides its own mount, and only a personal guard gets the Mount bit. */
+    private static void mountedView(M3aArena a) {
+        Settlement s = settlement(a, a.ground(0, 0));
+        ServerPlayer viewer = a.player(a.ground(1, 1), true);
+        Guard personal = guard(a, a.ground(3, 2), GuardDuty.UNASSIGNED.withCommander(Optional.of(viewer.getUUID())));
+        Guard village = guard(a, a.ground(-3, 2), memberOf(s));
+        Horse horse = EntityTypes.HORSE.create(a.level, EntitySpawnReason.COMMAND);
+        horse.setPos(a.ground(3, 2).getX() + 0.5, a.ground(3, 2).getY(), a.ground(3, 2).getZ() + 0.5);
+        horse.setNoAi(true);
+        a.level.addFreshEntity(horse);
+        a.onRelease(horse::discard);
+        personal.setData(ModAttachments.MOUNT, MountLink.EMPTY.withHorse(Optional.of(horse.getUUID())).withWants(true));
+
+        a.check(!SnapshotFactory.orders(viewer, personal).guard().status().mounted(), "on foot: mounted=false");
+        personal.startRiding(horse, true, true);
+        GuardStatus status = SnapshotFactory.orders(viewer, personal).guard().status();
+        a.check(status.mounted(), "riding its own horse: mounted=true");
+        a.check(CommandPolicy.Order.MOUNT.in(status.orders()), "a personal guard offers the Mount order");
+        GuardStatus vil = SnapshotFactory.orders(viewer, village).guard().status();
+        a.check(!CommandPolicy.Order.MOUNT.in(vil.orders()) && !vil.mounted(), "a village guard has no Mount bit and is not mounted");
         a.finish();
     }
 

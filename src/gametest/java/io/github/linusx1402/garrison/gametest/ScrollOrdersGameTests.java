@@ -1,5 +1,11 @@
 package io.github.linusx1402.garrison.gametest;
 
+import io.github.linusx1402.garrison.ai.DutyState;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.animal.equine.Horse;
+import net.minecraft.world.item.Items;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.ai.Rosters;
@@ -57,6 +63,7 @@ public final class ScrollOrdersGameTests {
         M3aArena.register(event, "orders_home_dimension", 200, 20_000, Z, ScrollOrdersGameTests::homeDimension);
         M3aArena.register(event, "orders_camp_stale_home", 200, 22_000, Z, ScrollOrdersGameTests::campStaleHome);
         M3aArena.register(event, "orders_doubled_post", 200, 24_000, Z, ScrollOrdersGameTests::doubledPost);
+        M3aArena.register(event, "orders_mount_horse", 200, 26_000, Z, ScrollOrdersGameTests::mountHorse);
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------
@@ -362,6 +369,37 @@ public final class ScrollOrdersGameTests {
         expect(a, "ok", answer(box, () -> orders(owner, t.id(), new OrdersAction.AssignPost(ulf.getUUID(), post))), "9 blocks away");
         owner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         expect(a, "net.no_scroll", answer(box, () -> orders(owner, t.id(), new OrdersAction.AssignArea(ulf.getUUID()))), "no scroll");
+        a.finish();
+    }
+
+    /** The click on a horse needs the scroll, and both the guard and the horse in range. */
+    private static void mountHorse(M3aArena a) {
+        ServerPlayer owner = holder(a, a.ground(0, 0), false);
+        List<CustomPacketPayload> box = box(owner);
+        Guard ulf = personal(a, owner, a.ground(1, 1), "Ulf");
+        Horse horse = EntityTypes.HORSE.create(a.level, EntitySpawnReason.COMMAND);
+        BlockPos stand = a.ground(5, 1);
+        horse.setPos(stand.getX() + 0.5, stand.getY(), stand.getZ() + 0.5);
+        horse.setNoAi(true);
+        horse.setTamed(true);
+        a.level.addFreshEntity(horse);
+        a.track(horse);
+        GuardAction click = new GuardAction.MountHorse(horse.getUUID());
+
+        expect(a, "order.horse_not_saddled", answer(box, () -> guardAction(owner, ulf, click)), "no saddle");
+        horse.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(Items.SADDLE));
+        owner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        expect(a, "net.no_scroll", answer(box, () -> guardAction(owner, ulf, click)), "without a scroll");
+        owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.ORDERS_SCROLL.get()));
+        owner.setPos(ulf.getX() - 33, ulf.getY(), ulf.getZ());
+        expect(a, "net.scroll_too_far", answer(box, () -> guardAction(owner, ulf, click)), "the guard is too far");
+        owner.setPos(ulf.getX() - 30, ulf.getY(), ulf.getZ());
+        expect(a, "order.horse_too_far", answer(box, () -> guardAction(owner, ulf, click)), "the horse is too far");
+        a.check(DutyState.of(ulf).mountTarget() == null, "refusals start nothing");
+        // Farther than the 8 blocks of the guard's own screen.
+        owner.setPos(ulf.getX() - 20, ulf.getY(), ulf.getZ());
+        expect(a, "ok", answer(box, () -> guardAction(owner, ulf, click)), "20 blocks away");
+        a.check(DutyState.of(ulf).mountTarget().horse().equals(horse.getUUID()), "the guard is on its way to that horse");
         a.finish();
     }
 

@@ -164,7 +164,7 @@ class ScreenTextBudgetTest {
         List<String> bad = new ArrayList<>();
         for (var e : lang().entrySet()) {
             String key = e.getKey();
-            if (!key.matches(SCREEN + "guard\\.(card\\.(follow|unfollow|stay|home|assign|rename|release|recruit|move_in|move_out)(\\.desc)?|recruit\\.(no_reputation|no_slot|no_emeralds)|move\\.(full|no_slot|too_far))")) continue;
+            if (!key.matches(SCREEN + "guard\\.(card\\.(follow|unfollow|mount|dismount|stay|home|assign|rename|release|recruit|move_in|move_out)(\\.desc)?|recruit\\.(no_reputation|no_slot|no_emeralds)|move\\.(full|no_slot|too_far))")) continue;
             String text = e.getValue().getAsString();
             if (key.endsWith(".desc") || key.contains(".guard.recruit.") || key.contains(".guard.move.")) {
                 for (String word : text.split("\\s+")) if (width(word) > column) bad.add(key + ": " + word);

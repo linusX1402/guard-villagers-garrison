@@ -14,8 +14,11 @@ import java.util.regex.Pattern;
  * No Minecraft types, so it is unit tested directly.
  */
 public final class BuildingDecor {
-    /** Template path (in the mod namespace) of the 15 garrison buildings; streets and everything else never match. */
-    private static final Pattern BUILDING = Pattern.compile("village/(plains|desert|savanna|taiga|snowy)/(barracks|guard_tower|armoury)");
+    /**
+     * Template path (in the mod namespace) of the garrison buildings; streets and everything else never match. Not every
+     * style has a stable (only plains does), a style without one just has no such template.
+     */
+    private static final Pattern BUILDING = Pattern.compile("village/(plains|desert|savanna|taiga|snowy)/(barracks|guard_tower|armoury|stable)");
 
     /** Bed colours vanilla uses in the houses of each village style (plan §0.2). */
     public static final Map<String, List<String>> BED_PALETTE = Map.of(
@@ -32,7 +35,7 @@ public final class BuildingDecor {
 
     private BuildingDecor() {}
 
-    /** The building a template path names, if it is one of the 15 garrison buildings. */
+    /** The building a template path names, if it is one of the garrison buildings. */
     public static Optional<Building> building(String namespace, String modId, String path) {
         if (!namespace.equals(modId)) return Optional.empty();
         Matcher m = BUILDING.matcher(path);
@@ -42,6 +45,11 @@ public final class BuildingDecor {
     /** The shelf loot kind of a building: barracks (barracks_snowy in snowy villages), armoury or guard_tower. */
     public static String shelfKind(String style, String type) {
         return type.equals("barracks") && style.equals("snowy") ? "barracks_snowy" : type;
+    }
+
+    /** Whether the shelves of a building get loot; the shelves of a stable stay empty. */
+    public static boolean hasShelfLoot(String type) {
+        return !type.equals("stable");
     }
 
     /** Mixes values into one seed (SplitMix64 finaliser per step). Order matters; never returns 0. */

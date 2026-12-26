@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.client.orders;
 
 import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
 import io.github.linusx1402.garrison.client.highlight.GuardHighlight;
+import io.github.linusx1402.garrison.command.HorseChoice;
 import io.github.linusx1402.garrison.model.GuardNumber;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.network.ActionResultPayload;
@@ -14,6 +15,7 @@ import io.github.linusx1402.garrison.network.GuardFocus;
 import io.github.linusx1402.garrison.network.GuardFocusPayload;
 import io.github.linusx1402.garrison.network.OrdersAction;
 import io.github.linusx1402.garrison.network.OrdersActionPayload;
+import io.github.linusx1402.garrison.rules.CommandPolicy;
 import io.github.linusx1402.garrison.rules.Footing;
 import java.util.HashSet;
 import java.util.Optional;
@@ -27,7 +29,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySelector;
+import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
@@ -40,7 +44,7 @@ import tallestegg.guardvillagers.common.entities.Guard;
 
 /**
  * The guard mode of the orders scroll: the aimed-at guard glows and a click selects it; while one is selected a click on a
- * post, route or area sends it there, and sneak + click moves its home. The selection itself lives on the server.
+ * post, route or area sends it there, a click on a horse makes it mount that horse, and sneak + click moves its home. The selection itself lives on the server.
  */
 public final class GuardPick {
     /** The scroll selects guards from this many times the player's normal reach for entities. */
@@ -68,25 +72,36 @@ public final class GuardPick {
 
     /** The guard a click would select: under the crosshair, within {@link #SELECT_REACH}, with the scroll in the main hand. */
     public @Nullable Guard aimed() {
+        return aimedEntity() instanceof Guard guard ? guard : null;
+    }
+
+    /** The horse (or a relative of it, to say why not) a click would send the selected guard to; it glows like a guard. */
+    private @Nullable AbstractHorse aimedHorse() {
+        // Sneak + click on a horse keeps its vanilla meaning.
+        if (focus() == null || Minecraft.getInstance().player.isShiftKeyDown()) return null;
+        return aimedEntity() instanceof AbstractHorse horse ? horse : null;
+    }
+
+    private @Nullable Entity aimedEntity() {
         Minecraft mc = Minecraft.getInstance();
         OrdersClient.Held held = client.held();
         if (held == null || held.hand() != InteractionHand.MAIN_HAND || mc.player.isSpectator()) return null;
         if (mc.hitResult instanceof EntityHitResult hit) {
-            return hit.getEntity() instanceof Guard guard && guard.isAlive() && mc.player.isWithinEntityInteractionRange(guard, 0) ? guard : null;
+            return hit.getEntity().isAlive() && mc.player.isWithinEntityInteractionRange(hit.getEntity(), 0) ? hit.getEntity() : null;
         }
         // Sneak + click opens the guard's screen, which keeps the normal reach.
-        return mc.player.isShiftKeyDown() ? null : farGuard(mc.player);
+        return mc.player.isShiftKeyDown() ? null : farEntity(mc.player);
     }
 
-    /** The guard under the crosshair beyond the normal reach; a block or another entity in front hides it. */
-    private static @Nullable Guard farGuard(LocalPlayer player) {
+    /** The entity under the crosshair beyond the normal reach; a block in front hides it. */
+    private static @Nullable Entity farEntity(LocalPlayer player) {
         double reach = player.entityInteractionRange() * SELECT_REACH;
         Vec3 eye = player.getEyePosition();
         HitResult block = player.pick(reach, 1.0F, false);
         Vec3 end = block.getLocation();
         EntityHitResult hit = ProjectileUtil.getEntityHitResult(player, eye, end, player.getBoundingBox().expandTowards(end.subtract(eye)).inflate(1),
                 EntitySelector.CAN_BE_PICKED, eye.distanceToSqr(end));
-        return hit != null && hit.getEntity() instanceof Guard guard && guard.isAlive() ? guard : null;
+        return hit != null && hit.getEntity().isAlive() ? hit.getEntity() : null;
     }
 
     /** A guard is aimed at or selected: the drawing mode shows no preview. */
@@ -98,12 +113,12 @@ public final class GuardPick {
     public record Aim(OrdersClient.Held held, GuardFocus guard, @Nullable BlockHitResult hit, GuardClicks.Target target, GuardClicks.Kind kind,
                       @Nullable BlockPos homeSpot, @Nullable Component refusal) {}
 
-    /** Null when no guard is selected, or another guard is aimed at. */
+    /** Null when no guard is selected, or a guard or horse is aimed at. */
     public @Nullable Aim aim(float partial) {
         GuardFocus guard = focus();
         OrdersClient.Held held = client.held();
         Minecraft mc = Minecraft.getInstance();
-        if (guard == null || held == null || mc.level == null || aimed() != null) return null;
+        if (guard == null || held == null || mc.level == null || aimed() != null || aimedHorse() != null) return null;
         BlockHitResult hit = client.pick(partial);
         GuardClicks.Target target = GuardClicks.Target.NONE;
         if (hit != null && held.ready()) {
@@ -140,6 +155,8 @@ public final class GuardPick {
         Set<Integer> glow = new HashSet<>();
         Guard aimed = aimed();
         if (aimed != null) glow.add(aimed.getId());
+        AbstractHorse horse = aimedHorse();
+        if (horse != null) glow.add(horse.getId());
         GuardFocus focus = focus();
         if (focus != null && focus.loaded()) glow.add(focus.entityId());
         glowing.removeIf(id -> {
@@ -165,6 +182,12 @@ public final class GuardPick {
         if (aimed != null) {
             boolean selected = aimed.getUUID().equals(selection.guard());
             return line(name(aimed), Component.translatable(LANG + (selected ? "selected" : "select")));
+        }
+        AbstractHorse horse = aimedHorse();
+        if (horse != null) {
+            Component name = Component.literal(name(focus()));
+            Component refusal = horseRefusal(focus(), horse);
+            return refusal != null ? line(name, refusal).withStyle(ChatFormatting.RED) : line(name, Component.translatable(LANG + "mount"));
         }
         Aim aim = aim(1.0F);
         if (aim == null) return null;
@@ -226,6 +249,36 @@ public final class GuardPick {
         if (guard == null) return false;
         useHeld = true;
         onGuardClicked(guard);
+        return true;
+    }
+
+    /** Why the guard cannot mount the horse, as far as the client knows; the server also checks its owner and other guards. */
+    private static @Nullable Component horseRefusal(GuardFocus guard, AbstractHorse horse) {
+        if (!guard.loaded()) return Component.translatable(LANG + "not_loaded");
+        if (!CommandPolicy.Order.MOUNT.in(guard.orders())) return Component.translatable(LANG + "no_mount");
+        Minecraft mc = Minecraft.getInstance();
+        Guard live = mc.level.getEntity(guard.entityId()) instanceof Guard g ? g : null;
+        if (live != null && live.getVehicle() == horse) return Component.translatable("message.guardvillagersgarrison.order.horse_already_ridden");
+        HorseChoice.Exclusion exclusion = HorseChoice.visibleExclusion(live, horse, mc.player);
+        return exclusion == null ? null : Component.translatable("message.guardvillagersgarrison.order." + exclusion.refusal());
+    }
+
+    /** A click on a horse while a guard is selected, instead of opening or riding the horse; false when there is none. */
+    boolean onHorse() {
+        AbstractHorse horse = aimedHorse();
+        if (horse == null) return false;
+        GuardFocus guard = focus();
+        useHeld = true;
+        Component refusal = horseRefusal(guard, horse);
+        if (refusal != null) {
+            client.flash(refusal.copy().withStyle(ChatFormatting.RED));
+            return true;
+        }
+        client.sent(false, result -> {
+            if (guard.guard().equals(selection.guard())) leave();
+            client.flash(Component.translatable(LANG + "mounting", name(guard)).withStyle(ChatFormatting.GREEN));
+        });
+        send(new GuardActionPayload(guard.entityId(), Optional.empty(), new GuardAction.MountHorse(horse.getUUID())));
         return true;
     }
 

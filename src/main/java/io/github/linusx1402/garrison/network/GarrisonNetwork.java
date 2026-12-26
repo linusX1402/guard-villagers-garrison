@@ -26,7 +26,7 @@ public final class GarrisonNetwork {
 
     @SubscribeEvent
     static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("5");
+        PayloadRegistrar registrar = event.registrar("6");
         registrar.playToServer(BoardActionPayload.TYPE, BoardActionPayload.STREAM_CODEC,
                 (payload, ctx) -> ServerHandlers.onBoardAction(ctx.player(), payload));
         registrar.playToServer(GuardActionPayload.TYPE, GuardActionPayload.STREAM_CODEC,
@@ -59,6 +59,10 @@ public final class GarrisonNetwork {
                 (payload, ctx) -> ClientHooks.guardNumbers(payload));
         registrar.playToClient(FollowersPayload.TYPE, FollowersPayload.STREAM_CODEC,
                 (payload, ctx) -> ClientHooks.followers(payload));
+        registrar.playToServer(RideCheckRequestPayload.TYPE, RideCheckRequestPayload.STREAM_CODEC,
+                (payload, ctx) -> ServerHandlers.onRideCheckRequest(ctx.player(), payload));
+        registrar.playToClient(RideBlockersPayload.TYPE, RideBlockersPayload.STREAM_CODEC,
+                (payload, ctx) -> ClientHooks.rideBlockers(payload));
         registrar.playToClient(ActionResultPayload.TYPE, ActionResultPayload.STREAM_CODEC,
                 (payload, ctx) -> ClientHooks.actionResult(payload));
     }

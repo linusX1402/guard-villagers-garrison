@@ -29,6 +29,9 @@ public interface ClientListener {
     /** Other guards follow the viewer now. */
     default void onFollowers(FollowersPayload followers) {}
 
+    /** The cells that keep a horse from a duty (an empty list clears the highlight of that shape). */
+    default void onRideBlockers(RideBlockersPayload payload) {}
+
     /** The outcome of the last action; show {@code result.message()} when {@code !result.success()}. */
     default void onActionResult(ActionResultPayload result) {}
 }
