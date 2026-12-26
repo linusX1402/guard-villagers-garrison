@@ -2566,7 +2566,7 @@ public final class UiShotDriver {
             data.setCustomName(home.id(), LONG_SETTLEMENT);
             var far = data.registerSettlement(kind, sp.level().dimension(), new BlockPos(base.getX() + 600, base.getY(), base.getZ() + 600));
             data.setCustomName(far.id(), "Eichenhain");
-            var watch = io.github.linusx1402.garrison.model.Territory.create(UUID.randomUUID(), "Northern Watch", home.id(), sp.getUUID())
+            var watch = io.github.linusx1402.garrison.model.Territory.create(UUID.randomUUID(), "Northern Watch", home.id())
                     .withAreas(List.of(new AreaEntry(UUID.randomUUID(), RectArea.of(base.getX() - 8, base.getY() - 2, base.getZ() - 8, base.getX() + 8, base.getY() + 8, base.getZ() + 8))))
                     .withPosts(List.of(new Post(UUID.randomUUID(), base.offset(0, 0, 6), "North Gate")));
             data.putTerritory(watch);
@@ -2875,7 +2875,7 @@ public final class UiShotDriver {
             data.setCustomName(far.id(), "Eichenhain");
             Post good = new Post(UUID.randomUUID(), base.offset(0, 0, 6), "North Gate");
             Post floating = new Post(UUID.randomUUID(), base.offset(7, 9, 6), "Watch Tower");
-            var watch = io.github.linusx1402.garrison.model.Territory.create(UUID.randomUUID(), "Northern Watch", home.id(), sp.getUUID())
+            var watch = io.github.linusx1402.garrison.model.Territory.create(UUID.randomUUID(), "Northern Watch", home.id())
                     .withAreas(List.of(
                             new AreaEntry(UUID.randomUUID(), RectArea.of(base.getX() - 8, base.getY() - 2, base.getZ() - 8, base.getX() + 8, base.getY() + 8, base.getZ() + 8), "Gate Yard"),
                             new AreaEntry(UUID.randomUUID(), RectArea.of(base.getX() + 12, base.getY() - 2, base.getZ() + 4, base.getX() + 20, base.getY() + 8, base.getZ() + 14), "Back Field")))
@@ -2883,11 +2883,11 @@ public final class UiShotDriver {
                     .withRoutes(TestRoutes.of(List.of(base.offset(-6, 0, -6), base.offset(6, 0, -6), base.offset(6, 0, 6))));
             data.putTerritory(watch);
             data.markBlocked(watch.id(), new io.github.linusx1402.garrison.model.BlockedSpot(floating.id(), io.github.linusx1402.garrison.model.BlockedSpot.POST, floating.pos(), "no_floor"));
-            var mill = io.github.linusx1402.garrison.model.Territory.create(UUID.randomUUID(), "Mill Quarter", home.id(), sp.getUUID())
+            var mill = io.github.linusx1402.garrison.model.Territory.create(UUID.randomUUID(), "Mill Quarter", home.id())
                     .withAreas(List.of(new AreaEntry(UUID.randomUUID(), RectArea.of(base.getX() - 20, base.getY() - 2, base.getZ() + 20, base.getX() - 10, base.getY() + 8, base.getZ() + 30))))
                     .withPosts(List.of(new Post(UUID.randomUUID(), base.offset(-15, 0, 24), "Mill Door")));
             data.putTerritory(mill);
-            data.putTerritory(io.github.linusx1402.garrison.model.Territory.create(UUID.randomUUID(), "Empty Camp", home.id(), sp.getUUID()));
+            data.putTerritory(io.github.linusx1402.garrison.model.Territory.create(UUID.randomUUID(), "Empty Camp", home.id()));
             LOG.info(P + "settlement {} ({}), far {} ({})", home.id(), data.name(home.id()), far.id(), data.name(far.id()));
         }));
         add("settle settlements", 20, () -> {});

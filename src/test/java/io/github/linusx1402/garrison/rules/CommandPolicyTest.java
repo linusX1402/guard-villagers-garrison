@@ -127,14 +127,6 @@ class CommandPolicyTest {
         assertFalse(CommandPolicy.mayOrder(Order.RELEASE, GuardKind.PERSONAL, ME, false, Optional.of(OTHER), true));
     }
 
-    @Test void territoryEditing() {
-        assertTrue(CommandPolicy.mayEditTerritory(ME, true, ME, false));
-        assertTrue(CommandPolicy.mayEditTerritory(ME, true, OTHER, true));
-        assertFalse(CommandPolicy.mayEditTerritory(ME, true, OTHER, false));
-        assertFalse(CommandPolicy.mayEditTerritory(ME, false, ME, true));
-        assertFalse(CommandPolicy.mayEditTerritory(ME, false, OTHER, true));
-    }
-
     @Test void rankEarning() {
         assertTrue(CommandPolicy.mayEarnRank(100, 100, true, 0, 25));
         assertTrue(CommandPolicy.mayEarnRank(100, 100, false, 25, 25));

@@ -34,7 +34,7 @@ class ShapeReachTest {
         UUID area = UUID.randomUUID();
         // Centre of the rectangle 90 from the settlement centre, far corner hypot(125, 20) > 120.
         RectArea r = RectArea.of(-300 + 55, 60, 700 - 20, -300 + 125, 70, 700 + 20);
-        Territory t = Territory.create(UUID.randomUUID(), "t", UUID.randomUUID(), UUID.randomUUID())
+        Territory t = Territory.create(UUID.randomUUID(), "t", UUID.randomUUID())
                 .withAreas(List.of(new AreaEntry(area, r)));
         assertEquals(List.of(area), ShapeReach.beyond(t, CENTRE, 120));
         assertEquals(List.of(), ShapeReach.beyond(t, CENTRE, 130));
@@ -46,7 +46,7 @@ class ShapeReachTest {
         UUID far = UUID.randomUUID();
         UUID route = UUID.randomUUID();
         UUID fine = UUID.randomUUID();
-        Territory t = Territory.create(UUID.randomUUID(), "t", UUID.randomUUID(), UUID.randomUUID())
+        Territory t = Territory.create(UUID.randomUUID(), "t", UUID.randomUUID())
                 .withPosts(List.of(new Post(near, CENTRE.offset(128, 200, 0), ""), new Post(far, CENTRE.offset(129, 0, 0), "")))
                 .withRoutes(List.of(new PatrolRoute(route, "a", List.of(CENTRE.offset(10, 0, 0), CENTRE.offset(0, 0, -140))),
                         new PatrolRoute(fine, "b", List.of(CENTRE.offset(10, 0, 0), CENTRE.offset(60, 0, 0)))));

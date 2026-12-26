@@ -49,7 +49,7 @@ public final class MigrationGameTests {
     private static World world(M3aArena a) {
         Settlement village = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), a.ground(0, 0), 1);
         Settlement board = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.ground(40, 0), 1);
-        Territory t = Territory.create(UUID.randomUUID(), "Gate", board.id(), UUID.randomUUID());
+        Territory t = Territory.create(UUID.randomUUID(), "Gate", board.id());
         a.data().putTerritory(t);
         a.onRelease(() -> {
             a.data().removeSettlement(village.id());

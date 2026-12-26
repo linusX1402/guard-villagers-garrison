@@ -177,7 +177,7 @@ public final class BoardPromptGameTests {
     /** Placed 150 blocks out: prompt, refusals, join, then break and place again. */
     private static void joinAndBreak(Arena a) {
         Settlement home = a.home();
-        Territory gate = Territory.create(UUID.randomUUID(), "Gate", home.id(), UUID.randomUUID());
+        Territory gate = Territory.create(UUID.randomUUID(), "Gate", home.id());
         a.data().putTerritory(gate);
         String name = a.data().name(home.id());
         int settlements = a.data().settlements().size();

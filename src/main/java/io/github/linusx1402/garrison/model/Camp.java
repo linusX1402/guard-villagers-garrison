@@ -123,6 +123,6 @@ public record Camp(UUID id, GlobalPos centre, Area area, List<Post> posts, List<
      * the camp id too: it names no settlement. Never saved or registered.
      */
     public Territory view(UUID owner) {
-        return new Territory(id, VIEW_NAME, id, owner, List.of(new AreaEntry(areaId(), area)), posts, shownRoutes());
+        return new Territory(id, VIEW_NAME, id, List.of(new AreaEntry(areaId(), area)), posts, shownRoutes());
     }
 }

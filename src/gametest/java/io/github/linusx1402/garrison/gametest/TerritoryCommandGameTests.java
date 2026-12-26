@@ -96,7 +96,7 @@ public final class TerritoryCommandGameTests {
     }
 
     private static Territory territory(GameTestHelper helper, Settlement settlement, String name, UUID owner) {
-        Territory t = Territory.create(UUID.randomUUID(), name, settlement.id(), owner);
+        Territory t = Territory.create(UUID.randomUUID(), name, settlement.id());
         data(helper).putTerritory(t);
         return t;
     }

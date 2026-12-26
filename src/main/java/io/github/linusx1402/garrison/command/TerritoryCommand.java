@@ -243,7 +243,8 @@ public final class TerritoryCommand {
     }
 
     private static Component owner(MinecraftServer server, GarrisonData data, Territory territory) {
-        String name = SnapshotFactory.nameOf(server, data, territory.ownerId());
+        if (data.access(territory.settlementId()).owner().isEmpty()) return Component.translatable(KEY + "no_owner");
+        String name = SnapshotFactory.ownerNameOf(server, data, territory.settlementId());
         return name.isEmpty() ? Component.translatable(KEY + "unknown_owner") : Component.literal(name);
     }
 }

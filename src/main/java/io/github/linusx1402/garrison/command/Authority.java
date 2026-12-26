@@ -9,6 +9,7 @@ import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.rules.CommandKind;
 import io.github.linusx1402.garrison.rules.CommandPolicy;
 import io.github.linusx1402.garrison.rules.CommandPolicy.Order;
+import io.github.linusx1402.garrison.rules.SettlementRule;
 import io.github.linusx1402.garrison.settlement.Memberships;
 import java.util.Optional;
 import java.util.UUID;
@@ -68,15 +69,19 @@ public final class Authority {
         return (allowed(player, guard) & (kind == CommandKind.SIMPLE ? CommandPolicy.SIMPLE_ORDERS : CommandPolicy.FULL_ORDERS)) != 0;
     }
 
-    public static boolean mayEditTerritory(ServerPlayer player, Territory territory) {
+    /** The one settlement rule for a live player: owner or whitelisted in an owned settlement, the rank in an unowned one. */
+    public static boolean manages(ServerPlayer player, UUID settlementId) {
         if (!isActing(player)) return false;
         GarrisonData data = GarrisonData.get(player.level().getServer());
-        boolean trusted = data.standing(territory.ownerId()).trusts(player.getUUID());
-        return CommandPolicy.mayEditTerritory(player.getUUID(), data.standing(player.getUUID()).commander(),
-                territory.ownerId(), trusted);
+        return SettlementRule.manages(data.access(settlementId), player.getUUID(), data.standing(player.getUUID()).commander());
     }
 
-    /** Creating a territory and editing one's own trust list: a live player with the rank. */
+    /** Editing a territory (shapes, name, delete) follows {@link #manages}. */
+    public static boolean mayEditTerritory(ServerPlayer player, Territory territory) {
+        return manages(player, territory.settlementId());
+    }
+
+    /** Editing one's own trust list: a live player with the rank. */
     public static boolean mayCreateTerritory(ServerPlayer player) {
         return isActing(player) && hasRank(player.level().getServer(), player.getUUID());
     }

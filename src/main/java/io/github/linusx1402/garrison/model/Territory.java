@@ -13,7 +13,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 
 /** A named set of areas, posts and patrol routes inside one settlement (and so one dimension). */
-public record Territory(UUID id, String name, UUID settlementId, UUID ownerId,
+public record Territory(UUID id, String name, UUID settlementId,
                         List<AreaEntry> areas, List<Post> posts, List<PatrolRoute> routes) {
     /** Saves from before named routes stored one plain {@code patrol} list; it loads as a route with this name. */
     public static final String LEGACY_ROUTE_NAME = "Route 1";
@@ -22,7 +22,7 @@ public record Territory(UUID id, String name, UUID settlementId, UUID ownerId,
             UUIDUtil.CODEC.fieldOf("id").forGetter(Territory::id),
             Codec.STRING.fieldOf("name").forGetter(Territory::name),
             UUIDUtil.CODEC.fieldOf("settlement_id").forGetter(Territory::settlementId),
-            UUIDUtil.CODEC.fieldOf("owner_id").forGetter(Territory::ownerId),
+            // Saves from before settlement ownership also hold "owner_id"; it is ignored (owners live in SettlementAccess).
             AreaEntry.CODEC.listOf().optionalFieldOf("areas", List.of()).forGetter(Territory::areas),
             Post.CODEC.listOf().optionalFieldOf("posts", List.of()).forGetter(Territory::posts),
             PatrolRoute.CODEC.listOf().optionalFieldOf("routes", List.of()).forGetter(Territory::routes),
@@ -34,7 +34,6 @@ public record Territory(UUID id, String name, UUID settlementId, UUID ownerId,
             UUIDUtil.STREAM_CODEC, Territory::id,
             ByteBufCodecs.stringUtf8(Limits.NAME_LENGTH), Territory::name,
             UUIDUtil.STREAM_CODEC, Territory::settlementId,
-            UUIDUtil.STREAM_CODEC, Territory::ownerId,
             AreaEntry.STREAM_CODEC.apply(ByteBufCodecs.list(Limits.AREAS_PER_TERRITORY)), Territory::areas,
             Post.STREAM_CODEC.apply(ByteBufCodecs.list(Limits.POSTS_PER_TERRITORY)), Territory::posts,
             PatrolRoute.STREAM_CODEC.apply(ByteBufCodecs.list(Limits.ROUTES_PER_TERRITORY)), Territory::routes,
@@ -67,14 +66,14 @@ public record Territory(UUID id, String name, UUID settlementId, UUID ownerId,
         return List.copyOf(named);
     }
 
-    private static Territory migrate(UUID id, String name, UUID settlementId, UUID ownerId, List<AreaEntry> areas,
+    private static Territory migrate(UUID id, String name, UUID settlementId, List<AreaEntry> areas,
                                      List<Post> posts, List<PatrolRoute> routes, List<BlockPos> legacy) {
         if (routes.isEmpty() && !legacy.isEmpty()) {
             // Derived from the territory id, so loading the same save twice gives the same route id.
             UUID routeId = UUID.nameUUIDFromBytes((id + "/route1").getBytes(StandardCharsets.UTF_8));
             routes = List.of(new PatrolRoute(routeId, LEGACY_ROUTE_NAME, legacy));
         }
-        return new Territory(id, name, settlementId, ownerId, areas, posts, routes);
+        return new Territory(id, name, settlementId, areas, posts, routes);
     }
 
     /** Default names of new areas, posts and routes: "Area n", "Post n", "Route n". Stored as data, not translated. */
@@ -113,8 +112,8 @@ public record Territory(UUID id, String name, UUID settlementId, UUID ownerId,
     }
 
 
-    public static Territory create(UUID id, String name, UUID settlementId, UUID ownerId) {
-        return new Territory(id, name, settlementId, ownerId, List.of(), List.of(), List.of());
+    public static Territory create(UUID id, String name, UUID settlementId) {
+        return new Territory(id, name, settlementId, List.of(), List.of(), List.of());
     }
 
     /** True when any area contains the point. */
@@ -151,18 +150,18 @@ public record Territory(UUID id, String name, UUID settlementId, UUID ownerId,
     }
 
     public Territory withName(String name) {
-        return new Territory(id, name, settlementId, ownerId, areas, posts, routes);
+        return new Territory(id, name, settlementId, areas, posts, routes);
     }
 
     public Territory withAreas(List<AreaEntry> areas) {
-        return new Territory(id, name, settlementId, ownerId, areas, posts, routes);
+        return new Territory(id, name, settlementId, areas, posts, routes);
     }
 
     public Territory withPosts(List<Post> posts) {
-        return new Territory(id, name, settlementId, ownerId, areas, posts, routes);
+        return new Territory(id, name, settlementId, areas, posts, routes);
     }
 
     public Territory withRoutes(List<PatrolRoute> routes) {
-        return new Territory(id, name, settlementId, ownerId, areas, posts, routes);
+        return new Territory(id, name, settlementId, areas, posts, routes);
     }
 }

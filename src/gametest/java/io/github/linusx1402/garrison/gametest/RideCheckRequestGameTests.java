@@ -94,7 +94,7 @@ public final class RideCheckRequestGameTests {
     private static Territory territory(GameTestHelper helper, ServerPlayer owner, List<AreaEntry> areas, List<PatrolRoute> routes) {
         Settlement s = data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(),
                 helper.absolutePos(new BlockPos(0, 1, 0)), 1);
-        Territory t = new Territory(UUID.randomUUID(), "T", s.id(), owner.getUUID(), areas, List.of(), routes);
+        Territory t = new Territory(UUID.randomUUID(), "T", s.id(), areas, List.of(), routes);
         data(helper).putTerritory(t);
         return t;
     }

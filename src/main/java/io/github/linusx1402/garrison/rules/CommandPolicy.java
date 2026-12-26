@@ -88,11 +88,6 @@ public final class CommandPolicy {
         return bits;
     }
 
-    /** Territories: rank, and creator or trusted by the creator. */
-    public static boolean mayEditTerritory(UUID player, boolean hasRank, UUID ownerId, boolean trustedByOwner) {
-        return hasRank && (player.equals(ownerId) || trustedByOwner);
-    }
-
     public static boolean mayEarnRank(double reputation, double threshold, boolean raidWon, int kills, int requiredKills) {
         return reputation >= threshold && (raidWon || kills >= requiredKills);
     }

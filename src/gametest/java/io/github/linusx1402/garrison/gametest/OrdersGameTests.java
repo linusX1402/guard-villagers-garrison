@@ -268,7 +268,7 @@ public final class OrdersGameTests {
         Settlement settlement = data.registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(),
                 helper.absolutePos(new BlockPos(0, 1, 0)), 1);
         UUID post = UUID.randomUUID();
-        Territory territory = new Territory(UUID.randomUUID(), "T", settlement.id(), owner.getUUID(),
+        Territory territory = new Territory(UUID.randomUUID(), "T", settlement.id(),
                 List.of(area()), List.of(new Post(post, BlockPos.ZERO)), List.of());
         data.putTerritory(territory);
 
@@ -299,7 +299,7 @@ public final class OrdersGameTests {
         // Own territory, but a guard whose commander does not trust them.
         ServerPlayer third = player(helper, true);
         Guard ownersGuard = guard(helper, commandedBy(owner));
-        Territory thirds = Territory.create(UUID.randomUUID(), "3", settlement.id(), third.getUUID());
+        Territory thirds = Territory.create(UUID.randomUUID(), "3", settlement.id());
         data.putTerritory(thirds);
         expectDenied(helper, GuardOrders.assign(third, ownersGuard, thirds.id(), GuardRole.AREA, Optional.empty()), "guard of an untrusting commander");
         helper.succeed();
@@ -330,7 +330,7 @@ public final class OrdersGameTests {
         GuardDuty owned = commandedBy(owner).withMembership(io.github.linusx1402.garrison.model.Membership.NONE.joined(settlement.id(), 1L));
         Guard guard = guard(helper, owned);
 
-        Territory empty = Territory.create(UUID.randomUUID(), "Empty", settlement.id(), owner.getUUID());
+        Territory empty = Territory.create(UUID.randomUUID(), "Empty", settlement.id());
         data.putTerritory(empty);
         expect(helper, refusedWith(GuardOrders.assign(owner, guard, empty.id(), GuardRole.AREA, Optional.empty()), "nothing_area"), "area without areas");
         expect(helper, refusedWith(GuardOrders.assign(owner, guard, empty.id(), GuardRole.POST, Optional.of(post)), "nothing_post"), "post without posts");
@@ -339,13 +339,13 @@ public final class OrdersGameTests {
 
         // A one-point route is not a patrol.
         var shortRoute = new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "Short", List.of(BlockPos.ZERO));
-        Territory shortOnly = new Territory(UUID.randomUUID(), "Short", settlement.id(), owner.getUUID(), List.of(), List.of(), List.of(shortRoute));
+        Territory shortOnly = new Territory(UUID.randomUUID(), "Short", settlement.id(), List.of(), List.of(), List.of(shortRoute));
         data.putTerritory(shortOnly);
         expect(helper, refusedWith(GuardOrders.assign(owner, guard, shortOnly.id(), GuardRole.PATROL, Optional.empty()), "nothing_patrol"), "patrol with only a one-point route");
 
         // The valid roles still go through.
         var route = new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "Loop", List.of(BlockPos.ZERO, new BlockPos(5, 0, 0)));
-        Territory full = new Territory(UUID.randomUUID(), "Full", settlement.id(), owner.getUUID(), List.of(area()),
+        Territory full = new Territory(UUID.randomUUID(), "Full", settlement.id(), List.of(area()),
                 List.of(new Post(post, BlockPos.ZERO)), List.of(route));
         data.putTerritory(full);
         expect(helper, GuardOrders.assign(owner, guard, full.id(), GuardRole.AREA, Optional.empty()).success(), "area assignment");
@@ -363,7 +363,7 @@ public final class OrdersGameTests {
         BlockPos a = helper.absolutePos(new BlockPos(1, 1, 1));
         BlockPos b = a.east(2);
         var route = new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "R", List.of(a, b));
-        Territory t = new Territory(UUID.randomUUID(), "T", settlement.id(), owner.getUUID(), List.of(), List.of(), List.of(route));
+        Territory t = new Territory(UUID.randomUUID(), "T", settlement.id(), List.of(), List.of(), List.of(route));
         data.putTerritory(t);
         BlockPos far = b.east(max + 1);
         expect(helper, refusedWith(io.github.linusx1402.garrison.command.TerritoryService.insertRoutePoint(owner, t.id(), route.id(), 1, b, far), "patrol_spacing"),
@@ -389,7 +389,7 @@ public final class OrdersGameTests {
         BlockPos b = a.east(max);
         BlockPos c = b.east(max);
         var route = new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "R", List.of(a, b));
-        Territory t = new Territory(UUID.randomUUID(), "T", settlement.id(), owner.getUUID(), List.of(), List.of(), List.of(route));
+        Territory t = new Territory(UUID.randomUUID(), "T", settlement.id(), List.of(), List.of(), List.of(route));
         data.putTerritory(t);
         // C is max from B but 2*max from A: an open route (no join) only checks consecutive points, so this is fine.
         expect(helper, !refusedWith(io.github.linusx1402.garrison.command.TerritoryService.insertRoutePoint(owner, t.id(), route.id(), 1, b, c), "patrol_spacing"),

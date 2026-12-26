@@ -138,7 +138,7 @@ public final class FootingGameTests {
         GarrisonData data = GarrisonData.get(level.getServer());
         data.updateStanding(player.getUUID(), s -> s.withCommander(true));
         Settlement settlement = data.registerSettlement(SettlementKind.BOARD, level.dimension(), snow);
-        Territory territory = Territory.create(UUID.randomUUID(), "Snow", settlement.id(), player.getUUID());
+        Territory territory = Territory.create(UUID.randomUUID(), "Snow", settlement.id());
         data.putTerritory(territory);
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.ORDERS_SCROLL.get()));
         var added = TerritoryService.addPost(player, territory.id(), snow, "");
@@ -171,7 +171,7 @@ public final class FootingGameTests {
                     posts[0] = new Post(UUID.randomUUID(), snowPos);
                     posts[1] = new Post(UUID.randomUUID(), grassPos);
                     Settlement arenaSettlement = data.registerSettlement(SettlementKind.BOARD, level.dimension(), origin);
-                    Territory arenaTerritory = Territory.create(UUID.randomUUID(), "Walk", arenaSettlement.id(), player.getUUID())
+                    Territory arenaTerritory = Territory.create(UUID.randomUUID(), "Walk", arenaSettlement.id())
                             .withPosts(List.of(posts));
                     data.putTerritory(arenaTerritory);
                     for (int i = 0; i < 2; i++) {

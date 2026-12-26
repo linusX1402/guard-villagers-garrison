@@ -197,7 +197,7 @@ public final class GuardScreenGameTests {
         ServerPlayer friend = player(helper);
         ServerPlayer stranger = player(helper);
         data(helper).updateStanding(territoryOwner.getUUID(), s -> s.withTrusted(friend.getUUID(), true));
-        data(helper).putTerritory(Territory.create(UUID.randomUUID(), "T", settlement.id(), territoryOwner.getUUID()));
+        data(helper).putTerritory(Territory.create(UUID.randomUUID(), "T", settlement.id()));
         Guard guard = guard(helper, memberOf(ownedBy(guardOwner), settlement));
 
         for (ServerPlayer editor : new ServerPlayer[] {territoryOwner, friend, guardOwner}) {

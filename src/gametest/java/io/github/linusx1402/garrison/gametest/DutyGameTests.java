@@ -1263,8 +1263,8 @@ public final class DutyGameTests {
     private static void zoneFallbacks(GameTestArena a) {
         GarrisonData data = new GarrisonData();
         Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, a.centre);
-        Territory empty = Territory.create(UUID.randomUUID(), "Empty", s.id(), UUID.randomUUID());
-        Territory onePoint = Territory.create(UUID.randomUUID(), "One", s.id(), UUID.randomUUID())
+        Territory empty = Territory.create(UUID.randomUUID(), "Empty", s.id());
+        Territory onePoint = Territory.create(UUID.randomUUID(), "One", s.id())
                 .withAreas(List.of(new AreaEntry(UUID.randomUUID(), a.rect(0, 0, 4, 4)))).withRoutes(TestRoutes.of(List.of(a.centre)));
         Territory route = empty.withRoutes(TestRoutes.of(List.of(a.centre, a.at(40, 0))));
         data.putTerritory(empty);

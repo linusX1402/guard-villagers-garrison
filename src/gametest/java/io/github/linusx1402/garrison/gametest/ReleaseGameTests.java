@@ -6,6 +6,7 @@ import io.github.linusx1402.garrison.ai.DutyState;
 import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.CircleArea;
+import io.github.linusx1402.garrison.model.SettlementAccess;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.RectArea;
@@ -342,13 +343,15 @@ public final class ReleaseGameTests {
             // M3b-S3: only members are assigned; the hero moves the converted guard into the settlement at the board first.
             check(board(hero, new BoardAction.MoveIn(areaGuard.getId())), "the converted guard moves into the settlement");
             areaGuard.setPos(at(3, 3).getX() + 0.5, centre.getY(), at(3, 3).getZ() + 0.5);
+            data().setAccess(settlement.id(), SettlementAccess.NONE.withOwner(java.util.Optional.of(hero.getUUID())));
             check(rivalMay() == 0, "a stranger changes nothing, " + rivalMay());
             check(board(hero, new BoardAction.AddTrust("storyrival")), "trust by name");
-            check(rivalMay() == 4, "a trusted commander may do all of it, " + rivalMay());
+            data().setAccess(settlement.id(), data().access(settlement.id()).withWhitelisted(rival.getUUID()));
+            check(rivalMay() == 4, "a trusted, whitelisted commander may do all of it, " + rivalMay());
             check(board(hero, new BoardAction.RemoveTrust(rival.getUUID())), "take the trust away");
+            data().setAccess(settlement.id(), data().access(settlement.id()).without(rival.getUUID()));
             check(rivalMay() == 0, "and is a stranger again, " + rivalMay());
             check(!board(rival, new BoardAction.DeleteTerritory(territory)) && data().territory(territory).isPresent(), "the territory survives");
-            check(data().territory(territory).orElseThrow().ownerId().equals(hero.getUUID()), "and keeps its owner");
         }
 
         private int rivalMay() {

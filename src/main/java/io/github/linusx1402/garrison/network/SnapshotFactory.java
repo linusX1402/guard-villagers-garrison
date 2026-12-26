@@ -204,7 +204,7 @@ public final class SnapshotFactory {
                     io.github.linusx1402.garrison.model.Coverage.missing(t),
                     data.settlement(t.settlementId()).map(s -> ShapeReach.beyond(t, s.center(), ShapeReach.of(s))).orElse(List.of()),
                     assigned.stream().filter(a -> shapes.contains(a.shape())).toList());
-            out.add(new TerritoryEntry(t, nameOf(player.level().getServer(), data, t.ownerId()), Authority.mayEditTerritory(player, t), status));
+            out.add(new TerritoryEntry(t, ownerNameOf(player.level().getServer(), data, t.settlementId()), Authority.mayEditTerritory(player, t), status));
         }
         return out;
     }
@@ -312,6 +312,11 @@ public final class SnapshotFactory {
         return standing.trusted().stream().map(id -> new TrustEntry(id, nameOf(server, data, id)))
                 .sorted(Comparator.comparing(TrustEntry::name, String.CASE_INSENSITIVE_ORDER).thenComparing(TrustEntry::player))
                 .limit(NetLimits.TRUSTED_PLAYERS).toList();
+    }
+
+    /** The settlement owner's name, or empty when the settlement has no owner. */
+    public static String ownerNameOf(MinecraftServer server, GarrisonData data, UUID settlementId) {
+        return data.access(settlementId).owner().map(o -> nameOf(server, data, o)).orElse("");
     }
 
     /** Online name, else the last name the mod saw, else empty. Never asks for a profile. */

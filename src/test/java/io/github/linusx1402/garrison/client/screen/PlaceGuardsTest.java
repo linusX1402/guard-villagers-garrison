@@ -36,7 +36,7 @@ class PlaceGuardsTest {
     private static final UUID SHORT = new UUID(3, 3);
 
     private static Territory territory() {
-        return new Territory(T, "North", new UUID(9, 9), new UUID(9, 8), List.of(),
+        return new Territory(T, "North", new UUID(9, 9), List.of(),
                 List.of(new Post(POST1, BlockPos.ZERO, "Gate"), new Post(POST2, BlockPos.ZERO, "Tower")),
                 List.of(new PatrolRoute(SHORT, "Stub", List.of(BlockPos.ZERO), Optional.empty()),
                         new PatrolRoute(ROUTE1, "Wall", List.of(BlockPos.ZERO, new BlockPos(5, 0, 0)), Optional.empty()),

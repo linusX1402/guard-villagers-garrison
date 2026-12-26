@@ -73,7 +73,7 @@ class GarrisonDataTest {
         GarrisonData data = new GarrisonData();
         Settlement s = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
         data.setDirty(false);
-        Territory t = Territory.create(UUID.randomUUID(), "Gate", s.id(), UUID.randomUUID());
+        Territory t = Territory.create(UUID.randomUUID(), "Gate", s.id());
         data.putTerritory(t);
         assertTrue(data.isDirty());
         assertEquals(List.of(t), List.copyOf(data.territoriesOf(s.id())));
@@ -89,7 +89,7 @@ class GarrisonDataTest {
         GarrisonData data = new GarrisonData();
         Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(5, 64, -5), RADIUS);
         UUID owner = UUID.randomUUID();
-        data.putTerritory(Territory.create(UUID.randomUUID(), "Gate", s.id(), owner)
+        data.putTerritory(Territory.create(UUID.randomUUID(), "Gate", s.id())
                 .withAreas(List.of(new AreaEntry(UUID.randomUUID(), RectArea.of(0, 0, 0, 3, 3, 3)))));
         data.updateStanding(owner, p -> p.withCommander(true).withReputation(42));
 
@@ -106,7 +106,7 @@ class GarrisonDataTest {
         Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
         Post post = new Post(UUID.randomUUID(), new BlockPos(3, 64, 3), "Gate");
         PatrolRoute route = new PatrolRoute(UUID.randomUUID(), "Wall", List.of(new BlockPos(0, 64, 0), new BlockPos(9, 64, 0)));
-        Territory t = Territory.create(UUID.randomUUID(), "Gate", s.id(), UUID.randomUUID())
+        Territory t = Territory.create(UUID.randomUUID(), "Gate", s.id())
                 .withPosts(List.of(post)).withRoutes(List.of(route));
         data.putTerritory(t);
 
@@ -324,7 +324,7 @@ class GarrisonDataTest {
         data.updateStanding(player, s -> s.withCommander(true));
         UUID gone = UUID.randomUUID();
         data.addTombstone(gone, a.id(), GlobalPos.of(Level.OVERWORLD, BlockPos.ZERO), 5);
-        Territory left = Territory.create(UUID.randomUUID(), "Gate", a.id(), player);
+        Territory left = Territory.create(UUID.randomUUID(), "Gate", a.id());
         data.putTerritory(left);
 
         assertTrue(data.removeSettlement(a.id()));

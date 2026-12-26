@@ -73,7 +73,7 @@ class AreaTest {
 
     @Test
     void territoryUnion() {
-        Territory empty = Territory.create(UUID.randomUUID(), "t", UUID.randomUUID(), UUID.randomUUID());
+        Territory empty = Territory.create(UUID.randomUUID(), "t", UUID.randomUUID());
         assertFalse(empty.contains(0, 0, 0));
         assertEquals(Double.POSITIVE_INFINITY, empty.distance(0, 0, 0));
 

@@ -181,7 +181,7 @@ public final class M2IntegrationGameTests {
     private static void followWithPost(Arena a) {
         ServerPlayer player = commanderAt(a, a.at(24, 0));
         Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.centre);
-        Territory t = Territory.create(UUID.randomUUID(), "Test", s.id(), player.getUUID())
+        Territory t = Territory.create(UUID.randomUUID(), "Test", s.id())
                 .withPosts(List.of(new Post(UUID.randomUUID(), a.centre)));
         a.data().putTerritory(t);
         GuardDuty post = GuardDuty.UNASSIGNED.withRole(GuardRole.POST).withTerritoryId(Optional.of(t.id()))

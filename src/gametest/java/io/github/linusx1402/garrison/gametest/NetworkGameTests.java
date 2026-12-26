@@ -177,7 +177,7 @@ public final class NetworkGameTests {
         }
 
         Territory territory(Settlement in, ServerPlayer owner, String name) {
-            Territory t = Territory.create(UUID.randomUUID(), name, in.id(), owner.getUUID());
+            Territory t = Territory.create(UUID.randomUUID(), name, in.id());
             data().putTerritory(t);
             return t;
         }
@@ -417,8 +417,8 @@ public final class NetworkGameTests {
 
         accepted(a, inbox, "create", () -> board(owner, board, new BoardAction.CreateTerritory("  North wall  ")));
         Territory created = a.data().territoriesOf(a.settlement.id()).stream().findFirst().orElseThrow();
-        a.check(created.name().equals("North wall") && created.ownerId().equals(owner.getUUID())
-                && created.settlementId().equals(a.settlement.id()), "created territory: trimmed name, sender as owner, board's settlement");
+        a.check(created.name().equals("North wall")
+                && created.settlementId().equals(a.settlement.id()), "created territory: trimmed name, board's settlement");
         a.check(inbox.last(BoardViewPayload.class) != null && !inbox.last(BoardViewPayload.class).open(), "an update view follows an action");
 
         accepted(a, inbox, "rename", () -> board(owner, board, new BoardAction.RenameTerritory(created.id(), "Gate")));
@@ -507,6 +507,7 @@ public final class NetworkGameTests {
         hold(rival);
 
         refused(a, ranklessBox, TERRITORY + "no_rank", "create without rank", () -> board(rankless, board, new BoardAction.CreateTerritory("X")));
+        a.data().setAccess(a.settlement.id(), io.github.linusx1402.garrison.model.SettlementAccess.NONE.withOwner(java.util.Optional.of(owner.getUUID())));
         refused(a, ownerBox, TERRITORY + "bad_name", "overlong name", () -> board(owner, board, new BoardAction.CreateTerritory("x".repeat(33))));
         refused(a, ownerBox, TERRITORY + "bad_name", "blank name", () -> board(owner, board, new BoardAction.CreateTerritory("   ")));
         refused(a, ownerBox, TERRITORY + "bad_name", "control character", () -> board(owner, board, new BoardAction.CreateTerritory("a\nb")));
@@ -528,12 +529,14 @@ public final class NetworkGameTests {
         refused(a, rivalBox, TERRITORY + "denied", "wrong owner (select)", () -> board(rival, board, new BoardAction.SelectTerritory(mine.id())));
         refused(a, ranklessBox, TERRITORY + "denied", "no rank (rename)", () -> board(rankless, board, new BoardAction.RenameTerritory(mine.id(), "Q")));
         ServerPlayer noOrders = a.player(true);
+        a.data().setAccess(a.settlement.id(), a.data().access(a.settlement.id()).withWhitelisted(noOrders.getUUID()));
         Inbox noOrdersBox = listen(noOrders);
         UUID ownTerritory = a.territory(a.settlement, noOrders, "NoOrders").id();
         refused(a, noOrdersBox, TERRITORY + "no_scroll", "select without an orders scroll", () -> board(noOrders, board, new BoardAction.SelectTerritory(ownTerritory)));
 
         // Full list: the 33rd territory is refused.
         ServerPlayer filler = a.player(true);
+        a.data().setAccess(a.settlement.id(), a.data().access(a.settlement.id()).withWhitelisted(filler.getUUID()));
         Inbox fillerBox = listen(filler);
         int have = a.data().territoriesOf(a.settlement.id()).size();
         for (int i = have; i < Limits.TERRITORIES_PER_SETTLEMENT; i++) a.territory(a.settlement, filler, "F" + i);
@@ -689,6 +692,7 @@ public final class NetworkGameTests {
         ServerPlayer rival = a.player(true);
         Inbox rivalBox = listen(rival);
         hold(rival);
+        a.data().setAccess(a.settlement.id(), io.github.linusx1402.garrison.model.SettlementAccess.NONE.withOwner(java.util.Optional.of(owner.getUUID())));
         refused(a, rivalBox, TERRITORY + "denied", "rival renames an area", () -> orders(rival, id, new OrdersAction.RenameArea(second, "Mine")));
         a.succeed();
     }
@@ -814,6 +818,7 @@ public final class NetworkGameTests {
         Inbox emptyBox = listen(empty);
         hold(owner);
         hold(rival);
+        a.data().setAccess(a.settlement.id(), io.github.linusx1402.garrison.model.SettlementAccess.NONE.withOwner(java.util.Optional.of(owner.getUUID())));
         hold(rankless);
         Territory t = a.territory(a.settlement, owner, "T");
         UUID id = t.id();
@@ -847,6 +852,7 @@ public final class NetworkGameTests {
         a.level.setBlock(a.at(7, 7).above(), Blocks.STONE.defaultBlockState(), 3);
         refused(a, box, TERRITORY + "no_headroom", "post under a low ceiling", () -> orders(owner, id, new OrdersAction.StartRoute("", a.at(7, 7))));
         ServerPlayer owner2 = a.player(true);
+        a.data().setAccess(a.settlement.id(), a.data().access(a.settlement.id()).withWhitelisted(owner2.getUUID()));
         Inbox box2 = listen(owner2);
         hold(owner2);
         UUID id2 = a.territory(a.settlement, owner2, "Routes").id();
