@@ -49,7 +49,7 @@ public final class NamingGameTests {
         TickingArea area = new TickingArea(helper);
         Guard[] holder = new Guard[1];
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(area.ready(), "chunks tick"))
+                .thenWaitUntil(() -> helper.assertTrue(TickingArea.loaded(area.ready()), "chunks tick"))
                 .thenExecute(() -> {
                     area.floor();
                     Guard guard = GuardEntityType.GUARD.get().create(area.level, EntitySpawnReason.COMMAND);

@@ -41,6 +41,15 @@ final class TickingArea {
                 && level.isPositionEntityTicking(at(r, -r)) && level.isPositionEntityTicking(at(-r, r));
     }
 
+    /**
+     * For every wait on chunks: passes {@code ready} on and gives the loader a moment while it is false. The test server
+     * ticks as fast as it can while chunks load in real time, so on a slow machine a wait of 20 000 ticks ran out after seconds.
+     */
+    static boolean loaded(boolean ready) {
+        if (!ready) java.util.concurrent.locks.LockSupport.parkNanos(1_000_000);
+        return ready;
+    }
+
     BlockPos at(int x, int z) {
         return centre.offset(x, 0, z);
     }

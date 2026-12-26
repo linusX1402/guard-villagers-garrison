@@ -90,7 +90,7 @@ public final class NetworkGameTests {
                 // The server ticks as fast as it can, so loading the arena takes many ticks.
                 new TestData<>(env, Identifier.withDefaultNamespace("empty"), 20_000, 1, true), helper -> {
                     Arena arena = new Arena(helper);
-                    helper.startSequence().thenWaitUntil(() -> helper.assertTrue(arena.ready(), "chunks tick"))
+                    helper.startSequence().thenWaitUntil(() -> helper.assertTrue(TickingArea.loaded(arena.ready()), "chunks tick"))
                             .thenExecute(() -> {
                                 arena.prepare();
                                 body.accept(arena);

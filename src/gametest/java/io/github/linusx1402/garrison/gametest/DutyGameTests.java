@@ -137,7 +137,7 @@ public final class DutyGameTests {
                 // The server ticks as fast as it can, so loading the arena takes many ticks.
                 new TestData<>(env, Identifier.withDefaultNamespace("empty"), ticks + 20_000, 1, true), helper -> {
                     Arena arena = new Arena(helper);
-                    helper.startSequence().thenWaitUntil(() -> helper.assertTrue(arena.ready(), "chunks tick"))
+                    helper.startSequence().thenWaitUntil(() -> helper.assertTrue(TickingArea.loaded(arena.ready()), "chunks tick"))
                             .thenExecute(() -> body.accept(arena));
                 }));
     }
@@ -619,10 +619,11 @@ public final class DutyGameTests {
 
     /** A guard without goals of its own, so nothing but the test steers the navigation. */
     private static Guard walker(Arena a, BlockPos pos) {
-        return a.spawn(GuardEntityType.GUARD.get(), pos, g -> {
-            g.goalSelector.removeAllGoals(goal -> true);
-            g.targetSelector.removeAllGoals(goal -> true);
-        });
+        // After the spawn: joining the world adds the mod's own goals (drift, duty, food), which walked the guard away.
+        Guard guard = a.spawn(GuardEntityType.GUARD.get(), pos, g -> {});
+        guard.goalSelector.removeAllGoals(goal -> true);
+        guard.targetSelector.removeAllGoals(goal -> true);
+        return guard;
     }
 
     /** A wall that goes up after the path was planned: the guard stops at it, hops, re-plans and walks around. */
