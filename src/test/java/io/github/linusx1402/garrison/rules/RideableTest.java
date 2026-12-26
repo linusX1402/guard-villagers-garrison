@@ -146,4 +146,43 @@ class RideableTest {
         assertEquals("deep_water", Reason.DEEP_WATER.key());
         assertEquals("unreachable", Reason.UNREACHABLE.key());
     }
+
+    /** A 2-wide lane (columns x=4 and x=5) with solid walls either side, so every footprint contains both columns. */
+    private static TestGrid lane() {
+        return new TestGrid().fill(0, 1, 0, 3, 3, 9, Kind.SOLID).fill(6, 1, 0, 9, 3, 9, Kind.SOLID);
+    }
+
+    @Test
+    void slopeOfOneBlockIsRideable() {
+        TestGrid g = lane().fill(5, 1, 0, 5, 1, 9, Kind.FLOOR);
+        assertEquals(Optional.empty(), at(g, 4, 5));
+        assertEquals(Optional.empty(), at(g, 5, 5));
+    }
+
+    @Test
+    void diagonalStepIsRideable() {
+        // Only the corner column of the footprint is one block higher.
+        TestGrid g = new TestGrid().set(6, 1, 6, Kind.FLOOR);
+        assertEquals(Optional.empty(), at(g, 6, 5));
+    }
+
+    @Test
+    void twoHighLedgeStaysRefused() {
+        TestGrid g = lane().fill(5, 1, 0, 5, 2, 9, Kind.FLOOR);
+        assertEquals(Optional.of(Reason.NARROW), at(g, 4, 5));
+    }
+
+    @Test
+    void floorTwoLowerInOneColumnIsRefused() {
+        TestGrid g = lane().fill(5, 1, 0, 5, 1, 9, Kind.FLOOR).set(4, 0, 5, Kind.AIR).set(4, -1, 5, Kind.FLOOR);
+        assertEquals(Optional.of(Reason.NARROW), at(g, 4, 5));
+    }
+
+    @Test
+    void lowCeilingAboveTheHigherSideBlocks() {
+        // Floor one block higher on x=5: the head cells start at y=2, so a ceiling at y=4 is too low (it would be fine from y=1).
+        TestGrid g = lane().fill(5, 1, 0, 5, 1, 9, Kind.FLOOR).set(5, 4, 5, Kind.SOLID);
+        assertTrue(at(g, 4, 5).isPresent());
+        assertEquals(Optional.empty(), at(lane().set(5, 4, 5, Kind.SOLID), 4, 5));
+    }
 }

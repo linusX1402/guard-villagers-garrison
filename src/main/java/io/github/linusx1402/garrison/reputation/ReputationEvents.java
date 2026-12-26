@@ -201,6 +201,7 @@ public final class ReputationEvents {
 
     @SubscribeEvent
     static void onServerStopped(ServerStoppedEvent event) {
+        io.github.linusx1402.garrison.ai.MountedDutyCheck.clearCache();
         PENDING_CURES.clear();
         LAST_SEEN.clear();
     }

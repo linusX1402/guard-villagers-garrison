@@ -697,4 +697,42 @@ class PayloadCodecTest {
         ByteBufCodecs.VAR_INT.encode(tooMany, NetLimits.PERSONAL_ROWS + 1);
         assertThrows(DecoderException.class, () -> PersonalView.STREAM_CODEC.decode(tooMany));
     }
+
+    // ---- B3-2: ride blockers and the check request ----------------------------------------------------------------
+
+    /** The blocker payload and the request round-trip; a list over the cap and an unknown reason fail to decode without reading the cells. */
+    @Test
+    void rideBlockersRoundTripAndAreBounded() {
+        List<RideBlockersPayload.BlockerCell> atCap = new ArrayList<>();
+        for (int i = 0; i < io.github.linusx1402.garrison.rules.RideCheck.MAX_BLOCKERS; i++) {
+            atCap.add(new RideBlockersPayload.BlockerCell(new BlockPos(i, 64, -i),
+                    io.github.linusx1402.garrison.rules.Rideable.Reason.values()[i % io.github.linusx1402.garrison.rules.Rideable.Reason.values().length]));
+        }
+        RideBlockersPayload full = new RideBlockersPayload(A, B, atCap);
+        assertEquals(full, roundTrip(RideBlockersPayload.STREAM_CODEC, full));
+        RideBlockersPayload whole = new RideBlockersPayload(A, RideBlockersPayload.WHOLE, List.of());
+        assertEquals(whole, roundTrip(RideBlockersPayload.STREAM_CODEC, whole));
+        // The constructor itself never keeps more than the cap.
+        atCap.add(new RideBlockersPayload.BlockerCell(BlockPos.ZERO, io.github.linusx1402.garrison.rules.Rideable.Reason.LADDER));
+        assertEquals(io.github.linusx1402.garrison.rules.RideCheck.MAX_BLOCKERS, new RideBlockersPayload(A, B, atCap).cells().size());
+
+        ByteBuf tooMany = Unpooled.buffer();
+        UUIDUtil.STREAM_CODEC.encode(tooMany, A);
+        UUIDUtil.STREAM_CODEC.encode(tooMany, B);
+        ByteBufCodecs.VAR_INT.encode(tooMany, io.github.linusx1402.garrison.rules.RideCheck.MAX_BLOCKERS + 1);
+        assertThrows(DecoderException.class, () -> RideBlockersPayload.STREAM_CODEC.decode(tooMany), "claimed size above the cap, no cells follow");
+
+        ByteBuf badReason = Unpooled.buffer();
+        UUIDUtil.STREAM_CODEC.encode(badReason, A);
+        UUIDUtil.STREAM_CODEC.encode(badReason, B);
+        ByteBufCodecs.VAR_INT.encode(badReason, 1);
+        BlockPos.STREAM_CODEC.encode(badReason, BlockPos.ZERO);
+        ByteBufCodecs.VAR_INT.encode(badReason, io.github.linusx1402.garrison.rules.Rideable.Reason.values().length);
+        assertThrows(DecoderException.class, () -> RideBlockersPayload.STREAM_CODEC.decode(badReason), "unknown reason ordinal");
+
+        for (RideCheckRequestPayload request : List.of(new RideCheckRequestPayload(A, Optional.empty(), Optional.empty()),
+                new RideCheckRequestPayload(A, Optional.of(B), Optional.of(new BlockPos(3, 64, -9))))) {
+            assertEquals(request, roundTrip(RideCheckRequestPayload.STREAM_CODEC, request));
+        }
+    }
 }

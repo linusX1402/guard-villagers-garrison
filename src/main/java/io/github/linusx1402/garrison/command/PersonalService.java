@@ -31,7 +31,15 @@ public final class PersonalService {
     private PersonalService() {}
 
     /** The outcome: the usual {@link GuardOrders.Result}, and the success text when there is one besides "done". */
-    public record Done(GuardOrders.Result result, @Nullable Component message) {
+    public record Done(GuardOrders.Result result, @Nullable Component message, List<io.github.linusx1402.garrison.rules.RideCheck.Blocker> blockers) {
+        public Done {
+            blockers = List.copyOf(blockers);
+        }
+
+        public Done(GuardOrders.Result result, @Nullable Component message) {
+            this(result, message, result.blockers());
+        }
+
         static Done of(GuardOrders.Result result) {
             return new Done(result, null);
         }
@@ -223,6 +231,7 @@ public final class PersonalService {
         List<UUID> ids = guards.stream().distinct().toList();
         if (ids.isEmpty()) return Done.of(refuse("no_guards"));
         int ok = 0;
+        List<io.github.linusx1402.garrison.rules.RideCheck.Blocker> blockers = List.of();
         for (UUID id : ids) {
             Done d = switch (order) {
                 case FOLLOW -> follow(player, id);
@@ -241,10 +250,15 @@ public final class PersonalService {
                 case DISMISS -> dismiss(player, id);
             };
             if (d.success()) ok++;
+            else if (!useful(blockers) && useful(d.result().blockers())) blockers = d.result().blockers(); // the first refused guard with blockers to show wins
         }
         Component text = Component.translatable(P + "multi_result", ok, ids.size(), Component.translatable(P + "multi_order." + order.name().toLowerCase(java.util.Locale.ROOT)));
-        if (ok > 0) return new Done(GuardOrders.Result.OK, text);
-        return Done.of(new GuardOrders.Result(text));
+        if (ok > 0) return new Done(GuardOrders.Result.OK, text, blockers);
+        return new Done(new GuardOrders.Result(text, blockers), null, blockers);
+    }
+
+    private static boolean useful(List<io.github.linusx1402.garrison.rules.RideCheck.Blocker> blockers) {
+        return blockers.stream().anyMatch(b -> b.reason() != io.github.linusx1402.garrison.rules.Rideable.Reason.UNLOADED);
     }
 
     public static Done setHome(ServerPlayer player, UUID id) {

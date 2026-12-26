@@ -17,6 +17,7 @@ public final class ClientNetworkEvents {
     @SubscribeEvent
     static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientCache.clear();
+        RideBlockersState.clearAll();
         StandableCache.INSTANCE.clear();
         PreviewScenes.INSTANCE.reset();
     }

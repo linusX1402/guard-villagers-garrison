@@ -139,7 +139,8 @@ abstract class GarrisonScreen extends Screen implements Host {
         statusRowsShown = statusRows;
         int statusH = statusRows * 9 + 2;
         int statusY = py + ph - statusH - 4;
-        contentBottom = statusY - 3;
+        rideShown = io.github.linusx1402.garrison.client.RideBlockersState.buttonNow();
+        contentBottom = statusY - 3 - (rideShown == io.github.linusx1402.garrison.client.RideBlockersState.Button.NONE ? 0 : Ui.BUTTON_H + 2);
         collecting = true;
         buildContent();
         collecting = false;
@@ -149,7 +150,12 @@ abstract class GarrisonScreen extends Screen implements Host {
         for (AbstractWidget w : fixedWidgets) measuredBottom = Math.max(measuredBottom, w.getBottom());
         applyScroll();
         statusWidget = add(new InkText(font, cx, statusY, pw - 16, status, statusColour).maxLines(STATUS_ROWS));
+        if (rideShown != io.github.linusx1402.garrison.client.RideBlockersState.Button.NONE) {
+            add(Ui.rideBlockersButton(cx, statusY - 2 - Ui.BUTTON_H, pw - 16, rideShown, this::rebuild));
+        }
     }
+
+    private io.github.linusx1402.garrison.client.RideBlockersState.Button rideShown = io.github.linusx1402.garrison.client.RideBlockersState.Button.NONE;
 
     private void applyScroll() {
         int bottom = contentTop;
@@ -212,6 +218,7 @@ abstract class GarrisonScreen extends Screen implements Host {
     public void tick() {
         super.tick();
         if (isGone()) onClose();
+        else if (io.github.linusx1402.garrison.client.RideBlockersState.buttonNow() != rideShown) rebuild();
     }
 
     /** Server answer to the last action: shown in the status line with a text prefix, not only a colour. */

@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.network;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.block.BoardResolution;
 import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
+import io.github.linusx1402.garrison.ai.Mounts;
 import io.github.linusx1402.garrison.command.Authority;
 import io.github.linusx1402.garrison.command.CampService;
 import io.github.linusx1402.garrison.command.GuardOrders;
@@ -12,7 +13,12 @@ import io.github.linusx1402.garrison.command.Recruiting;
 import io.github.linusx1402.garrison.command.TerritoryService;
 import io.github.linusx1402.garrison.command.TrustService;
 import io.github.linusx1402.garrison.data.GarrisonData;
+import io.github.linusx1402.garrison.ai.MountedDutyCheck;
+import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardRole;
+import io.github.linusx1402.garrison.registry.ModAttachments;
+import io.github.linusx1402.garrison.rules.RideCheck;
+import io.github.linusx1402.garrison.rules.Rideable;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.Territory;
@@ -44,6 +50,8 @@ public final class ServerHandlers {
     private static final RateLimiter LIMITER = new RateLimiter(30, 0.5);
     /** The Personal Guards screen refreshes itself: a burst of 4, then about one per second. A limited refresh is dropped silently. */
     private static final RateLimiter REFRESH_LIMITER = new RateLimiter(4, 0.05);
+    /** "Check for riders" can cost real tick time: a burst of 4, then about one per second, on top of {@link #LIMITER}. */
+    private static final RateLimiter CHECK_LIMITER = new RateLimiter(4, 0.05);
 
     private ServerHandlers() {}
 
@@ -66,6 +74,7 @@ public final class ServerHandlers {
     static void forget(UUID player) {
         LIMITER.forget(player);
         REFRESH_LIMITER.forget(player);
+        CHECK_LIMITER.forget(player);
     }
 
     // ---- board ----------------------------------------------------------------------------------------------
@@ -261,7 +270,9 @@ public final class ServerHandlers {
         if (result.success() && payload.action() instanceof GuardAction.Recruit) {
             send(player, true, reason("recruited", paid));
         } else {
-            send(player, result);
+            UUID[] ride = rideIds(guard, payload.action());
+            sendRide(player, result, ride[0], ride[1]);
+            if (result.success() && payload.action() instanceof GuardAction.Assign && Mounts.ridesOwnMount(guard)) clearRide(player, ride[0], ride[1]);
         }
         if (result.success()) {
             OrdersSync.pushViews(player.level().getServer(), settlement.map(Settlement::id).orElse(null), guard.getId(), player);
@@ -321,7 +332,16 @@ public final class ServerHandlers {
             case OrdersAction.AssignPost a -> assignPost(player, id, a.guard(), a.post());
             case OrdersAction.AssignArea a -> assignArea(player, id, a.guard());
         };
-        send(player, result);
+        UUID shapeOf = switch (payload.action()) {
+            case OrdersAction.AssignRoute a -> a.route();
+            case OrdersAction.AssignPost a -> a.post();
+            default -> RideBlockersPayload.WHOLE;
+        };
+        sendRide(player, result, id, shapeOf);
+        if (result.success() && (payload.action() instanceof OrdersAction.AssignRoute || payload.action() instanceof OrdersAction.AssignPost
+                || payload.action() instanceof OrdersAction.AssignArea)) {
+            clearRide(player, id, shapeOf);
+        }
         if (result.success()) OrdersSync.refreshAll(player.level().getServer());
         if (result.success()) {
             OrdersSync.pushViews(player.level().getServer(),
@@ -423,10 +443,12 @@ public final class ServerHandlers {
             case CampAction.AssignRoute a -> assignCampRoute(player, a.guard());
             case CampAction.AssignGuard a -> toScrollGuard(player, a.guard(), g -> CampService.assignOwn(player, g, a.post()));
         };
+        UUID campShape = action instanceof CampAction.AssignGuard a ? a.post().orElse(RideBlockersPayload.WHOLE) : RideBlockersPayload.WHOLE;
         if (!result.success()) {
-            send(player, result);
+            sendRide(player, result, player.getUUID(), campShape);
             return;
         }
+        if (action instanceof CampAction.AssignGuard || action instanceof CampAction.AssignRoute) clearRide(player, player.getUUID(), campShape);
         String done = switch (action) {
             case CampAction.SetUp a -> "set_up";
             case CampAction.Break a -> "broken";
@@ -504,6 +526,9 @@ public final class ServerHandlers {
         };
         if (done.success()) send(player, true, done.message());
         else send(player, done.result());
+        UUID personalShape = action instanceof PersonalAction.GuardCamp g ? g.post().orElse(RideBlockersPayload.WHOLE) : RideBlockersPayload.WHOLE;
+        sendBlockers(player, player.getUUID(), personalShape, done.blockers());
+        if (done.success() && action instanceof PersonalAction.GuardCamp) clearRide(player, player.getUUID(), personalShape);
         if (done.success()) {
             OrdersSync.refreshAll(player.level().getServer());
             OrdersSync.pushViews(player.level().getServer(), null, -1, player);
@@ -515,6 +540,113 @@ public final class ServerHandlers {
         GarrisonNetwork.send(player, new PersonalViewPayload(PersonalSnapshots.of(player)));
     }
 
+    // ---- check for riders ----------------------------------------------------------------------------------------
+
+    /**
+     * "Check for riders" on a territory, a shape of it, or the sender's own camp. Order: rate limit, access exactly as strict as
+     * viewing that territory (the board's settlement, or the settlement the held scroll shows; a camp: its owner with a scroll),
+     * the shape exists in it, then the check on the zone's own level. Nothing the client sends is checked as a position, and an
+     * unknown id answers like no access. The blockers go to the sender only; after "ok" an empty payload clears an old highlight.
+     */
+    public static void onRideCheckRequest(Player sender, RideCheckRequestPayload payload) {
+        if (!(sender instanceof ServerPlayer player) || !admit(player)) return;
+        if (!CHECK_LIMITER.tryAcquire(player.getUUID(), player.level().getGameTime())) {
+            send(player, false, reason("rate_limited"));
+            return;
+        }
+        GarrisonData data = GarrisonData.get(player.level().getServer());
+        ServerLevel level;
+        Territory zone;
+        UUID owner = payload.territory();
+        if (owner.equals(player.getUUID())) {
+            // The camp: its owner only, with the scroll that shows it, in the camp's own dimension.
+            Optional<io.github.linusx1402.garrison.model.Camp> camp = data.camp(owner);
+            if (payload.boardPos().isPresent() || !TerritoryService.holdsOrders(player) || camp.isEmpty()
+                    || !camp.get().dimension().equals(player.level().dimension())) {
+                send(player, false, reason("unknown_territory"));
+                return;
+            }
+            level = (ServerLevel) player.level();
+            zone = camp.get().view(owner);
+        } else {
+            Optional<Territory> territory = data.territory(owner);
+            Optional<Settlement> settlement = territory.flatMap(t -> data.settlement(t.settlementId()));
+            if (payload.boardPos().isPresent()) {
+                BoardAccess access = BoardAccess.resolve(player, payload.boardPos().get(), false);
+                if (access.refusal() != null) {
+                    send(player, false, access.refusal());
+                    return;
+                }
+                level = access.level();
+                if (settlement.isEmpty() || !settlement.get().id().equals(access.settlement().id())) {
+                    send(player, false, reason("unknown_territory"));
+                    return;
+                }
+            } else {
+                level = (ServerLevel) player.level();
+                if (settlement.isEmpty() || !scrollShows(player, data, settlement.get())) {
+                    send(player, false, reason("unknown_territory"));
+                    return;
+                }
+            }
+            if (!settlement.get().dimension().equals(level.dimension())) {
+                send(player, false, reason("unknown_territory"));
+                return;
+            }
+            zone = territory.get();
+        }
+        GuardRole role;
+        Optional<UUID> post = Optional.empty();
+        Optional<UUID> route = Optional.empty();
+        UUID shape = payload.shape().orElse(RideBlockersPayload.WHOLE);
+        if (payload.shape().isEmpty()) {
+            role = GuardRole.AREA;
+        } else if (zone.areas().stream().anyMatch(a -> a.id().equals(shape))) {
+            role = GuardRole.AREA;
+            // One area is judged alone, under its own cache key.
+            zone = zone.withAreas(zone.areas().stream().filter(a -> a.id().equals(shape)).toList());
+        } else if (zone.route(shape).filter(r -> r.points().size() >= 2).isPresent()) {
+            role = GuardRole.PATROL;
+            route = Optional.of(shape);
+        } else if (zone.posts().stream().anyMatch(p -> p.id().equals(shape))) {
+            role = GuardRole.POST;
+            post = Optional.of(shape);
+        } else {
+            send(player, false, reason("unknown_territory"));
+            return;
+        }
+        MountedDutyCheck.Result result = MountedDutyCheck.check(level, owner, zone, role, post, route, null);
+        if (result.ok()) {
+            send(player, true, reason("ride_check_ok"));
+            GarrisonNetwork.send(player, new RideBlockersPayload(owner, shape, List.of()));
+            return;
+        }
+        var first = result.first().get();
+        if (result.unloaded()) {
+            send(player, GuardOrders.Result.refuseRide("ride_check_unloaded", result.blockers()));
+            return;
+        }
+        BlockPos at = first.pos();
+        GuardOrders.Result refusal = GuardOrders.Result.refuseRide("duty_not_rideable", result.blockers(),
+                Component.translatable("message.guardvillagersgarrison.ride_blocker." + first.reason().key()),
+                at.getX() + ", " + at.getY() + ", " + at.getZ());
+        sendRide(player, refusal, owner, shape);
+    }
+
+    /** Whether the held scroll shows this settlement: a ranked holder, with it the active territory's or the one the player stands in. */
+    private static boolean scrollShows(ServerPlayer player, GarrisonData data, Settlement settlement) {
+        net.minecraft.world.item.ItemStack stack = TerritoryService.heldOrders(player);
+        if (stack.isEmpty() || !data.standing(player.getUUID()).commander()) return false;
+        // As SnapshotFactory.orders: no territories while the scroll has the camp selected.
+        if (stack.has(io.github.linusx1402.garrison.registry.ModDataComponents.ACTIVE_CAMP.get())) return false;
+        UUID activeId = stack.get(io.github.linusx1402.garrison.registry.ModDataComponents.ACTIVE_TERRITORY.get());
+        Optional<Settlement> shown = activeId == null
+                ? data.settlementAt(player.level().dimension(), player.blockPosition())
+                : data.territory(activeId).flatMap(t -> data.settlement(t.settlementId()))
+                        .filter(s -> s.dimension().equals(player.level().dimension()));
+        return shown.isPresent() && shown.get().id().equals(settlement.id());
+    }
+
     // ---- shared ---------------------------------------------------------------------------------------------
 
     /** Live, non-spectator player within the rate limit. Dead or spectating senders are ignored without an answer. */
@@ -523,6 +655,38 @@ public final class ServerHandlers {
         if (LIMITER.tryAcquire(player.getUUID(), player.level().getGameTime())) return true;
         send(player, false, reason("rate_limited"));
         return false;
+    }
+
+    /** The answer to an order, and when a mounted duty check refused it, the cells that block (only to the ordering player). */
+    private static void sendRide(ServerPlayer player, GuardOrders.Result result, UUID territory, UUID shape) {
+        send(player, result);
+        if (!result.success()) sendBlockers(player, territory, shape, result.blockers());
+    }
+
+    /** An accepted order: an empty payload clears an old highlight of that shape. */
+    private static void clearRide(ServerPlayer player, UUID territory, UUID shape) {
+        GarrisonNetwork.send(player, new RideBlockersPayload(territory, shape, List.of()));
+    }
+
+    /**
+     * Blockers to highlight, only to {@code player}. Unloaded ones are no use to highlight, so a refusal with only those sends
+     * the message alone.
+     */
+    private static void sendBlockers(ServerPlayer player, UUID territory, UUID shape, List<RideCheck.Blocker> blockers) {
+        List<RideCheck.Blocker> cells = blockers.stream().filter(b -> b.reason() != Rideable.Reason.UNLOADED).toList();
+        if (cells.isEmpty()) return;
+        GarrisonNetwork.send(player, RideBlockersPayload.of(territory, shape, cells));
+    }
+
+    /** Territory (or camp owner) and shape a guard order was about: the assigned shape, else the guard's current duty. */
+    private static UUID[] rideIds(Guard guard, GuardAction action) {
+        if (action instanceof GuardAction.Assign a) {
+            return new UUID[] {a.territory(), a.post().or(a::route).orElse(RideBlockersPayload.WHOLE)};
+        }
+        GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
+        UUID territory = duty.role().isCamp() ? duty.owner().orElse(RideBlockersPayload.WHOLE)
+                : duty.territoryId().orElse(RideBlockersPayload.WHOLE);
+        return new UUID[] {territory, duty.postId().or(duty::routeId).orElse(RideBlockersPayload.WHOLE)};
     }
 
     private static void send(ServerPlayer player, GuardOrders.Result result) {

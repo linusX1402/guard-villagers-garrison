@@ -60,6 +60,10 @@ public final class ClientHooks {
         LISTENERS.forEach(l -> l.onFollowers(followers));
     }
 
+    static void rideBlockers(RideBlockersPayload payload) {
+        LISTENERS.forEach(l -> l.onRideBlockers(payload));
+    }
+
     static void actionResult(ActionResultPayload result) {
         ClientCache.set(result);
         LISTENERS.forEach(l -> l.onActionResult(result));

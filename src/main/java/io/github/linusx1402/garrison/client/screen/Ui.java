@@ -51,6 +51,19 @@ public final class Ui {
         }
     }
 
+    /** "Show blocking blocks" / "Hide blocking blocks": switches the ride-blocker highlight; {@code after} refreshes the screen. */
+    static SpriteButton rideBlockersButton(int x, int y, int w, io.github.linusx1402.garrison.client.RideBlockersState.Button mode, Runnable after) {
+        boolean hide = mode == io.github.linusx1402.garrison.client.RideBlockersState.Button.HIDE;
+        Font font = Minecraft.getInstance().font;
+        Component label = Component.translatable(hide ? "screen.guardvillagersgarrison.button.hide_ride_blockers" : "screen.guardvillagersgarrison.button.show_ride_blockers");
+        SpriteButton b = new SpriteButton(font, x, y, Math.min(w, widthFor(font, label)), BUTTON_H, label, hide ? SpriteButton.Variant.GREY : SpriteButton.Variant.NORMAL, btn -> {
+            io.github.linusx1402.garrison.client.RideBlockersState.toggleNow();
+            after.run();
+        });
+        b.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("screen.guardvillagersgarrison.button.ride_blockers_tip")));
+        return b;
+    }
+
     static SpriteButton button(Component label, int x, int y, int w, int h, Button.OnPress onPress) {
         return new SpriteButton(Minecraft.getInstance().font, x, y, w, h, label, onPress);
     }

@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.gametest;
 
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.ai.RideLegCheck;
+import io.github.linusx1402.garrison.ai.RideProbe;
 import io.github.linusx1402.garrison.rules.Rideable;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
@@ -112,12 +113,22 @@ public final class RideCheckGameTests {
 
     private static void farDetour(GameTestHelper helper) {
         arena(helper);
-        // A 2-high wall with a gap at z=14..15 and a ladder over it at z=1: a guard climbs, a horse walks round.
-        fill(helper, 10, 1, Z0 + 1, 10, 2, 13, Blocks.STONE);
-        for (int y = 1; y <= 2; y++) {
-            helper.setBlock(new BlockPos(9, y, 1), Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.WEST));
+        // A tower across the arena with a ladder at z=0 and a ramp only at z=14..15: a guard climbs, a horse walks far round.
+        fill(helper, 8, 1, Z0 + 1, X1 - 1, 4, Z1 - 1, Blocks.STONE);
+        for (int y = 1; y <= 4; y++) {
+            helper.setBlock(new BlockPos(7, y, 0), Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.WEST));
         }
-        var r = leg(helper, new BlockPos(5, 1, 1), new BlockPos(15, 1, 1));
+        for (int x = 4; x <= 7; x++) {
+            fill(helper, x, 1, 14, x, x - 3, 15, Blocks.STONE);
+        }
+        BlockPos from = new BlockPos(2, 1, 0);
+        BlockPos to = new BlockPos(13, 5, 0);
+        // A horse path exists (up the ramp) and is too long: the refusal is the detour, not a missing path.
+        var horse = RideProbe.horsePathLength(helper.getLevel(), helper.absolutePos(from), helper.absolutePos(to));
+        var foot = RideProbe.footPathLength(helper.getLevel(), helper.absolutePos(from), helper.absolutePos(to));
+        helper.assertTrue(horse.isPresent() && foot.isPresent(), "setup: both a horse path and a foot path exist: " + horse + " " + foot);
+        helper.assertTrue(horse.getAsDouble() > foot.getAsDouble() * FACTOR + SLACK, "setup: the horse path is too long: " + horse + " vs " + foot);
+        var r = leg(helper, from, to);
         helper.assertTrue(!r.rideable(), "a detour far beyond factor*foot+slack should be refused");
         helper.assertTrue(!r.blockers().isEmpty(), "a refused leg names at least one blocker");
         helper.succeed();

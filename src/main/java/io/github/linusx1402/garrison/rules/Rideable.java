@@ -82,34 +82,75 @@ public final class Rideable {
         return Optional.ofNullable(best);
     }
 
-    /** The failure of one footprint (corner cx, cz covering cx..cx+1, cz..cz+1), or null when it passes. */
+    /** Whether the footprint with corner cx, cz (covering cx..cx+1, cz..cz+1) passes for a horse with feet level y. */
+    public static boolean footprintPasses(Grid g, int cx, int y, int cz) {
+        return footprint(g, cx, y, cz) == null;
+    }
+
+    private static final int NO_FLOOR = Integer.MIN_VALUE;
+
+    /**
+     * The level of the floor block of one column: the node's own floor (y-1), one higher (y) or one lower (y-2, with air at
+     * y-1), or {@link #NO_FLOOR}. A slope or a diagonal step has columns at different levels.
+     */
+    private static int floorLevel(Grid g, int x, int y, int z) {
+        if (g.kind(x, y, z) == Kind.FLOOR) return y;
+        Kind below = g.kind(x, y - 1, z);
+        if (below == Kind.FLOOR) return y - 1;
+        if (below == Kind.AIR && g.kind(x, y - 2, z) == Kind.FLOOR) return y - 2;
+        return NO_FLOOR;
+    }
+
+    private static Reason floorReason(Kind floor) {
+        return switch (floor) {
+            case UNLOADED -> Reason.UNLOADED;
+            case WATER -> Reason.DEEP_WATER;
+            case LADDER -> Reason.LADDER;
+            case DOOR -> Reason.DOOR;
+            default -> Reason.NARROW;
+        };
+    }
+
+    /**
+     * The failure of one footprint (corner cx, cz covering cx..cx+1, cz..cz+1), or null when it passes. Each column may have
+     * its floor one block higher or lower than the node, but the columns of a footprint differ by at most one block; the
+     * headroom is counted from the highest floor.
+     */
     private static Failure footprint(Grid g, int cx, int y, int cz) {
         Failure worst = null;
-        for (int dx = 0; dx <= 1; dx++) {
-            for (int dz = 0; dz <= 1; dz++) {
-                int x = cx + dx;
-                int z = cz + dz;
-                Failure f = column(g, x, y, z);
-                if (f != null && (worst == null || rank(f.reason()) < rank(worst.reason()))) worst = f;
+        int[] floors = new int[4];
+        int max = NO_FLOOR;
+        int min = Integer.MAX_VALUE;
+        int maxX = cx;
+        int maxZ = cz;
+        for (int i = 0; i < 4; i++) {
+            int x = cx + (i & 1);
+            int z = cz + (i >> 1);
+            floors[i] = floorLevel(g, x, y, z);
+            if (floors[i] == NO_FLOOR) {
+                Failure f = new Failure(floorReason(g.kind(x, y - 1, z)), x, y - 1, z);
+                if (worst == null || rank(f.reason()) < rank(worst.reason())) worst = f;
+            } else {
+                if (floors[i] > max) {
+                    max = floors[i];
+                    maxX = x;
+                    maxZ = z;
+                }
+                min = Math.min(min, floors[i]);
             }
+        }
+        if (max != NO_FLOOR && max - min > 1 && worst == null) worst = new Failure(Reason.NARROW, maxX, max, maxZ);
+        int base = max == NO_FLOOR ? y : max + 1;
+        for (int i = 0; i < 4; i++) {
+            Failure f = headroom(g, cx + (i & 1), base, cz + (i >> 1));
+            if (f != null && (worst == null || rank(f.reason()) < rank(worst.reason()))) worst = f;
         }
         return worst;
     }
 
-    /** The most important failure in one column of a footprint: floor below, then HEADROOM cells from the feet up. */
-    private static Failure column(Grid g, int x, int y, int z) {
+    /** The most important failure in the HEADROOM cells from the feet level {@code y} up in one column. */
+    private static Failure headroom(Grid g, int x, int y, int z) {
         Failure worst = null;
-        Reason floorFail = null;
-        Kind floor = g.kind(x, y - 1, z);
-        switch (floor) {
-            case FLOOR -> { }
-            case UNLOADED -> floorFail = Reason.UNLOADED;
-            case WATER -> floorFail = Reason.DEEP_WATER;
-            case LADDER -> floorFail = Reason.LADDER;
-            case DOOR -> floorFail = Reason.DOOR;
-            default -> floorFail = Reason.NARROW;
-        }
-        if (floorFail != null) worst = new Failure(floorFail, x, y - 1, z);
         Failure lowerBlock = null;
         for (int layer = 0; layer < HEADROOM; layer++) {
             Reason r = switch (g.kind(x, y + layer, z)) {

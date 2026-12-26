@@ -910,6 +910,8 @@ public final class OrdersClient implements ClientListener {
 
     private void await(Sent sent, boolean area) {
         answers.add(sent);
+        // A refused scroll order may bring blocking blocks; they show themselves.
+        io.github.linusx1402.garrison.client.RideBlockersState.expectShowNow();
         awaitingArea = area;
         awaitingUntil = tick + AWAIT_TICKS;
     }
