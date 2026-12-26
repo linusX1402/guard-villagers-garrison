@@ -331,7 +331,8 @@ public final class GarrisonConfig {
                 .define("mountedGuardsInVillages", true);
         MOUNTED_GUARDS_PER_VILLAGE = key(b, "mountedGuardsPerVillage").comment("Mounted guards per village (one per horse pen, up to this number).")
                 .defineInRange("mountedGuardsPerVillage", 1, 0, 16);
-        STABLE_GUARD_MOUNTED = key(b, "stableGuardMounted").comment("The guard of a village stable rides a horse. If false, a normal guard on foot stands there instead.",
+        STABLE_GUARD_MOUNTED = key(b, "stableGuardMounted").comment("The guard of a village stable rides: a horse in the plains stable, a camel pair (driver and gunner) in the desert stable.",
+                "If false, a normal guard on foot stands there instead (two in the desert stable).",
                 "Independent of mountedGuardsInVillages, which is only about horse pens.")
                 .define("stableGuardMounted", true);
         MOUNTED_SPAWN_SEARCH_RADIUS = key(b, "mountedSpawnSearchRadius").comment("Blocks searched around the pen for a spawn spot.")
