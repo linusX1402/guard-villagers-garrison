@@ -282,7 +282,7 @@ public final class UiShotDriver {
         add("settle 2", 30, () -> {});
         openBoard(mc);
         shoot(mc, "hub-commander");
-        for (String page : List.of("standing", "guards", "territories", "trust", "help")) {
+        for (String page : List.of("standing", "guards", "territories", "players", "help")) {
             add("go " + page, 10, () -> click(mc, LANG + "board.menu." + page));
             if (page.equals("guards") || page.equals("territories")) {
                 add("select in " + page, 10, () -> clickList(mc));
@@ -306,7 +306,7 @@ public final class UiShotDriver {
         // Without the rank.
         page(mc, "guards-empty", "guards", null, null);
         page(mc, "territories-empty-norank", "territories", null, null);
-        page(mc, "trust-empty-norank", "trust", null, null);
+        page(mc, "players-empty-norank", "players", null, null);
         standing(mc, 0, 0, false);
         page(mc, "standing-nothing", "standing", null, null);
         page(mc, "standing-tip-both", "standing", null, () -> hover(mc, LANG + "board.confirm"), 30);
@@ -329,7 +329,7 @@ public final class UiShotDriver {
         add("close", 10, () -> mc.gui.setScreen(null));
         page(mc, "standing-commander", "standing", null, null);
         page(mc, "territories-empty", "territories", null, null);
-        page(mc, "trust-empty", "trust", null, null);
+        page(mc, "players-empty", "players", null, null);
         // Territories.
         add("create territories", 0, () -> {
             ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.CreateTerritory("Northern Watch")));
@@ -360,7 +360,7 @@ public final class UiShotDriver {
         add("second player", 0, () -> onServer(mc, server -> GarrisonData.get(server).recordName(UUID.nameUUIDFromBytes("uishots-alexandra".getBytes(StandardCharsets.UTF_8)), "Alexandra")));
         add("trust", 10, () -> ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.AddTrust("Alexandra"))));
         add("settle trust", 20, () -> {});
-        page(mc, "trust-filled", "trust", null, null);
+        page(mc, "players-filled", "players", null, null);
         // Guards.
         add("summon", 0, () -> {
             for (int i = 0; i < 3; i++) command(mc, "summon guardvillagers:guard " + (board.getX() + 1 + i) + " " + base.getY() + " " + (base.getZ() + 3));
@@ -511,7 +511,7 @@ public final class UiShotDriver {
         add("second player", 0, () -> onServer(mc, server -> GarrisonData.get(server).recordName(UUID.nameUUIDFromBytes("uishots-wide".getBytes(StandardCharsets.UTF_8)), "WWWWWWWWWWWWWWWW")));
         add("trust", 10, () -> ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.AddTrust("WWWWWWWWWWWWWWWW"))));
         add("settle trust", 20, () -> {});
-        page(mc, "trust-long-name", "trust", null, null);
+        page(mc, "players-long-name", "players", null, null);
     }
 
     // ---- m5: the 3D guard preview -------------------------------------------------------------------------------

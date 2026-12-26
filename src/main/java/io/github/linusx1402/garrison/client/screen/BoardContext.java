@@ -24,6 +24,11 @@ final class BoardContext {
     String createName = "";
     String renameName = "";
     String trustName = "";
+    /** The Players page tab, the name typed for a settlement list, and the Transfer picker (open, chosen player). */
+    BoardPlayersPage.Tab playersTab = BoardPlayersPage.Tab.WHITELIST;
+    String listName = "";
+    boolean transferOpen;
+    java.util.UUID transferPick;
     /** The Settlement page's rename field; null until the page first shows the current name. */
     String settlementName;
     /** The settlement name the rename field was last filled from, to notice when a rename changes it. */
