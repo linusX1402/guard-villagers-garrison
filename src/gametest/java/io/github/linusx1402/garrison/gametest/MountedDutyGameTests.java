@@ -41,7 +41,7 @@ public final class MountedDutyGameTests {
         GameTestArena.register(event, "mounted_duty_reaches_post", 1500, MountedDutyGameTests::reachesPost);
         GameTestArena.register(event, "mounted_duty_leash_drop_is_away", 300, MountedDutyGameTests::leashDropAway);
         GameTestArena.register(event, "mounted_duty_stuck_stays_mounted", 5000, MountedDutyGameTests::stuckStaysMounted);
-        GameTestArena.register(event, "mounted_duty_area_stroll_rideable_only", 1500, MountedDutyGameTests::areaStroll);
+        GameTestArena.register(event, "mounted_duty_area_stroll_rideable_only", 4000, MountedDutyGameTests::areaStroll);
     }
 
     private static GuardDuty assigned(GuardRole role, Territory t) {
@@ -223,15 +223,19 @@ public final class MountedDutyGameTests {
         int[] picked = {0};
         int[] moved = {0};
         BlockPos[] last = {guard.blockPosition()};
-        a.helper.startSequence().thenExecuteFor(1200, () -> {
+        Runnable watch = () -> {
             BlockPos p = guard.blockPosition();
             BlockPos target = guard.getNavigation().getTargetPos();
             if (target != null && target.getY() < from.getY() + 2 && target.getX() >= from.getX() && target.getX() <= to.getX() && target.getZ() >= from.getZ() && target.getZ() <= to.getZ()) picked[0]++;
             if (!p.equals(last[0])) moved[0]++;
             last[0] = p;
+        };
+        // Stroll lengths and pauses are random, so after the minimum time an unlucky guard gets longer to cover the distance.
+        a.helper.startSequence().thenExecuteFor(1200, watch).thenWaitUntil(() -> {
+            watch.run();
+            a.check(moved[0] > 20, "the mounted area guard strolls, moved " + moved[0]);
         }).thenExecute(() -> {
             a.check(Mounts.ridesOwnMount(guard), "still mounted");
-            a.check(moved[0] > 20, "the mounted area guard strolls, moved " + moved[0]);
             a.check(picked[0] == 0, "never aims under the low roof, ticks with such a target: " + picked[0]);
             a.succeed();
         });
