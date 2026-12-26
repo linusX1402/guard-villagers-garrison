@@ -16,9 +16,9 @@ import tallestegg.guardvillagers.common.entities.Guard;
  * lance upwards. Level with the guard's own eyes, clamped into the target's bounding box, the guard looks straight
  * ahead at an enemy of equal height and up or down only when the enemy really stands higher or lower.
  *
- * <p>A guard on foot also works around the charge (see {@link SpearManeuver}). A mounted guard instead keeps a clear
- * lane: no charge starts, and a running one stops, while an ally (see {@link Allies}) stands in the strip the spear sweeps
- * towards the target. The guard falls back to its melee goal meanwhile.
+ * <p>Every guard keeps a clear lane: no charge starts, and a running one stops, while an ally (see {@link Allies}) stands
+ * in the strip the spear sweeps towards the target. The guard falls back to its melee goal meanwhile. A guard on foot also
+ * works around the charge (see {@link SpearManeuver}).
  */
 public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
     /** Ticks between entity searches for the lane check. */
@@ -45,13 +45,13 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
         // or when the charge could not reach the kinetic damage threshold.
         if (maneuver.blocking() || maneuver.yielding() || !super.canUse()) return false;
         LivingEntity target = guard.getTarget();
-        return target != null && !maneuver.jabBetter(target, chargeSpeed);
+        return target != null && !maneuver.jabBetter(target, chargeSpeed) && !allyInLane();
     }
 
     @Override
     public boolean canContinueToUse() {
         if (guard.isPassenger()) return super.canContinueToUse() && !allyInLane();
-        return !maneuver.blocking() && !maneuver.yielding() && super.canContinueToUse();
+        return !maneuver.blocking() && !maneuver.yielding() && super.canContinueToUse() && !allyInLane();
     }
 
     @Override
