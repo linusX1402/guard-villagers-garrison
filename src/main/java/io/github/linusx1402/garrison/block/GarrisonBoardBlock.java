@@ -83,8 +83,8 @@ public class GarrisonBoardBlock extends HorizontalDirectionalBlock {
      *   <li>a saved binding of this position whose settlement still exists;</li>
      *   <li>the settlement covering the board ({@code settlementRadius}, boundary inside);</li>
      *   <li>village detection, only a village whose centre covers the board ({@code mayFound} only);</li>
-     *   <li>the nearest settlement whose centre is more than the radius and at most twice the radius away: PROMPT;</li>
-     *   <li>a new BOARD settlement at the board ({@code mayFound} only), else UNBOUND.</li>
+     *   <li>the nearest settlement whose centre is more than the radius and at most twice the radius away: PROMPT with it;</li>
+     *   <li>otherwise PROMPT without a candidate ({@code mayFound} only), else UNBOUND. Founding never happens here.</li>
      * </ol>
      * Only player-driven paths (placement, using the block, the prompt answer, board actions other than Refresh) pass
      * {@code mayFound = true}; refreshes, live-view pushes and guard actions never create or register anything.
@@ -110,13 +110,17 @@ public class GarrisonBoardBlock extends HorizontalDirectionalBlock {
         // Nothing within the radius, so the nearest within twice the radius lies in the ring.
         Optional<Settlement> candidate = data.settlementAt(dimension, pos, 2 * radius);
         if (candidate.isPresent()) {
-            return new BoardResolution.Prompt(candidate.get(), (int) Math.round(candidate.get().horizontalDistance(pos)));
+            return new BoardResolution.Prompt(candidate, (int) Math.round(candidate.get().horizontalDistance(pos)));
         }
         if (!mayFound) return new BoardResolution.Unbound();
-        return new BoardResolution.Bound(found(level, pos));
+        // A desk never founds by itself: the player answers with a name (prompt answer "found").
+        return new BoardResolution.Prompt(Optional.empty(), 0);
     }
 
-    /** Registers a BOARD settlement centred on the board. It may overlap a neighbour's radius (prompt answer "found"). */
+    /**
+     * Registers an unowned BOARD settlement centred on the board. It may overlap a neighbour's radius. Callers that act for
+     * a player go through {@code SettlementService.found}, which checks rank, limit and name and sets the owner.
+     */
     public static Settlement found(ServerLevel level, BlockPos pos) {
         Settlement created = GarrisonData.get(level.getServer())
                 .registerSettlement(SettlementKind.BOARD, level.dimension(), pos, GarrisonConfig.SETTLEMENT_RADIUS.get());
@@ -126,13 +130,14 @@ public class GarrisonBoardBlock extends HorizontalDirectionalBlock {
     }
 
     /**
-     * For tests and callers that resolve as a player would: the board's settlement, founding one if needed.
+     * For tests: the board's settlement; an unowned one is founded when nothing is nearby.
      *
-     * @throws IllegalStateException when the board would ask the player (PROMPT)
+     * @throws IllegalStateException when the board would ask the player to choose (PROMPT with a candidate)
      */
     public static Settlement resolveSettlement(ServerLevel level, BlockPos pos) {
         BoardResolution resolution = resolve(level, pos, true);
         if (resolution instanceof BoardResolution.Bound bound) return bound.settlement();
+        if (resolution instanceof BoardResolution.Prompt prompt && prompt.candidate().isEmpty()) return found(level, pos);
         throw new IllegalStateException("board at " + pos + " needs an answer: " + resolution);
     }
 

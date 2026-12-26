@@ -1,6 +1,8 @@
 package io.github.linusx1402.garrison.network;
 
 import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.command.SettlementService;
+import io.github.linusx1402.garrison.rules.SettlementRule;
 import io.github.linusx1402.garrison.block.BoardResolution;
 import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
 import io.github.linusx1402.garrison.ai.Mounts;
@@ -100,15 +102,19 @@ public final class ServerHandlers {
         OrdersSync.trackBoard(player, pos, settlement.id());
     }
 
-    /** The join-or-found question for the board at {@code pos}. Nothing is saved: the question is derived. */
+    /** The found-or-join question for the board at {@code pos}. Nothing is saved: the question is derived. */
     public static void sendPrompt(ServerPlayer player, BlockPos pos, BoardResolution.Prompt prompt) {
-        String name = GarrisonData.get(player.level().getServer()).name(prompt.candidate().id());
-        GarrisonNetwork.send(player, new BoardPromptPayload(pos.immutable(), prompt.candidate().id(), name, prompt.distance()));
+        var server = player.level().getServer();
+        GarrisonData data = GarrisonData.get(server);
+        String name = prompt.candidate().map(c -> data.name(c.id())).orElse("");
+        GarrisonNetwork.send(player, new BoardPromptPayload(pos.immutable(), prompt.candidate().map(Settlement::id), name,
+                prompt.distance(), SettlementService.foundState(server, player.getUUID()), GarrisonConfig.OWNED_SETTLEMENT_LIMIT.get()));
     }
 
     /**
-     * The answer to the board prompt. Anyone who may use the board answers (no rank, as founding with a board needs
-     * none). The question must still stand with the same candidate; a board answered meanwhile just opens.
+     * The answer to the board prompt. Found: rank, limit and name are checked and the sender becomes the owner. Join:
+     * refused when the candidate blacklists the sender. The question must still stand with the same candidate; an
+     * already bound board is left alone.
      */
     public static void onPromptAnswer(Player sender, BoardPromptAnswerPayload payload) {
         if (!(sender instanceof ServerPlayer player) || !admit(player)) return;
@@ -119,21 +125,35 @@ public final class ServerHandlers {
             return;
         }
         ServerLevel level = (ServerLevel) player.level();
+        GarrisonData data = GarrisonData.get(level.getServer());
         Settlement settlement;
         switch (GarrisonBoardBlock.resolve(level, pos, true)) {
-            case BoardResolution.Bound b -> settlement = b.settlement();
-            case BoardResolution.Prompt p when !p.candidate().id().equals(payload.candidate()) -> {
+            case BoardResolution.Bound b -> {
+                // Answered meanwhile: nothing to do.
+                return;
+            }
+            case BoardResolution.Prompt p when !p.candidate().map(Settlement::id).equals(payload.candidate()) -> {
                 send(player, false, reason("prompt_stale"));
                 sendPrompt(player, pos, p);
                 return;
             }
             case BoardResolution.Prompt p -> {
                 if (payload.join()) {
-                    GarrisonData.get(level.getServer()).bind(level.dimension(), pos, p.candidate().id());
-                    settlement = p.candidate();
+                    if (p.candidate().isEmpty()) return;
+                    Settlement candidate = p.candidate().get();
+                    if (SettlementRule.blacklisted(data.access(candidate.id()), player.getUUID())) {
+                        send(player, false, reason("join_blacklisted"));
+                        return;
+                    }
+                    data.bind(level.dimension(), pos, candidate.id());
+                    settlement = candidate;
                 } else {
-                    // May overlap the candidate's radius; settlementAt gives each position to the nearest centre.
-                    settlement = GarrisonBoardBlock.found(level, pos);
+                    SettlementService.Founded founded = SettlementService.found(player, level, pos, payload.name());
+                    if (founded.settlement() == null) {
+                        send(player, founded.result());
+                        return;
+                    }
+                    settlement = founded.settlement();
                 }
             }
             case BoardResolution.Unbound u -> {

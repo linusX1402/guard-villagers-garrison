@@ -47,6 +47,8 @@ public final class BoardGameTests {
         BlockState state = ModBlocks.GARRISON_BOARD.get().defaultBlockState();
         ModBlocks.GARRISON_BOARD.get().setPlacedBy(helper.getLevel(), pos, state, null,
                 new ItemStack(ModItems.GARRISON_BOARD.get()));
+        // Placing alone founds nothing now; the helper founds like an answered prompt would.
+        io.github.linusx1402.garrison.block.GarrisonBoardBlock.resolveSettlement(helper.getLevel(), pos);
     }
 
     private static void boardsJoinOrSplit(GameTestHelper helper) {

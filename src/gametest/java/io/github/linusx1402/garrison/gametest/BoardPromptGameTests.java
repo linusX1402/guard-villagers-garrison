@@ -18,6 +18,7 @@ import io.github.linusx1402.garrison.registry.ModBlocks;
 import io.github.linusx1402.garrison.registry.ModItems;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
@@ -51,6 +52,7 @@ public final class BoardPromptGameTests {
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         register(event, "board_prompt_join_and_break", BoardPromptGameTests::joinAndBreak);
         register(event, "board_prompt_found", BoardPromptGameTests::found);
+        register(event, "board_prompt_found_refusals", BoardPromptGameTests::foundRefusals);
         register(event, "board_prompt_refusals", BoardPromptGameTests::refusals);
         register(event, "board_prompt_no_prompt_inside_or_beyond", BoardPromptGameTests::insideOrBeyond);
         register(event, "board_prompt_without_player", BoardPromptGameTests::withoutPlayer);
@@ -166,7 +168,7 @@ public final class BoardPromptGameTests {
     private static void checkPrompt(Arena a, List<CustomPacketPayload> inbox, Settlement candidate, BlockPos board, int distance, String what) {
         BoardPromptPayload prompt = lastPrompt(inbox);
         a.check(prompt != null, what + ": a prompt was sent");
-        a.check(prompt.board().equals(board) && prompt.candidate().equals(candidate.id()), what + ": the prompt names the candidate");
+        a.check(prompt.board().equals(board) && prompt.candidate().equals(Optional.of(candidate.id())), what + ": the prompt names the candidate");
         a.check(prompt.candidateName().equals(a.data().name(candidate.id())), what + ": the prompt carries the name: " + prompt.candidateName());
         a.check(prompt.distance() == distance, what + ": distance " + prompt.distance());
         a.check(lastView(inbox) == null, what + ": no board view");
@@ -205,7 +207,7 @@ public final class BoardPromptGameTests {
         a.check(a.data().binding(a.level.dimension(), board).isEmpty(), "no binding yet");
 
         inbox.clear();
-        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, home.id(), true));
+        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, Optional.of(home.id()), true, ""));
         a.check(a.data().binding(a.level.dimension(), board).filter(home.id()::equals).isPresent(), "join saves the binding");
         BoardViewPayload view = lastView(inbox);
         a.check(view != null && view.open() && view.boardPos().equals(board), "join opens the board");
@@ -256,31 +258,94 @@ public final class BoardPromptGameTests {
         a.check(GarrisonBoardBlock.resolveSettlement(a.level, inside).id().equals(home.id()), "and reconnects when placed again");
     }
 
+    private static void rank(Arena a, ServerPlayer player) {
+        a.data().updateStanding(player.getUUID(), s -> s.withCommander(true));
+    }
+
     private static void found(Arena a) {
         Settlement home = a.home();
         int settlements = a.data().settlements().size();
         BlockPos board = a.at(150, 0);
         List<CustomPacketPayload> inbox = new ArrayList<>();
         ServerPlayer player = a.player(board, inbox);
+        rank(a, player);
         a.place(board, player);
         checkPrompt(a, inbox, home, board, 150, "placement");
+        a.check(lastPrompt(inbox).found() == io.github.linusx1402.garrison.rules.FoundState.OK, "a commander may found");
+        a.check(a.data().settlements().size() == settlements, "placement founds nothing");
 
         inbox.clear();
-        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, home.id(), false));
+        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, Optional.of(home.id()), false, "Rivermark"));
         a.check(a.data().settlements().size() == settlements + 1, "found registers one settlement");
         Settlement founded = a.data().settlementAt(a.level.dimension(), board).orElseThrow();
         a.check(!founded.id().equals(home.id()) && founded.kind() == SettlementKind.BOARD && founded.center().equals(board),
                 "a BOARD settlement centred on the board: " + founded);
+        a.check(a.data().access(founded.id()).owner().equals(Optional.of(player.getUUID())), "the founder owns it");
+        a.check(a.data().names(founded.id()).custom().equals("Rivermark") && a.data().name(founded.id()).equals("Rivermark"),
+                "under the chosen name as a custom name");
         a.check(a.data().binding(a.level.dimension(), board).isEmpty(), "found saves no binding");
         BoardViewPayload view = lastView(inbox);
         a.check(view != null && view.open() && view.snapshot().settlementId().equals(founded.id()), "found opens the new board");
         a.check(GarrisonBoardBlock.resolveSettlement(a.level, board).id().equals(founded.id()), "the board resolves to it");
 
-        // Answering again after it was answered just opens the board.
+        // The board is bound now: a second answer does nothing.
         inbox.clear();
-        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, home.id(), true));
+        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, Optional.of(home.id()), true, ""));
         a.check(a.data().binding(a.level.dimension(), board).isEmpty(), "a second answer binds nothing");
-        a.check(lastView(inbox) != null && lastView(inbox).snapshot().settlementId().equals(founded.id()), "a second answer opens the board");
+        a.check(inbox.isEmpty() && a.data().settlements().size() == settlements + 1, "a second answer does nothing");
+    }
+
+    /** No rank, at the limit, a bad or taken name, a blacklisted join, and closing: nothing is founded or bound. */
+    private static void foundRefusals(Arena a) {
+        Settlement home = a.home();
+        int settlements = a.data().settlements().size();
+        BlockPos board = a.at(150, 0);
+        List<CustomPacketPayload> inbox = new ArrayList<>();
+        ServerPlayer player = a.player(board, inbox);
+        a.place(board, player);
+        a.check(lastPrompt(inbox).found() == io.github.linusx1402.garrison.rules.FoundState.NO_RANK, "no rank: the prompt says so");
+
+        String key = "message.guardvillagersgarrison.settlement.";
+        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, Optional.of(home.id()), false, "Rivermark"));
+        a.check((key + "found_no_rank").equals(lastResult(inbox)), "no rank: " + lastResult(inbox));
+        a.check(a.data().settlements().size() == settlements, "no rank founds nothing");
+
+        rank(a, player);
+        for (String bad : new String[] {"", "   ", "bad\u0007name"}) {
+            inbox.clear();
+            ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, Optional.of(home.id()), false, bad));
+            a.check((key + "bad_name").equals(lastResult(inbox)), "bad name: " + lastResult(inbox));
+        }
+        inbox.clear();
+        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, Optional.of(home.id()),
+                false, a.data().name(home.id()).toUpperCase(java.util.Locale.ROOT)));
+        a.check((key + "name_taken").equals(lastResult(inbox)), "taken name: " + lastResult(inbox));
+        a.check(a.data().settlements().size() == settlements, "bad and taken names found nothing");
+
+        // The limit counts owned settlements, however they were acquired.
+        int limit = io.github.linusx1402.garrison.GarrisonConfig.OWNED_SETTLEMENT_LIMIT.get();
+        for (int i = 0; i < limit; i++) {
+            Settlement other = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.at(0, 400 + 400 * i));
+            a.data().setAccess(other.id(), a.data().access(other.id()).withOwner(Optional.of(player.getUUID())));
+        }
+        int withOthers = a.data().settlements().size();
+        inbox.clear();
+        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, Optional.of(home.id()), false, "Rivermark"));
+        a.check((key + "found_limit").equals(lastResult(inbox)), "at the limit: " + lastResult(inbox));
+        a.check(a.data().settlements().size() == withOthers, "the limit founds nothing");
+        inbox.clear();
+        ServerHandlers.openBoard(player, board);
+        a.check(lastPrompt(inbox) != null && lastPrompt(inbox).found() == io.github.linusx1402.garrison.rules.FoundState.LIMIT
+                && lastPrompt(inbox).limit() == limit, "the prompt shows the limit");
+
+        // A blacklist keeps a player out of the join, not out of founding.
+        a.data().setAccess(home.id(), a.data().access(home.id()).withOwner(Optional.of(UUID.randomUUID()))
+                .withBlacklisted(player.getUUID()));
+        inbox.clear();
+        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, Optional.of(home.id()), true, ""));
+        a.check((NET + "join_blacklisted").equals(lastResult(inbox)), "blacklisted join: " + lastResult(inbox));
+        a.check(a.data().binding(a.level.dimension(), board).isEmpty(), "a refused join binds nothing");
+        a.check(lastView(inbox) == null, "and opens nothing");
     }
 
     private static void refusals(Arena a) {
@@ -293,15 +358,15 @@ public final class BoardPromptGameTests {
 
         List<CustomPacketPayload> farInbox = new ArrayList<>();
         ServerPlayer far = a.player(a.at(170, 0), farInbox);
-        ServerHandlers.onPromptAnswer(far, new BoardPromptAnswerPayload(board, home.id(), true));
+        ServerHandlers.onPromptAnswer(far, new BoardPromptAnswerPayload(board, Optional.of(home.id()), true, ""));
         a.check((NET + "too_far").equals(lastResult(farInbox)), "beyond board reach: " + lastResult(farInbox));
 
         inbox.clear();
-        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board.east(), home.id(), true));
+        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board.east(), Optional.of(home.id()), true, ""));
         a.check((NET + "no_board").equals(lastResult(inbox)), "not a board: " + lastResult(inbox));
 
         inbox.clear();
-        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, UUID.randomUUID(), true));
+        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, Optional.of(UUID.randomUUID()), true, ""));
         a.check((NET + "prompt_stale").equals(lastResult(inbox)), "stale candidate: " + lastResult(inbox));
         checkPrompt(a, inbox, home, board, 150, "after a stale answer");
 
@@ -323,11 +388,20 @@ public final class BoardPromptGameTests {
         BlockPos beyond = a.at(200, 0);
         List<CustomPacketPayload> inbox2 = new ArrayList<>();
         ServerPlayer player2 = a.player(beyond, inbox2);
+        rank(a, player2);
         a.place(beyond, player2);
-        a.check(lastPrompt(inbox2) == null, "no prompt at 200 blocks");
-        a.check(a.data().settlements().size() == settlements + 1, "at 200 blocks the board founds");
+        a.check(a.data().settlements().size() == settlements, "at 200 blocks placement founds nothing");
+        BoardPromptPayload prompt = lastPrompt(inbox2);
+        a.check(prompt != null && prompt.candidate().isEmpty() && prompt.found() == io.github.linusx1402.garrison.rules.FoundState.OK,
+                "at 200 blocks the prompt has no candidate");
+        inbox2.clear();
+        ServerHandlers.openBoard(player2, beyond);
+        a.check(lastPrompt(inbox2) != null && lastView(inbox2) == null && a.data().settlements().size() == settlements, "using it founds nothing either");
+        ServerHandlers.onPromptAnswer(player2, new BoardPromptAnswerPayload(beyond, Optional.empty(), false, "Far Field"));
+        a.check(a.data().settlements().size() == settlements + 1, "the answer founds");
         Settlement founded = a.data().settlementAt(a.level.dimension(), beyond).orElseThrow();
         a.check(founded.center().equals(beyond) && founded.kind() == SettlementKind.BOARD, "a BOARD settlement at the board");
+        a.check(a.data().access(founded.id()).owner().equals(Optional.of(player2.getUUID())), "owned by the founder");
     }
 
     private static void withoutPlayer(Arena a) {
@@ -353,13 +427,12 @@ public final class BoardPromptGameTests {
         ServerHandlers.openBoard(player, ring);
         checkPrompt(a, inbox, home, ring, 150, "the first player to use it");
 
-        // Outside the ring, placement by nobody founds as before; inside the radius it joins.
+        // Outside the ring placement by nobody founds nothing either; inside the radius it joins.
         a.place(lonely, null);
-        a.check(a.data().settlements().size() == settlements + 1, "placed by nobody beyond the ring: founds");
-        a.check(a.data().settlementAt(a.level.dimension(), lonely).orElseThrow().center().equals(lonely), "centred on the board");
+        a.check(a.data().settlements().size() == settlements, "placed by nobody beyond the ring: nothing is founded");
         BlockPos inside = a.at(20, 0);
         a.place(inside, null);
-        a.check(a.data().settlements().size() == settlements + 1, "placed by nobody inside the radius: joins");
+        a.check(a.data().settlements().size() == settlements, "placed by nobody inside the radius: joins");
         Settlement joined = GarrisonBoardBlock.resolve(a.level, inside, false).settlementOrNull();
         a.check(joined != null && joined.id().equals(home.id()), "joins the home settlement");
     }

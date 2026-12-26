@@ -192,6 +192,8 @@ public final class M2IntegrationGameTests {
     private static void place(Arena a, BlockPos pos) {
         ModBlocks.GARRISON_BOARD.get().setPlacedBy(a.level, pos, ModBlocks.GARRISON_BOARD.get().defaultBlockState(), null,
                 new ItemStack(ModItems.GARRISON_BOARD.get()));
+        // Placing alone founds nothing now; the helper founds like an answered prompt would.
+        io.github.linusx1402.garrison.block.GarrisonBoardBlock.resolveSettlement(a.level, pos);
     }
 
     private static void boardInVillage(Arena a) {

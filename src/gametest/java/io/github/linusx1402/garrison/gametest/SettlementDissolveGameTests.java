@@ -394,8 +394,11 @@ public final class SettlementDissolveGameTests {
 
         inbox.clear();
         ServerHandlers.openBoard(player, desk);
+        a.check(lastView(inbox) == null && inbox.stream().anyMatch(p -> p instanceof io.github.linusx1402.garrison.network.BoardPromptPayload bp && bp.candidate().isEmpty()),
+                "the desk no longer founds by itself: it asks");
+        ServerHandlers.onPromptAnswer(player, new io.github.linusx1402.garrison.network.BoardPromptAnswerPayload(desk, java.util.Optional.empty(), false, "Second Home"));
         BoardViewPayload view = lastView(inbox);
-        a.check(view != null && view.open() && !view.snapshot().settlementId().equals(home.id()), "the desk founds a new settlement and opens");
+        a.check(view != null && view.open() && !view.snapshot().settlementId().equals(home.id()), "the answer founds a new settlement and opens");
         a.check(lastResult(inbox).equals("none"), "no error: " + lastResult(inbox));
         a.check(a.data().settlement(view.snapshot().settlementId()).filter(s -> s.center().equals(desk)).isPresent(), "centred on the desk");
         UUID newId = view.snapshot().settlementId();
@@ -405,7 +408,7 @@ public final class SettlementDissolveGameTests {
         ServerHandlers.openBoard(player, joined);
         view = lastView(inbox);
         // 147 blocks from the desk's new settlement: the normal resolver asks (prompt), it does not fail.
-        a.check(view == null && inbox.stream().anyMatch(p -> p instanceof io.github.linusx1402.garrison.network.BoardPromptPayload bp && bp.candidate().equals(newId)),
+        a.check(view == null && inbox.stream().anyMatch(p -> p instanceof io.github.linusx1402.garrison.network.BoardPromptPayload bp && bp.candidate().equals(java.util.Optional.of(newId))),
                 "the formerly joined board gets the normal prompt: " + lastResult(inbox));
         a.finish();
     }

@@ -98,13 +98,18 @@ class PayloadCodecTest {
 
     @Test
     void boardPromptPayloadsRoundTrip() {
-        BoardPromptPayload prompt = new BoardPromptPayload(new BlockPos(150, -3, 7), A, "Ä".repeat(32), 150);
+        BoardPromptPayload prompt = new BoardPromptPayload(new BlockPos(150, -3, 7), Optional.of(A), "Ä".repeat(32), 150,
+                io.github.linusx1402.garrison.rules.FoundState.OK, 3);
         assertEquals(prompt, roundTrip(BoardPromptPayload.STREAM_CODEC, prompt));
-        BoardPromptPayload plain = new BoardPromptPayload(BlockPos.ZERO, B, "Hohenbrück", 0);
-        assertEquals(plain, roundTrip(BoardPromptPayload.STREAM_CODEC, plain));
+        for (var state : io.github.linusx1402.garrison.rules.FoundState.values()) {
+            BoardPromptPayload plain = new BoardPromptPayload(BlockPos.ZERO, Optional.empty(), "", 0, state, 0);
+            assertEquals(plain, roundTrip(BoardPromptPayload.STREAM_CODEC, plain));
+        }
         for (boolean join : new boolean[] {true, false}) {
-            BoardPromptAnswerPayload answer = new BoardPromptAnswerPayload(new BlockPos(-1, 64, 2), A, join);
-            assertEquals(answer, roundTrip(BoardPromptAnswerPayload.STREAM_CODEC, answer));
+            for (Optional<UUID> candidate : List.of(Optional.of(A), Optional.<UUID>empty())) {
+                BoardPromptAnswerPayload answer = new BoardPromptAnswerPayload(new BlockPos(-1, 64, 2), candidate, join, "Hohenbrück");
+                assertEquals(answer, roundTrip(BoardPromptAnswerPayload.STREAM_CODEC, answer));
+            }
         }
         BoardClosedPayload closed = new BoardClosedPayload(new BlockPos(-5, 70, 12));
         assertEquals(closed, roundTrip(BoardClosedPayload.STREAM_CODEC, closed));

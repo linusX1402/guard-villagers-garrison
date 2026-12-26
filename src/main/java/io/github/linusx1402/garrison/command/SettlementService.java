@@ -41,6 +41,40 @@ public final class SettlementService {
 
     private SettlementService() {}
 
+    /** What {@link #found} did: the result, and the new settlement when it succeeded. */
+    public record Founded(GuardOrders.Result result, @Nullable Settlement settlement) {}
+
+    /** How many settlements the player owns and the limit, for the found check. */
+    public static io.github.linusx1402.garrison.rules.FoundState foundState(MinecraftServer server, UUID player) {
+        GarrisonData data = GarrisonData.get(server);
+        return io.github.linusx1402.garrison.rules.FoundState.of(data.standing(player).commander(), data.ownedCount(player),
+                io.github.linusx1402.garrison.GarrisonConfig.OWNED_SETTLEMENT_LIMIT.get());
+    }
+
+    /**
+     * Founds a BOARD settlement at {@code pos} for the player in one step: rank, owned-settlement limit and name are
+     * checked first, then it is registered, owned by the player and given the cleaned name as its custom name.
+     * Nothing is changed when a check fails.
+     */
+    public static Founded found(ServerPlayer player, net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos, @Nullable String raw) {
+        MinecraftServer server = player.level().getServer();
+        if (!Authority.isActing(player)) return new Founded(refuse("denied"), null);
+        switch (foundState(server, player.getUUID())) {
+            case NO_RANK -> { return new Founded(refuse("found_no_rank"), null); }
+            case LIMIT -> { return new Founded(new GuardOrders.Result(Component.translatable(KEY + "found_limit",
+                    io.github.linusx1402.garrison.GarrisonConfig.OWNED_SETTLEMENT_LIMIT.get())), null); }
+            case OK -> { }
+        }
+        String name = raw == null ? null : TerritoryService.cleanName(raw);
+        if (name == null) return new Founded(refuse("bad_name"), null);
+        GarrisonData data = GarrisonData.get(server);
+        if (data.nameTaken(Names.key(name), null)) return new Founded(refuse("name_taken"), null);
+        Settlement created = io.github.linusx1402.garrison.block.GarrisonBoardBlock.found(level, pos);
+        data.setAccess(created.id(), data.access(created.id()).withOwner(Optional.of(player.getUUID())));
+        data.setCustomName(created.id(), name);
+        return new Founded(GuardOrders.Result.OK, created);
+    }
+
     /**
      * Renames the settlement: the owner, or an operator when it is unowned; the name is cleaned like a territory name and may not look like another
      * settlement's name ({@link Names#key}). A blank name drops the custom name, so the waystone name (looked up again)
