@@ -1,12 +1,14 @@
 package io.github.linusx1402.garrison.command;
 
 import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.ai.Mounts;
 import io.github.linusx1402.garrison.network.GuardScreens;
 import io.github.linusx1402.garrison.network.ServerHandlers;
 import io.github.linusx1402.garrison.registry.ModItems;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -26,6 +28,8 @@ import tallestegg.guardvillagers.common.entities.Guard;
  *   <li>any other click on a guard (sneaking or not, any item except a lead, name tag or spawn egg): open the guard screen,
  *       gear slots and orders card in one. The base mod's inventory never opens ({@code GuardMixin}).</li>
  * </ul>
+ * A horse with a guard as its first passenger counts as that guard in all of the above, so its inventory never opens and
+ * the player cannot mount it.
  * Lead, name tag, spawn egg and villagers pass through, so leashing, naming and villager
  * conversion are untouched.
  */
@@ -35,13 +39,14 @@ public final class GuardInteractionEvents {
 
     enum Gesture { SELECT, SCREEN, NONE }
 
-    static Gesture gesture(Player player, Guard guard) {
+    /** {@code clicked}: the guard itself or the horse it rides; the leash checks are about the clicked entity. */
+    static Gesture gesture(Player player, Mob clicked) {
         ItemStack held = player.getMainHandItem();
         boolean orders = held.is(ModItems.ORDERS_SCROLL.get());
         if (orders && !player.isShiftKeyDown()) return Gesture.SELECT;
         // Vanilla drops a lead when its holder clicks the mob, and shears cut a lead; both come after this event.
-        if (guard.getLeashHolder() == player) return Gesture.NONE;
-        if (guard.isLeashed() && held.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SHEARS_HARVEST)) return Gesture.NONE;
+        if (clicked.getLeashHolder() == player) return Gesture.NONE;
+        if (clicked.isLeashed() && held.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SHEARS_HARVEST)) return Gesture.NONE;
         // Items with their own entity interaction keep it: vanilla Mob.interact leashes, names and spawns before the guard sees the click.
         if (held.is(Items.LEAD) || held.is(Items.NAME_TAG) || held.getItem() instanceof SpawnEggItem) return Gesture.NONE;
         return Gesture.SCREEN;
@@ -49,9 +54,11 @@ public final class GuardInteractionEvents {
 
     @SubscribeEvent(priority = EventPriority.HIGH)
     static void onInteract(PlayerInteractEvent.EntityInteract event) {
-        if (event.getHand() != InteractionHand.MAIN_HAND || !(event.getTarget() instanceof Guard guard)) return;
+        if (event.getHand() != InteractionHand.MAIN_HAND) return;
+        Guard guard = Mounts.guardBehind(event.getTarget());
+        if (guard == null) return;
         Player player = event.getEntity();
-        Gesture gesture = gesture(player, guard);
+        Gesture gesture = gesture(player, (Mob) event.getTarget());
         if (gesture == Gesture.NONE) return;
         event.setCanceled(true);
         if (player.level().isClientSide()) {

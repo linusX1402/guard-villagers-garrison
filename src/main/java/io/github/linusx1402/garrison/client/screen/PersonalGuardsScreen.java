@@ -369,8 +369,9 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         GuardPanel.homeLine(r.assignment().home()).ifPresent(tooltip::add);
         if (r.follow().unfollowOffered()) tooltip.add(Component.translatable(G + "following_you"));
         if (!r.loaded()) tooltip.add(Component.translatable(G + "not_loaded"));
+        if (r.mounted()) tooltip.add(GuardPanel.mountedLine(r.loaded()));
         return new ScrollList.Row(rowH < ROW_H ? List.of(name, state) : List.of(name, state, where), tooltip, noDuty ? null : Ui.roleIcon(r.role()), null, badge,
-                selection.contains(r.guard()), () -> select(r), 0, null, !r.loaded()).following(GuardPanel.showsFollowIcon(r.follow()));
+                selection.contains(r.guard()), () -> select(r), 0, null, !r.loaded()).following(GuardPanel.showsFollowIcon(r.follow())).mounted(r.mounted());
     }
 
     /** The exact duty: "Camp post: Gate", "Camp area"; for a settlement guard the role's name (the view has no post or route names). */

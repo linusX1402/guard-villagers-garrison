@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.client.orders;
 
+import io.github.linusx1402.garrison.ai.Mounts;
 import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
 import io.github.linusx1402.garrison.client.highlight.GuardHighlight;
 import io.github.linusx1402.garrison.command.HorseChoice;
@@ -72,14 +73,14 @@ public final class GuardPick {
 
     /** The guard a click would select: under the crosshair, within {@link #SELECT_REACH}, with the scroll in the main hand. */
     public @Nullable Guard aimed() {
-        return aimedEntity() instanceof Guard guard ? guard : null;
+        return Mounts.guardBehind(aimedEntity());
     }
 
     /** The horse (or a relative of it, to say why not) a click would send the selected guard to; it glows like a guard. */
     private @Nullable AbstractHorse aimedHorse() {
         // Sneak + click on a horse keeps its vanilla meaning.
         if (focus() == null || Minecraft.getInstance().player.isShiftKeyDown()) return null;
-        return aimedEntity() instanceof AbstractHorse horse ? horse : null;
+        return aimedEntity() instanceof AbstractHorse horse && Mounts.guardBehind(horse) == null ? horse : null;
     }
 
     private @Nullable Entity aimedEntity() {

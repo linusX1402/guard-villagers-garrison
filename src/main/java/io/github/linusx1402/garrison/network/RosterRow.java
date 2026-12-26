@@ -21,9 +21,16 @@ import net.minecraft.network.codec.StreamCodec;
  * @param lastPos where it was last seen, with the dimension
  * @param ownerIsViewer the owner is the player this snapshot is for
  * @param assignment its post, route, fixed number and home
+ * @param mounted it rode its own mount when last seen
  */
 public record RosterRow(UUID guard, String name, String ownerName, GuardKind kind, GuardRole role, Optional<UUID> territory,
-                        GlobalPos lastPos, boolean stuck, boolean ownerIsViewer, GuardAssignment assignment) {
+                        GlobalPos lastPos, boolean stuck, boolean ownerIsViewer, GuardAssignment assignment, boolean mounted) {
+    /** Not mounted (old callers and tests). */
+    public RosterRow(UUID guard, String name, String ownerName, GuardKind kind, GuardRole role, Optional<UUID> territory,
+                     GlobalPos lastPos, boolean stuck, boolean ownerIsViewer, GuardAssignment assignment) {
+        this(guard, name, ownerName, kind, role, territory, lastPos, stuck, ownerIsViewer, assignment, false);
+    }
+
     /** Without an assignment (old callers and tests). */
     public RosterRow(UUID guard, String name, String ownerName, GuardKind kind, GuardRole role, Optional<UUID> territory,
                      GlobalPos lastPos, boolean stuck, boolean ownerIsViewer) {
@@ -52,6 +59,7 @@ public record RosterRow(UUID guard, String name, String ownerName, GuardKind kin
             ByteBufCodecs.BOOL, RosterRow::stuck,
             ByteBufCodecs.BOOL, RosterRow::ownerIsViewer,
             GuardAssignment.STREAM_CODEC, RosterRow::assignment,
+            ByteBufCodecs.BOOL, RosterRow::mounted,
             RosterRow::new);
 
     public static RosterRow of(RosterEntry e, String ownerName) {
@@ -67,6 +75,6 @@ public record RosterRow(UUID guard, String name, String ownerName, GuardKind kin
     public static RosterRow of(RosterEntry e, String ownerName, boolean ownerIsViewer, int number, String place) {
         String name = e.name().length() <= NetLimits.TEXT ? e.name() : e.name().substring(0, NetLimits.TEXT);
         return new RosterRow(e.guard(), name, ownerName, e.kind(), e.role(), e.territory(), e.lastPos(), e.stuck(), ownerIsViewer,
-                new GuardAssignment(e.post(), e.route(), number, e.home(), place));
+                new GuardAssignment(e.post(), e.route(), number, e.home(), place), e.mounted());
     }
 }

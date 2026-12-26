@@ -350,6 +350,7 @@
   "screen.guardvillagersgarrison.guard.card.dismount": "Dismount",
   "screen.guardvillagersgarrison.guard.card.dismount.desc": "Have it get off its horse",
   "screen.guardvillagersgarrison.guard.status.mounted": "Mounted",
+  "screen.guardvillagersgarrison.guard.status.mounted_unloaded": "Mounted when last seen",
   "screen.guardvillagersgarrison.guard.card.stay": "Stay here",
   "screen.guardvillagersgarrison.guard.card.stay.desc": "Guard holds this spot",
   "screen.guardvillagersgarrison.guard.card.home": "Set home here",
