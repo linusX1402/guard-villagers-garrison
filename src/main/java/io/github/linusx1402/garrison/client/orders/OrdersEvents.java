@@ -1,6 +1,7 @@
 package io.github.linusx1402.garrison.client.orders;
 
 import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.ai.Mounts;
 import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.network.ClientHooks;
 import io.github.linusx1402.garrison.registry.ModItems;
@@ -80,7 +81,8 @@ public final class OrdersEvents {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     static void onGuardInteract(PlayerInteractEvent.EntityInteract event) {
         if (!event.getLevel().isClientSide() || event.getHand() != InteractionHand.MAIN_HAND) return;
-        if (!(event.getTarget() instanceof Guard guard)) return;
+        Guard guard = Mounts.guardBehind(event.getTarget());
+        if (guard == null) return;
         Player player = event.getEntity();
         if (player.isShiftKeyDown() || !player.getMainHandItem().is(ModItems.ORDERS_SCROLL.get())) return;
         OrdersClient.INSTANCE.guards.onGuardClicked(guard);

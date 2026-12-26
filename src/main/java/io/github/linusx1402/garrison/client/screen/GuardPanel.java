@@ -599,6 +599,11 @@ final class GuardPanel {
         }
     }
 
+    /** The list tooltip line of a mounted guard; for one that is not loaded it is what the roster last saw. */
+    static Component mountedLine(boolean loaded) {
+        return Component.translatable(K + (loaded ? "status.mounted" : "status.mounted_unloaded"));
+    }
+
     private static final int MOUNT_ICON = 16;
 
     /** A saddle item that only shows (and narrates) its tooltip text: the guard rides its own mount. */

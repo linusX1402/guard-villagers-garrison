@@ -16,15 +16,20 @@ import org.jspecify.annotations.Nullable;
 final class ScrollList {
     record Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
                boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape, boolean dim, boolean locked, boolean header,
-               boolean following) {
+               boolean following, boolean mounted) {
         Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
             boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape, boolean dim, boolean locked, boolean header) {
-            this(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, false);
+            this(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, false, false);
+        }
+
+        /** The same row with the saddle icon (the guard rides its own mount); greyed on a dimmed, unlocked (not loaded) row. */
+        Row mounted(boolean mounted) {
+            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, following, mounted);
         }
 
         /** The same row with the follow icon (the guard follows the viewer). */
         Row following(boolean following) {
-            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, following);
+            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, following, mounted);
         }
         Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
             boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape) {
@@ -43,7 +48,7 @@ final class ScrollList {
 
         /** Greyed and marked with a small lock: a guard the viewer cannot give orders to. Still selectable. */
         Row asLocked() {
-            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, true, true, header, following);
+            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, true, true, header, following, mounted);
         }
 
         /** A greyed row (every line muted, icon and badge dimmed): a guard that is not loaded. Still selectable. */

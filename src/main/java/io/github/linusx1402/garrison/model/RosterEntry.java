@@ -31,11 +31,12 @@ import net.minecraft.core.UUIDUtil;
  * @param post        the territory or camp post of its duty; an unloaded guard keeps its post through this
  * @param route       the patrol route of its duty
  * @param home        its stored home
+ * @param mounted     it rode its own mount when last seen
  */
 public record RosterEntry(UUID guard, String name, Optional<UUID> owner, Optional<UUID> settlement, GuardRole role,
                           Optional<UUID> territory, GlobalPos lastPos, long lastSeen, long memberSince,
                           boolean stuck, boolean following, Optional<UUID> origin, Optional<UUID> post, Optional<UUID> route,
-                          Optional<GlobalPos> home) {
+                          Optional<GlobalPos> home, boolean mounted) {
     public static final int MAX_NAME = 32;
 
     /** Only {@code guard} and {@code last_pos} are required; every other key falls back to its default. */
@@ -54,7 +55,8 @@ public record RosterEntry(UUID guard, String name, Optional<UUID> owner, Optiona
             UUIDUtil.CODEC.lenientOptionalFieldOf("origin").forGetter(RosterEntry::origin),
             UUIDUtil.CODEC.lenientOptionalFieldOf("post").forGetter(RosterEntry::post),
             UUIDUtil.CODEC.lenientOptionalFieldOf("route").forGetter(RosterEntry::route),
-            GlobalPos.CODEC.lenientOptionalFieldOf("home").forGetter(RosterEntry::home))
+            GlobalPos.CODEC.lenientOptionalFieldOf("home").forGetter(RosterEntry::home),
+            Codec.BOOL.lenientOptionalFieldOf("mounted", false).forGetter(RosterEntry::mounted))
             .apply(i, RosterEntry::new));
 
     /** A list that skips entries it cannot read instead of failing as a whole. */
@@ -63,6 +65,15 @@ public record RosterEntry(UUID guard, String name, Optional<UUID> owner, Optiona
     public RosterEntry {
         name = clip(name == null ? "" : name);
         origin = origin == null ? Optional.empty() : origin;
+    }
+
+    /** An entry of a guard that is not mounted. */
+    public RosterEntry(UUID guard, String name, Optional<UUID> owner, Optional<UUID> settlement, GuardRole role,
+                       Optional<UUID> territory, GlobalPos lastPos, long lastSeen, long memberSince,
+                       boolean stuck, boolean following, Optional<UUID> origin, Optional<UUID> post, Optional<UUID> route,
+                       Optional<GlobalPos> home) {
+        this(guard, name, owner, settlement, role, territory, lastPos, lastSeen, memberSince, stuck, following, origin,
+                post, route, home, false);
     }
 
     /** An entry without a post, a route or a home. */
@@ -86,19 +97,19 @@ public record RosterEntry(UUID guard, String name, Optional<UUID> owner, Optiona
 
     public RosterEntry withSeen(GlobalPos pos, long time) {
         return new RosterEntry(guard, name, owner, settlement, role, territory, pos, time, memberSince, stuck, following, origin,
-                post, route, home);
+                post, route, home, mounted);
     }
 
     /** Off its duty: HOME without territory, post or route and not following; owner, settlement and home stay. */
     public RosterEntry withoutDuty() {
         return new RosterEntry(guard, name, owner, settlement, GuardRole.HOME, Optional.empty(), lastPos, lastSeen, memberSince,
-                stuck, false, origin, Optional.empty(), Optional.empty(), home);
+                stuck, false, origin, Optional.empty(), Optional.empty(), home, mounted);
     }
 
     /** Leaves its settlement (the settlement was dissolved): the member date goes, the rest stays. */
     public RosterEntry withoutSettlement() {
         return new RosterEntry(guard, name, owner, Optional.empty(), role, territory, lastPos, lastSeen, 0L, stuck, following, origin,
-                post, route, home);
+                post, route, home, mounted);
     }
 
     private static String clip(String name) {

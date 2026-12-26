@@ -23,7 +23,7 @@ public final class Rosters {
                 duty.membership().settlement(), duty.role(), duty.territoryId(),
                 GlobalPos.of(guard.level().dimension(), guard.blockPosition()), now, duty.membership().memberSince(),
                 DutyState.of(guard).isStuck(), guard.isFollowing(), duty.membership().origin(), duty.postId(), duty.routeId(),
-                duty.home());
+                duty.home(), Mounts.ridesOwnMount(guard));
     }
 
     /** Overworld game time, the clock of every roster entry. */

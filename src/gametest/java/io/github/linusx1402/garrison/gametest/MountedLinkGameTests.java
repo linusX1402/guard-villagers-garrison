@@ -2,15 +2,20 @@ package io.github.linusx1402.garrison.gametest;
 
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.ai.Mounts;
+import io.github.linusx1402.garrison.data.GarrisonData;
+import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.MountLink;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestData;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
@@ -34,6 +39,7 @@ public final class MountedLinkGameTests {
         register(event, "mount_link_saves", MountedLinkGameTests::linkSaves);
         register(event, "mount_link_old_guard", MountedLinkGameTests::oldGuardLoadsEmpty);
         register(event, "mount_rides_own_mount", MountedLinkGameTests::ridesOwnMount);
+        register(event, "mount_roster_keeps_mounted", MountedLinkGameTests::rosterKeepsMounted);
     }
 
     private static void register(RegisterGameTestsEvent event, String name, Consumer<GameTestHelper> body) {
@@ -69,6 +75,39 @@ public final class MountedLinkGameTests {
         helper.assertTrue(loaded.getData(ModAttachments.MOUNT).equals(MountLink.EMPTY),
                 "a guard without mount data should load with EMPTY, got " + loaded.getData(ModAttachments.MOUNT));
         helper.succeed();
+    }
+
+    /** A mounted guard's roster entry says so through an unload (horse as the root entity) and the reload; the link stays. */
+    private static void rosterKeepsMounted(GameTestHelper helper) {
+        Guard guard = helper.spawn(GuardEntityType.GUARD.get(), new BlockPos(2, 1, 2));
+        Horse horse = helper.spawn(EntityTypes.HORSE, new BlockPos(2, 1, 2));
+        horse.setNoAi(true);
+        guard.setData(ModAttachments.GUARD_DUTY, GuardDuty.UNASSIGNED.withCommander(Optional.of(UUID.randomUUID())));
+        MountLink link = MountLink.EMPTY.withHorse(Optional.of(horse.getUUID())).withWants(true);
+        guard.setData(ModAttachments.MOUNT, link);
+        guard.startRiding(horse, true, true);
+
+        var access = helper.getLevel().registryAccess();
+        var out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, access);
+        horse.save(out);
+        var tag = out.buildResult();
+        GarrisonData data = GarrisonData.get(helper.getLevel().getServer());
+        UUID id = guard.getUUID();
+        // The chunk unload order: passengers first, then the root vehicle.
+        guard.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+        horse.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+        helper.assertTrue(data.rosterEntry(id).orElseThrow().mounted(), "the unloaded guard's entry says mounted");
+
+        helper.runAfterDelay(3, () -> {
+            Entity loaded = EntityType.loadEntityRecursive(
+                    TagValueInput.create(ProblemReporter.DISCARDING, access, tag), helper.getLevel(), EntitySpawnReason.LOAD, e -> e);
+            helper.getLevel().addFreshEntityWithPassengers(loaded);
+            helper.assertTrue(loaded.getFirstPassenger() instanceof Guard, "the guard comes back on the horse");
+            Guard back = (Guard) loaded.getFirstPassenger();
+            helper.assertTrue(back.getData(ModAttachments.MOUNT).equals(link), "the link is intact: " + back.getData(ModAttachments.MOUNT));
+            helper.assertTrue(data.rosterEntry(id).orElseThrow().mounted(), "and the entry still says mounted");
+            helper.succeed();
+        });
     }
 
     private static void ridesOwnMount(GameTestHelper helper) {
