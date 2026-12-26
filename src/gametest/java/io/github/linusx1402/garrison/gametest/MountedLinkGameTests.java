@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.gametest;
 
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.ai.Mounts;
+import io.github.linusx1402.garrison.ai.Rosters;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.MountLink;
@@ -22,6 +23,8 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.equine.Horse;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -85,14 +88,19 @@ public final class MountedLinkGameTests {
         guard.setData(ModAttachments.GUARD_DUTY, GuardDuty.UNASSIGNED.withCommander(Optional.of(UUID.randomUUID())));
         MountLink link = MountLink.EMPTY.withHorse(Optional.of(horse.getUUID())).withWants(true);
         guard.setData(ModAttachments.MOUNT, link);
+        GarrisonData data = GarrisonData.get(helper.getLevel().getServer());
+        UUID id = guard.getUUID();
+        Rosters.update(guard);
+        helper.assertFalse(data.rosterEntry(id).orElseThrow().mounted(), "written on foot");
         guard.startRiding(horse, true, true);
+        // A chunk unload posts the leave event before the removal, without a reason.
+        NeoForge.EVENT_BUS.post(new EntityLeaveLevelEvent(guard, helper.getLevel()));
+        helper.assertTrue(data.rosterEntry(id).orElseThrow().mounted(), "leaving without a removal reason writes the entry");
 
         var access = helper.getLevel().registryAccess();
         var out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, access);
         horse.save(out);
         var tag = out.buildResult();
-        GarrisonData data = GarrisonData.get(helper.getLevel().getServer());
-        UUID id = guard.getUUID();
         // The chunk unload order: passengers first, then the root vehicle.
         guard.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
         horse.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);

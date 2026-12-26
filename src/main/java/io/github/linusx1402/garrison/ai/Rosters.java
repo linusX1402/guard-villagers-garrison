@@ -46,7 +46,7 @@ public final class Rosters {
         } else {
             data.putRoster(entryOf(guard, now(level.getServer())));
         }
-        DutyState.of(guard).rosterWritten(guard.getData(ModAttachments.GUARD_DUTY));
+        DutyState.of(guard).rosterWritten(guard.getData(ModAttachments.GUARD_DUTY), Mounts.ridesOwnMount(guard));
     }
 
     /** True when the guard is loaded in any level of the server. Never loads a chunk. */

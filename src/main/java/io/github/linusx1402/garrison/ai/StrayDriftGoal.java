@@ -19,6 +19,7 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jspecify.annotations.Nullable;
@@ -82,14 +83,15 @@ public final class StrayDriftGoal extends Goal {
 
     /**
      * A stray that may drift: no owner, a member of no existing settlement, not a pending worldgen guard (it waits for
-     * its own village), no duty of its own, and free: not leashed, riding anything but its own mount, following, fighting, patrolling for the base
+     * its own village), no duty of its own, and free: not leashed (nor its horse), riding anything but its own mount, following, fighting, patrolling for the base
      * mod or talking to a player.
      */
     static boolean drifts(Guard guard, GarrisonData data) {
         GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
         return duty.owner().isEmpty() && !duty.membership().pendingVillage() && !Memberships.isMember(data, duty)
                 && duty.role() == GuardRole.UNASSIGNED && duty.leader().isEmpty()
-                && !guard.isLeashed() && (!guard.isPassenger() || Mounts.ridesOwnMount(guard)) && !guard.isFollowing() && guard.getTarget() == null
+                && !guard.isLeashed() && (!guard.isPassenger() || Mounts.ridesOwnMount(guard))
+                && !(guard.getVehicle() instanceof Mob horse && horse.isLeashed()) && !guard.isFollowing() && guard.getTarget() == null
                 && !guard.isPatrolling() && !guard.interacting;
     }
 

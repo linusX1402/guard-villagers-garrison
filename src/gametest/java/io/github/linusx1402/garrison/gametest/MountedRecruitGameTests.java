@@ -45,6 +45,7 @@ public final class MountedRecruitGameTests {
         M3aArena.register(event, "mounted_recruit_stray_surcharge", 100, -92_000, Z, MountedRecruitGameTests::stray);
         M3aArena.register(event, "mounted_release_on_foot_drops_wish", 100, -94_000, Z, MountedRecruitGameTests::footRelease);
         M3aArena.register(event, "mounted_stray_drifts", 600, -96_000, Z, MountedRecruitGameTests::strayDrifts);
+        M3aArena.register(event, "mounted_roster_written_on_change", 100, -99_000, Z, MountedRecruitGameTests::rosterFollowsMount);
     }
 
     private static Settlement settlement(M3aArena a, SettlementKind kind, BlockPos centre) {
@@ -160,11 +161,37 @@ public final class MountedRecruitGameTests {
         Guard guard = guard(a, a.ground(0, 0), GuardDuty.UNASSIGNED, false);
         Horse horse = mount(a, guard, true);
         StrayDriftGoal drift = StrayDriftGoal.of(guard).orElseThrow();
+        Horse holder = EntityTypes.HORSE.create(a.level, EntitySpawnReason.COMMAND);
+        holder.setPos(guard.getX() + 2, guard.getY(), guard.getZ());
+        holder.setNoAi(true);
+        a.level.addFreshEntity(holder);
+        a.track(holder);
+        horse.setLeashedTo(holder, true);
+        BlockPos start = horse.blockPosition();
         a.helper.startSequence()
+                .thenExecuteFor(60, () -> a.check(drift.waypoints().isEmpty(), "no drift while the horse is on a lead"))
+                .thenExecute(horse::removeLeash)
                 .thenWaitUntil(() -> a.check(!drift.waypoints().isEmpty(), "no drift waypoint yet"))
+                .thenWaitUntil(() -> a.check(horse.blockPosition().distManhattan(start) >= 4, "the horse has not moved yet"))
                 .thenExecute(() -> a.guarded(() -> {
                     a.check(Mounts.ridesOwnMount(guard) && guard.getVehicle() == horse, "drifts on its horse");
                     a.finish();
                 }));
+    }
+
+    /** Mounting and dismounting reach the roster entry without waiting for the periodic write. */
+    private static void rosterFollowsMount(M3aArena a) {
+        int every = GarrisonConfig.ROSTER_UPDATE_TICKS.get();
+        a.onRelease(() -> GarrisonConfig.ROSTER_UPDATE_TICKS.set(every));
+        GarrisonConfig.ROSTER_UPDATE_TICKS.set(6000);
+        Settlement s = settlement(a, SettlementKind.VILLAGE, a.ground(0, 0));
+        Guard guard = guard(a, a.ground(2, 0), memberOf(s), true);
+        a.check(!a.data().rosterEntry(guard.getUUID()).orElseThrow().mounted(), "written on foot");
+        mount(a, guard, false);
+        a.helper.startSequence()
+                .thenWaitUntil(() -> a.check(a.data().rosterEntry(guard.getUUID()).orElseThrow().mounted(), "mounting is not in the entry yet"))
+                .thenExecute(guard::stopRiding)
+                .thenWaitUntil(() -> a.check(!a.data().rosterEntry(guard.getUUID()).orElseThrow().mounted(), "dismounting is not in the entry yet"))
+                .thenExecute(() -> a.guarded(a::finish));
     }
 }

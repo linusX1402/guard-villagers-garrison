@@ -377,6 +377,10 @@ public final class GuardScreenGameTests {
         helper.assertFalse(owner.containerMenu instanceof GuardMenu, "and opens no guard screen");
         owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.LEAD));
         helper.assertFalse(consumed(owner, horse), "a lead passes through to the horse");
+        owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.NAME_TAG));
+        helper.assertFalse(consumed(owner, horse), "a name tag passes through to the horse");
+        owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.HORSE_SPAWN_EGG));
+        helper.assertFalse(consumed(owner, horse), "a spawn egg passes through to the horse");
         owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.ORDERS_SCROLL.get()));
         helper.assertTrue(consumed(owner, horse), "with the scroll the click selects and is consumed");
         helper.assertFalse(owner.containerMenu instanceof GuardMenu, "selecting opens no screen");
