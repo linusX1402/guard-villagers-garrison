@@ -89,8 +89,9 @@ jobs:
             echo "channel=$channel"
           } >> "$GITHUB_OUTPUT"
 
+      # Only builds the jar; the code was tested in its PR (see build.yml).
       - name: Build
-        run: ./gradlew build --no-daemon
+        run: ./gradlew assemble --no-daemon
 
       - name: Check jar exists
         env:
