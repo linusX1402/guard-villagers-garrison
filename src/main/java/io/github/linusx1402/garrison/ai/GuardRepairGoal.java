@@ -30,7 +30,7 @@ final class GuardRepairGoal extends Goal {
     private static final int TIMEOUT_TICKS = 200;
     /** Retry delay after a trip that failed (no path, timeout): shorter than the cooldown after a repair. */
     private static final int FAILED_RETRY_TICKS = 600;
-    private static final double SPEED = 0.7;
+    private static final double SPEED = 0.6;
     private static final double REACH_XZ = 2.0;
     private static final double REACH_Y = 1.5;
     private static final int RECENTLY_HURT_TICKS = 100;

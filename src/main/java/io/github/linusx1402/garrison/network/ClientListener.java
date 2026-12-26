@@ -15,7 +15,7 @@ public interface ClientListener {
     default void onBoardClosed(BoardClosedPayload closed) {}
 
     /** @param open true after sneak + right-click on a guard: open the orders screen. */
-    default void onGuardOrdersView(GuardOrdersViewPayload view, boolean open) {}
+    default void onGuardOrdersView(GuardOrdersViewPayload view) {}
 
     /** The orders scroll state changed (it may be empty: stop drawing). */
     default void onOrdersTerritory(OrdersTerritoryPayload state) {}

@@ -113,7 +113,13 @@ public final class PersonalService {
     /** Off the camp and back to its home; the guard stays the sender's. */
     public static Done unassign(ServerPlayer player, UUID id) {
         Found f = find(player, id);
-        return f.refusal() != null ? Done.of(f.refusal()) : Done.of(GuardOrders.unassign(player, f.guard()));
+        if (f.refusal() != null) {
+            // Not loaded: the roster entry changes now and the guard follows when it loads (own guards only, as in find).
+            boolean own = GarrisonData.get(player.level().getServer()).rosterEntry(id)
+                    .filter(e -> e.owner().filter(player.getUUID()::equals).isPresent()).isPresent();
+            return own ? Done.of(OfflineUnassign.apply(player, id)) : Done.of(f.refusal());
+        }
+        return Done.of(GuardOrders.unassign(player, f.guard()));
     }
 
     public static Done rename(ServerPlayer player, UUID id, String name) {

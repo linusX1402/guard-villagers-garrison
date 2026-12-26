@@ -89,6 +89,12 @@ public record RosterEntry(UUID guard, String name, Optional<UUID> owner, Optiona
                 post, route, home);
     }
 
+    /** Off its duty: HOME without territory, post or route and not following; owner, settlement and home stay. */
+    public RosterEntry withoutDuty() {
+        return new RosterEntry(guard, name, owner, settlement, GuardRole.HOME, Optional.empty(), lastPos, lastSeen, memberSince,
+                stuck, false, origin, Optional.empty(), Optional.empty(), home);
+    }
+
     /** Leaves its settlement (the settlement was dissolved): the member date goes, the rest stays. */
     public RosterEntry withoutSettlement() {
         return new RosterEntry(guard, name, owner, Optional.empty(), role, territory, lastPos, lastSeen, 0L, stuck, following, origin,

@@ -71,7 +71,7 @@ public class GenLootTables {
         n += 5;
 
         // ---- tipped arrows per style: vanilla shooters where they exist (Stray: slowness, Parched: weakness), else proposals
-        write("village/tipped_arrows/plains", arrows(arrow("slowness", 4), arrow("poison", 4), arrow("healing", 1)));
+        write("village/tipped_arrows/plains", arrows(arrow("slowness", 4), arrow("poison", 4)));
         write("village/tipped_arrows/desert", arrows(arrow("weakness", 1)));
         write("village/tipped_arrows/savanna", arrows(arrow("weakness", 6), arrow("harming", 2)));
         write("village/tipped_arrows/taiga", arrows(arrow("slowness", 6), arrow("poison", 2)));

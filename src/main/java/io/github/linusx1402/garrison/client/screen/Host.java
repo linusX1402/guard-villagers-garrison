@@ -17,6 +17,14 @@ public interface Host {
     /** Rebuilds after a change of what is shown (tab, selection): content scrolls back to the top. */
     void rebuildFromTop();
 
+    /** The content scroll offset in pixels (0 when the host does not scroll). */
+    default int contentScroll() {
+        return 0;
+    }
+
+    /** Sets the content scroll offset; applied on the next layout and clamped to the content. */
+    default void setContentScroll(int scroll) {}
+
     Font font();
 
     void send(CustomPacketPayload payload);

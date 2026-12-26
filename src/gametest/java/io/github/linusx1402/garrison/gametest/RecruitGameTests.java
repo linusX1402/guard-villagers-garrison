@@ -392,8 +392,11 @@ public final class RecruitGameTests {
 
         Guard converted = guard(a, a.ground(-3, -2), memberOf(s).withCommander(Optional.of(player.getUUID())));
         a.check(GuardOrders.release(player, converted).success(), "an owned member without an origin is released");
-        a.check(GuardKind.of(duty(converted)) == GuardKind.STRAY && !onRoster(a.data().members(s.id()), converted),
-                "it becomes a stray, not a village guard of S: " + duty(converted));
+        a.check(GuardKind.of(duty(converted)) != GuardKind.STRAY && duty(converted).commander().isEmpty()
+                        && duty(converted).membership().settlement().equals(Optional.of(s.id())),
+                "it stays in S as an unowned member, not a stray (decision 10): " + duty(converted));
+        a.check(a.data().members(s.id()).stream().anyMatch(e -> e.guard().equals(converted.getUUID()) && e.owner().isEmpty()),
+                "the roster keeps it as an unowned member of S");
         a.check(Recruiting.emeralds(player) == 40 - 8 - 8, "no refund: " + Recruiting.emeralds(player));
         a.finish();
     }

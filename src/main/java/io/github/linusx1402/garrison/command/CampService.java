@@ -120,6 +120,7 @@ public final class CampService {
                     ? Names.lowestFreeShown(POST_NAME, camp.posts().stream().map(Post::name).toList())
                     : TerritoryService.cleanName(rawName);
             if (name == null) return territory("bad_name");
+            if (camp.nameTaken(name, null)) return refuse("duplicate_name");
             String bounds = ShapeChecks.spotBounds(level, pos);
             if (bounds != null) return territory(bounds);
             int max = GarrisonConfig.CAMP_MAX_RADIUS.get();
@@ -173,6 +174,7 @@ public final class CampService {
             if (index < 0) return refuse("unknown_post");
             String name = TerritoryService.cleanName(rawName);
             if (name == null) return territory("bad_name");
+            if (camp.nameTaken(name, postId)) return refuse("duplicate_name");
             posts.set(index, posts.get(index).withName(name));
             data.putCamp(player.getUUID(), camp.withPosts(posts));
             return GuardOrders.Result.OK;
@@ -181,8 +183,6 @@ public final class CampService {
 
     // ---- the camp's patrol route (P3): at most one, every point inside campMaxRadius like a post ------------------------
 
-    /** The stored name of the camp's route. Data, not a translation; a camp has only one. */
-    public static final String ROUTE_NAME = "Camp route";
 
     private interface RouteEdit {
         GuardOrders.Result apply(ServerLevel level, GarrisonData data, Camp camp, PatrolRoute route);
@@ -227,10 +227,10 @@ public final class CampService {
     /** Starts the camp's route with one point. Refused while the camp has a route ({@code limit_routes}). */
     public static GuardOrders.Result startRoute(ServerPlayer player, BlockPos pos) {
         return edit(player, (level, data, camp) -> {
-            if (!CampRules.roomForRoute(camp.routes().size())) return refuse("limit_routes");
+            if (!CampRules.roomForRoute(camp.routes().size())) return refuse("limit_routes", CampRules.MAX_ROUTES);
             GuardOrders.Result spot = checkRoutePoint(player, level, camp, pos);
             if (!spot.success()) return spot;
-            return putRoute(data, player, camp, new PatrolRoute(UUID.randomUUID(), ROUTE_NAME, List.of(pos.immutable())));
+            return putRoute(data, player, camp, new PatrolRoute(UUID.randomUUID(), "", List.of(pos.immutable())));
         });
     }
 
@@ -380,6 +380,10 @@ public final class CampService {
 
     private static GuardOrders.Result tooFar(int max) {
         return new GuardOrders.Result(Component.translatable(KEY + "too_far", max));
+    }
+
+    private static GuardOrders.Result refuse(String key, Object... args) {
+        return new GuardOrders.Result(Component.translatable(KEY + key, args));
     }
 
     private static GuardOrders.Result refuse(String key) {

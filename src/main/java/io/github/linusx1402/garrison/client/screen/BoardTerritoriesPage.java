@@ -196,7 +196,7 @@ final class BoardTerritoriesPage {
         var t = entry.territory();
         int colour = TerritoryColours.of(s.territories().indexOf(entry));
         int y = top;
-        List<PlaceGuards.Member> members = PlaceGuards.members(s.guards(), s.members().unloaded(), s.settlement().name());
+        List<PlaceGuards.Member> members = PlaceGuards.members(s.guards(), s.members().unloaded(), s.settlementId());
         // State about a place that is gone (removed in the world, or another territory chosen) is dropped.
         if (c.picker != null && !PlaceGuards.exists(t, c.picker)) c.picker = null;
         if (c.expandedPlace != null && !placeExists(t, c.expandedPlace)) c.expandedPlace = null;
@@ -471,11 +471,12 @@ final class BoardTerritoriesPage {
             ScrollList.Row data = m.loaded() ? new ScrollList.Row(List.of(label), tip, null, false, open) : ScrollList.Row.dimmed(List.of(label), tip, false, open);
             RowButton row = new RowButton(x, y, w - unW - 2, 16, data, host.font(), b -> open.run());
             SpriteButton off = new SpriteButton(host.font(), x + w - unW, y, unW, 16, unassign, SpriteButton.Variant.RED, b -> {
-                c.send(new GuardActionPayload(m.entityId(), Optional.of(c.view.boardPos()), new GuardAction.Unassign()));
+                if (m.loaded()) c.send(new GuardActionPayload(m.entityId(), Optional.of(c.view.boardPos()), new GuardAction.Unassign()));
+                else c.act(new BoardAction.UnassignOffline(m.key()));
             });
-            boolean may = m.loaded() && m.mayAssign() && entry.mayEdit();
+            boolean may = (!m.loaded() || m.mayAssign()) && entry.mayEdit();
             off.active = may;
-            if (!may) off.whyNot(Component.translatable(K + (!m.loaded() ? "place.not_loaded" : "place.unassign_denied")));
+            if (!may) off.whyNot(Component.translatable(K + "place.unassign_denied"));
             host.add(row);
             host.add(off);
             host.keepTogether(row, off);
@@ -488,6 +489,7 @@ final class BoardTerritoriesPage {
         y = Ui.buttons(host, x, y + 2, w, List.of(new Ui.Btn(Component.translatable(K + "place.assign"), may, why, b -> {
             c.picker = target;
             c.expandedPlace = p.id();
+            c.pickerScroll = host.contentScroll();
             host.rebuildFromTop();
         }).variant(SpriteButton.Variant.GREEN),
                 new Ui.Btn(Component.translatable("screen.guardvillagersgarrison.button.check_for_riders"), entry.mayEdit(), Component.translatable(K + "may_not_edit"), b -> {
@@ -533,6 +535,7 @@ final class BoardTerritoriesPage {
         y = Ui.text(host, x, y, w, Component.translatable(K + "picker.hint"), Theme.MUTED);
         y = Ui.buttons(host, x, y + 2, w, List.of(new Ui.Btn(Component.translatable(K + "cancel"), b -> {
             c.picker = null;
+            host.setContentScroll(c.pickerScroll);
             host.rebuild();
         }).variant(SpriteButton.Variant.GREY)));
         List<PlaceGuards.Member> candidates = PlaceGuards.candidates(members, t, target);
@@ -553,6 +556,7 @@ final class BoardTerritoriesPage {
                 c.picker = null;
                 c.expandedPlace = target.kind() == PlaceGuards.Kind.AREAS ? t.id() : target.shape();
                 c.send(new GuardActionPayload(m.entityId(), Optional.of(c.view.boardPos()), new GuardAction.Assign(t.id(), role, post, route)));
+                host.setContentScroll(c.pickerScroll);
                 host.rebuild();
             };
             ScrollList.Row data = m.loaded() ? new ScrollList.Row(List.of(label, duty), tip, Ui.roleIcon(m.role()), false, pick) : ScrollList.Row.dimmed(List.of(label, duty), tip, false, pick);

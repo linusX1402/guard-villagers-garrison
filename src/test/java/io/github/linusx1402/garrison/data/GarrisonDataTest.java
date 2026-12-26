@@ -452,6 +452,49 @@ class GarrisonDataTest {
     }
 
     @Test
+    void pendingUnassignsRoundTripArePrunedDroppedWithTheRosterAndOldDataLoads() {
+        GarrisonData data = new GarrisonData();
+        PendingUnassign old = new PendingUnassign(UUID.randomUUID(), 1000);
+        PendingUnassign recent = new PendingUnassign(UUID.randomUUID(), 1000 + 20 * Tombstone.DAY_TICKS);
+        data.setDirty(false);
+        data.putPendingUnassign(old);
+        assertTrue(data.isDirty());
+        data.putPendingUnassign(recent);
+
+        var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow().getAsJsonObject();
+        GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(old, back.pendingUnassign(old.guard()).orElseThrow());
+        assertEquals(recent, back.pendingUnassign(recent.guard()).orElseThrow());
+        var nbt = GarrisonData.CODEC.encodeStart(net.minecraft.nbt.NbtOps.INSTANCE, data).getOrThrow();
+        assertEquals(recent, GarrisonData.CODEC.parse(net.minecraft.nbt.NbtOps.INSTANCE, nbt).getOrThrow().pendingUnassign(recent.guard()).orElseThrow());
+
+        assertEquals(0, back.prunePendingUnassigns(1000 + 30 * Tombstone.DAY_TICKS, 30), "exactly 30 days old is kept");
+        // An old record of a guard still on the roster stays until it is applied or the entry is gone.
+        back.putRoster(rosterEntry(old.guard(), java.util.Optional.of(new UUID(7, 7)), java.util.Optional.empty()));
+        assertEquals(0, back.prunePendingUnassigns(1000 + 31 * Tombstone.DAY_TICKS, 30), "the roster entry still exists");
+        assertTrue(back.pendingUnassign(old.guard()).isPresent());
+        back.putRoster(rosterEntry(old.guard(), java.util.Optional.of(new UUID(7, 7)), java.util.Optional.empty()));
+        back.putPendingUnassign(old);
+        back.removeRoster(old.guard());
+        back.putPendingUnassign(old);
+        assertEquals(1, back.prunePendingUnassigns(1000 + 31 * Tombstone.DAY_TICKS, 30), "no roster entry: the old record goes");
+        assertTrue(back.pendingUnassign(old.guard()).isEmpty());
+        back.setDirty(false);
+        back.removeRoster(recent.guard());
+        assertTrue(back.isDirty() && back.pendingUnassign(recent.guard()).isEmpty(), "leaving the roster drops the record");
+
+        // A save from before this change has no pending_unassigns; junk entries are skipped.
+        json.remove("pending_unassigns");
+        assertTrue(GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow().pendingUnassign(old.guard()).isEmpty());
+        var list = new com.google.gson.JsonArray();
+        list.add(new com.google.gson.JsonPrimitive("junk"));
+        list.add(PendingUnassign.CODEC.encodeStart(JsonOps.INSTANCE, old).getOrThrow());
+        json.add("pending_unassigns", list);
+        GarrisonData lenient = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(old, lenient.pendingUnassign(old.guard()).orElseThrow());
+    }
+
+    @Test
     void dissolveOutcomesRoundTripArePrunedAndOldDataLoads() {
         GarrisonData data = new GarrisonData();
         UUID settlement = UUID.randomUUID();

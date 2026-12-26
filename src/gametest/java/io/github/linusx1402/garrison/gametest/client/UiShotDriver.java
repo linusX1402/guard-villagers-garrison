@@ -761,7 +761,7 @@ public final class UiShotDriver {
     private static void mode(Minecraft mc, OrdersMode target) {
         add("mode " + target, 6, () -> {
             for (int i = 0; i < 6 && OrdersClient.INSTANCE.state.mode() != target; i++) {
-                Runnable r = OrdersClient.INSTANCE.scrollAction(-1, true, false);
+                Runnable r = OrdersClient.INSTANCE.scrollAction(-1, true, false, false);
                 if (r == null) throw new IllegalStateException("the scroll is not ready");
                 r.run();
             }
@@ -772,7 +772,7 @@ public final class UiShotDriver {
     private static void wheel(Minecraft mc, String what, int times, boolean heightKey) {
         add(what + " x" + times, 4, () -> {
             for (int i = 0; i < times; i++) {
-                Runnable r = OrdersClient.INSTANCE.scrollAction(1, false, heightKey);
+                Runnable r = OrdersClient.INSTANCE.scrollAction(1, false, heightKey, false);
                 if (r == null) throw new IllegalStateException("scroll action not available for " + what);
                 r.run();
             }
@@ -886,7 +886,7 @@ public final class UiShotDriver {
             measuring = true;
             LOG.info(P + "r64: cache size {} before", StandableCache.INSTANCE.size());
             for (int i = 0; i < 52; i++) {
-                Runnable r = OrdersClient.INSTANCE.scrollAction(1, false, false);
+                Runnable r = OrdersClient.INSTANCE.scrollAction(1, false, false, false);
                 if (r == null) throw new IllegalStateException("no radius action");
                 r.run();
             }

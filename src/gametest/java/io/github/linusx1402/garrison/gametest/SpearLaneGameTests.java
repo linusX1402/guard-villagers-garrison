@@ -28,7 +28,7 @@ import tallestegg.guardvillagers.GuardEntityType;
 import tallestegg.guardvillagers.common.entities.Guard;
 
 /**
- * Spear clear lane and no ally damage: the charge goal does not start with an ally in the lane, and a guard's stab spares
+ * Spear clear lane and no ally damage: a mounted guard's charge goal does not start with an ally in the lane, and a guard's stab spares
  * allies (no damage, knockback or unseat) while enemies and their riders are still hit. Also proves the stab mixin loads.
  */
 // Dedicated-server dist only, like the other game tests.
@@ -69,8 +69,17 @@ public final class SpearLaneGameTests {
         return new GuardSpearGoal(guard, 1.0, 1.0, 10.0F, 2.0F);
     }
 
+    /** A spear guard in the saddle: the lane check is for mounted guards, a guard on foot fights around the charge instead. */
+    private static Guard mountedSpearGuard(GameTestHelper helper, int x, int z) {
+        Guard guard = spearGuard(helper, x, z);
+        Horse horse = still(helper, EntityTypes.HORSE, x, z);
+        helper.assertTrue(guard.startRiding(horse, true, false), "guard should mount the horse");
+        horse.positionRider(guard);
+        return guard;
+    }
+
     private static void laneBlocked(GameTestHelper helper) {
-        Guard guard = spearGuard(helper, 1, 4);
+        Guard guard = mountedSpearGuard(helper, 1, 4);
         Zombie zombie = still(helper, EntityTypes.ZOMBIE, 8, 4);
         guard.setTarget(zombie);
         // A fresh goal per check: the lane result is cached for two ticks.
@@ -90,7 +99,7 @@ public final class SpearLaneGameTests {
     }
 
     private static void laneMountedTarget(GameTestHelper helper) {
-        Guard guard = spearGuard(helper, 1, 4);
+        Guard guard = mountedSpearGuard(helper, 1, 4);
         Zombie zombie = still(helper, EntityTypes.ZOMBIE, 8, 4);
         Horse mount = still(helper, EntityTypes.HORSE, 8, 4);
         ServerPlayer owner = helper.makeMockServerPlayerInLevel();

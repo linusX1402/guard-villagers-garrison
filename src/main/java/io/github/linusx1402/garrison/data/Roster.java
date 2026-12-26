@@ -158,9 +158,14 @@ public final class Roster {
      * Returns how many went.
      */
     public int prune(long now, long staleTicks, Predicate<UUID> loaded) {
+        return prune(now, staleTicks, loaded, e -> false);
+    }
+
+    /** As {@link #prune(long, long, Predicate)}, but an entry for which {@code holdsPlace} is true (an existing post or route) is kept. */
+    public int prune(long now, long staleTicks, Predicate<UUID> loaded, Predicate<RosterEntry> holdsPlace) {
         int gone = 0;
         for (RosterEntry e : List.copyOf(entries.values())) {
-            if (now - e.lastSeen() > staleTicks && !loaded.test(e.guard()) && remove(e.guard())) gone++;
+            if (now - e.lastSeen() > staleTicks && !loaded.test(e.guard()) && !holdsPlace.test(e) && remove(e.guard())) gone++;
         }
         return gone;
     }

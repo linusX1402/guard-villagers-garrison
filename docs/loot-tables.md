@@ -60,7 +60,7 @@ spyglass; armoury barrels iron nuggets, coal, flint, sticks, leather, feathers, 
 modest: these are village buildings, not dungeons.
 
 **Tipped arrows per style** (1 roll, 2 to 6 arrows): vanilla where a vanilla archer of that biome exists, proposals for
-the rest.
+the rest. Only arrows with harmful effects: no Healing or other arrows with positive effects (decided 2026-12-25).
 
 | Style | Arrows (weights) | Source |
 |---|---|---|
@@ -68,7 +68,7 @@ the rest.
 | desert | Weakness | vanilla: the Parched, the desert skeleton, shoots Weakness (`Parched.getArrow`) |
 | taiga | Slowness 6, Poison 2 | proposal |
 | savanna | Weakness 6, Harming 2 | proposal |
-| plains | Slowness 4, Poison 4, Healing 1 | proposal |
+| plains | Slowness 4, Poison 4 | proposal |
 
 No vanilla mob shoots Freezing arrows in 26.4 (the Frostbite freezes in melee and throws ice balls), so snowy gets no
 Freezing arrows.

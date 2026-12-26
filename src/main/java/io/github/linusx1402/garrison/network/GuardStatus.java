@@ -4,6 +4,7 @@ import io.github.linusx1402.garrison.model.GuardKind;
 import io.github.linusx1402.garrison.rules.MoveRules;
 import io.github.linusx1402.garrison.rules.RecruitRules;
 import io.netty.buffer.ByteBuf;
+import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -82,16 +83,22 @@ public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffe
      * Ownership facts of one guard for one viewer, all from the stored owner (never the leader of a following guard).
      * {@code ownerName} is empty when the guard has no owner or the name is unknown; {@code ownerIsViewer} is true for
      * the viewer's own guards. {@code settlementName} is the shown name of the settlement it is a member of, empty for
-     * a non-member. {@code originName} is the name of the settlement it was recruited from, empty when there is none or
+     * a non-member. {@code settlementId} is that settlement's id (empty for a non-member), so a screen can match by id and not by name. {@code originName} is the name of the settlement it was recruited from, empty when there is none or
      * it no longer exists. Names are cut to {@link NetLimits#TEXT}.
      */
-    public record Ownership(String ownerName, boolean ownerIsViewer, String settlementName, String originName) {
+    public record Ownership(String ownerName, boolean ownerIsViewer, String settlementName, String originName,
+                           Optional<UUID> settlementId) {
         public static final Ownership NONE = new Ownership("", false, "", "");
+
+        public Ownership(String ownerName, boolean ownerIsViewer, String settlementName, String originName) {
+            this(ownerName, ownerIsViewer, settlementName, originName, Optional.empty());
+        }
 
         public Ownership {
             if (ownerName == null) ownerName = "";
             if (settlementName == null) settlementName = "";
             if (originName == null) originName = "";
+            if (settlementId == null) settlementId = Optional.empty();
         }
 
         public static final StreamCodec<ByteBuf, Ownership> STREAM_CODEC = StreamCodec.composite(
@@ -99,6 +106,7 @@ public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffe
                 ByteBufCodecs.BOOL, Ownership::ownerIsViewer,
                 ByteBufCodecs.stringUtf8(NetLimits.TEXT), Ownership::settlementName,
                 ByteBufCodecs.stringUtf8(NetLimits.TEXT), Ownership::originName,
+                ActionCodecs.OPTIONAL_UUID, Ownership::settlementId,
                 Ownership::new);
     }
 

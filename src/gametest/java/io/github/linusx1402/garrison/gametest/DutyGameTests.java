@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.gametest;
 
+import io.github.linusx1402.garrison.rules.SpearFootwork;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.network.SnapshotFactory;
@@ -92,6 +93,10 @@ public final class DutyGameTests {
         GameTestArena.register(event, "duty_door_swap", 1500, DutyGameTests::doorSwap);
         GameTestArena.register(event, "duty_stuck_patrol_moves_on", 1000, DutyGameTests::stuckPatrolMovesOn);
         GameTestArena.register(event, "duty_spear_charges_repeatedly", 800, DutyGameTests::spearChargesRepeatedly);
+        GameTestArena.register(event, "duty_spear_keeps_distance", 500, DutyGameTests::spearKeepsDistance);
+        GameTestArena.register(event, "duty_spear_cornered_still_hits", 400, DutyGameTests::spearCorneredStillHits);
+        GameTestArena.register(event, "duty_spear_backs_off_from_chaser", 700, DutyGameTests::spearBacksOffFromChaser);
+        GameTestArena.register(event, "duty_spear_no_backing_off_ledge", 400, DutyGameTests::spearDoesNotBackOffLedge);
         GameTestArena.register(event, "duty_spear_aims_level", 200, DutyGameTests::spearAimsLevel);
         GameTestArena.register(event, "duty_unstuck_hop_around_wall", 600, DutyGameTests::unstuckAroundWall);
         GameTestArena.register(event, "duty_unstuck_detour_resumes", 800, DutyGameTests::unstuckDetourResumes);
@@ -382,6 +387,133 @@ public final class DutyGameTests {
         });
     }
 
+    /** A flat stone floor under the centre, 25 by 25, with three blocks of air above it. */
+    private static void spearPlatform(GameTestArena a) {
+        for (int x = -12; x <= 12; x++) {
+            for (int z = -12; z <= 12; z++) {
+                a.level.setBlockAndUpdate(a.at(x, z).below(), Blocks.STONE.defaultBlockState());
+                for (int y = 0; y < 4; y++) a.level.setBlockAndUpdate(a.at(x, z).above(y), Blocks.AIR.defaultBlockState());
+            }
+        }
+    }
+
+    private static Guard spearGuard(GameTestArena a, BlockPos pos) {
+        Guard guard = a.guard(pos, a.home(pos));
+        guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SPEAR));
+        guard.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        return guard;
+    }
+
+    private static Zombie spearDummy(GameTestArena a, BlockPos pos) {
+        return a.spawn(EntityTypes.ZOMBIE, pos, z -> {
+            z.setNoAi(true);
+            z.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+            z.setHealth(1000);
+        });
+    }
+
+    /** After a hit the guard steps back instead of running on: it is rarely inside the enemy's melee reach, and it charges again. */
+    private static void spearKeepsDistance(GameTestArena a) {
+        spearPlatform(a);
+        Guard guard = spearGuard(a, a.at(0, 0));
+        Zombie zombie = spearDummy(a, a.at(7, 0));
+        int[] charges = {0};
+        int[] close = {0};
+        int[] samples = {0};
+        boolean[] using = {false};
+        a.helper.startSequence().thenExecuteFor(400, () -> {
+            if (guard.getTarget() != zombie) guard.setTarget(zombie);
+            boolean now = guard.isUsingItem() && guard.getUseItem().is(Items.IRON_SPEAR);
+            if (now && !using[0]) charges[0]++;
+            using[0] = now;
+            samples[0]++;
+            if (Math.sqrt(zombie.getBoundingBox().distanceToSqr(guard.getEyePosition())) < 0.9) close[0]++;
+        }).thenExecute(() -> {
+            a.check(charges[0] >= 2, "guard charges at least twice, charged " + charges[0] + " times");
+            a.check(close[0] <= 25, "guard is not inside the enemy for long, " + close[0] + " of " + samples[0] + " ticks");
+            a.check(zombie.getHealth() < 1000, "the spear hit");
+            a.succeed();
+        });
+    }
+
+    /** A zombie that chases: the guard backs off at a real pace, gets back to charging distance and charges again. */
+    private static void spearBacksOffFromChaser(GameTestArena a) {
+        spearPlatform(a);
+        Guard guard = spearGuard(a, a.at(0, 0));
+        guard.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+        guard.setHealth(1000);
+        Zombie zombie = a.spawn(EntityTypes.ZOMBIE, a.at(7, 0), z -> {
+            z.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+            z.setHealth(1000);
+            z.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(0);
+        });
+        int[] charges = {0};
+        boolean[] using = {false};
+        boolean[] contact = {false};
+        double[] far = {0};
+        double[] moved = {0};
+        int[] backTicks = {0};
+        double[] last = {Double.NaN, Double.NaN, Double.NaN};
+        a.helper.startSequence().thenExecuteFor(600, () -> {
+            if (guard.getTarget() != zombie) guard.setTarget(zombie);
+            if (zombie.getTarget() != guard) zombie.setTarget(guard);
+            boolean now = guard.isUsingItem() && guard.getUseItem().is(Items.IRON_SPEAR);
+            if (now && !using[0]) charges[0]++;
+            using[0] = now;
+            double d = guard.distanceTo(zombie);
+            if (d < 2.0) contact[0] = true;
+            if (contact[0]) far[0] = Math.max(far[0], d);
+            if (!Double.isNaN(last[0]) && !now && d > last[2] + 0.01) {
+                moved[0] += Math.hypot(guard.getX() - last[0], guard.getZ() - last[1]);
+                backTicks[0]++;
+            }
+            last[0] = guard.getX();
+            last[1] = guard.getZ();
+            last[2] = d;
+        }).thenExecute(() -> {
+            System.out.println("GVG back-off speed while distance grows: " + (backTicks[0] == 0 ? 0 : moved[0] / backTicks[0] * 20)
+                    + " blocks/s over " + backTicks[0] + " ticks");
+            a.check(far[0] >= SpearFootwork.CHARGE_DISTANCE, "guard backs off to charging distance, got to " + far[0]);
+            a.check(charges[0] >= 2, "guard charges at least twice, charged " + charges[0] + " times");
+            a.succeed();
+        });
+    }
+
+    /** With a wall behind it the guard cannot step back; it still fights (jabs) instead of freezing. */
+    private static void spearCorneredStillHits(GameTestArena a) {
+        spearPlatform(a);
+        for (int z = -3; z <= 3; z++) {
+            for (int y = 0; y < 3; y++) a.level.setBlockAndUpdate(a.at(-1, z).above(y), Blocks.STONE.defaultBlockState());
+        }
+        Guard guard = spearGuard(a, a.at(0, 0));
+        Zombie zombie = spearDummy(a, a.at(4, 0));
+        a.helper.startSequence().thenExecuteFor(300, () -> {
+            if (guard.getTarget() != zombie) guard.setTarget(zombie);
+        }).thenExecute(() -> {
+            a.check(zombie.getHealth() < 1000, "cornered, the guard still hits, enemy health " + zombie.getHealth());
+            a.succeed();
+        });
+    }
+
+    /** The step back never goes off a ledge. */
+    private static void spearDoesNotBackOffLedge(GameTestArena a) {
+        spearPlatform(a);
+        for (int x = -12; x <= -2; x++) {
+            for (int z = -12; z <= 12; z++) a.level.setBlockAndUpdate(a.at(x, z).below(), Blocks.AIR.defaultBlockState());
+        }
+        Guard guard = spearGuard(a, a.at(0, 0));
+        Zombie zombie = spearDummy(a, a.at(7, 0));
+        double floorY = guard.getY();
+        double[] lowest = {floorY};
+        a.helper.startSequence().thenExecuteFor(300, () -> {
+            if (guard.getTarget() != zombie) guard.setTarget(zombie);
+            lowest[0] = Math.min(lowest[0], guard.getY());
+        }).thenExecute(() -> {
+            a.check(lowest[0] > floorY - 0.5, "guard stayed on the floor, lowest y " + lowest[0] + " from " + floorY);
+            a.succeed();
+        });
+    }
+
     /** A guard without goals of its own, so nothing but the test steers the navigation. */
     private static Guard walker(GameTestArena a, BlockPos pos) {
         return a.spawn(GuardEntityType.GUARD.get(), pos, g -> {
@@ -424,6 +556,7 @@ public final class DutyGameTests {
         Guard guard = walker(a, a.centre);
         GuardNavigation navigation = (GuardNavigation) guard.getNavigation();
         Vec3 held = guard.position();
+        long[] began = {a.level.getGameTime()};
         boolean[] frozen = {false};
         a.helper.onEachTick(() -> {
             if (!frozen[0]) return;
@@ -439,10 +572,12 @@ public final class DutyGameTests {
                 })
                 .thenWaitUntil(() -> a.check(navigation.detours() >= 1, "stuck twice leads to a detour, hops " + navigation.hops() + " ground " + guard.onGround() + " done " + navigation.isDone() + " at " + guard.blockPosition().subtract(a.centre)))
                 .thenExecute(() -> {
-                    a.check(navigation.hops() == 1, "the hop came first, hops " + navigation.hops());
+                    // More than one if no detour spot was found at first.
+                    a.check(navigation.hops() >= 1, "the hop came first, hops " + navigation.hops());
                     frozen[0] = false;
                 })
-                .thenWaitUntil(() -> a.check(flatDistance(guard, goal) <= 2, "guard resumes to its destination, at " + guard.blockPosition()))
+                .thenWaitUntil(() -> a.check(flatDistance(guard, goal) <= 2, "guard resumes to its destination, at " + guard.blockPosition().subtract(a.centre) + " done " + navigation.isDone()
+                        + " hops " + navigation.hops() + " detours " + navigation.detours() + " walking for " + (a.level.getGameTime() - began[0]) + " ticks"))
                 .thenExecute(() -> {
                     a.check(navigation.detours() == 1, "one detour was enough, detours " + navigation.detours());
                     a.succeed();

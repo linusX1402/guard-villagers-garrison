@@ -42,6 +42,11 @@ public final class ModAttachments {
     public static final Supplier<AttachmentType<DutyState>> DUTY_STATE = ATTACHMENT_TYPES.register("duty_state",
             () -> AttachmentType.builder(DutyState::new).serialize(new DutyState.Serializer()).build());
 
+    /** Game time from which the guard may be given food again by a farmer or fisherman. Missing in old saves: ready. */
+    public static final Supplier<AttachmentType<Long>> FOOD_READY_AT = ATTACHMENT_TYPES.register("food_ready_at",
+            () -> AttachmentType.builder(() -> 0L)
+                    .serialize(com.mojang.serialization.Codec.LONG.fieldOf("food_ready_at"), t -> t != 0L).build());
+
     private ModAttachments() {}
 
     /** Reads leniently: bad saved data must never stop a guard from loading. */

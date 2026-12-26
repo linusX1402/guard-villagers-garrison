@@ -483,8 +483,8 @@ public final class GuardOrders {
     /**
      * Clears owner, leader, role, territory, post, route and home, and sends the guard where {@link ReleaseRule} says: back
      * to its origin as an unowned member while that settlement exists, is in the guard's dimension and has room (it then
-     * settles HOME at the centre through the usual adoption); a member of its origin stays there; anything else becomes a
-     * stray that keeps its origin. No refund.
+     * settles HOME at the centre through the usual adoption); a member of its origin stays there, and so does a member of any
+     * settlement that has no origin to go to; anything else becomes a stray that keeps its origin. No refund.
      */
     private static void clearAll(Guard guard) {
         // Before anything can dismount the guard: a release is never an unseat, nothing remounts.
@@ -499,7 +499,7 @@ public final class GuardOrders {
         boolean memberOfOrigin = origin.isPresent() && Memberships.isMemberOf(before, origin.get().id());
         ReleaseRule.Target target = ReleaseRule.target(origin.isPresent(),
                 origin.isPresent() && origin.get().dimension().equals(guard.level().dimension()),
-                origin.isPresent() && Caps.settlementRoom(data, origin.get()), memberOfOrigin);
+                origin.isPresent() && Caps.settlementRoom(data, origin.get()), memberOfOrigin, Memberships.isMember(data, before));
         Membership next = switch (target) {
             case ORIGIN -> membership.left().joined(origin.get().id(), Rosters.now(server));
             case STAY_MEMBER -> membership;

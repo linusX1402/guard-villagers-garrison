@@ -2,7 +2,7 @@ package io.github.linusx1402.garrison.rules;
 
 /**
  * Where a released guard goes (spec Phase 3, "Village guards"): back to the village it was recruited from as an unowned
- * member if that village still exists and has room, otherwise it becomes a stray. Pure, for unit tests; used by both the
+ * member if that village still exists and has room; a member of another settlement with no origin stays in it as an unowned member; otherwise it becomes a stray. Pure, for unit tests; used by both the
  * Release card and {@code /garrison release}.
  */
 public final class ReleaseRule {
@@ -25,7 +25,16 @@ public final class ReleaseRule {
      * @param memberOfOrigin   the guard is a member of its origin right now
      */
     public static Target target(boolean originExists, boolean originSameLevel, boolean originHasRoom, boolean memberOfOrigin) {
-        if (!originExists) return Target.STRAY;
+        return target(originExists, originSameLevel, originHasRoom, memberOfOrigin, false);
+    }
+
+    /**
+     * As above; {@code memberOfAny}: the guard is a member of some existing settlement. With no origin to go to it then
+     * stays there as an unowned member instead of becoming a stray.
+     */
+    public static Target target(boolean originExists, boolean originSameLevel, boolean originHasRoom, boolean memberOfOrigin,
+                                boolean memberOfAny) {
+        if (!originExists) return memberOfAny ? Target.STAY_MEMBER : Target.STRAY;
         if (memberOfOrigin) return Target.STAY_MEMBER;
         if (!originSameLevel || !originHasRoom) return Target.STRAY;
         return Target.ORIGIN;
