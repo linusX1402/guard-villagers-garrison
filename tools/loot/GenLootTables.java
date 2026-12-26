@@ -9,6 +9,7 @@
  *
  *   barrels/village/{barracks_loft,barracks,guard_tower,armoury}.json   base tables of the barrels
  *   barrels/village/barracks_loft_snowy.json                            snowy loft barrel: fish instead of crops
+ *   barrels/village/desert/armoury_cellar.json                          barrels of the desert armoury cellar
  *   village/tipped_arrows/<style>.json                                  tipped arrows per village style
  *   village/snowy_extras.json                                           ice balls and snowballs for the snowy style
  *   barrels/village/plains/{stable,stable_loft}.json                    barrels of the plains stable (no wrappers)
@@ -98,6 +99,19 @@ public class GenLootTables {
                 item("emerald", 20, 1, 2), empty(180))));
         n++;
 
+        // ---- barrels of the cellar under the desert armoury: mostly junk, sometimes something worth the climb
+        write("barrels/village/desert/armoury_cellar", table(
+                pool(uniform(2, 5),
+                        item("stick", 6, 1, 5), item("string", 6, 1, 4), item("bone", 6, 1, 3), item("rotten_flesh", 6, 1, 4),
+                        item("flint", 5, 1, 3), item("feather", 5, 1, 3), item("glass_bottle", 5, 1, 2), item("paper", 4, 1, 3),
+                        item("clay_ball", 4, 1, 4), item("dead_bush", 3, 1, 1), item("spider_eye", 3, 1, 2),
+                        item("gunpowder", 3, 1, 3), item("iron_nugget", 4, 1, 5), empty(10)),
+                pool("1",
+                        ominousBottle(5), item("experience_bottle", 10, 1, 4), enchantedBook(6), item("emerald", 15, 1, 4),
+                        potion("strength", 3), potion("weakness", 3), potion("swiftness", 3), potion("regeneration", 3),
+                        splash("strength", 3), splash("weakness", 3), splash("swiftness", 3), splash("regeneration", 3), empty(40))));
+        n++;
+
         // ---- wrappers
         for (String style : STYLES) {
             for (Map.Entry<String, Integer> e : ARROW_CHANCE.entrySet()) {
@@ -163,8 +177,7 @@ public class GenLootTables {
     }
 
     static String splash(String potion, int weight) {
-        return "{ \"type\": \"minecraft:item\", \"name\": \"minecraft:splash_potion\", \"weight\": " + weight
-                + ",\n          \"modifier\": { \"type\": \"minecraft:set_potion\", \"id\": \"minecraft:" + potion + "\" } }";
+        return potionItem("splash_potion", potion, weight);
     }
 
     static String uniform(int min, int max) {
@@ -188,6 +201,21 @@ public class GenLootTables {
     /** A nested loot table entry, with a weight if given. */
     static String ref(String id, Integer weight) {
         return "{ \"type\": \"minecraft:loot_table\", \"value\": \"" + id + "\"" + (weight == null ? "" : ", \"weight\": " + weight) + " }";
+    }
+
+    static String potion(String potion, int weight) {
+        return potionItem("potion", potion, weight);
+    }
+
+    /** Bad Omen I to III. */
+    static String ominousBottle(int weight) {
+        return "{ \"type\": \"minecraft:item\", \"name\": \"minecraft:ominous_bottle\", \"weight\": " + weight
+                + ",\n          \"modifier\": { \"type\": \"minecraft:set_ominous_bottle_amplifier\", \"amplifier\": " + uniform(0, 2) + " } }";
+    }
+
+    private static String potionItem(String item, String potion, int weight) {
+        return "{ \"type\": \"minecraft:item\", \"name\": \"minecraft:" + item + "\", \"weight\": " + weight
+                + ",\n          \"modifier\": { \"type\": \"minecraft:set_potion\", \"id\": \"minecraft:" + potion + "\" } }";
     }
 
     static String arrow(String potion, int weight) {

@@ -1,8 +1,8 @@
 /*
  * Imports and builds the village buildings of Guard Villagers: Garrison as vanilla structure templates.
  *
- * 16 pieces: barracks, guard_tower and armoury for each of the 5 village styles (plains, desert, savanna, taiga, snowy),
- * and the plains stable. Only the buildings in BUILDINGS exist; the other styles have no stable.
+ * 17 pieces: barracks, guard_tower and armoury for each of the 5 village styles (plains, desert, savanna, taiga, snowy),
+ * the plains stable and the desert armoury cellar. Only the buildings in BUILDINGS exist; the other styles have no stable.
  * Output: src/main/resources/data/guardvillagersgarrison/structure/village/<biome>/<type>.nbt
  *
  * The buildings are built by hand in the test world and saved there with a structure block. This tool turns those saves
@@ -36,7 +36,10 @@
  *   chiseled bookshelves lose their items (they have no loot table support in 26.4; the mod fills them at worldgen), and
  *   every chiseled bookshelf gets slot_N_occupied=false.
  * - Every entrance jigsaw of the snowy barracks and guard tower gets final_state minecraft:spruce_planks.
- * - Checks: at least 1 jigsaw, all of them entrances (name and target minecraft:building_entrance; with several, world
+ * - Jigsaws into a villagers pool become their final_state: the mod spawns the armoury's villagers itself.
+ * - The cellar (desert/armoury_cellar, an optional jigsaw child of the desert armoury): its connector becomes up_east to
+ *   match the armoury's down_east. It needs no entrance and no guard marker.
+ * - Checks: at least 1 jigsaw, all of them entrances or a cellar connector or a cat spawn (name and target minecraft:building_entrance; with several, world
  *   generation picks one that fits), at least 1 guard spawn marker (data structure
  *   blocks with metadata guardvillagersgarrison:guard_spawn; GuardSpawns turns each into one guard), no entity outside the
  *   allowlist, no container without LootTable or with Items, and every referenced loot table file exists.
@@ -69,6 +72,10 @@ public class GenStructures {
     static final Path LOOT_ROOT = Path.of("src/main/resources/data/" + NS + "/loot_table");
     static final Path DEFAULT_IMPORT = Path.of("run/saves/Garrison Test Flat/generated/" + NS + "/structure/village");
 
+    static final String CELLAR = "armoury_cellar", CELLAR_CONNECTOR = NS + ":cellar", CATS = "minecraft:village/common/cats";
+    /** Styles whose armoury has a cellar template (an optional jigsaw child, see template_pool/village/STYLE/armoury_cellar). */
+    static final List<String> CELLAR_STYLES = List.of("desert");
+
     record Building(String style, String type) {}
 
     /** Every building that exists. --import copies only these. */
@@ -84,6 +91,7 @@ public class GenStructures {
         for (String style : List.of("plains", "desert", "savanna", "taiga", "snowy"))
             for (String type : List.of("barracks", "guard_tower", "armoury")) list.add(new Building(style, type));
         list.add(new Building("plains", STABLE));
+        for (String style : CELLAR_STYLES) list.add(new Building(style, CELLAR));
         return List.copyOf(list);
     }
     /** Entities that belong to a building. Anything else in a save (guards, dropped items, ...) is dropped. */
@@ -243,7 +251,7 @@ public class GenStructures {
         int jigsawY = Integer.MAX_VALUE; // the lowest entrance
         for (int x = 0; x < g.sx; x++) for (int y = 0; y < g.sy; y++) for (int z = 0; z < g.sz; z++)
             if (isEntrance(g, x, y, z)) jigsawY = Math.min(jigsawY, y);
-        if (jigsawY == Integer.MAX_VALUE) throw new IllegalStateException(style + "/" + type + ": has no entrance jigsaw");
+        if (jigsawY == Integer.MAX_VALUE && !type.equals(CELLAR)) throw new IllegalStateException(style + "/" + type + ": has no entrance jigsaw");
         for (int x = 0; x < g.sx; x++) for (int y = 0; y < g.sy; y++) for (int z = 0; z < g.sz; z++) {
             String b = g.get(x, y, z);
             if (b == null) continue;
@@ -278,7 +286,16 @@ public class GenStructures {
                     s.bookshelves++;
                 }
                 case "minecraft:jigsaw" -> {
-                    if (!isEntrance(g, x, y, z)) {
+                    // the mod spawns the armoury's villagers itself (ArmouryVillagers)
+                    if (type.equals("armoury") && nbt != null && String.valueOf(nbt.get("pool")).endsWith("/villagers")) {
+                        g.set(x, y, z, String.valueOf(nbt.get("final_state")));
+                        g.nbt.remove(key);
+                        s.jigsaws.add(x + "," + y + "," + z + " villager jigsaw dropped");
+                        continue;
+                    }
+                    // the armoury's connector is down_east; any other top would turn the cellar against its armoury
+                    if (type.equals(CELLAR)) g.blocks[x][y][z] = b = "minecraft:jigsaw[orientation=up_east]"; // set() would drop its nbt
+                    if (!type.equals(CELLAR) && !isEntrance(g, x, y, z)) {
                         if (nbt != null) s.spawns.merge(String.valueOf(nbt.get("pool")), 1, Integer::sum);
                         continue;
                     }
@@ -334,6 +351,7 @@ public class GenStructures {
     static void checks(Grid g, String type, String name, Summary s) {
         boolean stable = type.equals(STABLE);
         List<String> problems = new ArrayList<>();
+        boolean cellar = type.equals(CELLAR);
         int jigsaws = 0, markers = 0;
         for (int x = 0; x < g.sx; x++) for (int y = 0; y < g.sy; y++) for (int z = 0; z < g.sz; z++) {
             String b = g.get(x, y, z);
@@ -348,7 +366,14 @@ public class GenStructures {
                         problems.add("spawn jigsaw with pool " + nbt.get("pool") + ": " + at);
                     if (!(nbt.get("final_state") instanceof String f) || f.isEmpty())
                         problems.add("spawn jigsaw without final_state: " + at);
-                } else {
+                } else if (cellar) {
+                    jigsaws++;
+                    if (nbt == null || !CELLAR_CONNECTOR.equals(nbt.get("name")) || y != g.sy - 1
+                            || !String.valueOf(nbt.get("final_state")).startsWith("minecraft:ladder["))
+                        problems.add("cellar jigsaw must be named " + CELLAR_CONNECTOR + ", be in the top layer and turn into a ladder: " + at);
+                } else if (nbt != null && CELLAR_CONNECTOR.equals(nbt.get("target"))) {
+                    if (y != 0 || !b.contains("orientation=down_east")) problems.add("cellar connector must be down_east at y=0: " + at);
+                } else if (stable || nbt == null || !CATS.equals(nbt.get("pool"))) {
                     jigsaws++;
                     if (nbt == null || !ENTRANCE.equals(nbt.get("name")) || !ENTRANCE.equals(nbt.get("target")))
                         problems.add("jigsaw is not an entrance (name/target " + ENTRANCE + "): " + at);
@@ -364,7 +389,7 @@ public class GenStructures {
         }
         if (jigsaws < 1) problems.add("has no entrance jigsaw, needs at least 1");
         if (stable && jigsaws > 1) problems.add("has " + jigsaws + " entrance jigsaws, a stable needs 1");
-        if (stable ? markers != 0 : markers < 1) problems.add("has " + markers + " guard spawn markers, needs " + (stable ? "0" : "at least 1"));
+        if (!cellar && (stable ? markers != 0 : markers < 1)) problems.add("has " + markers + " guard spawn markers, needs " + (stable ? "0" : "at least 1"));
         for (Map<String, Object> e : g.entities) {
             String id = String.valueOf(((Map<String, Object>) e.get("nbt")).get("id"));
             if (!KEEP_ENTITIES.contains(id)) problems.add("entity outside the allowlist: " + id);

@@ -212,7 +212,7 @@ public final class MountedDutyGameTests {
                 .thenExecute(a::succeed);
     }
 
-    /** A low roof over part of the area: a horse cannot stand under it, so a mounted guard never strolls there. */
+    /** A low roof over part of the area: a horse cannot stand under it, so a mounted guard never strolls there (on top is fine). */
     private static void areaStroll(GameTestArena a) {
         BlockPos from = a.at(3, -4);
         BlockPos to = a.at(8, 4);
@@ -226,7 +226,7 @@ public final class MountedDutyGameTests {
         a.helper.startSequence().thenExecuteFor(1200, () -> {
             BlockPos p = guard.blockPosition();
             BlockPos target = guard.getNavigation().getTargetPos();
-            if (target != null && target.getX() >= from.getX() && target.getX() <= to.getX() && target.getZ() >= from.getZ() && target.getZ() <= to.getZ()) picked[0]++;
+            if (target != null && target.getY() < from.getY() + 2 && target.getX() >= from.getX() && target.getX() <= to.getX() && target.getZ() >= from.getZ() && target.getZ() <= to.getZ()) picked[0]++;
             if (!p.equals(last[0])) moved[0]++;
             last[0] = p;
         }).thenExecute(() -> {

@@ -120,6 +120,8 @@ public final class BuildingLootGameTests {
             if (jigsaws.isEmpty()) problems.add(name + ": no jigsaw, needs at least 1");
             for (var jigsaw : jigsaws) {
                 CompoundTag nbt = jigsaw.nbt();
+                if (nbt != null && (nbt.getStringOr("target", "").equals(GarrisonMod.MOD_ID + ":cellar")
+                        || nbt.getStringOr("pool", "").equals("minecraft:village/common/cats"))) continue;
                 if (nbt == null || !ENTRANCE.equals(nbt.getStringOr("name", "")) || !ENTRANCE.equals(nbt.getStringOr("target", "")))
                     problems.add(name + ": the jigsaw is not " + ENTRANCE);
                 String finalState = nbt == null ? "" : nbt.getStringOr("final_state", "");

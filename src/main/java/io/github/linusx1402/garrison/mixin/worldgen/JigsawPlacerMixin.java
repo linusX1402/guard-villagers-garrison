@@ -49,6 +49,7 @@ import org.spongepowered.asm.mixin.injection.At;
  * and the street stayed empty. So when a garrison street is about to be placed, the terrain under it is checked
  * ({@link GarrisonQuota#streetLotFits}) and the space just below and above its box is reserved for its building; a
  * street on a cliff or with something already in that space is refused, and vanilla tries its next candidate instead.
+ * If it is free, some more depth is reserved for a cellar, which as the building's child has to fit that space too.
  */
 @Mixin(targets = "net.minecraft.world.level.levelgen.structure.pools.JigsawPlacement$Placer")
 public abstract class JigsawPlacerMixin {
@@ -111,6 +112,9 @@ public abstract class JigsawPlacerMixin {
             GarrisonQuota.streetRefused();
             return true;
         }
+        AABB deep = new AABB(box.minX(), Math.min(box.minY(), lo - 2) - GarrisonQuota.CELLAR_ROOM, box.minZ(), box.maxX() + 1, box.minY(), box.maxZ() + 1);
+        // room for a cellar is optional: without it the street and its building still stand
+        if (!original.call(free, Shapes.create(deep.deflate(0.25)), BooleanOp.ONLY_SECOND)) below = deep;
         AABB above = new AABB(box.minX(), box.maxY() + 1, box.minZ(), box.maxX() + 1, box.maxY() + 1 + GarrisonQuota.STREET_ROOM_UP, box.maxZ() + 1);
         VoxelShape room = below.getYsize() > 0 ? Shapes.create(below) : Shapes.empty();
         room = Shapes.joinUnoptimized(room, Shapes.joinUnoptimized(Shapes.create(above), free, BooleanOp.AND), BooleanOp.OR);

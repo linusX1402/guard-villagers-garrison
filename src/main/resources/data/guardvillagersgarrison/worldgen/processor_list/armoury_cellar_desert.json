@@ -1,0 +1,13 @@
+{
+  "processors": [
+    {
+      "processor_type": "guardvillagersgarrison:wall_variation",
+      "base": "minecraft:smooth_sandstone",
+      "stairs": { "block": "minecraft:smooth_sandstone_stairs", "min": 3, "max": 4 },
+      "blocks": [
+        { "block": "minecraft:cut_sandstone", "min": 5, "max": 10 },
+        { "block": "minecraft:chiseled_sandstone", "min": 0, "max": 3 }
+      ]
+    }
+  ]
+}
