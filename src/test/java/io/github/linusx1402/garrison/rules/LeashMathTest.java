@@ -12,14 +12,19 @@ class LeashMathTest {
     }
 
     @Test void targetWithinLimitPlusReach() {
-        assertTrue(LeashMath.mayTarget(26, 24, 3, false, 10));
-        assertTrue(LeashMath.mayTarget(27, 24, 3, false, 10));
-        assertFalse(LeashMath.mayTarget(27.1, 24, 3, false, 1));
+        assertTrue(LeashMath.mayTarget(26, 24, 3, 20));
+        assertTrue(LeashMath.mayTarget(27, 24, 3, 20));
+        assertFalse(LeashMath.mayTarget(27.1, 24, 3, 20));
     }
 
-    @Test void returningOnlyInsideZoneOrClose() {
-        assertTrue(LeashMath.mayTarget(0, 24, 3, true, 20));
-        assertTrue(LeashMath.mayTarget(10, 24, 3, true, 3));
-        assertFalse(LeashMath.mayTarget(10, 24, 3, true, 3.1));
+    @Test void closeEnemiesAreFoughtABitBeyondTheLimit() {
+        assertTrue(LeashMath.mayTarget(19, 8, 3, 8));
+        assertFalse(LeashMath.mayTarget(19, 8, 3, 8.1));
+        assertFalse(LeashMath.mayTarget(19.1, 8, 3, 8));
+    }
+
+    @Test void alwaysDefendsItself() {
+        assertTrue(LeashMath.mayTarget(100, 8, 3, 3));
+        assertFalse(LeashMath.mayTarget(100, 8, 3, 3.1));
     }
 }

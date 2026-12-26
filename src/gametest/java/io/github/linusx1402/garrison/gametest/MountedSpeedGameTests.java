@@ -31,7 +31,7 @@ import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import tallestegg.guardvillagers.GuardEntityType;
 import tallestegg.guardvillagers.common.entities.Guard;
 
-/** The two speed modifiers of a horse ridden by its guard: applied, reload-safe, removed on dismount. */
+/** The speed of a horse ridden by its guard (compensator removed, our modifier set so the speed is sqrt(factor * base)): applied, reload-safe, removed on dismount. */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
 public final class MountedSpeedGameTests {
     private MountedSpeedGameTests() {}
@@ -45,6 +45,7 @@ public final class MountedSpeedGameTests {
     }
 
     private static void register(RegisterGameTestsEvent event, String name, Consumer<GameTestHelper> body) {
+        if (!GarrisonGameTests.selected(name)) return;
         Identifier id = Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, name);
         event.registerTest(id, new GarrisonGameTests.LambdaTest(
                 new TestData<>(event.registerEnvironment(id), Identifier.withDefaultNamespace("empty"), 100, 1, true), body));
@@ -57,11 +58,13 @@ public final class MountedSpeedGameTests {
     private static void assertBoth(GameTestHelper helper, Horse horse, String when) {
         AttributeModifier comp = speed(horse).getModifier(Mounts.COMPENSATOR_ID);
         AttributeModifier ours = speed(horse).getModifier(Mounts.SPEED_ID);
-        helper.assertTrue(comp != null && comp.amount() == 1.5 && comp.operation() == AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL,
-                when + ": the base compensator should be +1.5 multiplied total, got " + comp);
-        helper.assertTrue(ours != null && ours.amount() == GarrisonConfig.MOUNTED_SPEED_BONUS.get()
-                        && ours.operation() == AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL,
-                when + ": our modifier should be the configured bonus, got " + ours);
+        helper.assertTrue(comp == null, when + ": the base compensator should be removed, got " + comp);
+        double raw = speed(horse).getBaseValue();
+        double expected = Math.sqrt(GarrisonConfig.MOUNTED_SPEED_FACTOR.get() * raw);
+        helper.assertTrue(ours != null && ours.operation() == AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL,
+                when + ": our modifier should be a multiplied-total one, got " + ours);
+        helper.assertTrue(Math.abs(speed(horse).getValue() - expected) < 1e-9,
+                when + ": the speed should be sqrt(factor * base) = " + expected + ", got " + speed(horse).getValue());
     }
 
     private static Horse horse(GameTestHelper helper, int x) {
@@ -79,7 +82,8 @@ public final class MountedSpeedGameTests {
         assertBoth(helper, horse, "after ensure");
         double once = speed(horse).getValue();
         Mounts.ensureModifiers(guard);
-        helper.assertTrue(speed(horse).getValue() == once, "a second ensure should change nothing");
+        for (int i = 0; i < 50; i++) Mounts.ensureModifiers(guard);
+        helper.assertTrue(Math.abs(speed(horse).getValue() - once) < 1e-12, "fifty more ensures must not drift: " + once + " vs " + speed(horse).getValue());
         helper.succeed();
     }
 
@@ -114,7 +118,7 @@ public final class MountedSpeedGameTests {
             assertBoth(helper, loadedHorse, "after the reload join");
             double once = speed(loadedHorse).getValue();
             Mounts.ensureModifiers(loadedGuard);
-            helper.assertTrue(speed(loadedHorse).getValue() == once, "a further ensure must not stack, " + once + " vs " + speed(loadedHorse).getValue());
+            helper.assertTrue(Math.abs(speed(loadedHorse).getValue() - once) < 1e-12, "a further ensure must not stack, " + once + " vs " + speed(loadedHorse).getValue());
             helper.succeed();
         });
     }

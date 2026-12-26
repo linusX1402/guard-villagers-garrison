@@ -8,12 +8,14 @@ import java.util.List;
  * not stutter at the border), how fast to go, and whether to teleport. Distances are in blocks.
  */
 public final class MountedFollowRules {
-    /** Speed modifier of the normal follow (measured: about 7 blocks/s for an average horse, a sprinting player makes 5.6). */
-    public static final double FOLLOW_SPEED = 0.5;
-    /** Speed modifier above the catch-up distance (measured: about 11 blocks/s, the horse tops out near there). */
-    public static final double CATCH_UP_SPEED = 0.75;
+    /**
+     * Speed modifier of the follow and of the catch-up: 1.0 is what a player gets riding the horse (see
+     * {@link MountedSpeedRules}), so the guard keeps up with a galloping leader. Kept as two names for the callers.
+     */
+    public static final double FOLLOW_SPEED = 1.0;
+    public static final double CATCH_UP_SPEED = 1.0;
     /** Speed modifier inside {@link #SLOW_ZONE} blocks of the stop distance, so the horse does not coast past it. */
-    public static final double SLOW_SPEED = 0.25;
+    public static final double SLOW_SPEED = 0.5;
     public static final double SLOW_ZONE = 3.0;
 
     private MountedFollowRules() {}

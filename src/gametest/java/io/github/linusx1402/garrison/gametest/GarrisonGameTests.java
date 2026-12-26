@@ -23,6 +23,12 @@ import tallestegg.guardvillagers.GuardEntityType;
 public final class GarrisonGameTests {
     private GarrisonGameTests() {}
 
+    /** Narrow runs: with the environment variable GARRISON_ONLY (a regex) set, only matching tests are registered. */
+    static boolean selected(String name) {
+        String only = System.getenv("GARRISON_ONLY");
+        return only == null || only.isBlank() || name.matches(only);
+    }
+
     @SubscribeEvent
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         Identifier id = Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "guard_spawns");

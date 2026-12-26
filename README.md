@@ -311,8 +311,9 @@ Guard Villagers is fetched from Modrinth Maven and is never bundled.
 
 ## CI
 
-`.github/workflows/build.yml` runs on every pull request to `dev` or `main` and on pushes to both, on a GitHub-hosted `ubuntu-latest` runner with JDK 25.
+`.github/workflows/build.yml` runs on every pull request to `dev` or `main`, on a GitHub-hosted `ubuntu-latest` runner with JDK 25.
 It runs `./gradlew build` (compile and unit tests), then `./gradlew runGameTestServer`; a failing GameTest fails the job.
+The same code is tested only once: if a run already passed with exactly the same files, a later pull request (normally `dev` to `main`) skips the tests and links to that run. Starting the workflow by hand always tests.
 The mod jar is attached to the run as the `guardvillagersgarrison-jar` artifact (Actions run page, "Artifacts"). On failure the run logs are uploaded as `gametest-logs`.
 `.github/workflows/pr-title.yml` checks that the pull request title is a Conventional Commit.
 
