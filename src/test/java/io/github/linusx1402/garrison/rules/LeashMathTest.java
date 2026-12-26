@@ -5,6 +5,13 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 
 class LeashMathTest {
+    @Test void ridingAwayBetweenChargesIsNoChase() {
+        // The enemy is within a post's chase limit (8) plus reach (3): the rider may get 16 blocks further.
+        assertEquals(27, LeashMath.leash(8, true, 11, 3));
+        assertEquals(8, LeashMath.leash(8, true, 11.01, 3));
+        assertEquals(8, LeashMath.leash(8, false, 0, 3));
+    }
+
     @Test void beyondLeash() {
         assertFalse(LeashMath.beyondLeash(0, 24));
         assertFalse(LeashMath.beyondLeash(24, 24));

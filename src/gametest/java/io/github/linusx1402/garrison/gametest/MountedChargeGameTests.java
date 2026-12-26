@@ -3,6 +3,8 @@ package io.github.linusx1402.garrison.gametest;
 import com.mojang.logging.LogUtils;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.ai.Mounts;
+import io.github.linusx1402.garrison.model.GuardDuty;
+import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.MountLink;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import java.util.Optional;
@@ -35,6 +37,9 @@ public final class MountedChargeGameTests {
         GameTestArena.register(event, "mounted_spear_hits_level", 900, a -> hit(a, false, false));
         GameTestArena.register(event, "mounted_spear_hits_lower", 900, a -> hit(a, true, false));
         GameTestArena.register(event, "mounted_spear_hits_baby", 900, a -> hit(a, false, true));
+        GameTestArena.register(event, "mounted_spear_keeps_charging_home", 1100, a -> keepsCharging(a, a.home(a.centre)));
+        GameTestArena.register(event, "mounted_spear_keeps_charging_stay", 1100, a -> keepsCharging(a, a.home(a.centre).withRole(GuardRole.STAY)));
+        GameTestArena.register(event, "mounted_spear_keeps_charging_stray", 1100, a -> keepsCharging(a, GuardDuty.UNASSIGNED));
     }
 
     private static Guard rider(GameTestArena a, BlockPos at, double horseBase, Horse[] horseOut) {
@@ -139,6 +144,39 @@ public final class MountedChargeGameTests {
                     guard.getEyeY() - guard.getY(), maxPitch[0]);
             a.check(minHealth[0] < 1000, "the charge damaged the zombie (lower " + lower + ", baby " + baby + "), health " + minHealth[0]
                     + ", max pitch " + maxPitch[0] + ", eye above the horse's feet " + (guard.getEyeY() - h[0].getY()));
+            a.succeed();
+        });
+    }
+
+    /**
+     * A mounted spear guard finds its enemy itself and keeps attacking it: at least three separate charges hit, without
+     * the enemy ever fighting back. The test never sets the target, so a guard that loses it while riding away fails here.
+     */
+    private static void keepsCharging(GameTestArena a, GuardDuty duty) {
+        platform(a, -26, 26, 0);
+        Horse[] h = new Horse[1];
+        Guard guard = rider(a, a.at(0, 0), 0.225, h);
+        guard.setData(ModAttachments.GUARD_DUTY, duty);
+        guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SPEAR));
+        guard.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        Mob zombie = a.spawn(EntityTypes.ZOMBIE, a.at(0, 7), z -> {
+            z.setNoAi(true);
+            z.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+            z.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+            z.setHealth(1000);
+        });
+        float[] health = {1000};
+        int[] state = {0, -100, 0, 0}; // tick, last hit, charges that hit, ticks without a target
+        a.helper.startSequence().thenExecuteFor(900, () -> {
+            int t = state[0]++;
+            if (guard.getTarget() == null) state[3]++;
+            if (zombie.getHealth() < health[0]) {
+                if (t - state[1] > 30) state[2]++;
+                state[1] = t;
+                health[0] = zombie.getHealth();
+            }
+        }).thenExecute(() -> {
+            a.check(state[2] >= 3 && state[3] < 100, duty.role() + ": charges that hit " + state[2] + ", ticks without a target " + state[3] + " of 900");
             a.succeed();
         });
     }

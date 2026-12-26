@@ -26,6 +26,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.BowItem;
@@ -554,12 +555,18 @@ public final class DutyState {
         return sameAssignment(a, b) && a.routeId().equals(b.routeId());
     }
 
+    private static double leash(Guard guard, DutyZone zone) {
+        LivingEntity target = guard.getTarget();
+        boolean charging = target != null && Mounts.ridesOwnMount(guard) && guard.getMainHandItem().has(DataComponents.KINETIC_WEAPON);
+        return LeashMath.leash(zone.chaseLimit(), charging, charging ? zone.distance(target.blockPosition()) : 0, weaponReach(guard));
+    }
+
     private void updateReturning(Guard guard) {
         DutyZone zone = activeZone(guard);
         double distance = zone == null ? 0 : zone.distance(guard.blockPosition());
         if (distance <= 0) {
             returning = false;
-        } else if (LeashMath.beyondLeash(distance, zone.chaseLimit())) {
+        } else if (LeashMath.beyondLeash(distance, leash(guard, zone))) {
             returning = true;
         }
     }

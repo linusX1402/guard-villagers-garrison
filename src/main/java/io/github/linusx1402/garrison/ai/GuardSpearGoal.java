@@ -141,7 +141,12 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
         target = guard.getTarget();
         if (target == null) return;
         guard.setXRot(pitch);
-        guard.getLookControl().setLookAt(target.getX(), aimY(target), target.getZ(), 30.0F, FOOT_MAX_TILT);
+        lookAtBody(guard, target);
+    }
+
+    /** Turns the head to the middle of the target's body; a rider sits higher and may tilt further. */
+    static void lookAtBody(Guard guard, LivingEntity target) {
+        guard.getLookControl().setLookAt(target.getX(), aimY(target), target.getZ(), 30.0F, guard.isPassenger() ? MOUNTED_MAX_TILT : FOOT_MAX_TILT);
     }
 
     /** The middle of the target's body: it is hit whatever its height, and a lower or smaller one stays in reach. */
@@ -176,7 +181,7 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
         float pitch = guard.getXRot();
         guard.lookAt(target, 30.0F, 30.0F);
         guard.setXRot(pitch);
-        guard.getLookControl().setLookAt(target.getX(), aimY(target), target.getZ(), 30.0F, MOUNTED_MAX_TILT);
+        lookAtBody(guard, target);
         if (mounted.engageTime < 0) {
             double approach = approachDistance();
             if (targetDistSqr > approach * approach) {

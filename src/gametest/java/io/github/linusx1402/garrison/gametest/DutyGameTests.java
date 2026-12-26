@@ -98,6 +98,7 @@ public final class DutyGameTests {
         GameTestArena.register(event, "duty_spear_backs_off_from_chaser", 700, DutyGameTests::spearBacksOffFromChaser);
         GameTestArena.register(event, "duty_spear_no_backing_off_ledge", 400, DutyGameTests::spearDoesNotBackOffLedge);
         GameTestArena.register(event, "duty_spear_aims_at_body", 200, DutyGameTests::spearAimsAtBody);
+        GameTestArena.register(event, "duty_spear_jab_aims_at_body", 200, DutyGameTests::spearJabAimsAtBody);
         GameTestArena.register(event, "duty_unstuck_hop_around_wall", 600, DutyGameTests::unstuckAroundWall);
         GameTestArena.register(event, "duty_unstuck_detour_resumes", 800, DutyGameTests::unstuckDetourResumes);
         GameTestArena.register(event, "duty_dangling_ids_repaired", 100, DutyGameTests::danglingIdsRepaired);
@@ -388,6 +389,35 @@ public final class DutyGameTests {
             a.check(samples[0] > 10, "the spear goal ran, samples " + samples[0]);
             // The tick the goal hands over to melee, which looks at the eyes, may be off once; the base goal was off throughout.
             a.check(off[0] <= samples[0] / 10, "guard looks at the middle of the zombie's body, off by more than 4 degrees in " + off[0] + " of " + samples[0] + " ticks");
+            a.succeed();
+        });
+    }
+
+    /** Between charges a spear guard jabs through the melee goal, which looked at the enemy's eyes: it aims at the body too. */
+    private static void spearJabAimsAtBody(GameTestArena a) {
+        spearPlatform(a);
+        Guard guard = a.guard(a.centre, a.home(a.centre));
+        guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SPEAR));
+        guard.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        guard.goalSelector.removeAllGoals(g -> g instanceof GuardSpearGoal);
+        Mob zombie = a.spawn(EntityTypes.ZOMBIE, a.at(4, 0), g -> {
+            g.setNoAi(true);
+            g.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+            g.setHealth(1000);
+        });
+        int[] off = {0};
+        int[] samples = {0};
+        a.helper.startSequence().thenExecuteFor(150, () -> {
+            if (guard.getTarget() != zombie) guard.setTarget(zombie);
+            if (!running(guard, Guard.GuardMeleeGoal.class)) return;
+            double flat = Math.hypot(zombie.getX() - guard.getX(), zombie.getZ() - guard.getZ());
+            double body = zombie.getY() + zombie.getBbHeight() / 2.0 - guard.getEyeY();
+            double expected = Math.min(30, -Math.toDegrees(Math.atan2(body, flat)));
+            if (Math.abs(guard.getXRot() - expected) > 5.0) off[0]++;
+            samples[0]++;
+        }).thenExecute(() -> {
+            a.check(samples[0] > 50, "the melee goal ran, samples " + samples[0]);
+            a.check(off[0] <= samples[0] / 10, "a jabbing guard looks at the middle of the body, off by more than 5 degrees in " + off[0] + " of " + samples[0] + " ticks");
             a.succeed();
         });
     }

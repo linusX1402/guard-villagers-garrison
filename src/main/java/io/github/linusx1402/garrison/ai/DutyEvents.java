@@ -14,7 +14,7 @@ import tallestegg.guardvillagers.common.entities.Guard;
 public final class DutyEvents {
     /**
      * Speed modifier of the melee chase. The base mod runs at 1.0 on top of a base speed of 0.5, twice a villager's,
-     * so guards raced at enemies faster than anything they chase. 0.75 still outruns zombies and raiders. A mounted guard chases at 1.0 (see {@link MountedMeleeGoal}).
+     * so guards raced at enemies faster than anything they chase. 0.75 still outruns zombies and raiders. A mounted guard chases at 1.0 (see {@link GuardChaseGoal}).
      */
     public static final double MELEE_CHASE_SPEED = 0.75;
     /** The base mod's spear speeds, kept: a charge's damage grows with its speed, and the charge stays below the melee chase. */
@@ -59,7 +59,7 @@ public final class DutyEvents {
         // As vanilla zombies do: the spear charge ranks above melee, so after each charge and retreat the guard charges
         // again. At equal rank the melee goal took over after the first charge and the guard only jabbed.
         guard.goalSelector.addGoal(2, new GuardSpearGoal(guard, SPEAR_CHARGE_SPEED, SPEAR_REPOSITION_SPEED, 10.0F, 2.0F));
-        guard.goalSelector.addGoal(3, new MountedMeleeGoal(guard, MELEE_CHASE_SPEED, true));
+        guard.goalSelector.addGoal(3, new GuardChaseGoal(guard, MELEE_CHASE_SPEED, true));
         // Only where the base config lets guards use doors at all.
         boolean doors = guard.goalSelector.getAvailableGoals().stream().anyMatch(g -> g.getGoal() instanceof Guard.GuardInteractDoorGoal);
         if (doors) {
