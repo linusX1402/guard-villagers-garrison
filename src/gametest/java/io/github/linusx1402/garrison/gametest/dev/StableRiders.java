@@ -10,7 +10,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
  */
 public final class StableRiders {
     /** Mounted guards the spawn jigsaws of each style's stable bring. The desert camel pair is not spawned yet. */
-    private static final Map<String, Integer> RIDERS = Map.of("plains", 1, "desert", 0);
+    private static final Map<String, Integer> RIDERS = Map.of("plains", 1, "desert", 2);
 
     private StableRiders() {}
 
