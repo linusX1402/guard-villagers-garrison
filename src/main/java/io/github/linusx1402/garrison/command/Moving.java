@@ -60,7 +60,8 @@ public final class Moving {
         if (kind == GuardKind.PERSONAL) {
             int members = Caps.members(data, settlement);
             int cap = SettlementCaps.capFor(settlement);
-            return new MoveOffer(MoveRules.Kind.IN, MoveRules.moveIn(near(data, viewer, guard, level, board), members, cap), members, cap);
+            return new MoveOffer(MoveRules.Kind.IN, MoveRules.moveIn(Authority.mayUseGuardSlots(viewer, settlement.id()),
+                    near(data, viewer, guard, level, board), members, cap), members, cap);
         }
         if (kind == GuardKind.SETTLEMENT_OWNED && Memberships.isMemberOf(duty, settlement.id())) {
             int personal = Caps.personal(data, viewer.getUUID());
@@ -83,7 +84,10 @@ public final class Moving {
         if (!ownedBy(before, player)) return GuardOrders.Result.refuse("move_not_owner");
         int members = Caps.members(data, settlement);
         int cap = SettlementCaps.capFor(settlement);
-        switch (MoveRules.moveIn(near(data, player, guard, level, board), members, cap)) {
+        switch (MoveRules.moveIn(Authority.mayUseGuardSlots(player, settlement.id()), near(data, player, guard, level, board), members, cap)) {
+            case NOT_MANAGER -> {
+                return GuardOrders.Result.refuse("move_not_manager", data.name(settlement.id()));
+            }
             case TOO_FAR -> {
                 return GuardOrders.Result.refuse("move_too_far");
             }
@@ -102,18 +106,21 @@ public final class Moving {
     }
 
     /**
-     * Moves the sender's own member of the board's settlement out: it becomes their personal guard (origin unchanged) and
-     * waits where it stands (role STAY, home there) with no territory, post, route or leader. A refusal changes nothing.
+     * Takes a member of the board's settlement out: it becomes a personal guard of ITS OWN player (origin unchanged) and
+     * waits where it stands (role STAY, home there) with no territory, post, route or leader. The guard's own player may
+     * always do it; a manager only with {@code managersMayRemoveGuards}, and then the guard needs a free personal slot
+     * of its own player, never of the clicker. A refusal changes nothing.
      */
     public static GuardOrders.Result moveOut(ServerPlayer player, Guard guard, ServerLevel level, Settlement settlement) {
         if (!GuardOrders.loaded(guard) || guard.level() != level) return GuardOrders.Result.refuse("unavailable");
         GarrisonData data = GarrisonData.get(level.getServer());
         GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
-        if (!ownedBy(before, player)) return GuardOrders.Result.refuse("move_not_owner");
         if (Authority.kindOf(data, before) != GuardKind.SETTLEMENT_OWNED || !Memberships.isMemberOf(before, settlement.id())) {
             return GuardOrders.Result.refuse("move_not_member");
         }
-        int personal = Caps.personal(data, player.getUUID());
+        if (!Authority.mayTakeOut(player, guard)) return GuardOrders.Result.refuse("move_not_owner");
+        java.util.UUID guardOwner = before.owner().orElseThrow();
+        int personal = Caps.personal(data, guardOwner);
         int cap = SettlementCaps.personalCap();
         if (MoveRules.moveOut(personal, cap) != MoveRules.Reason.OK) return GuardOrders.Result.refuse("move_slot", personal, cap);
         guard.setFollowing(false);

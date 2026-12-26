@@ -644,6 +644,7 @@ final class GuardPanel {
     static Component recruitText(GuardStatus.RecruitOffer offer) {
         return switch (offer.reason()) {
             case NO_REPUTATION -> Component.translatable(K + "recruit.no_reputation", offer.needed(), offer.reputation());
+            case NOT_MANAGER -> Component.translatable(K + "recruit.not_manager");
             case NO_SLOT -> Component.translatable(K + "recruit.no_slot", offer.slots());
             case NO_EMERALDS -> Component.translatable(K + "recruit.no_emeralds", offer.cost(), offer.emeralds());
             default -> Component.translatable(K + "card.recruit.desc", offer.cost());
@@ -656,6 +657,7 @@ final class GuardPanel {
             case FULL -> Component.translatable(K + "move.full", offer.count(), offer.cap());
             case NO_SLOT -> Component.translatable(K + "move.no_slot", offer.cap());
             case TOO_FAR -> Component.translatable(K + "move.too_far");
+            case NOT_MANAGER -> Component.translatable(K + "move.not_manager");
             case OK -> Component.translatable(offer.kind() == MoveRules.Kind.OUT ? K + "card.move_out.desc" : K + "card.move_in.desc");
         };
     }

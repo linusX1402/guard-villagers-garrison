@@ -293,14 +293,24 @@ public final class DutyState {
     }
 
     /**
-     * A follow whose leader is not the commander only lasts while the commander still trusts that leader.
-     * Trust removal ends it at once for loaded guards; this catches guards that were unloaded at that moment.
+     * A follow whose leader is not the commander only lasts while the commander still trusts that leader (personal
+     * guards). A member of a settlement follows only while its leader still may give the follow order under the settlement
+     * rule, the guard's own player included. Trust removal ends it at once for loaded guards; this catches guards that
+     * were unloaded at that moment.
      */
     private static void endRevokedFollow(Guard guard, GarrisonData data) {
         if (!guard.isFollowing()) return;
         GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
-        if (duty.commander().isEmpty() || duty.leader().isEmpty() || duty.commander().equals(duty.leader())) return;
+        if (duty.leader().isEmpty()) return;
         UUID leader = duty.leader().get();
+        if (io.github.linusx1402.garrison.command.Authority.kindOf(data, duty) == io.github.linusx1402.garrison.model.GuardKind.SETTLEMENT_OWNED) {
+            if (!io.github.linusx1402.garrison.rules.CommandPolicy.Order.FOLLOW.in(
+                    io.github.linusx1402.garrison.command.Authority.allowedFor(data, leader, duty))) {
+                GuardOrders.endUntrustedFollow(guard);
+            }
+            return;
+        }
+        if (duty.commander().isEmpty() || duty.commander().equals(duty.leader())) return;
         if (!data.standing(duty.commander().get()).trusts(leader) || !data.standing(leader).commander()) {
             GuardOrders.endUntrustedFollow(guard);
         }
