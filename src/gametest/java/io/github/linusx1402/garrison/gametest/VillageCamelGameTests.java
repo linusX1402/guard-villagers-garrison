@@ -112,7 +112,7 @@ public final class VillageCamelGameTests {
         run(a, pieces);
         int under = camels(a, village).size();
         roof(a, village, a.centre.getY() + 3, false);
-        a.check(under == 0, "a camel pair was spawned under a 3 high roof");
+        a.check(under == 0, "a camel pair was spawned under a 3 high canopy");
 
         // four free blocks fit a camel and its rider
         roof(a, village, a.centre.getY() + 4, true);
@@ -120,14 +120,15 @@ public final class VillageCamelGameTests {
         List<Camel> camels = camels(a, village);
         roof(a, village, a.centre.getY() + 4, false);
         track(a, camels);
-        a.check(camels.size() == 1, "expected one camel pair under a 4 high roof, got " + camels.size());
+        a.check(camels.size() == 1, "expected one camel pair under a 4 high canopy, got " + camels.size());
         a.succeed();
     }
 
+    /** Leaves: a solid roof counts as indoors at any height, a canopy only takes headroom. */
     private static void roof(GameTestArena a, BoundingBox area, int y, boolean closed) {
         for (int x = area.minX(); x <= area.maxX(); x++) {
             for (int z = area.minZ(); z <= area.maxZ(); z++) {
-                a.level.setBlock(new BlockPos(x, y, z), (closed ? Blocks.STONE : Blocks.AIR).defaultBlockState(), Block.UPDATE_CLIENTS);
+                a.level.setBlock(new BlockPos(x, y, z), (closed ? Blocks.OAK_LEAVES : Blocks.AIR).defaultBlockState(), Block.UPDATE_CLIENTS);
             }
         }
     }
