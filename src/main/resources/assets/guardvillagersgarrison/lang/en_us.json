@@ -97,7 +97,7 @@
   "guardvillagersgarrison.configuration.mounted.mountWalkTimeoutTicks": "Mount walk timeout",
   "guardvillagersgarrison.configuration.mounted.remountRadius": "Remount radius",
   "guardvillagersgarrison.configuration.mounted.remountTimeoutTicks": "Remount timeout",
-  "guardvillagersgarrison.configuration.mounted.mountedSpeedBonus": "Mounted speed bonus",
+  "guardvillagersgarrison.configuration.mounted.mountedSpeedFactor": "Mounted speed factor",
   "guardvillagersgarrison.configuration.mounted.mountedFollowStartDistance": "Follow start distance",
   "guardvillagersgarrison.configuration.mounted.mountedFollowStopDistance": "Follow stop distance",
   "guardvillagersgarrison.configuration.mounted.mountedCatchUpDistance": "Catch-up distance",

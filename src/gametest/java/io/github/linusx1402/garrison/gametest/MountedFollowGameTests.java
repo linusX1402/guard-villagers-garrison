@@ -437,8 +437,8 @@ public final class MountedFollowGameTests {
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 
     /**
-     * Measures ground speed (blocks/s) of a horse with movement speed 0.225 under the guard-mounted modifiers (compensator and
-     * mountedSpeedBonus) for several path speed modifiers, and the distance it coasts after the navigation stops.
+     * Measures ground speed (blocks/s) of a horse with movement speed 0.225 under the guard-mounted modifiers (no compensator,
+     * mountedSpeedFactor) for several path speed modifiers, and the distance it coasts after the navigation stops.
      */
     private static void groundSpeed(GameTestArena a) {
         ServerPlayer player = player(a);
@@ -460,26 +460,26 @@ public final class MountedFollowGameTests {
                 h[0].setDeltaMovement(0, 0, 0);
             }
             if (t % 10 == 1) h[0].getNavigation().moveTo(a.centre.getX() + 0.5, a.centre.getY(), a.centre.getZ() + 40.5, modifiers[i]);
-            if (t == 25) {
+            if (t == 60) {
                 mark[0] = h[0].getX();
                 mark[1] = h[0].getZ();
             }
-            if (t == 55) {
-                results[i] = Math.hypot(h[0].getX() - mark[0], h[0].getZ() - mark[1]) / 30.0 * 20.0;
+            if (t == 120) {
+                results[i] = Math.hypot(h[0].getX() - mark[0], h[0].getZ() - mark[1]) / 60.0 * 20.0;
                 LOGGER.info("F6-MEASURE modifier {} -> {} blocks/s", modifiers[i], results[i]);
                 h[0].getNavigation().stop();
                 mark[0] = h[0].getX();
                 mark[1] = h[0].getZ();
             }
-            if (t == 56 + 30) {
+            if (t == 121 + 30) {
                 LOGGER.info("F6-MEASURE modifier {} coasts {} blocks after the stop", modifiers[i], Math.hypot(h[0].getX() - mark[0], h[0].getZ() - mark[1]));
                 phase[0]++;
                 phase[1] = 0;
             }
             a.check(false, "measuring " + i);
         }).thenWaitUntil(() -> a.check(phase[0] >= modifiers.length, "measured")).thenExecute(() -> {
-            a.check(results[0] >= 5.6 && results[0] <= 9, "normal follow modifier: " + results[0] + " blocks/s");
-            a.check(results[1] >= 9.5 && results[1] <= 15, "catch-up modifier: " + results[1] + " blocks/s");
+            a.check(results[0] >= 0.9 * 42.16 * 0.225 && results[0] <= 1.1 * 42.16 * 0.225, "follow modifier 1.0 is the speed a player rides (42.16 * 0.225 = 9.5 blocks/s): " + results[0] + " blocks/s");
+            a.check(results[1] >= 0.9 * 42.16 * 0.225 && results[1] <= 1.1 * 42.16 * 0.225, "catch-up modifier is the same 1.0: " + results[1] + " blocks/s");
             a.succeed();
         });
     }

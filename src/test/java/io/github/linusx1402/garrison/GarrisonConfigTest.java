@@ -132,7 +132,7 @@ class GarrisonConfigTest {
         assertEquals(400, GarrisonConfig.MOUNT_WALK_TIMEOUT_TICKS.getDefault());
         assertEquals(6, GarrisonConfig.REMOUNT_RADIUS.getDefault());
         assertEquals(200, GarrisonConfig.REMOUNT_TIMEOUT_TICKS.getDefault());
-        assertEquals(0.4, GarrisonConfig.MOUNTED_SPEED_BONUS.getDefault());
+        assertEquals(1.0, GarrisonConfig.MOUNTED_SPEED_FACTOR.getDefault());
         assertEquals(10, GarrisonConfig.MOUNTED_FOLLOW_START_DISTANCE.getDefault());
         assertEquals(5, GarrisonConfig.MOUNTED_FOLLOW_STOP_DISTANCE.getDefault());
         assertEquals(20, GarrisonConfig.MOUNTED_CATCH_UP_DISTANCE.getDefault());

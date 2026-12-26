@@ -110,7 +110,7 @@ final class SpearManeuver {
                 engaged = false;
                 guard.stopUsingItem();
                 guard.getNavigation().stop();
-                double lookY = Math.clamp(guard.getEyeY(), target.getY(), target.getY() + target.getBbHeight());
+                double lookY = GuardSpearGoal.aimY(target);
                 guard.getLookControl().setLookAt(target.getX(), lookY, target.getZ(), 30.0F, 30.0F);
                 // Backwards at the strafe speed, the body still facing the enemy.
                 guard.getMoveControl().setWantedPosition(guard.getX(), guard.getY(), guard.getZ(), BACK_SPEED);

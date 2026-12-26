@@ -1,20 +1,26 @@
 package io.github.linusx1402.garrison.ai;
 
+import io.github.linusx1402.garrison.rules.MountedSpeedRules;
 import io.github.linusx1402.garrison.rules.SpearLane;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.util.LandRandomPos;
+import net.minecraft.world.item.component.KineticWeapon;
 import net.minecraft.world.item.component.PiercingWeapon;
 import net.minecraft.world.phys.Vec3;
 import tallestegg.guardvillagers.common.entities.Guard;
 
 /**
- * The base mod's spear charge, aimed at the enemy's body instead of its eyes.
+ * The base mod's spear charge, aimed at the middle of the enemy's body instead of its eyes.
  *
  * <p>Why: the base goal looks at the target's eyes, so a guard facing a zombie of its own height tilted its head and
- * lance upwards. Level with the guard's own eyes, clamped into the target's bounding box, the guard looks straight
- * ahead at an enemy of equal height and up or down only when the enemy really stands higher or lower.
+ * lance upwards, and a rider above a lower enemy aimed at the top of its head. The body centre is hit whatever the height.
+ * A mounted guard runs its own charge (see {@link #tickMounted}) at one speed, with a steeper head tilt.
  *
  * <p>Every guard keeps a clear lane: no charge starts, and a running one stops, while an ally (see {@link Allies}) stands
  * in the strip the spear sweeps towards the target. The guard falls back to its melee goal meanwhile. A guard on foot also
@@ -23,10 +29,20 @@ import tallestegg.guardvillagers.common.entities.Guard;
 public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
     /** Ticks between entity searches for the lane check. */
     private static final int LANE_CHECK_INTERVAL = 2;
+    /** The one speed modifier of a mounted charge: approach, charge and ride away (1.0 = what a player gets riding the horse). */
+    private static final double MOUNTED_SPEED = 1.0;
+    private static final int MOUNT_DISTANCE = 2;
+    private static final double MAX_FLEEING_TIME = Goal.reducedTickDelay(100);
+    /** Head tilt (degrees) toward the target: a rider sits high above an enemy on foot. Too steep loses damage (the horse motion is projected on the look vector). */
+    private static final float MOUNTED_MAX_TILT = 60.0F;
+    private static final float FOOT_MAX_TILT = 30.0F;
 
     private final Guard guard;
     private final SpearManeuver maneuver;
     private final double chargeSpeed;
+    private final double approachMin;
+    private final double inRangeSq;
+    private MountedCharge mounted;
     private boolean laneBlocked;
     private int laneCheckedAt = -LANE_CHECK_INTERVAL;
     private LivingEntity laneTarget;
@@ -36,6 +52,8 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
         this.guard = guard;
         this.maneuver = new SpearManeuver(guard);
         this.chargeSpeed = chargeSpeed;
+        this.approachMin = approachDistance;
+        this.inRangeSq = (double) inRangeDistance * inRangeDistance;
     }
 
     @Override
@@ -50,19 +68,21 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
 
     @Override
     public boolean canContinueToUse() {
-        if (guard.isPassenger()) return super.canContinueToUse() && !allyInLane();
+        if (guard.isPassenger()) return mounted != null && !mounted.done && ableToAttack() && !allyInLane();
         return !maneuver.blocking() && !maneuver.yielding() && super.canContinueToUse() && !allyInLane();
     }
 
     @Override
     public void start() {
         maneuver.reset();
+        mounted = new MountedCharge();
         super.start();
     }
 
     @Override
     public void stop() {
         // The base stop ends any item use, also the shield that made this goal yield.
+        mounted = null;
         boolean shieldUp = !guard.isPassenger() && maneuver.blocking();
         super.stop();
         if (shieldUp) guard.startUsingItem(InteractionHand.OFF_HAND);
@@ -83,7 +103,7 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
         LivingEntity target = guard.getTarget();
         if (target == null) return false;
         Vec3 from = guard.getEyePosition();
-        Vec3 to = new Vec3(target.getX(), Math.clamp(from.y, target.getY(), target.getY() + target.getBbHeight()), target.getZ());
+        Vec3 to = new Vec3(target.getX(), aimY(target), target.getZ());
         double distance = from.distanceTo(to);
         if (distance < 1.0E-4) return false;
         Vec3 dir = to.subtract(from).scale(1.0 / distance);
@@ -105,9 +125,14 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
         // The selector re-checks canContinueToUse only every other tick, so the target can be gone (dead, cleared)
         // while the goal still runs; the base tick dereferences it without a check.
         LivingEntity target = guard.getTarget();
-        if (target == null || !guard.isPassenger() && maneuver.blocking()) return;
-        // On foot: end the charge on contact, step back facing the enemy, charge again (a mounted guard keeps the base charge).
-        if (!guard.isPassenger() && maneuver.tick(target, super::start)) return;
+        if (target == null) return;
+        if (guard.isPassenger()) {
+            tickMounted(target);
+            return;
+        }
+        if (maneuver.blocking()) return;
+        // On foot: end the charge on contact, step back facing the enemy, charge again.
+        if (maneuver.tick(target, super::start)) return;
         target = guard.getTarget();
         if (target == null) return;
         // The base tick also turns the head at once, toward the eyes; undo that tilt, the look control aims it now.
@@ -116,7 +141,86 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
         target = guard.getTarget();
         if (target == null) return;
         guard.setXRot(pitch);
-        double y = Math.clamp(guard.getEyeY(), target.getY(), target.getY() + target.getBbHeight());
-        guard.getLookControl().setLookAt(target.getX(), y, target.getZ(), 30.0F, 30.0F);
+        guard.getLookControl().setLookAt(target.getX(), aimY(target), target.getZ(), 30.0F, FOOT_MAX_TILT);
+    }
+
+    /** The middle of the target's body: it is hit whatever its height, and a lower or smaller one stays in reach. */
+    static double aimY(LivingEntity target) {
+        return target.getY() + target.getBbHeight() / 2.0;
+    }
+
+    private boolean ableToAttack() {
+        return guard.getTarget() != null && guard.getMainHandItem().has(DataComponents.KINETIC_WEAPON);
+    }
+
+    private KineticWeapon weapon() {
+        return guard.getMainHandItem().get(DataComponents.KINETIC_WEAPON);
+    }
+
+    /** Distance at which the charge starts: the spear must be past its delay before contact, also with a fast horse. */
+    private double approachDistance() {
+        KineticWeapon weapon = weapon();
+        int delay = weapon == null ? 0 : weapon.delayTicks();
+        double value = guard.getRootVehicle() instanceof LivingEntity mount ? mount.getAttributeValue(Attributes.MOVEMENT_SPEED) : 0.0;
+        return MountedSpeedRules.approachDistance(approachMin, MountedSpeedRules.groundSpeed(value, MOUNTED_SPEED), delay);
+    }
+
+    /**
+     * The mounted charge, modelled on vanilla's SpearUseGoal but at one speed: approach, ride through (spear lowered), ride
+     * away, repeat. Not the base tick: it multiplies the speed by 1.4 for any mount and aims at the eyes.
+     */
+    private void tickMounted(LivingEntity target) {
+        if (mounted == null) return;
+        double targetDistSqr = guard.distanceToSqr(target.getX(), target.getY(), target.getZ());
+        // Yaw at once; the pitch is left to the look control (it turns the head at most MOUNTED_MAX_TILT up or down).
+        float pitch = guard.getXRot();
+        guard.lookAt(target, 30.0F, 30.0F);
+        guard.setXRot(pitch);
+        guard.getLookControl().setLookAt(target.getX(), aimY(target), target.getZ(), 30.0F, MOUNTED_MAX_TILT);
+        if (mounted.engageTime < 0) {
+            double approach = approachDistance();
+            if (targetDistSqr > approach * approach) {
+                guard.getNavigation().moveTo(target, MOUNTED_SPEED);
+                return;
+            }
+            KineticWeapon weapon = weapon();
+            mounted.engageTime = Math.max(1, Goal.reducedTickDelay(weapon == null ? 0 : weapon.computeDamageUseDuration()));
+            guard.startUsingItem(InteractionHand.MAIN_HAND);
+        }
+        if (mounted.engageTime > 0 && --mounted.engageTime == 0) {
+            guard.stopUsingItem();
+            double distance = Math.sqrt(targetDistSqr);
+            mounted.awayPos = LandRandomPos.getPosAway(guard, Math.max(0.0, 9 + MOUNT_DISTANCE - distance), Math.max(1.0, 11 + MOUNT_DISTANCE - distance), 7,
+                    target.position());
+            mounted.fleeingTime = 1;
+        }
+        if (mounted.fleeingTime > 0 && ++mounted.fleeingTime > MAX_FLEEING_TIME) {
+            mounted.done = true;
+            return;
+        }
+        if (mounted.awayPos != null) {
+            guard.getNavigation().moveTo(mounted.awayPos.x, mounted.awayPos.y, mounted.awayPos.z, MOUNTED_SPEED);
+            if (guard.getNavigation().isDone()) {
+                if (mounted.fleeingTime > 0) {
+                    mounted.done = true;
+                    return;
+                }
+                mounted.awayPos = null;
+            }
+        } else {
+            guard.getNavigation().moveTo(target, MOUNTED_SPEED);
+            if (targetDistSqr < inRangeSq || guard.getNavigation().isDone()) {
+                double distance = Math.sqrt(targetDistSqr);
+                mounted.awayPos = LandRandomPos.getPosAway(guard, 6 + MOUNT_DISTANCE - distance, 7 + MOUNT_DISTANCE - distance, 7, target.position());
+            }
+        }
+    }
+
+    /** State of one mounted charge. */
+    private static final class MountedCharge {
+        int engageTime = -1;
+        int fleeingTime = -1;
+        Vec3 awayPos;
+        boolean done;
     }
 }

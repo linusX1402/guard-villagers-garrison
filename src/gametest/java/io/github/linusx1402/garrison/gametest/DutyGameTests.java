@@ -97,7 +97,7 @@ public final class DutyGameTests {
         GameTestArena.register(event, "duty_spear_cornered_still_hits", 400, DutyGameTests::spearCorneredStillHits);
         GameTestArena.register(event, "duty_spear_backs_off_from_chaser", 700, DutyGameTests::spearBacksOffFromChaser);
         GameTestArena.register(event, "duty_spear_no_backing_off_ledge", 400, DutyGameTests::spearDoesNotBackOffLedge);
-        GameTestArena.register(event, "duty_spear_aims_level", 200, DutyGameTests::spearAimsLevel);
+        GameTestArena.register(event, "duty_spear_aims_at_body", 200, DutyGameTests::spearAimsAtBody);
         GameTestArena.register(event, "duty_unstuck_hop_around_wall", 600, DutyGameTests::unstuckAroundWall);
         GameTestArena.register(event, "duty_unstuck_detour_resumes", 800, DutyGameTests::unstuckDetourResumes);
         GameTestArena.register(event, "duty_dangling_ids_repaired", 100, DutyGameTests::danglingIdsRepaired);
@@ -359,8 +359,8 @@ public final class DutyGameTests {
         });
     }
 
-    /** The base goal looked at the enemy's eyes, tilting the guard up at anything taller than itself. */
-    private static void spearAimsLevel(GameTestArena a) {
+    /** The base goal looked at the enemy's eyes, tilting the guard up at anything taller than itself: it now looks at the middle of the body. */
+    private static void spearAimsAtBody(GameTestArena a) {
         Guard guard = a.guard(a.centre, a.home(a.centre));
         guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SPEAR));
         guard.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
@@ -371,18 +371,23 @@ public final class DutyGameTests {
             g.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
             g.setHealth(1000);
         });
-        int[] tilted = {0};
+        int[] off = {0};
         int[] samples = {0};
         a.helper.startSequence().thenExecuteFor(150, () -> {
             if (guard.getTarget() != zombie) guard.setTarget(zombie);
             if (running(guard, Guard.PassiveMobSpearUseGoal.class) && guard.distanceTo(zombie) > 2.5) {
-                if (Math.abs(guard.getXRot()) > 2) tilted[0]++;
+                // the pitch that points at the middle of the zombie's body (negative = up)
+                double dx = zombie.getX() - guard.getX();
+                double dz = zombie.getZ() - guard.getZ();
+                double dy = zombie.getY() + zombie.getBbHeight() / 2.0 - guard.getEyeY();
+                double expected = -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz)));
+                if (Math.abs(guard.getXRot() - expected) > 4.0) off[0]++;
                 samples[0]++;
             }
         }).thenExecute(() -> {
             a.check(samples[0] > 10, "the spear goal ran, samples " + samples[0]);
-            // The tick the goal hands over to melee, which looks at the eyes, may tilt once; the base goal tilted throughout.
-            a.check(tilted[0] <= samples[0] / 10, "guard looks straight at the zombie's body, tilted in " + tilted[0] + " of " + samples[0] + " ticks");
+            // The tick the goal hands over to melee, which looks at the eyes, may be off once; the base goal was off throughout.
+            a.check(off[0] <= samples[0] / 10, "guard looks at the middle of the zombie's body, off by more than 4 degrees in " + off[0] + " of " + samples[0] + " ticks");
             a.succeed();
         });
     }

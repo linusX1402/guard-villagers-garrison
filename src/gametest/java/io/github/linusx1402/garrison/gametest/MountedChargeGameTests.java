@@ -1,0 +1,145 @@
+package io.github.linusx1402.garrison.gametest;
+
+import com.mojang.logging.LogUtils;
+import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.ai.Mounts;
+import io.github.linusx1402.garrison.model.MountLink;
+import io.github.linusx1402.garrison.registry.ModAttachments;
+import java.util.Optional;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.equine.Horse;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.RegisterGameTestsEvent;
+import org.slf4j.Logger;
+import tallestegg.guardvillagers.common.entities.Guard;
+
+/** Speed of a mounted guard (a goal modifier of 1.0 is what a player gets riding the horse) and the mounted spear charge. */
+@EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
+public final class MountedChargeGameTests {
+    private static final Logger LOGGER = LogUtils.getLogger();
+
+    private MountedChargeGameTests() {}
+
+    @SubscribeEvent
+    static void onRegisterGameTests(RegisterGameTestsEvent event) {
+        GameTestArena.register(event, "mounted_ground_speed", 1500, MountedChargeGameTests::groundSpeed);
+        GameTestArena.register(event, "mounted_spear_hits_level", 900, a -> hit(a, false, false));
+        GameTestArena.register(event, "mounted_spear_hits_lower", 900, a -> hit(a, true, false));
+        GameTestArena.register(event, "mounted_spear_hits_baby", 900, a -> hit(a, false, true));
+    }
+
+    private static Guard rider(GameTestArena a, BlockPos at, double horseBase, Horse[] horseOut) {
+        Guard guard = a.guard(at, a.home(at));
+        Horse horse = a.spawn(EntityTypes.HORSE, at, h -> {
+            h.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(horseBase);
+            h.setTamed(true);
+            h.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(Items.SADDLE));
+        });
+        guard.setData(ModAttachments.MOUNT, MountLink.EMPTY.withHorse(Optional.of(horse.getUUID())).withWants(true));
+        guard.startRiding(horse, true, false);
+        Mounts.ensureModifiers(guard);
+        horseOut[0] = horse;
+        return guard;
+    }
+
+    private static void platform(GameTestArena a, int z0, int z1, int raise) {
+        for (int x = -12; x <= 12; x++) {
+            for (int z = z0; z <= z1; z++) {
+                a.level.setBlockAndUpdate(a.at(x, z).below(), Blocks.STONE.defaultBlockState());
+                for (int y = 0; y < 5; y++) a.level.setBlockAndUpdate(a.at(x, z).above(y), Blocks.AIR.defaultBlockState());
+                for (int y = 0; y < raise; y++) a.level.setBlockAndUpdate(a.at(x, z).above(y), Blocks.STONE.defaultBlockState());
+            }
+        }
+    }
+
+    /** Real ground speed over a long straight run, for several horses and goal modifiers; the duty speeds are a quarter and a third. */
+    private static void groundSpeed(GameTestArena a) {
+        double[][] cases = {{0.1125, 1.0}, {0.225, 1.0}, {0.3375, 1.0}, {0.225, 0.5}, {0.225, 0.6}};
+        platform(a, -60, 60, 0);
+        Horse[] h = new Horse[1];
+        Guard guard = rider(a, a.at(0, -55), 0.225, h);
+        // only the test steers the horse
+        guard.goalSelector.removeAllGoals(g -> true);
+        int[] phase = {0, 0};
+        double[] mark = new double[2];
+        double[] results = new double[cases.length];
+        a.helper.startSequence().thenExecute(() -> { }).thenWaitUntil(() -> {
+            int i = phase[0];
+            int t = phase[1]++;
+            if (i >= cases.length) return;
+            if (t == 0) {
+                h[0].getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(cases[i][0]);
+                Mounts.ensureModifiers(guard);
+                h[0].teleportTo(a.centre.getX() + 0.5, a.centre.getY(), a.centre.getZ() - 55.5);
+                h[0].setDeltaMovement(0, 0, 0);
+            }
+            if (t % 10 == 1) h[0].getNavigation().moveTo(a.centre.getX() + 0.5, a.centre.getY(), a.centre.getZ() + 55.5, cases[i][1]);
+            if (t == 60) {
+                mark[0] = h[0].getX();
+                mark[1] = h[0].getZ();
+            }
+            if (t == 120) {
+                results[i] = Math.hypot(h[0].getX() - mark[0], h[0].getZ() - mark[1]) / 60.0 * 20.0;
+                LOGGER.info("S1-MEASURE base {} modifier {} -> {} blocks/s (42.16 * base = {})", cases[i][0], cases[i][1], results[i], 42.16 * cases[i][0]);
+                h[0].getNavigation().stop();
+                phase[0]++;
+                phase[1] = 0;
+            }
+            a.check(false, "measuring " + i);
+        }).thenWaitUntil(() -> a.check(phase[0] >= cases.length, "measured")).thenExecute(() -> {
+            for (int i = 0; i < 3; i++) {
+                double want = 42.16 * cases[i][0];
+                // Measured: a mob's ground speed saturates near 10.5 blocks/s (horse 0.3375 would need 14.2), so the fastest horse is only held to 70%.
+                double low = i == 2 ? 0.7 : 0.85;
+                double high = i == 2 ? 1.1 : 1.15;
+                a.check(results[i] >= low * want && results[i] <= high * want, "horse " + cases[i][0] + " at modifier 1.0: " + results[i] + " blocks/s, a player gets " + want);
+            }
+            double full = results[1];
+            a.check(Math.abs(results[3] / full - 0.25) <= 0.05, "duty walk (0.5) is a quarter of full speed: " + results[3] / full);
+            a.check(Math.abs(results[4] / full - 0.36) <= 0.06, "duty travel (0.6) is 36% of full speed: " + results[4] / full);
+            a.succeed();
+        });
+    }
+
+    /**
+     * A mounted spear guard charges a stationary 1000-health zombie 18 blocks away and must damage it by its kinetic charge:
+     * on the same height, one block lower (the guard's side is a block higher), and a baby.
+     */
+    private static void hit(GameTestArena a, boolean lower, boolean baby) {
+        platform(a, -14, 24, 0);
+        if (lower) platform(a, -14, 7, 1);
+        Horse[] h = new Horse[1];
+        BlockPos start = a.at(0, -10).above(lower ? 1 : 0);
+        Guard guard = rider(a, start, 0.225, h);
+        guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SPEAR));
+        guard.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        Mob zombie = a.spawn(EntityTypes.ZOMBIE, a.at(0, 12), z -> {
+            z.setNoAi(true);
+            z.setBaby(baby);
+            z.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+            z.setHealth(1000);
+        });
+        float[] minHealth = {1000};
+        double[] maxPitch = {0};
+        a.helper.startSequence().thenExecuteFor(700, () -> {
+            if (guard.getTarget() != zombie) guard.setTarget(zombie);
+            minHealth[0] = Math.min(minHealth[0], zombie.getHealth());
+            if (guard.isPassenger()) maxPitch[0] = Math.max(maxPitch[0], Math.abs(guard.getXRot()));
+        }).thenExecute(() -> {
+            LOGGER.info("S1-MEASURE hit lower={} baby={}: zombie health {} of 1000, eye {} above feet, max pitch {}", lower, baby, minHealth[0],
+                    guard.getEyeY() - guard.getY(), maxPitch[0]);
+            a.check(minHealth[0] < 1000, "the charge damaged the zombie (lower " + lower + ", baby " + baby + "), health " + minHealth[0]
+                    + ", max pitch " + maxPitch[0] + ", eye above the horse's feet " + (guard.getEyeY() - h[0].getY()));
+            a.succeed();
+        });
+    }
+}
