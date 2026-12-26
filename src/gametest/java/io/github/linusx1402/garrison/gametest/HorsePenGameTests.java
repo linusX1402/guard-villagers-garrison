@@ -1,10 +1,11 @@
 package io.github.linusx1402.garrison.gametest;
 
 import com.mojang.logging.LogUtils;
+import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.rules.MountedSpawnSpot;
 import io.github.linusx1402.garrison.worldgen.HorsePens;
 import io.github.linusx1402.garrison.worldgen.HorsePens.PieceRef;
-import io.github.linusx1402.garrison.worldgen.PieceContext;
 import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.core.Holder;
@@ -31,9 +32,8 @@ import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import org.slf4j.Logger;
 
 /**
- * Horse-pen detection on real village starts (pieces only, nothing is placed), plus the {@link PieceContext} hold.
- * The {@code StructureStart.placeInChunk} mixin itself is not exercised: it needs a {@code WorldGenLevel}, and the test
- * level offers none cheaply. {@link PieceContext#ENTERED} is how a later test can prove it applied.
+ * Horse-pen detection on real village starts (pieces only, nothing is placed). Placing them, and with it the
+ * {@code StructureStart.placeInChunk} mixin, is covered by {@link MountedSpawnGameTests}.
  */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
 public final class HorsePenGameTests {
@@ -48,25 +48,12 @@ public final class HorsePenGameTests {
     @SubscribeEvent
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         register(event, "horse_pen_detection", HorsePenGameTests::detection);
-        register(event, "horse_pen_context", HorsePenGameTests::context);
     }
 
     private static void register(RegisterGameTestsEvent event, String name, Consumer<GameTestHelper> body) {
         Identifier id = Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, name);
         event.registerTest(id, new GarrisonGameTests.LambdaTest(
                 new TestData<>(event.registerEnvironment(id), Identifier.withDefaultNamespace("empty"), 200, 1, true), body));
-    }
-
-    private static void context(GameTestHelper helper) {
-        helper.assertTrue(PieceContext.current() == null, "no context should be set outside placeInChunk");
-        List<PieceRef> outer = List.of(new PieceRef("a", new BoundingBox(0, 0, 0, 1, 1, 1)));
-        PieceContext.enter(outer);
-        PieceContext.enter(List.of());
-        PieceContext.exit();
-        helper.assertTrue(PieceContext.current() == outer, "exit should restore the outer context");
-        PieceContext.exit();
-        helper.assertTrue(PieceContext.current() == null, "last exit should clear the context");
-        helper.succeed();
     }
 
     private static void detection(GameTestHelper helper) {
@@ -81,6 +68,7 @@ public final class HorsePenGameTests {
         int withHorse = 0;
         int withPen = 0;
         int zombies = 0;
+        int inReach = 0;
         for (int s = 0; s < VILLAGES.size(); s++) {
             Holder<Structure> village = structures.getOrThrow(VILLAGES.get(s));
             for (int i = 0; i < STARTS; i++) {
@@ -98,27 +86,32 @@ public final class HorsePenGameTests {
                 if (zombie) zombies++;
 
                 long horses = refs.stream().filter(r -> HorsePens.isHorsePiece(r.templateId())).count();
-                List<BoundingBox> picked = HorsePens.pick(refs, 1);
-                helper.assertTrue(picked.size() == Math.min(1, horses), "expected " + Math.min(1, horses) + " picked horse pieces, got "
+                List<BoundingBox> picked = HorsePens.pens(refs, 1);
+                helper.assertTrue(picked.size() == Math.min(1, horses), "expected " + Math.min(1, horses) + " picked pens, got "
                         + picked.size() + " in " + where);
-                helper.assertTrue(HorsePens.pick(refs, 1).equals(picked), "pick should be deterministic in " + where);
+                helper.assertTrue(HorsePens.pens(refs, 1).equals(picked), "pens should be deterministic in " + where);
                 if (horses == 0) continue;
                 withHorse++;
-                var pen = HorsePens.penFor(refs, picked.get(0));
+                BoundingBox h = refs.stream().filter(r -> HorsePens.isHorsePiece(r.templateId())).findFirst().orElseThrow().box();
+                var pen = HorsePens.penFor(refs, h);
                 if (pen.isPresent()) {
                     withPen++;
                     BoundingBox p = pen.get();
-                    BoundingBox h = picked.get(0);
                     helper.assertTrue(p.minX() <= h.minX() && p.maxX() >= h.maxX() && p.minZ() <= h.minZ() && p.maxZ() >= h.maxZ(),
                             "pen " + p + " should contain the horse piece " + h + " in " + where);
                 }
+                if (!zombie && MountedSpawnSpot.ownerChunk(picked.get(0), HorsePens.openGround(refs),
+                        GarrisonConfig.MOUNTED_SPAWN_SEARCH_RADIUS.get()).isPresent()) {
+                    inReach++;
+                }
             }
         }
-        LOGGER.info("Horse pen starts: {} villages, {} with a horse piece, {} with an enclosing pen, {} zombie villages",
-                villages, withHorse, withPen, zombies);
+        LOGGER.info("Horse pen starts: {} villages, {} with a horse piece, {} with an enclosing pen, {} zombie villages, {} healthy pens with open ground in reach",
+                villages, withHorse, withPen, zombies, inReach);
         helper.assertTrue(villages > 0, "no village start could be generated");
         helper.assertTrue(withHorse > 0, "no village rolled a horse piece in " + villages + " starts");
         helper.assertTrue(withPen > 0, "no horse piece had an enclosing pen piece");
+        helper.assertTrue(inReach > 0, "no horse pen had a street or town centre in reach");
         helper.succeed();
     }
 }

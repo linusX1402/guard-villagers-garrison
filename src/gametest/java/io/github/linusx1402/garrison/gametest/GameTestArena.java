@@ -40,6 +40,20 @@ final class GameTestArena {
                 }));
     }
 
+    /** Like {@link #register}, with several arenas; the body runs once all of them tick. */
+    static void register(RegisterGameTestsEvent event, String name, int ticks, int count, Consumer<List<GameTestArena>> body) {
+        Identifier id = Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, name);
+        var env = event.registerEnvironment(id);
+        event.registerTest(id, new GarrisonGameTests.LambdaTest(
+                new TestData<>(env, Identifier.withDefaultNamespace("empty"), ticks + 20_000, 1, true), helper -> {
+                    List<GameTestArena> list = new ArrayList<>();
+                    for (int i = 0; i < count; i++) list.add(new GameTestArena(helper));
+                    helper.startSequence()
+                            .thenWaitUntil(() -> helper.assertTrue(list.stream().allMatch(GameTestArena::ready), "chunks tick"))
+                            .thenExecute(() -> body.accept(list));
+                }));
+    }
+
     private static final int CHUNKS = 5;
     final GameTestHelper helper;
     final ServerLevel level;
@@ -121,8 +135,13 @@ final class GameTestArena {
     }
 
     void succeed() {
+        cleanUp();
+        helper.succeed();
+    }
+
+    /** Removes what this arena spawned and lets its chunks go, without ending the test. */
+    void cleanUp() {
         spawned.forEach(Entity::discard);
         forceChunks(centre, false);
-        helper.succeed();
     }
 }

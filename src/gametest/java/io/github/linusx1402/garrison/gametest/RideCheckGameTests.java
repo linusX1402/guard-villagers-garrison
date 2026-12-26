@@ -3,13 +3,17 @@ package io.github.linusx1402.garrison.gametest;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.ai.RideLegCheck;
 import io.github.linusx1402.garrison.ai.RideProbe;
+import io.github.linusx1402.garrison.rules.LevelRideGrid;
 import io.github.linusx1402.garrison.rules.Rideable;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestData;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
@@ -29,6 +33,7 @@ import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 public final class RideCheckGameTests {
     private static final double FACTOR = 1.5;
     private static final double SLACK = 8.0;
+    private static final int MARGIN = 32;
     /** Arena bounds (relative): floor at y=0, border wall one block outside. */
     private static final int X0 = -2, X1 = 26, Z0 = -2, Z1 = 16;
 
@@ -47,7 +52,29 @@ public final class RideCheckGameTests {
     private static void register(RegisterGameTestsEvent event, String name, Consumer<GameTestHelper> body) {
         Identifier id = Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, name);
         event.registerTest(id, new GarrisonGameTests.LambdaTest(
-                new TestData<>(event.registerEnvironment(id), Identifier.withDefaultNamespace("empty"), 200, 1, true), body));
+                // loading the chunks takes many ticks, the server ticks as fast as it can
+                new TestData<>(event.registerEnvironment(id), Identifier.withDefaultNamespace("empty"), 20_200, 1, true), helper -> {
+                    List<ChunkPos> chunks = probeChunks(helper);
+                    chunks.forEach(c -> helper.getLevel().setChunkForced(c.x(), c.z(), true));
+                    helper.startSequence()
+                            .thenWaitUntil(() -> helper.assertTrue(
+                                    chunks.stream().allMatch(c -> LevelRideGrid.isReady(helper.getLevel(), c.getWorldPosition())),
+                                    "chunks around the arena are ready"))
+                            .thenExecute(() -> body.accept(helper));
+                }));
+    }
+
+    /** Every chunk a probe can touch: the arena plus a margin. */
+    private static List<ChunkPos> probeChunks(GameTestHelper helper) {
+        BlockPos a = helper.absolutePos(new BlockPos(X0, 0, Z0));
+        BlockPos b = helper.absolutePos(new BlockPos(X1, 0, Z1));
+        List<ChunkPos> chunks = new ArrayList<>();
+        for (int x = (Math.min(a.getX(), b.getX()) - MARGIN) >> 4; x <= (Math.max(a.getX(), b.getX()) + MARGIN) >> 4; x++) {
+            for (int z = (Math.min(a.getZ(), b.getZ()) - MARGIN) >> 4; z <= (Math.max(a.getZ(), b.getZ()) + MARGIN) >> 4; z++) {
+                chunks.add(new ChunkPos(x, z));
+            }
+        }
+        return chunks;
     }
 
     private static void fill(GameTestHelper helper, int x0, int y0, int z0, int x1, int y1, int z1, Block block) {

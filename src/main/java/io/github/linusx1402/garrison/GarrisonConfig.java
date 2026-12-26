@@ -323,7 +323,7 @@ public final class GarrisonConfig {
         enter(b, "mounted", "Mounted guards: horse and spear guards, the Mount order, the ride check and following on horseback.");
         MOUNTED_GUARDS_IN_VILLAGES = key(b, "mountedGuardsInVillages").comment("Villages with a horse pen holding a horse get mounted guards.")
                 .define("mountedGuardsInVillages", true);
-        MOUNTED_GUARDS_PER_VILLAGE = key(b, "mountedGuardsPerVillage").comment("Mounted guards per village (one per horse piece, up to this number).")
+        MOUNTED_GUARDS_PER_VILLAGE = key(b, "mountedGuardsPerVillage").comment("Mounted guards per village (one per horse pen, up to this number).")
                 .defineInRange("mountedGuardsPerVillage", 1, 0, 16);
         MOUNTED_SPAWN_SEARCH_RADIUS = key(b, "mountedSpawnSearchRadius").comment("Blocks searched around the pen for a spawn spot.")
                 .defineInRange("mountedSpawnSearchRadius", 8, 1, 32);

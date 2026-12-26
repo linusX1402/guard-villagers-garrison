@@ -15,8 +15,8 @@ import net.minecraft.world.level.levelgen.structure.pools.SinglePoolElement;
  *
  * <p>Why: vanilla puts horses into villages only through the pool {@code minecraft:village/common/animals}, as the
  * small templates {@code horses_1} to {@code horses_5}. "A village has a horse pen with a horse" therefore means its
- * piece list holds such a piece. {@code GuardSpawns} only sees one piece at a time, so the choice of which horse piece
- * gets a mounted guard is made here, from the full list, and is the same in every chunk because the list order is
+ * piece list holds such a piece. The choice of which pen
+ * gets a mounted guard ({@link VillageMountedGuards}) is made here, from the full list, and is the same in every chunk because the list order is
  * saved with the structure start.
  *
  * <p>Pure rules: no config and no world access, so it is unit testable. {@link #refs} is the only part that touches
@@ -35,18 +35,6 @@ public final class HorsePens {
         return templateId != null && HORSE_PIECE.matcher(templateId).matches();
     }
 
-    /** The boxes of the first {@code count} horse pieces in list order; {@code count <= 0} gives none. */
-    public static List<BoundingBox> pick(List<PieceRef> pieces, int count) {
-        List<BoundingBox> picked = new ArrayList<>();
-        if (count <= 0) return picked;
-        for (PieceRef piece : pieces) {
-            if (!isHorsePiece(piece.templateId())) continue;
-            picked.add(piece.box());
-            if (picked.size() >= count) break;
-        }
-        return picked;
-    }
-
     /**
      * The pen around a horse piece: the smallest non-horse piece whose box contains the horse piece's box. Empty if no
      * piece does (the horse piece stands free).
@@ -63,6 +51,31 @@ public final class HorsePens {
             }
         }
         return Optional.ofNullable(best);
+    }
+
+    /**
+     * The pens that get a mounted guard: the pen of every horse piece in list order (a piece without a pen stands for
+     * itself), each pen once, at most {@code count} of them; {@code count <= 0} gives none.
+     */
+    public static List<BoundingBox> pens(List<PieceRef> pieces, int count) {
+        return pieces.stream()
+                .filter(piece -> isHorsePiece(piece.templateId()))
+                .map(piece -> penFor(pieces, piece.box()).orElse(piece.box()))
+                .distinct()
+                .limit(Math.max(0, count))
+                .toList();
+    }
+
+    /**
+     * The boxes of the village's open ground: its streets and town centres. A guard is only spawned on these, so never in
+     * a house, a yard or another animal pen.
+     */
+    public static List<BoundingBox> openGround(List<PieceRef> pieces) {
+        return pieces.stream()
+                .filter(piece -> piece.templateId() != null
+                        && (piece.templateId().contains("/streets/") || piece.templateId().contains("/town_centers/")))
+                .map(PieceRef::box)
+                .toList();
     }
 
     /** Zombie village pieces sit under {@code village/<style>/zombie/}; one such piece marks the whole village. */

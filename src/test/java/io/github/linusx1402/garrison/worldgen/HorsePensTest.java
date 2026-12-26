@@ -2,8 +2,6 @@ package io.github.linusx1402.garrison.worldgen;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.linusx1402.garrison.worldgen.HorsePens.PieceRef;
@@ -33,17 +31,34 @@ class HorsePensTest {
     }
 
     @Test
-    void pickTakesFirstHorsePiecesInListOrder() {
-        BoundingBox a = box(0, 0, 3, 3);
-        BoundingBox b = box(20, 20, 23, 23);
-        List<PieceRef> pieces = List.of(new PieceRef(HOUSE, box(-5, -5, 40, 40)), new PieceRef(H3, a), new PieceRef(PEN, box(10, 10, 15, 15)),
-                new PieceRef(H1, b));
-        assertEquals(List.of(a), HorsePens.pick(pieces, 1));
-        assertEquals(List.of(a, b), HorsePens.pick(pieces, 2));
-        assertEquals(List.of(a, b), HorsePens.pick(pieces, 5));
-        assertTrue(HorsePens.pick(pieces, 0).isEmpty());
-        assertTrue(HorsePens.pick(pieces, -1).isEmpty());
-        assertTrue(HorsePens.pick(List.of(new PieceRef(HOUSE, a)), 1).isEmpty());
+    void pensAreDistinctAndLimited() {
+        BoundingBox penA = box(0, 0, 9, 9);
+        BoundingBox penB = box(20, 20, 29, 29);
+        List<PieceRef> pieces = List.of(new PieceRef(HOUSE, box(-5, -5, 40, 40)), new PieceRef(PEN, penA), new PieceRef(H1, box(1, 1, 3, 3)),
+                new PieceRef(H3, box(5, 5, 7, 7)), new PieceRef(PEN, penB), new PieceRef(H1, box(22, 22, 24, 24)));
+        assertEquals(List.of(penA), HorsePens.pens(pieces, 1));
+        assertEquals(List.of(penA, penB), HorsePens.pens(pieces, 2));
+        assertEquals(List.of(penA, penB), HorsePens.pens(pieces, 5));
+        assertTrue(HorsePens.pens(pieces, 0).isEmpty());
+        assertTrue(HorsePens.pens(pieces, -1).isEmpty());
+        assertTrue(HorsePens.pens(List.of(new PieceRef(HOUSE, penA)), 1).isEmpty());
+    }
+
+    @Test
+    void horsePieceWithoutPenStandsForItself() {
+        BoundingBox free = box(0, 0, 3, 3);
+        assertEquals(List.of(free), HorsePens.pens(List.of(new PieceRef(H1, free)), 1));
+    }
+
+    @Test
+    void openGroundIsStreetsAndTownCentresOnly() {
+        BoundingBox street = box(0, 0, 3, 3);
+        BoundingBox centre = box(10, 10, 13, 13);
+        List<PieceRef> pieces = List.of(new PieceRef("minecraft:village/plains/streets/straight_01", street),
+                new PieceRef(HOUSE, box(20, 20, 23, 23)), new PieceRef(PEN, box(30, 30, 33, 33)), new PieceRef(H1, box(40, 40, 43, 43)),
+                new PieceRef("minecraft:village/plains/terminators/terminator_01", box(50, 50, 53, 53)), new PieceRef(null, box(60, 60, 63, 63)),
+                new PieceRef("minecraft:village/plains/town_centers/plains_fountain_01", centre));
+        assertEquals(List.of(street, centre), HorsePens.openGround(pieces));
     }
 
     @Test
@@ -74,22 +89,7 @@ class HorsePensTest {
     @Test
     void deterministicForSameList() {
         List<PieceRef> pieces = List.of(new PieceRef(H3, box(0, 0, 3, 3)), new PieceRef(PEN, box(-1, -1, 4, 4)), new PieceRef(H1, box(9, 9, 12, 12)));
-        assertEquals(HorsePens.pick(pieces, 1), HorsePens.pick(pieces, 1));
+        assertEquals(HorsePens.pens(pieces, 1), HorsePens.pens(pieces, 1));
         assertEquals(HorsePens.penFor(pieces, box(0, 0, 3, 3)), HorsePens.penFor(pieces, box(0, 0, 3, 3)));
-    }
-
-    @Test
-    void pieceContextNestsAndRestores() {
-        assertNull(PieceContext.current());
-        List<PieceRef> outer = List.of(new PieceRef(H1, box(0, 0, 1, 1)));
-        List<PieceRef> inner = List.of();
-        PieceContext.enter(outer);
-        assertSame(outer, PieceContext.current());
-        PieceContext.enter(inner);
-        assertSame(inner, PieceContext.current());
-        PieceContext.exit();
-        assertSame(outer, PieceContext.current());
-        PieceContext.exit();
-        assertNull(PieceContext.current());
     }
 }

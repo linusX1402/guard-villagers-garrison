@@ -4,14 +4,20 @@ import com.mojang.logging.LogUtils;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.ai.GuardDuties;
+import io.github.linusx1402.garrison.enchant.HorseArmourEnchants;
+import io.github.linusx1402.garrison.model.MountLink;
+import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.Membership;
 import io.github.linusx1402.garrison.mixin.basemod.GuardAccessor;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -19,6 +25,12 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.animal.equine.Horse;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.equipment.Equippable;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -30,7 +42,9 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.LootTable;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.slf4j.Logger;
 import tallestegg.guardvillagers.GuardEntityType;
@@ -49,6 +63,9 @@ import tallestegg.guardvillagers.loot_tables.GuardLootTables;
  *       the loot table {@code guardvillagersgarrison:entities/building_guard}, and the marker spot becomes air.</li>
  * </ul>
  *
+ * <p>Mounted guards are placed by {@link VillageMountedGuards} once a village's pieces are in place; it calls
+ * {@link #spawnMountedGuard}.
+ *
  * <p>A piece is placed once per chunk it touches, always with that chunk as {@code chunkBB}. Every spot is therefore
  * worked out from the piece alone (same result in every chunk) and a guard is only spawned in the call whose chunk
  * contains its spot, so each guard exists exactly once. Spawning follows the vanilla worldgen pattern used by the
@@ -59,6 +76,10 @@ public final class GuardSpawns {
     public static final String MARKER = GarrisonMod.MOD_ID + ":guard_spawn";
     public static final ResourceKey<LootTable> BUILDING_GEAR =
             ResourceKey.create(Registries.LOOT_TABLE, Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "entities/building_guard"));
+    private static final ResourceKey<LootTable> MOUNTED_GEAR =
+            ResourceKey.create(Registries.LOOT_TABLE, Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "entities/mounted_guard"));
+    private static final ResourceKey<LootTable> MOUNTED_HORSE_GEAR =
+            ResourceKey.create(Registries.LOOT_TABLE, Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "entities/mounted_guard_horse"));
     private static final Pattern TOWN_CENTRE = Pattern.compile("village/(plains|desert|savanna|taiga|snowy)/town_centers/.+");
 
     private GuardSpawns() {}
@@ -161,29 +182,108 @@ public final class GuardSpawns {
 
     /** Creates, initialises and adds one guard standing on {@code pos}; building guards get the better gear. */
     public static Guard spawn(WorldGenLevel level, BlockPos pos, RandomSource random, boolean buildingGear) {
-        ServerLevel server = level.getLevel();
-        Guard guard = GuardEntityType.GUARD.get().create(server, EntitySpawnReason.STRUCTURE);
+        Guard guard = createGuard(level, Vec3.atBottomCenterOf(pos), random.nextFloat() * 360f);
         if (guard == null) return null;
-        guard.snapTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, random.nextFloat() * 360f, 0f);
-        // Like the base mod: sets the biome variant and asks for its equipment roll on the first tick.
-        guard.finalizeSpawn(level, level.getCurrentDifficultyAt(pos), EntitySpawnReason.STRUCTURE, null);
-        if (buildingGear) applyBuildingGear(guard, server, random.nextLong());
-        // A member of its village from the start, with no owner. The village is registered on its first tick (DutyState).
-        GuardDuties.initial(guard, GuardDuty.UNASSIGNED.withMembership(Membership.PENDING_VILLAGE));
+        if (buildingGear) applyBuildingGear(guard, level.getLevel(), random.nextLong());
+        joinVillage(guard);
         level.addFreshEntityWithPassengers(guard);
         return guard;
     }
 
+    /** What a mounted guard rides. */
+    public enum MountType { HORSE }
+
     /**
-     * Rolls {@link #BUILDING_GEAR} like the base mod rolls its own table: a {@code guardvillagers:slot} table whose
+     * Creates and adds one mounted village guard: a tamed, saddled, armoured horse without an owner, and a guard with a
+     * spear on it. The only place where a mounted guard is built.
+     *
+     * @param pos bottom centre of the horse
+     * @param yaw the way horse and guard face
+     * @return the guard, or empty (and nothing added) if it could not be built
+     */
+    public static Optional<Guard> spawnMountedGuard(WorldGenLevel level, Vec3 pos, float yaw, MountType mount, RandomSource random) {
+        ServerLevel server = level.getLevel();
+        Horse horse = switch (mount) {
+            case HORSE -> EntityTypes.HORSE.create(server, EntitySpawnReason.STRUCTURE);
+        };
+        Guard guard = horse == null ? null : createGuard(level, pos, yaw);
+        if (guard == null) {
+            LOGGER.warn("Could not create a mounted guard at {}", pos);
+            return Optional.empty();
+        }
+        horse.snapTo(pos.x, pos.y, pos.z, yaw, 0f);
+        horse.finalizeSpawn(level, level.getCurrentDifficultyAt(BlockPos.containing(pos)), EntitySpawnReason.STRUCTURE, null);
+        horse.setTamed(true);
+        horse.setAge(0);
+        horse.setYHeadRot(yaw);
+        horse.setYBodyRot(yaw);
+        // Both keep the normal drop chance, so they cannot be farmed.
+        horse.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(Items.SADDLE));
+        horse.setItemSlot(EquipmentSlot.BODY, rollHorseArmour(horse, level, pos, random));
+
+        applyGear(guard, server, MOUNTED_GEAR, random.nextLong());
+        joinVillage(guard);
+        guard.setData(ModAttachments.MOUNT, new MountLink(Optional.of(horse.getUUID()), true, 0L));
+        // before adding: during world generation an entity is saved, passengers included, the moment it is added
+        if (!guard.startRiding(horse, true, false)) {
+            LOGGER.warn("Mounted guard could not mount its horse at {}", pos);
+            return Optional.empty();
+        }
+        level.addFreshEntityWithPassengers(horse);
+        return Optional.of(guard);
+    }
+
+    private static ItemStack rollHorseArmour(Horse horse, WorldGenLevel level, Vec3 pos, RandomSource random) {
+        ServerLevel server = level.getLevel();
+        LootTable table = server.getServer().reloadableRegistries().getLootTable(MOUNTED_HORSE_GEAR);
+        LootParams params = new LootParams.Builder(server).withParameter(LootContextParams.THIS_ENTITY, horse)
+                .withParameter(LootContextParams.ORIGIN, pos)
+                // the entity parameter set requires one
+                .withParameter(LootContextParams.DAMAGE_SOURCE, server.damageSources().generic())
+                .create(LootContextParamSets.ENTITY);
+        List<ItemStack> items = table.getRandomItems(params, random.nextLong());
+        // global loot modifiers and data packs can put anything into the roll: only horse armour goes into the body slot
+        ItemStack armour = items.stream().filter(stack -> {
+            Equippable equippable = stack.get(DataComponents.EQUIPPABLE);
+            return equippable != null && equippable.slot() == EquipmentSlot.BODY;
+        }).findFirst().orElse(ItemStack.EMPTY);
+        if (armour.isEmpty()) return armour;
+        HorseArmourEnchants.maybeEnchant(armour, level.registryAccess(), random, GarrisonConfig.SPAWN_ARMOUR_ENCHANT_CHANCE.get());
+        return armour;
+    }
+
+    /** A guard at {@code pos}, initialised but not yet added; null if it could not be created. */
+    private static Guard createGuard(WorldGenLevel level, Vec3 pos, float yaw) {
+        Guard guard = GuardEntityType.GUARD.get().create(level.getLevel(), EntitySpawnReason.STRUCTURE);
+        if (guard == null) return null;
+        guard.snapTo(pos.x, pos.y, pos.z, yaw, 0f);
+        // Like the base mod: sets the biome variant and asks for its equipment roll on the first tick.
+        guard.finalizeSpawn(level, level.getCurrentDifficultyAt(BlockPos.containing(pos)), EntitySpawnReason.STRUCTURE, null);
+        guard.setYHeadRot(yaw);
+        guard.setYBodyRot(yaw);
+        return guard;
+    }
+
+    /** A member of its village from the start, with no owner. The village is registered on its first tick (DutyState). */
+    private static void joinVillage(Guard guard) {
+        GuardDuties.initial(guard, GuardDuty.UNASSIGNED.withMembership(Membership.PENDING_VILLAGE));
+    }
+
+    /**
+     * Rolls a gear table like the base mod rolls its own: a {@code guardvillagers:slot} table whose
      * {@code guardvillagers:slot} functions put each item into its slot (and the guard's inventory). The base roll is
      * switched off for this guard. Seeded, so it does not touch the level's random from a worldgen thread.
      */
-    public static void applyBuildingGear(Guard guard, ServerLevel server, long seed) {
+    private static void applyGear(Guard guard, ServerLevel server, ResourceKey<LootTable> gear, long seed) {
         ((GuardAccessor) guard).garrison$setSpawnWithArmor(false);
-        LootTable table = server.getServer().reloadableRegistries().getLootTable(BUILDING_GEAR);
+        LootTable table = server.getServer().reloadableRegistries().getLootTable(gear);
         LootParams params = new LootParams.Builder(server).withParameter(LootContextParams.THIS_ENTITY, guard).create(GuardLootTables.SLOT);
         table.getRandomItems(params, seed);
+    }
+
+    /** {@link #BUILDING_GEAR}, a ranged offhand and the building tag. */
+    public static void applyBuildingGear(Guard guard, ServerLevel server, long seed) {
+        applyGear(guard, server, BUILDING_GEAR, seed);
         RangedOffhand.apply(guard, RandomSource.create(seed ^ 0x5DEECE66DL));
         guard.addTag(io.github.linusx1402.garrison.naming.GuardNaming.BUILDING_TAG);
     }
