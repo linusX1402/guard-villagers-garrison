@@ -121,7 +121,9 @@ class PayloadCodecTest {
                 new BoardAction.RenameTerritory(A, "x".repeat(32)), new BoardAction.DeleteTerritory(A),
                 new BoardAction.SelectTerritory(B), new BoardAction.AddTrust("Steve"), new BoardAction.RemoveTrust(A),
                 new BoardAction.Refresh(), new BoardAction.RenameSettlement("Weißenfels"), new BoardAction.RenameSettlement(""),
-                new BoardAction.DissolveSettlement(B), new BoardAction.MoveIn(42), new BoardAction.MoveOut(-7), new BoardAction.MoveIn(Integer.MAX_VALUE), new BoardAction.UnassignOffline(A))) {
+                new BoardAction.DissolveSettlement(B), new BoardAction.MoveIn(42), new BoardAction.MoveOut(-7), new BoardAction.MoveIn(Integer.MAX_VALUE), new BoardAction.UnassignOffline(A),
+                new BoardAction.Claim(), new BoardAction.Transfer(B), new BoardAction.ListAdd("Steve", false), new BoardAction.ListAdd("Alex", true),
+                new BoardAction.ListRemove(A, false), new BoardAction.ListRemove(B, true))) {
             assertEquals(new BoardActionPayload(new BlockPos(1, -2, 3), a),
                     roundTrip(BoardActionPayload.STREAM_CODEC, new BoardActionPayload(new BlockPos(1, -2, 3), a)));
         }
@@ -418,6 +420,42 @@ class PayloadCodecTest {
         assertEquals(with, back);
         assertEquals(9, back.members().members());
         assertEquals(2, back.members().unloaded().size());
+    }
+
+    @Test
+    void boardActionTagsAreStable() {
+        io.netty.buffer.ByteBuf buf = io.netty.buffer.Unpooled.buffer();
+        BoardAction.STREAM_CODEC.encode(buf, new BoardAction.UnassignOffline(A));
+        assertEquals(12, buf.readUnsignedByte());
+        for (int tag = 13; tag <= 16; tag++) {
+            BoardAction action = switch (tag) {
+                case 13 -> new BoardAction.Claim();
+                case 14 -> new BoardAction.Transfer(A);
+                case 15 -> new BoardAction.ListAdd("Steve", true);
+                default -> new BoardAction.ListRemove(B, false);
+            };
+            io.netty.buffer.ByteBuf b = io.netty.buffer.Unpooled.buffer();
+            BoardAction.STREAM_CODEC.encode(b, action);
+            assertEquals(tag, b.readUnsignedByte());
+        }
+        io.netty.buffer.ByteBuf bad = io.netty.buffer.Unpooled.buffer();
+        bad.writeByte(17);
+        assertThrows(DecoderException.class, () -> BoardAction.STREAM_CODEC.decode(bad));
+    }
+
+    @Test
+    void boardSnapshotWithAccessRoundTrips() {
+        BoardSnapshot plain = new BoardSnapshot(new RankProgress(1, 100, 0, 25, false, false, false, 150, 200), A, SettlementKind.VILLAGE,
+                BlockPos.ZERO, List.of(), false, Optional.empty(), List.of(), List.of(), List.of(), new SettlementInfo(128));
+        assertEquals(io.github.linusx1402.garrison.network.AccessView.NONE, plain.access());
+        assertEquals(plain, roundTripReg(BoardSnapshot.STREAM_CODEC, plain));
+        for (io.github.linusx1402.garrison.rules.ClaimState claim : io.github.linusx1402.garrison.rules.ClaimState.values()) {
+            io.github.linusx1402.garrison.network.AccessView view = new io.github.linusx1402.garrison.network.AccessView("Alex", true, true, true, claim, 64,
+                    List.of(new TrustEntry(A, "Bob")), List.of(new TrustEntry(B, "")), List.of("Steve", "Zed"), List.of(new TrustEntry(A, "Bob")));
+            BoardSnapshot with = new BoardSnapshot(plain.rank(), A, SettlementKind.BOARD, BlockPos.ZERO, List.of(), true, Optional.of(B),
+                    List.of(), List.of(), List.of(), new SettlementInfo(192), MembersInfo.NONE, view);
+            assertEquals(with, roundTripReg(BoardSnapshot.STREAM_CODEC, with));
+        }
     }
 
     @Test

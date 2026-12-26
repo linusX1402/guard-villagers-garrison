@@ -1,7 +1,12 @@
 package io.github.linusx1402.garrison.network;
 
 import io.github.linusx1402.garrison.ai.DutyState;
+import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.command.Authority;
+import io.github.linusx1402.garrison.command.OwnershipService;
+import io.github.linusx1402.garrison.command.SettlementService;
+import io.github.linusx1402.garrison.model.SettlementAccess;
+import io.github.linusx1402.garrison.rules.SettlementRule;
 import io.github.linusx1402.garrison.command.Moving;
 import io.github.linusx1402.garrison.command.PostHolders;
 import net.minecraft.core.BlockPos;
@@ -69,7 +74,7 @@ public final class SnapshotFactory {
                 territories(player, data, settlement, stuckMarks(listed)), !orders.isEmpty(), active,
                 guards, trusted(server, data, player.getUUID()),
                 data.recentActivity(player.getUUID(), settlement.id()), new SettlementInfo(ShapeReach.of(settlement),
-                data.name(settlement.id()), data.names(settlement.id()).source()), members);
+                data.name(settlement.id()), data.names(settlement.id()).source()), members, access(player, server, data, settlement.id()));
     }
 
     /**
@@ -305,6 +310,42 @@ public final class SnapshotFactory {
         return new GuardStatus.Ownership(owner.map(o -> nameOf(player.level().getServer(), data, o)).orElse(""),
                 owner.filter(player.getUUID()::equals).isPresent(), settlement, origin,
                 Memberships.settlementOf(data, duty).map(s -> s.id()));
+    }
+
+    /**
+     * Owner, lists and what {@code viewer} may do about them. The lists go only to the owner and whitelisted players (other
+     * players' names stay private); the addable and transfer lists only to the owner.
+     */
+    static AccessView access(ServerPlayer viewer, MinecraftServer server, GarrisonData data, UUID settlementId) {
+        SettlementAccess access = data.access(settlementId);
+        UUID id = viewer.getUUID();
+        boolean owner = SettlementRule.ownerOnly(access, id);
+        boolean manages = Authority.manages(viewer, settlementId);
+        boolean operator = SettlementService.isOperator(viewer);
+        List<TrustEntry> white = List.of();
+        List<TrustEntry> black = List.of();
+        List<String> addable = List.of();
+        List<TrustEntry> targets = List.of();
+        if (manages && access.owner().isPresent()) {
+            white = entries(server, data, access.whitelist());
+            black = entries(server, data, access.blacklist());
+        }
+        if (owner) {
+            addable = server.getPlayerList().getPlayers().stream()
+                    .filter(p -> !p.getUUID().equals(id) && !access.whitelist().contains(p.getUUID()) && !access.blacklist().contains(p.getUUID()))
+                    .map(p -> cut(p.getGameProfile().name())).sorted(String.CASE_INSENSITIVE_ORDER).limit(NetLimits.TRUSTED_PLAYERS).toList();
+            int limit = GarrisonConfig.OWNED_SETTLEMENT_LIMIT.get();
+            targets = white.stream().filter(e -> data.standing(e.player()).commander() && data.ownedCount(e.player()) < limit).toList();
+        }
+        return new AccessView(ownerNameOf(server, data, settlementId), owner, manages,
+                SettlementRule.mayRenameOrDissolve(access, id, operator), OwnershipService.claimState(viewer, settlementId),
+                OwnershipService.price(viewer), white, black, addable, targets);
+    }
+
+    private static List<TrustEntry> entries(MinecraftServer server, GarrisonData data, java.util.Collection<UUID> players) {
+        return players.stream().map(p -> new TrustEntry(p, nameOf(server, data, p)))
+                .sorted(Comparator.comparing(TrustEntry::name, String.CASE_INSENSITIVE_ORDER).thenComparing(TrustEntry::player))
+                .limit(NetLimits.TRUSTED_PLAYERS).toList();
     }
 
     private static List<TrustEntry> trusted(MinecraftServer server, GarrisonData data, UUID owner) {

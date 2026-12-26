@@ -10,6 +10,7 @@ import io.github.linusx1402.garrison.command.Authority;
 import io.github.linusx1402.garrison.command.CampService;
 import io.github.linusx1402.garrison.command.GuardOrders;
 import io.github.linusx1402.garrison.command.Moving;
+import io.github.linusx1402.garrison.command.OwnershipService;
 import io.github.linusx1402.garrison.command.PersonalService;
 import io.github.linusx1402.garrison.command.Recruiting;
 import io.github.linusx1402.garrison.command.TerritoryService;
@@ -129,6 +130,7 @@ public final class ServerHandlers {
         Settlement settlement;
         switch (GarrisonBoardBlock.resolve(level, pos, true)) {
             case BoardResolution.Bound b -> {
+                if (SettlementRule.blacklisted(data.access(b.settlement().id()), player.getUUID())) send(player, false, reason("blacklisted"));
                 // Answered meanwhile: nothing to do.
                 return;
             }
@@ -202,6 +204,10 @@ public final class ServerHandlers {
             case BoardAction.MoveOut a -> boardGuard(level, a.entityId()).map(g -> Moving.moveOut(player, g, level, settlement))
                     .orElseGet(() -> new GuardOrders.Result(reason("unknown_guard")));
             case BoardAction.UnassignOffline a -> unassignOffline(player, settlement, a.guard());
+            case BoardAction.Claim a -> OwnershipService.claim(player, settlement);
+            case BoardAction.Transfer a -> OwnershipService.transfer(player, settlement, a.player());
+            case BoardAction.ListAdd a -> OwnershipService.addToList(player, settlement, a.name(), a.blacklist());
+            case BoardAction.ListRemove a -> OwnershipService.removeFromList(player, settlement, a.player(), a.blacklist());
             case BoardAction.Refresh a -> GuardOrders.Result.OK;
         };
         if (!refresh) {
