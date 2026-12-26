@@ -83,12 +83,12 @@ public class GenLootTables {
                 pool("1", item("ice_ball", 5, 1, 4), item("snowball", 3, 2, 8), item("ice", 1, 1, 2))));
         n++;
 
-        // ---- decorated pots of every building: 3% enchanted book, 5% splash potion, 42% clutter, 50% nothing
+        // ---- decorated pots of every building: 3% enchanted book, 5% splash potion, 5% emeralds, 42% clutter, 45% nothing
         write("pots/village/decorated_pot", table(pool("1",
                 enchantedBook(12), splash("strength", 10), splash("swiftness", 10),
                 item("string", 21, 1, 3), item("wheat_seeds", 21, 1, 4), item("flint", 21, 1, 2), item("stick", 21, 1, 4),
                 item("feather", 21, 1, 3), item("bone", 21, 1, 2), item("clay_ball", 21, 1, 3), item("iron_nugget", 21, 1, 3),
-                empty(200))));
+                item("emerald", 20, 1, 2), empty(180))));
         n++;
 
         // ---- wrappers
