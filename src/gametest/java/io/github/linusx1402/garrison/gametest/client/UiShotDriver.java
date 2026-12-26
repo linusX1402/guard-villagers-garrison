@@ -212,6 +212,8 @@ public final class UiShotDriver {
         if (!set.equals("ownall")) enterWorld(mc);
         switch (set) {
             case "mnt1" -> MountedShots.plan(mc);
+            case "mnt3" -> MountedShots.plan3(mc);
+            case "mnt4" -> MountedShots.plan4(mc);
             case "m1" -> planM1(mc);
             case "m2" -> planM2(mc);
             case "m2tail" -> planM2Tail(mc);
