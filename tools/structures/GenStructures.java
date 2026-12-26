@@ -44,11 +44,12 @@
  *   blocks with metadata guardvillagersgarrison:guard_spawn; GuardSpawns turns each into one guard), no entity outside the
  *   allowlist, no container without LootTable or with Items, and every referenced loot table file exists.
  *
- * The stable differs: only grass_block is dropped at y=0 (coarse_dirt and smooth_stone are its floor); besides the one
- * entrance jigsaw it has spawn jigsaws (minecraft:bottom, facing up, non-empty final_state, pool in SPAWN_POOLS; counts
- * are printed) and no guard markers; it is at most 17 wide with at most 9 blocks each side of the entrance, and at most
- * 13 deep counted from the layer in front of the entrance. Its loot
- * tables come from tools/loot/GenLootTables.java; a missing one is only a warning.
+ * The stables differ: only grass_block is dropped at y=0 (their floor is real: coarse_dirt, smooth_stone, sand); besides
+ * the one entrance jigsaw they have spawn jigsaws (minecraft:bottom, facing up, non-empty final_state, pool in SPAWN_POOLS
+ * or the villager pool of their style; counts are printed) and at most 2 guard markers; they are at most 17 wide with at
+ * most 9 blocks each side of the entrance, and at most 14 deep counted from the entrance layer to the back. The desert
+ * stable's front chest has its own loot table (CHEST_TABLES). The loot tables come from tools/loot/GenLootTables.java; a
+ * missing one is only a warning.
  *
  * y=0 is the foundation and floor layer and sits at street level; people walk at y=1 (the snowy barracks floor is at y=2).
  * Since 26.x palette entries are {id, properties}, not the old {Name, Properties}; old keys load as air (the loader below
@@ -81,16 +82,17 @@ public class GenStructures {
     /** Every building that exists. --import copies only these. */
     static final List<Building> BUILDINGS = buildings();
     static final String STABLE = "stable";
+    /** Spawn pools of every stable; besides these a stable may use the villager pool of its own style. */
     static final Set<String> SPAWN_POOLS = Set.of(NS + ":village/common/horses", NS + ":village/common/mounted_guards",
-            "minecraft:village/plains/villagers", "minecraft:village/common/cats");
+            NS + ":village/common/camels", NS + ":village/common/mounted_camel_guards", CATS);
     static final String SPAWN_NAME = "minecraft:bottom";
-    static final int STABLE_MAX_WIDTH = 17, STABLE_MAX_SIDE = 9, STABLE_MAX_DEPTH = 13;
+    static final int STABLE_MAX_WIDTH = 17, STABLE_MAX_SIDE = 9, STABLE_MAX_DEPTH = 14, STABLE_MAX_MARKERS = 2;
 
     static List<Building> buildings() {
         List<Building> list = new ArrayList<>();
         for (String style : List.of("plains", "desert", "savanna", "taiga", "snowy"))
             for (String type : List.of("barracks", "guard_tower", "armoury")) list.add(new Building(style, type));
-        list.add(new Building("plains", STABLE));
+        for (String style : List.of("plains", "desert")) list.add(new Building(style, STABLE));
         for (String style : CELLAR_STYLES) list.add(new Building(style, CELLAR));
         return List.copyOf(list);
     }
@@ -101,11 +103,14 @@ public class GenStructures {
             "minecraft:smooth_stone", "minecraft:podzol", "minecraft:sand", "minecraft:snow_block", "minecraft:red_sand");
     /**
      * Ground blocks a building ships at y=0 although they are in {@link #GROUND}: the sand of the desert barracks, because
-     * their processor list changes it, and everything but grass in the stable, where it is real floor.
+     * their processor list changes it, and everything but grass in the stables, where it is real floor.
      */
+    static final Set<String> STABLE_GROUND = Set.of("minecraft:dirt", "minecraft:coarse_dirt", "minecraft:smooth_stone",
+            "minecraft:podzol", "minecraft:sand", "minecraft:snow_block", "minecraft:red_sand");
     static final Map<String, Set<String>> KEEP_GROUND = Map.of("desert/barracks", Set.of("minecraft:sand"),
-            "plains/stable", Set.of("minecraft:dirt", "minecraft:coarse_dirt", "minecraft:smooth_stone", "minecraft:podzol",
-                    "minecraft:sand", "minecraft:snow_block", "minecraft:red_sand"));
+            "plains/stable", STABLE_GROUND, "desert/stable", STABLE_GROUND);
+    /** Chests whose loot table depends on where they stand ("style/type x,y,z"): the desert stable's fletcher room. */
+    static final Map<String, String> CHEST_TABLES = Map.of("desert/stable 11,1,7", "stable_fletcher");
     /** The loot of every decorated pot, whatever the building. */
     static final String POT_TABLE = NS + ":pots/village/decorated_pot";
 
@@ -263,7 +268,7 @@ public class GenStructures {
             }
             switch (id) {
                 case "minecraft:chest", "minecraft:trapped_chest", "minecraft:barrel" -> {
-                    String table = lootTable(style, type, id, y, jigsawY);
+                    String table = lootTable(style, type, id, x, y, z, jigsawY);
                     requireTable(style, type, table);
                     Map<String, Object> t = new LinkedHashMap<>();
                     t.put("id", id);
@@ -332,13 +337,13 @@ public class GenStructures {
 
     /**
      * The loot table of a container, by rule (the coordinates of the old saves do not matter):
-     * chest and trapped chest: chests/village/&lt;style&gt;/&lt;type&gt;; barrel in a barracks: barracks_loft on the upper floor
+     * chest and trapped chest: chests/village/&lt;style&gt;/&lt;type&gt; (except those in {@link #CHEST_TABLES}); barrel in a barracks: barracks_loft on the upper floor
      * (y at least the lowest jigsaw's y + 3, the loft), else barracks; barrel in a tower or armoury: that building's barrel table;
      * barrel in a stable: stable_loft on the upper floor, else stable.
      */
-    static String lootTable(String style, String type, String block, int y, int jigsawY) {
+    static String lootTable(String style, String type, String block, int x, int y, int z, int jigsawY) {
         String path;
-        if (!block.equals("minecraft:barrel")) path = "chests/village/" + style + "/" + type;
+        if (!block.equals("minecraft:barrel")) path = "chests/village/" + style + "/" + CHEST_TABLES.getOrDefault(style + "/" + type + " " + key(x, y, z), type);
         else if (type.equals("barracks")) path = "barrels/village/" + style + "/" + (y >= jigsawY + 3 ? "barracks_loft" : "barracks");
         else if (type.equals(STABLE)) path = "barrels/village/" + style + "/" + (y >= jigsawY + 3 ? "stable_loft" : "stable");
         else path = "barrels/village/" + style + "/" + type;
@@ -362,7 +367,8 @@ public class GenStructures {
             if (id.equals("minecraft:jigsaw")) {
                 if (stable && nbt != null && SPAWN_NAME.equals(nbt.get("name"))) {
                     if (!b.contains("orientation=up_")) problems.add("spawn jigsaw is not facing up: " + at);
-                    if (!SPAWN_POOLS.contains(String.valueOf(nbt.get("pool"))))
+                    String pool = String.valueOf(nbt.get("pool")), style = name.substring(0, name.indexOf('/'));
+                    if (!SPAWN_POOLS.contains(pool) && !pool.equals("minecraft:village/" + style + "/villagers"))
                         problems.add("spawn jigsaw with pool " + nbt.get("pool") + ": " + at);
                     if (!(nbt.get("final_state") instanceof String f) || f.isEmpty())
                         problems.add("spawn jigsaw without final_state: " + at);
@@ -389,7 +395,8 @@ public class GenStructures {
         }
         if (jigsaws < 1) problems.add("has no entrance jigsaw, needs at least 1");
         if (stable && jigsaws > 1) problems.add("has " + jigsaws + " entrance jigsaws, a stable needs 1");
-        if (!cellar && (stable ? markers != 0 : markers < 1)) problems.add("has " + markers + " guard spawn markers, needs " + (stable ? "0" : "at least 1"));
+        if (!cellar && (stable ? markers > STABLE_MAX_MARKERS : markers < 1)) problems.add("has " + markers + " guard spawn markers, needs "
+                + (stable ? "at most " + STABLE_MAX_MARKERS : "at least 1"));
         for (Map<String, Object> e : g.entities) {
             String id = String.valueOf(((Map<String, Object>) e.get("nbt")).get("id"));
             if (!KEEP_ENTITIES.contains(id)) problems.add("entity outside the allowlist: " + id);
@@ -416,8 +423,8 @@ public class GenStructures {
         if (width > STABLE_MAX_WIDTH) problems.add("too wide: " + width + ", at most " + STABLE_MAX_WIDTH);
         int side = Math.max(offset, width - 1 - offset);
         if (side > STABLE_MAX_SIDE) problems.add("entrance has " + side + " blocks on one side, at most " + STABLE_MAX_SIDE);
-        if (entranceDepth + 1 > STABLE_MAX_DEPTH)
-            problems.add("too deep: " + (entranceDepth + 1) + " from the layer in front of the entrance, at most " + STABLE_MAX_DEPTH);
+        if (entranceDepth > STABLE_MAX_DEPTH)
+            problems.add("too deep: " + entranceDepth + " from the entrance layer to the back, at most " + STABLE_MAX_DEPTH);
     }
 
     static String key(int x, int y, int z) { return x + "," + y + "," + z; }
@@ -432,10 +439,21 @@ public class GenStructures {
         noState.nbt.get(key(2, 0, 2)).put("final_state", "");
         expect(noState, "without final_state");
         expect(testStable(12, 18, 9), "too wide");
-        expect(testStable(14, 14, 9), "too deep");
+        expect(testStable(15, 14, 9), null); // 14 deep from the entrance layer
+        expect(testStable(16, 14, 9), "too deep");
+        expect(markers(testStable(12, 14, 9), 2), null);
+        expect(markers(testStable(12, 14, 9), 3), "has 3 guard spawn markers");
+        for (String pool : List.of("camels", "mounted_camel_guards"))
+            expect(put(testStable(12, 14, 9), 2, "up_north", SPAWN_NAME, NS + ":village/common/" + pool), null);
+        expect(put(testStable(12, 14, 9), 2, "up_north", SPAWN_NAME, "minecraft:village/desert/villagers"), "with pool");
         expect(testStable(12, 14, 10), "on one side");
         expect(testStable(12, 14, 2), "on one side");
         expect(put(testStable(12, 14, 9), 2, "north_up", ENTRANCE, "minecraft:empty"), "has 2 entrance jigsaws");
+        Grid desert = new Grid(2, 1, 1);
+        desert.set(0, 0, 0, "grass_block");
+        desert.set(1, 0, 0, "sand");
+        cleanBlocks(desert, KEEP_GROUND.get("desert/stable"), new Summary());
+        if (desert.get(0, 0, 0) != null || desert.get(1, 0, 0) == null) throw new IllegalStateException("selftest: desert stable ground");
         for (String type : List.of(STABLE, "barracks")) {
             Grid g = new Grid(3, 1, 1);
             g.set(0, 0, 0, "grass_block");
@@ -457,6 +475,15 @@ public class GenStructures {
         return g;
     }
 
+    /** Adds guard spawn markers along the front of the upper layer. */
+    static Grid markers(Grid g, int count) {
+        for (int x = 0; x < count; x++) {
+            g.set(x, 1, 0, "structure_block[mode=data]");
+            g.nbt.put(key(x, 1, 0), new LinkedHashMap<>(Map.of("metadata", MARKER)));
+        }
+        return g;
+    }
+
     /** Adds a second jigsaw at 2,0,2. */
     static Grid put(Grid g, int x, String orientation, String name, String pool) {
         jigsaw(g, x, 0, 2, orientation, name, pool);
@@ -471,7 +498,7 @@ public class GenStructures {
     static void expect(Grid g, String problem) {
         String got = null;
         try {
-            checks(g, STABLE, "selftest", new Summary());
+            checks(g, STABLE, "plains/stable", new Summary());
         } catch (IllegalStateException e) {
             got = e.getMessage();
         }
