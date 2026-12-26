@@ -1,5 +1,7 @@
 package io.github.linusx1402.garrison.ai;
 
+import io.github.linusx1402.garrison.rules.Rideable;
+import io.github.linusx1402.garrison.rules.MountKind;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Area;
@@ -202,7 +204,8 @@ public final class DutyGoal extends Goal {
                         p -> zone.contains(p) ? random.nextDouble() : Double.NEGATIVE_INFINITY);
                 if (candidate != null) candidates.add(BlockPos.containing(candidate));
             }
-            BlockPos picked = MountedStroll.pick(guard.level(), candidates);
+            BlockPos picked = MountedStroll.pick(guard.level(), candidates,
+                    MountKind.of(guard.getVehicle().getType()).map(MountKind::headroom).orElse(Rideable.HEADROOM));
             if (picked != null) return new Trip(Kind.STROLL, picked, null);
             pauseUntil = now + pauseAfter(Kind.STROLL);
             return null;

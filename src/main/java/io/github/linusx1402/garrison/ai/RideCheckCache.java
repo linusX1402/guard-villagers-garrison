@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.ai;
 
+import io.github.linusx1402.garrison.rules.MountKind;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -15,13 +16,18 @@ public final class RideCheckCache<V> {
     public static final int MAX_ENTRIES = 256;
 
     /** @param owner the territory id, or the owner of a camp; @param shape the id of the shape; @param hash its content */
-    public record Key(String dimension, UUID owner, UUID shape, int hash) {
+    public record Key(String dimension, UUID owner, UUID shape, int hash, MountKind kind) {
+        /** For a horse. */
+        public Key(String dimension, UUID owner, UUID shape, int hash) {
+            this(dimension, owner, shape, hash, MountKind.HORSE);
+        }
+
         Slot slot() {
-            return new Slot(dimension, owner, shape);
+            return new Slot(dimension, owner, shape, kind);
         }
     }
 
-    private record Slot(String dimension, UUID owner, UUID shape) {}
+    private record Slot(String dimension, UUID owner, UUID shape, MountKind kind) {}
 
     private record Entry<V>(int hash, V value, long storedAt, long expiresAt) {}
 

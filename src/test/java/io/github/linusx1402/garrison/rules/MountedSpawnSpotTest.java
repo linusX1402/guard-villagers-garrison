@@ -194,4 +194,12 @@ class MountedSpawnSpotTest {
         BlockPos spot = MountedSpawnSpot.find(PEN, HorsePens.openGround(pieces), 8, CHUNK, new FakeGrid()).orElseThrow();
         assertTrue(spot.getX() >= street.minX() && spot.getX() + 1 <= street.maxX(), "spot is not on the street: " + spot);
     }
+
+    @Test
+    void aRoofThreeAboveTheFloorTakesAHorseButNoCamel() {
+        FakeGrid grid = new FakeGrid();
+        grid.layer(-20, 20, 4, Rideable.Kind.SOLID);
+        assertTrue(find(grid, 8).isPresent());
+        assertEquals(Optional.empty(), MountedSpawnSpot.find(PEN, List.of(VILLAGE), 8, CHUNK, grid, 4));
+    }
 }

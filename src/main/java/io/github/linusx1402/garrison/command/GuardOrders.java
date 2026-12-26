@@ -13,6 +13,7 @@ import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.model.Membership;
+import io.github.linusx1402.garrison.rules.MountKind;
 import io.github.linusx1402.garrison.rules.CampHome;
 import io.github.linusx1402.garrison.rules.ReleaseRule;
 import io.github.linusx1402.garrison.model.Post;
@@ -36,6 +37,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.Nullable;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import tallestegg.guardvillagers.common.entities.Guard;
 
@@ -97,7 +99,8 @@ public final class GuardOrders {
         if (guard.getVehicle() != null) return Result.refuse("already_riding");
         HorseChoice.Choice choice = HorseChoice.choose(HorseChoice.candidates(guard, player), GarrisonConfig.MOUNT_SEARCH_RADIUS.get());
         if (!choice.success()) return Result.refuse(choice.refusal());
-        Result ride = rideRefusalForCurrentDuty(player, guard);
+        AbstractHorse chosen = HorseChoice.find(guard, choice.horse().get());
+        Result ride = rideRefusalForCurrentDuty(player, guard, kindOf(chosen));
         if (ride != null) return ride;
         walkToHorse(player, guard, choice.horse().get());
         return Result.OK;
@@ -118,7 +121,7 @@ public final class GuardOrders {
         if (guard.getVehicle() != null && !Mounts.ridesOwnMount(guard)) return Result.refuse("already_riding");
         HorseChoice.Exclusion exclusion = HorseChoice.exclusion(guard, horse, player);
         if (exclusion != null) return Result.refuse(exclusion.refusal());
-        Result ride = rideRefusalForCurrentDuty(player, guard);
+        Result ride = rideRefusalForCurrentDuty(player, guard, kindOf(horse));
         if (ride != null) return ride;
         if (guard.getVehicle() != null) leaveMount(guard);
         walkToHorse(player, guard, horseId);
@@ -234,7 +237,8 @@ public final class GuardOrders {
         }
         // Last of the refusals and before anything changes: a refused order leaves the old duty as it is.
         if (Mounts.ridesOwnMount(guard) && guard.level() instanceof ServerLevel level) {
-            Result ride = rideRefusal(level, guard, territoryId, territory, role, postId, routeId);
+            Result ride = rideRefusal(level, guard, territoryId, territory, role, postId, routeId,
+                    kindOf(guard.getVehicle()));
             if (ride != null) return ride;
         }
         DutyState.of(guard).orderGiven();
@@ -294,7 +298,7 @@ public final class GuardOrders {
             ServerLevel campLevel = player.level().getServer().getLevel(camp.get().dimension());
             if (campLevel != null) {
                 Result ride = rideRefusal(campLevel, guard, before.owner().get(), camp.get().view(before.owner().get()), role,
-                        postId, routeId);
+                        postId, routeId, kindOf(guard.getVehicle()));
                 if (ride != null) return ride;
             }
         }
@@ -305,8 +309,13 @@ public final class GuardOrders {
         return Result.OK;
     }
 
-    /** Checks the duty the guard has now, for a Mount order; null when there is nothing to refuse. */
-    private static @Nullable Result rideRefusalForCurrentDuty(ServerPlayer player, Guard guard) {
+    /** The kind of this mount; a horse when there is none to go by. */
+    private static MountKind kindOf(@Nullable Entity mount) {
+        return mount == null ? MountKind.HORSE : MountKind.of(mount.getType()).orElse(MountKind.HORSE);
+    }
+
+    /** Checks the duty the guard has now, for a Mount order onto a mount of {@code kind}; null when there is nothing to refuse. */
+    private static @Nullable Result rideRefusalForCurrentDuty(ServerPlayer player, Guard guard, MountKind kind) {
         GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
         if (!MountedDutyCheck.checked(duty.role())) return null;
         MinecraftServer server = player.level().getServer();
@@ -315,27 +324,27 @@ public final class GuardOrders {
             Optional<Camp> camp = duty.owner().flatMap(data::camp);
             ServerLevel level = camp.map(c -> server.getLevel(c.dimension())).orElse(null);
             if (level == null) return null;
-            return rideRefusal(level, guard, duty.owner().get(), camp.get().view(duty.owner().get()), duty.role(), duty.postId(), duty.routeId());
+            return rideRefusal(level, guard, duty.owner().get(), camp.get().view(duty.owner().get()), duty.role(), duty.postId(), duty.routeId(), kind);
         }
         Optional<Territory> territory = duty.territoryId().flatMap(data::territory);
         if (territory.isEmpty() || !(guard.level() instanceof ServerLevel level)) return null;
         Optional<Settlement> settlement = data.settlement(territory.get().settlementId());
         if (settlement.isEmpty() || !settlement.get().dimension().equals(level.dimension())) return null;
-        return rideRefusal(level, guard, territory.get().id(), territory.get(), duty.role(), duty.postId(), duty.routeId());
+        return rideRefusal(level, guard, territory.get().id(), territory.get(), duty.role(), duty.postId(), duty.routeId(), kind);
     }
 
     /**
-     * The mounted duty check for one duty of a guard on its own horse; null when it passes (or the role is never checked).
+     * The mounted duty check for one duty of a guard on a mount of {@code kind}; null when it passes (or the role is never checked).
      * Refuses with {@code duty_not_rideable} (reason text and position of the first blocker) or {@code ride_check_unloaded},
      * and carries the blockers in the result.
      */
     private static @Nullable Result rideRefusal(ServerLevel level, Guard guard, UUID owner, Territory zone, GuardRole role,
-                                                Optional<UUID> postId, Optional<UUID> routeId) {
+                                                Optional<UUID> postId, Optional<UUID> routeId, MountKind kind) {
         if (!MountedDutyCheck.checked(role)) return null;
         // The horse's feet, not the rider at saddle height.
         var horse = guard.getRootVehicle();
         BlockPos from = guard.level() == level ? BlockPos.containing(horse.getX(), horse.getY() + 0.5, horse.getZ()) : null;
-        MountedDutyCheck.Result result = MountedDutyCheck.check(level, owner, zone, role, postId, routeId, from);
+        MountedDutyCheck.Result result = MountedDutyCheck.check(level, owner, zone, role, postId, routeId, from, kind);
         if (result.ok()) return null;
         var first = result.first().get();
         if (result.unloaded()) return Result.refuseRide("ride_check_unloaded", result.blockers());

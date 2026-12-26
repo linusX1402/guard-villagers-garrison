@@ -19,8 +19,9 @@ public final class MountedStroll {
         return Rideable.check(new LevelRideGrid(level), pos.getX(), pos.getY(), pos.getZ()).isEmpty();
     }
 
-    public static @Nullable BlockPos pick(LevelReader level, List<BlockPos> candidates) {
+    /** A candidate with {@code headroom} free blocks, what the guard's mount needs. */
+    public static @Nullable BlockPos pick(LevelReader level, List<BlockPos> candidates, int headroom) {
         LevelRideGrid grid = new LevelRideGrid(level);
-        return StrollPick.pick(candidates, p -> Rideable.check(grid, p.getX(), p.getY(), p.getZ()).isEmpty());
+        return StrollPick.pick(candidates, p -> Rideable.check(grid, p.getX(), p.getY(), p.getZ(), headroom).isEmpty());
     }
 }

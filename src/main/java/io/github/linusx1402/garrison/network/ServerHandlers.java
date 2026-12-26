@@ -625,7 +625,7 @@ public final class ServerHandlers {
             send(player, false, reason("unknown_territory"));
             return;
         }
-        MountedDutyCheck.Result result = MountedDutyCheck.check(level, owner, zone, role, post, route, null);
+        MountedDutyCheck.Result result = MountedDutyCheck.check(level, owner, zone, role, post, route, null, io.github.linusx1402.garrison.rules.MountKind.HORSE);
         if (result.ok()) {
             send(player, true, reason("ride_check_ok"));
             GarrisonNetwork.send(player, new RideBlockersPayload(owner, shape, List.of()));

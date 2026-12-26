@@ -8,6 +8,7 @@ import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.rules.LevelRideGrid;
+import io.github.linusx1402.garrison.rules.MountKind;
 import io.github.linusx1402.garrison.rules.RideCheck;
 import io.github.linusx1402.garrison.rules.Rideable;
 import java.util.ArrayList;
@@ -81,9 +82,10 @@ public final class MountedDutyCheck {
      * @param zone the territory, or the camp's {@code view}
      * @param role the duty; AREA and CAMP check the areas, POST and CAMP_POST the post, PATROL and CAMP_ROUTE the walked route
      * @param guardPos where the guard stands now (for the post's approach), or null
+     * @param kind what the guard rides: its headroom and its probe
      */
     public static Result check(ServerLevel level, UUID owner, Territory zone, GuardRole role, Optional<UUID> postId,
-                               Optional<UUID> routeId, @Nullable BlockPos guardPos) {
+                               Optional<UUID> routeId, @Nullable BlockPos guardPos, MountKind kind) {
         long now = level.getGameTime();
         String dim = level.dimension().toString();
         double factor = GarrisonConfig.MOUNTED_DETOUR_FACTOR.get();
@@ -93,28 +95,39 @@ public final class MountedDutyCheck {
                 Optional<PatrolRoute> route = zone.walkedRoute(routeId);
                 if (route.isEmpty()) return Result.OK;
                 PatrolRoute r = route.get();
-                return cached(level, new RideCheckCache.Key(dim, owner, r.id(), Objects.hash(r.points(), r.join())), now,
-                        () -> checkRoute(level, r, factor, slack));
+                return cached(level, new RideCheckCache.Key(dim, owner, r.id(), Objects.hash(r.points(), r.join()), kind), now,
+                        () -> checkRoute(level, r, factor, slack, kind));
             }
             case AREA, CAMP -> {
                 if (zone.areas().isEmpty()) return Result.OK;
                 // One area alone (a request for it, or a camp) has its own key: its id.
                 UUID keyId = zone.areas().size() == 1 ? zone.areas().get(0).id() : zone.id();
-                return cached(level, new RideCheckCache.Key(dim, owner, keyId, areasHash(zone.areas())), now,
-                        () -> checkAreas(level, zone.areas()));
+                return cached(level, new RideCheckCache.Key(dim, owner, keyId, areasHash(zone.areas()), kind), now,
+                        () -> checkAreas(level, zone.areas(), kind.headroom()));
             }
             case POST, CAMP_POST -> {
                 Optional<Post> post = postId.flatMap(id -> zone.posts().stream().filter(p -> p.id().equals(id)).findFirst());
                 if (post.isEmpty()) return Result.OK;
                 Post p = post.get();
                 BlockPos from = guardPos == null ? null : guardPos.immutable();
-                return cached(level, new RideCheckCache.Key(dim, owner, p.id(), Objects.hash(p.pos(), from)), now,
-                        () -> checkPost(level, p.pos(), from, factor, slack));
+                return cached(level, new RideCheckCache.Key(dim, owner, p.id(), Objects.hash(p.pos(), from), kind), now,
+                        () -> checkPost(level, p.pos(), from, factor, slack, kind));
             }
             default -> {
                 return Result.OK;
             }
         }
+    }
+
+    /**
+     * For the request without a guard: {@code horse} is the result for a horse; true when a horse passes and only a camel
+     * does not (an unloaded camel result says nothing).
+     */
+    public static boolean horsesOnly(ServerLevel level, UUID owner, Territory zone, GuardRole role, Optional<UUID> postId,
+                                     Optional<UUID> routeId, Result horse) {
+        if (!horse.ok()) return false;
+        Result camel = check(level, owner, zone, role, postId, routeId, null, MountKind.CAMEL);
+        return !camel.ok() && !camel.unloaded();
     }
 
     private static Result cached(ServerLevel level, RideCheckCache.Key key, long now, Supplier<Result> compute) {
@@ -126,7 +139,7 @@ public final class MountedDutyCheck {
     }
 
     /** Every leg of one round, closing leg included; the blockers of the first failing legs are collected. */
-    static Result checkRoute(ServerLevel level, PatrolRoute route, double factor, double slack) {
+    static Result checkRoute(ServerLevel level, PatrolRoute route, double factor, double slack, MountKind kind) {
         List<BlockPos> points = route.points();
         // Cheap failure before any path search: a point in an unloaded chunk is the answer (never cached).
         for (BlockPos point : points) {
@@ -145,7 +158,7 @@ public final class MountedDutyCheck {
             BlockPos from = points.get(a);
             BlockPos to = points.get(b);
             if (from.equals(to)) continue;
-            RideLegCheck.LegResult leg = RideLegCheck.check(level, from, to, factor, slack);
+            RideLegCheck.LegResult leg = RideLegCheck.check(level, from, to, factor, slack, kind);
             if (!leg.rideable()) {
                 failedLegs++;
                 for (RideCheck.Blocker blocker : leg.blockers()) found.putIfAbsent(blocker.pos(), blocker.reason());
@@ -155,8 +168,8 @@ public final class MountedDutyCheck {
     }
 
     /** The post spot itself, then the way there from the guard when it is near enough and loaded. */
-    static Result checkPost(ServerLevel level, BlockPos post, @Nullable BlockPos guard, double factor, double slack) {
-        var failure = Rideable.checkDetailed(new LevelRideGrid(level), post.getX(), post.getY(), post.getZ());
+    static Result checkPost(ServerLevel level, BlockPos post, @Nullable BlockPos guard, double factor, double slack, MountKind kind) {
+        var failure = Rideable.checkDetailed(new LevelRideGrid(level), post.getX(), post.getY(), post.getZ(), kind.headroom());
         if (failure.isPresent()) {
             var f = failure.get();
             return new Result(List.of(new RideCheck.Blocker(new BlockPos(f.x(), f.y(), f.z()), f.reason())));
@@ -164,17 +177,17 @@ public final class MountedDutyCheck {
         if (guard == null) return Result.OK;
         double limit = Math.min(GarrisonConfig.MOUNTED_CHECK_MAX_DISTANCE.get(), RideProbe.MAX_LEG - 16);
         if (guard.distSqr(post) > limit * limit || !LevelRideGrid.isReady(level, guard) || !LevelRideGrid.isReady(level, post)) return Result.OK;
-        RideLegCheck.LegResult leg = RideLegCheck.check(level, guard, post, factor, slack);
+        RideLegCheck.LegResult leg = RideLegCheck.check(level, guard, post, factor, slack, kind);
         return leg.rideable() ? Result.OK : new Result(leg.blockers());
     }
 
     /**
-     * The share of the areas' standable columns a horse can stand on, and one 2 x 2 patch of them, see
+     * The share of the areas' standable columns the mount can stand on, and one 2 x 2 patch of them, see
      * {@link RideCheck#areaRideable}. A column is standable when any standing spot in it is, and rideable when any standing
      * spot in it is; failures are reported only for columns that end up not rideable. At most {@link #MAX_SAMPLED_COLUMNS}
      * columns are looked at over all areas together, on one common grid ({@link #sampleStep}).
      */
-    static Result checkAreas(ServerLevel level, List<AreaEntry> areas) {
+    static Result checkAreas(ServerLevel level, List<AreaEntry> areas, int headroom) {
         // Unloaded part: not judged, and named by its first chunk.
         for (AreaEntry entry : areas) {
             int[] b = entry.area().bounds();
@@ -212,7 +225,7 @@ public final class MountedDutyCheck {
                     for (int y = b[1]; y <= b[4] && !ok; y++) {
                         if (!area.contains(x, y, z) || !isStandable(grid, x, y, z)) continue;
                         any = true;
-                        var failure = Rideable.checkDetailed(grid, x, y, z);
+                        var failure = Rideable.checkDetailed(grid, x, y, z, headroom);
                         if (failure.isEmpty()) ok = true;
                         else here.putIfAbsent(new BlockPos(failure.get().x(), failure.get().y(), failure.get().z()), failure.get().reason());
                     }
