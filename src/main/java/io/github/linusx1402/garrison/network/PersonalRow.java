@@ -26,10 +26,20 @@ import net.minecraft.network.codec.StreamCodec;
  * @param settlementName  the shown name of its settlement, empty for a personal guard
  * @param mayMoveOut      a settlement guard that can be moved out now (loaded, a free personal slot)
  * @param assignment      its post, route, fixed number and home, also for unloaded guards
+ * @param mounted         it rides its own mount (loaded), or did when last seen (unloaded)
  */
 public record PersonalRow(UUID guard, int entityId, String name, GuardKind kind, GuardRole role, String place, GlobalPos lastPos,
                           boolean loaded, int distance, boolean stuck, FollowState follow, boolean savedFollowing,
-                          boolean maySimple, boolean mayFull, String settlementName, boolean mayMoveOut, GuardAssignment assignment) {
+                          boolean maySimple, boolean mayFull, String settlementName, boolean mayMoveOut, GuardAssignment assignment,
+                          boolean mounted) {
+    /** Not mounted (old callers and tests). */
+    public PersonalRow(UUID guard, int entityId, String name, GuardKind kind, GuardRole role, String place, GlobalPos lastPos,
+                       boolean loaded, int distance, boolean stuck, FollowState follow, boolean savedFollowing,
+                       boolean maySimple, boolean mayFull, String settlementName, boolean mayMoveOut, GuardAssignment assignment) {
+        this(guard, entityId, name, kind, role, place, lastPos, loaded, distance, stuck, follow, savedFollowing, maySimple, mayFull,
+                settlementName, mayMoveOut, assignment, false);
+    }
+
     /** Without an assignment (old callers and tests). */
     public PersonalRow(UUID guard, int entityId, String name, GuardKind kind, GuardRole role, String place, GlobalPos lastPos,
                        boolean loaded, int distance, boolean stuck, FollowState follow, boolean savedFollowing,
@@ -68,6 +78,7 @@ public record PersonalRow(UUID guard, int entityId, String name, GuardKind kind,
         TEXT.encode(buf, r.settlementName);
         buf.writeBoolean(r.mayMoveOut);
         GuardAssignment.STREAM_CODEC.encode(buf, r.assignment);
+        buf.writeBoolean(r.mounted);
     }
 
     private static PersonalRow read(ByteBuf buf) {
@@ -88,7 +99,7 @@ public record PersonalRow(UUID guard, int entityId, String name, GuardKind kind,
         String settlement = TEXT.decode(buf);
         boolean mayMoveOut = buf.readBoolean();
         return new PersonalRow(guard, entityId, name, kind, role, place, pos, loaded, distance, stuck, follow, savedFollowing,
-                maySimple, mayFull, settlement, mayMoveOut, GuardAssignment.STREAM_CODEC.decode(buf));
+                maySimple, mayFull, settlement, mayMoveOut, GuardAssignment.STREAM_CODEC.decode(buf), buf.readBoolean());
     }
 
     private static String cut(String text) {

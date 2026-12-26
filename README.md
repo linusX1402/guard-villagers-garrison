@@ -25,6 +25,7 @@ this add-on. We wait for a fix there. Guard Villagers and this add-on must be in
 - Every settlement has a name: the name of a Waystones waystone in it (when that mod is installed), else a generated medieval name; commanders can rename it.
 - Guards get generated names, building guards an epithet.
 - Garrison Orders scroll to draw areas, posts and patrol routes.
+- Mounted guards: horse and spear guards, a Mount order, and a plains village stable.
 - Map of each territory and a 3D guard preview in the guard screens.
 
 ## Enchantments
@@ -128,6 +129,21 @@ The Territories page also shows a map of the selected territory (all territories
 
 Players you trust may command all your guards and edit all your territories. They need the rank too.
 
+## Mounted guards
+
+Guards can ride horses and fight with a spear. The defaults below are configurable (section `mounted` of the synced config); the in-game help (Mounted guards) shows the values of the current world.
+
+- **Where they come from:** villages with a horse pen holding a horse get a mounted guard when they are generated (`mountedGuardsInVillages`, `mountedGuardsPerVillage` 1), and your own guards can be ordered to mount. Recruiting a mounted guard costs 6 emeralds more (`recruitMountedSurcharge`). A recruited or released guard keeps its horse.
+- **Mount order:** the Mount card on a guard's screen sends it to the nearest usable horse within 16 blocks (`mountSearchRadius`): a tamed, saddled, adult horse that is yours, has no owner or belongs to a player who trusts you, and is not ridden, on somebody else's lead or taken by another guard. With the Garrison Orders scroll, select a guard and click such a horse; guard and horse must be within `scrollOrderRange` of you. Clicking a horse a guard rides counts as clicking that guard. Village guards cannot be told to mount.
+- **Only on command:** guards mount and dismount when told to. One knocked off its horse (for example by a spear lunge) gets back on by itself if the horse is within 6 blocks (`remountRadius`), for 10 seconds (`remountTimeoutTicks`, 200). After that, or if the horse dies, it fights on foot until ordered to mount again.
+- **Duties:** patrol, area and post. A duty is refused when a horse cannot do it; the horse path may be up to 1.5 times as long as on foot (`mountedDetourFactor`) plus 8 blocks per leg (`mountedDetourSlack`). After a refusal, Show blocking blocks marks what is in the way. Check for riders, on the desk's Territories page, tests a territory in advance.
+- **Following:** a mounted follower sets off at 10 blocks, stops at 5, hurries beyond 20 and is teleported with its horse beyond 32 (`mountedFollowStartDistance`, `mountedFollowStopDistance`, `mountedCatchUpDistance`, `mountedFollowTeleportDistance`).
+- **Horses** work like vanilla: nothing protects them, and the horse of a dead guard is an ordinary horse. A guard's spear lunge never hurts villagers, golems, guards or you.
+
+### Plains stable
+
+Plains villages can have a stable as a fourth garrison building. It counts towards the at most three garrison buildings of a village; its weight is `villageBuildings.stable` (3, about 20% of the garrison streets in plains; 0 removes it). It holds one mounted guard on top of the village's normal mounted guards, one loose untamed horse (tame and saddle it yourself), two villagers and a cat, and has its own loot. With `mounted.stableGuardMounted` off, it gets one guard on foot instead. Stables only appear in newly generated villages; other village styles have none yet.
+
 ## Guard kinds and membership
 
 Every guard is one of four kinds. The Guards page shows the kind on each row, and the in-game help (Guard kinds) says the same.
@@ -216,7 +232,7 @@ Hold the scroll in your main hand and right-click a guard to select it. The same
 - **Stuck:** a guard that fails 5 times in a row to reach its post, area, route or home stays where it gave up, still defends, and tries again every 2 minutes. It is marked "Stuck" on the Guards page, in its orders and on the territory map.
 - **Blocked:** a post or route point with no floor or headroom is marked with a red cross on the map until it is repaired or moved.
 - **Leader gone:** a following guard whose leader logs out or leaves the dimension holds for 5 minutes, then goes back to its duty.
-- **Pulled away:** a guard led away on a lead, or dismounted from a boat or cart, farther than 160 blocks from its duty stays where it stands; closer it walks back.
+- **Pulled away:** a guard led away on a lead, or dismounted from a boat or cart (riding its own horse does not count as being a passenger), farther than 160 blocks from its duty stays where it stands; closer it walks back.
 - **Empty territories:** a territory with no area, post or route has nothing to guard; guards cannot be assigned to it. Route points may be at most 64 blocks apart (horizontal distance).
 
 These numbers are the defaults (`stuckAfterFailures`, `stuckRetryTicks`, `followHoldTimeoutTicks`, `maxReturnDistance`, `maxPatrolSpacing`); the in-game help shows the values of the current world.
@@ -236,7 +252,7 @@ All need operator permission (cheats in singleplayer).
 
 ## Configuration
 
-`config/guardvillagersgarrison-synced.toml`: reputation, rewards and how fast they shrink, service, chase distances, settlement size and shape reach, whether villages are detected automatically (`autoDetectVillages`), guard caps, recruiting and stray values, the camp, guard duty timings and the village buildings. The server sends these values to every player who joins, and the help shows them.
+`config/guardvillagersgarrison-synced.toml`: reputation, rewards and how fast they shrink, service, chase distances, settlement size and shape reach, whether villages are detected automatically (`autoDetectVillages`), guard caps, recruiting and stray values, the camp, guard duty timings, mounted guards and the village buildings. The server sends these values to every player who joins, and the help shows them.
 
 **Per-world copy.** Gameplay values live per world, in `<world>/syncedconfig/guardvillagersgarrison-synced.toml` (singleplayer: `saves/<world>/syncedconfig/`; a server: `<level-name>/syncedconfig/`). A world copies the global file the first time it starts with this version, so the global file is the template for new worlds. **After that the world keeps its own copy: editing the global file later does not reach it.** To change one world, edit its own file (with the game stopped) or use the config screen while in that singleplayer world. To apply a changed global file to an existing world, delete the world's copy; it is copied again at the next start. New options of later versions are added to existing copies with their defaults.
 

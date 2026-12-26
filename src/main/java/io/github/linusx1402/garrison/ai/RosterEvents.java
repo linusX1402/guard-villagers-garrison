@@ -27,14 +27,14 @@ public final class RosterEvents {
     }
 
     /**
-     * Killed or discarded: off the roster. Unloaded: the last position and time are kept. A dimension change does
-     * nothing here; the join in the new level updates the entry.
+     * Killed or discarded: off the roster. Unloaded: the last position and time are kept. On a normal chunk
+     * unload the event comes before the removal, so there is no removal reason yet. A dimension change does nothing here;
+     * the join in the new level updates the entry.
      */
     @SubscribeEvent
     static void onLeave(EntityLeaveLevelEvent event) {
         if (!(event.getLevel() instanceof ServerLevel) || !(event.getEntity() instanceof Guard guard)) return;
-        Entity.RemovalReason reason = guard.getRemovalReason();
-        if (reason == null || reason == Entity.RemovalReason.CHANGED_DIMENSION) return;
+        if (guard.getRemovalReason() == Entity.RemovalReason.CHANGED_DIMENSION) return;
         Rosters.update(guard);
     }
 

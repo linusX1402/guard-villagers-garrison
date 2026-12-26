@@ -39,6 +39,7 @@ public final class HelpBook {
             new HelpSection(HelpKeys.PERSONAL, () -> new ItemStack(Items.CAMPFIRE), HelpBook::personal),
             new HelpSection(HelpKeys.ORDERS, () -> new ItemStack(ModItems.ORDERS_SCROLL.get()), HelpBook::orders),
             new HelpSection(HelpKeys.SENDING, () -> new ItemStack(Items.LEAD), HelpBook::sending),
+            new HelpSection(HelpKeys.MOUNTED, () -> new ItemStack(Items.SADDLE), HelpBook::mounted),
             new HelpSection(HelpKeys.ROLES, () -> new ItemStack(Items.IRON_HELMET), HelpBook::roles),
             new HelpSection(HelpKeys.STATES, () -> new ItemStack(Items.COMPASS), HelpBook::states),
             new HelpSection(HelpKeys.TRUST, () -> new ItemStack(Items.EMERALD), HelpBook::trust),
@@ -97,7 +98,7 @@ public final class HelpBook {
 
     private static int getting(Host host, HelpContext c, int x, int y, int w) {
         y = Ui.text(host, x, y, w, Component.translatable(K + "getting.caps", c.settlementGuardCap(), c.personalGuardCap()));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "getting.recruit", c.recruitMinReputation(), c.recruitBaseCost(), c.recruitCostStep()));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "getting.recruit", c.recruitMinReputation(), c.recruitBaseCost(), c.recruitCostStep(), c.recruitMountedSurcharge()));
         y = Ui.text(host, x, y, w, Component.translatable(K + "getting.gear", c.gearArmourPercent(), c.gearWeaponPercent(), c.gearOffhandPercent()));
         y = Ui.text(host, x, y, w, Component.translatable(K + "getting.convert", c.convertMinReputation()));
         y = Ui.text(host, x, y, w, Component.translatable(K + "getting.move", (int) NetLimits.ORDERS_REACH));
@@ -144,6 +145,20 @@ public final class HelpBook {
         y = Ui.text(host, x, y, w, Component.translatable(K + "sending.highlight"));
         y = Ui.text(host, x, y, w, Component.translatable(K + "sending.follow"));
         return Ui.text(host, x, y, w, Component.translatable(K + "sending.places"));
+    }
+
+    private static int mounted(Host host, HelpContext c, int x, int y, int w) {
+        y = Ui.text(host, x, y, w, Component.translatable(K + "mounted.from", c.recruitMountedSurcharge()));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "mounted.horses", c.mountSearchRadius()));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "mounted.scroll", c.scrollOrderRange()));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "mounted.command"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "mounted.remount", c.remountRadius(), c.remountSeconds()));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "mounted.duties", c.detourFactor(), c.detourSlack()));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "mounted.vanilla"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "mounted.follow",
+                c.mountedFollowStart(), c.mountedFollowStop(), c.mountedCatchUp(), c.mountedTeleport()));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "mounted.lunge"));
+        return Ui.text(host, x, y, w, Component.translatable(K + "mounted.stable", c.stableWeight()));
     }
 
     private static int recipe(Host host, int x, int y, int w, HelpRecipes.Def def) {
