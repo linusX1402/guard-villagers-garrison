@@ -46,6 +46,7 @@ neoForge {
     runs {
         client {
             client()
+            jvmArgument '-Xmx6G'
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
         // Same client, but it never takes focus or the mouse, does not pause and is silent.
