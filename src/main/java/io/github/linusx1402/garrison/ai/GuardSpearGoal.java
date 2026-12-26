@@ -113,6 +113,7 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
         // The base tick also turns the head at once, toward the eyes; undo that tilt, the look control aims it now.
         float pitch = guard.getXRot();
         super.tick();
+        Camels.chargeModifier(guard).ifPresent(guard.getNavigation()::setSpeedModifier);
         target = guard.getTarget();
         if (target == null) return;
         guard.setXRot(pitch);

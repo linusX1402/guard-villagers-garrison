@@ -55,7 +55,8 @@ public final class Mounts {
         if (speed.getModifier(COMPENSATOR_ID) == null) {
             speed.addTransientModifier(new AttributeModifier(COMPENSATOR_ID, COMPENSATOR_AMOUNT, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
         }
-        double bonus = GarrisonConfig.MOUNTED_SPEED_BONUS.get();
+        // Donkeys and mules take the horse bonus.
+        double bonus = (Camels.isCamel(guard.getVehicle()) ? GarrisonConfig.CAMEL_SPEED_BONUS : GarrisonConfig.MOUNTED_SPEED_BONUS).get();
         AttributeModifier ours = speed.getModifier(SPEED_ID);
         if (ours == null || ours.amount() != bonus) {
             speed.addOrUpdateTransientModifier(new AttributeModifier(SPEED_ID, bonus, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
