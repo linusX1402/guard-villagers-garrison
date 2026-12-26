@@ -194,17 +194,29 @@ public final class AuthReviewGameTests {
 
     // ---- M1 -------------------------------------------------------------------------------------------------
 
-    /** Guards only run their duty in an entity-ticking chunk, which a far test site gets late; force the chunk and wait. */
+    /**
+     * Guards only run their duty in an entity-ticking chunk, which a far test site gets late; force the chunks and wait.
+     * The neighbours too: a site can lie on a chunk border, and a guard that steps over it would stop ticking for good.
+     */
     private static void whenTicking(GameTestHelper helper, Runnable body) {
         BlockPos spot = helper.absolutePos(new BlockPos(2, 1, 2));
         ServerLevel level = helper.getLevel();
-        level.setChunkForced(spot.getX() >> 4, spot.getZ() >> 4, true);
-        helper.startSequence().thenWaitUntil(() -> expect(helper, level.isPositionEntityTicking(spot), "chunk ticks")).thenExecute(body);
+        forceAround(level, spot, true);
+        helper.startSequence().thenWaitUntil(() -> expect(helper, TickingArea.loaded(level.isPositionEntityTicking(spot)
+                && level.isPositionEntityTicking(spot.offset(16, 0, 16)) && level.isPositionEntityTicking(spot.offset(-16, 0, -16))
+                && level.isPositionEntityTicking(spot.offset(16, 0, -16)) && level.isPositionEntityTicking(spot.offset(-16, 0, 16))),
+                "chunks tick")).thenExecute(body);
+    }
+
+    private static void forceAround(ServerLevel level, BlockPos spot, boolean forced) {
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) level.setChunkForced((spot.getX() >> 4) + x, (spot.getZ() >> 4) + z, forced);
+        }
     }
 
     private static void done(GameTestHelper helper) {
         BlockPos spot = helper.absolutePos(new BlockPos(2, 1, 2));
-        helper.getLevel().setChunkForced(spot.getX() >> 4, spot.getZ() >> 4, false);
+        forceAround(helper.getLevel(), spot, false);
         helper.succeed();
     }
 

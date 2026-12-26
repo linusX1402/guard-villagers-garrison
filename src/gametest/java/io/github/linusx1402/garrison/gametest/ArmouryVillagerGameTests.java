@@ -30,7 +30,7 @@ import tallestegg.guardvillagers.common.entities.Guard;
 
 /**
  * Armoury villagers: each style's armoury, placed as worldgen places it (legacy element with the style's processors),
- * gets 1 to 3 adult, unemployed, persistent villagers next to its 2 guards; barracks and towers get none; and placing
+ * gets 1 to 3 adult, unemployed, persistent villagers next to its guards; barracks and towers get none; and placing
  * the armoury chunk by chunk gives the same villagers as one big box.
  */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
@@ -118,7 +118,7 @@ public final class ArmouryVillagerGameTests {
             helper.assertTrue(v.isPersistenceRequired(), what + ": villager is not persistent");
         }
         int guards = level.getEntitiesOfClass(Guard.class, AABB.of(box.inflatedBy(2))).size();
-        helper.assertTrue(guards == 2, what + " should still have exactly 2 guards, has " + guards);
+        helper.assertTrue(guards == 2, what + " should still have its 2 guards, has " + guards);
     }
 
     private static List<Villager> villagers(ServerLevel level, BoundingBox box) {
@@ -135,7 +135,7 @@ public final class ArmouryVillagerGameTests {
     private static BoundingBox place(ServerLevel level, String style, String type, BlockPos pos, boolean byChunk) {
         var templates = level.getStructureTemplateManager();
         var processors = level.registryAccess().lookupOrThrow(Registries.PROCESSOR_LIST)
-                .getOrThrow(ResourceKey.create(Registries.PROCESSOR_LIST, Identifier.parse(VillagePieces.processorsFor(style))));
+                .getOrThrow(ResourceKey.create(Registries.PROCESSOR_LIST, Identifier.parse(VillagePieces.processorsFor(style, type))));
         String location = GarrisonMod.MOD_ID + ":village/" + style + "/" + type;
         StructurePoolElement element = StructurePoolElement.legacy(location, processors).apply(StructureTemplatePool.Projection.RIGID);
         BoundingBox box = element.getBoundingBox(templates, pos, Rotation.NONE);

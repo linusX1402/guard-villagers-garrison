@@ -83,6 +83,14 @@ public class GenLootTables {
                 pool("1", item("ice_ball", 5, 1, 4), item("snowball", 3, 2, 8), item("ice", 1, 1, 2))));
         n++;
 
+        // ---- decorated pots of every building: 3% enchanted book, 5% splash potion, 5% emeralds, 42% clutter, 45% nothing
+        write("pots/village/decorated_pot", table(pool("1",
+                enchantedBook(12), splash("strength", 10), splash("swiftness", 10),
+                item("string", 21, 1, 3), item("wheat_seeds", 21, 1, 4), item("flint", 21, 1, 2), item("stick", 21, 1, 4),
+                item("feather", 21, 1, 3), item("bone", 21, 1, 2), item("clay_ball", 21, 1, 3), item("iron_nugget", 21, 1, 3),
+                item("emerald", 20, 1, 2), empty(180))));
+        n++;
+
         // ---- wrappers
         for (String style : STYLES) {
             for (Map.Entry<String, Integer> e : ARROW_CHANCE.entrySet()) {
@@ -144,6 +152,17 @@ public class GenLootTables {
     /** A nested loot table entry, with a weight if given. */
     static String ref(String id, Integer weight) {
         return "{ \"type\": \"minecraft:loot_table\", \"value\": \"" + id + "\"" + (weight == null ? "" : ", \"weight\": " + weight) + " }";
+    }
+
+    static String splash(String potion, int weight) {
+        return "{ \"type\": \"minecraft:item\", \"name\": \"minecraft:splash_potion\", \"weight\": " + weight
+                + ",\n          \"modifier\": { \"type\": \"minecraft:set_potion\", \"id\": \"minecraft:" + potion + "\" } }";
+    }
+
+    /** A book with one of the garrison enchantments, like in the chests. */
+    static String enchantedBook(int weight) {
+        return "{ \"type\": \"minecraft:item\", \"name\": \"minecraft:book\", \"weight\": " + weight
+                + ",\n          \"modifier\": { \"type\": \"minecraft:enchant_randomly\", \"options\": \"#" + NS + ":garrison\" } }";
     }
 
     static String arrow(String potion, int weight) {

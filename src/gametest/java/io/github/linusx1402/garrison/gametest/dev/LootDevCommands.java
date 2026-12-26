@@ -5,6 +5,7 @@ import com.mojang.logging.LogUtils;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.worldgen.BuildingDecor;
 import io.github.linusx1402.garrison.worldgen.BuildingDecorProcessor;
+import io.github.linusx1402.garrison.worldgen.GuardSpawns;
 import io.github.linusx1402.garrison.worldgen.VillagePieces;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -151,7 +152,7 @@ public final class LootDevCommands {
             String style = DevCommands.STYLES.get(b / 3), type = DevCommands.TYPES.get(b % 3);
             String location = GarrisonMod.MOD_ID + ":village/" + style + "/" + type;
             var processors = level.registryAccess().lookupOrThrow(Registries.PROCESSOR_LIST)
-                    .getOrThrow(ResourceKey.create(Registries.PROCESSOR_LIST, Identifier.parse(VillagePieces.processorsFor(style))));
+                    .getOrThrow(ResourceKey.create(Registries.PROCESSOR_LIST, Identifier.parse(VillagePieces.processorsFor(style, type))));
             StructurePoolElement element = StructurePoolElement.legacy(location, processors).apply(StructureTemplatePool.Projection.RIGID);
             StructureTemplate template = templates.getOrEmpty(Identifier.parse(location));
             for (int k = 0; k < PLACEMENTS; k++) {
@@ -357,18 +358,18 @@ public final class LootDevCommands {
         // entrance block
         String entrance = "?";
         var jigsaws = p.template().filterBlocks(p.pos(), new StructurePlaceSettings().setRotation(p.rotation()), Blocks.JIGSAW);
-        if (jigsaws.size() == 1) {
-            BlockPos at = jigsaws.get(0).pos();
+        if (jigsaws.isEmpty()) stats.problem(p, "no jigsaw in the template");
+        for (var jigsaw : jigsaws) {
+            BlockPos at = jigsaw.pos();
             entrance = BuiltInRegistries.BLOCK.getKey(level.getBlockState(at).getBlock()) + " at " + at.toShortString();
             if (p.style().equals("snowy") && !p.type().equals("armoury") && !level.getBlockState(at).is(Blocks.SPRUCE_PLANKS))
                 stats.problem(p, "entrance is " + entrance + ", needs minecraft:spruce_planks");
             if (level.getBlockState(at).is(Blocks.JIGSAW)) stats.problem(p, "jigsaw left at " + at.toShortString());
-        } else {
-            stats.problem(p, jigsaws.size() + " jigsaws in the template");
         }
 
         // guards and item entities
         int guards = level.getEntitiesOfClass(Guard.class, AABB.of(box).inflate(1)).size();
+        int wanted = GuardSpawns.markerCount(p.template());
         int nearby = level.getEntitiesOfClass(Guard.class, AABB.of(box).inflate(natural ? 1 : 4)).size();
         int itemEntities = level.getEntitiesOfClass(ItemEntity.class, AABB.of(box).inflate(1)).size();
         int structureBlocks = 0;
@@ -376,9 +377,9 @@ public final class LootDevCommands {
             if (level.getBlockState(pos).is(Blocks.STRUCTURE_BLOCK)) structureBlocks++;
         if (natural) {
             // natural villages: villagers' guards or other buildings' guards may walk in; only the minimum is certain
-            if (guards < 2) stats.problem(p, guards + " guards, needs 2");
+            if (guards < wanted) stats.problem(p, guards + " guards, needs " + wanted);
         } else {
-            if (guards != 2) stats.problem(p, guards + " guards, needs 2");
+            if (guards != wanted) stats.problem(p, guards + " guards, needs " + wanted);
             if (nearby != guards) stats.problem(p, (nearby - guards) + " stray guards next to the building");
         }
         if (itemEntities != 0) stats.problem(p, itemEntities + " item entities");

@@ -83,7 +83,7 @@ import tallestegg.guardvillagers.loot_tables.GuardLootTables;
  * <ul>
  *   <li>{@code /garrisondev grid}: (re)builds the test grid of all 15 garrison buildings at a fixed spot (see
  *       {@link #ORIGIN}). Two copies: the <b>worldgen</b> grid (x 0..) is placed exactly like world generation does
- *       (pool element with the style's processors, markers become 2 guards, jigsaws become their final state), the
+ *       (pool element with the style's processors, markers become guards, jigsaws become their final state), the
  *       <b>edit</b> grid (x {@value #EDIT_OFFSET}..) is the raw template with markers and jigsaw kept and a structure
  *       block in Save mode at its north-west corner, ready to save an edited building. Rows are the village styles
  *       (north to south plains, desert, savanna, taiga, snowy), columns barracks, guard tower, armoury. Signs name
@@ -143,10 +143,10 @@ public final class DevCommands {
         int ok = 0, problems = 0;
         for (int b = 0; b < STYLES.size(); b++) {
             String style = STYLES.get(b);
-            var processors = level.registryAccess().lookupOrThrow(Registries.PROCESSOR_LIST)
-                    .getOrThrow(ResourceKey.create(Registries.PROCESSOR_LIST, Identifier.parse(VillagePieces.processorsFor(style))));
             for (int t = 0; t < TYPES.size(); t++) {
                 String type = TYPES.get(t);
+                var processors = level.registryAccess().lookupOrThrow(Registries.PROCESSOR_LIST)
+                        .getOrThrow(ResourceKey.create(Registries.PROCESSOR_LIST, Identifier.parse(VillagePieces.processorsFor(style, type))));
                 String location = GarrisonMod.MOD_ID + ":village/" + style + "/" + type;
                 StructureTemplate template = templates.getOrEmpty(Identifier.parse(location));
                 Vec3i size = template.getSize();
@@ -181,7 +181,7 @@ public final class DevCommands {
                 int markers = 0;
                 for (BlockPos p : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ()))
                     if (level.getBlockState(p).is(Blocks.STRUCTURE_BLOCK)) markers++;
-                boolean good = guards.size() == 2 && markers == 0;
+                boolean good = guards.size() == GuardSpawns.markerCount(template) && markers == 0;
                 if (good) ok++; else problems++;
                 LOG.info(P + "grid {} {}: {} guards, {} structure blocks left {}", style, type, guards.size(), markers, good ? "OK" : "PROBLEM");
                 for (Guard g : guards) LOG.info(P + "  guard at {}: {}", g.blockPosition().toShortString(), gear(g));

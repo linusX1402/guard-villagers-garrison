@@ -202,7 +202,7 @@ public final class ReleaseGameTests {
 
         void start() {
             helper.startSequence()
-                    .thenWaitUntil(() -> check(ready(), "chunks tick"))
+                    .thenWaitUntil(() -> check(TickingArea.loaded(ready()), "chunks tick"))
                     .thenExecute(this::recruit)
                     .thenExecute(() -> {
                         check(order(hero, areaGuard, false, new GuardAction.Follow()), "the recruit follows without the rank");

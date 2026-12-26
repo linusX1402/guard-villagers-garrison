@@ -61,6 +61,9 @@ public final class GuardFoodGameTests {
     private static void hasFood(M3aArena a) {
         Guard guard = a.guard(a.ground(0, 0), GuardDuty.UNASSIGNED, false);
         guard.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.COOKED_BEEF));
+        // Only the food goal may move it: an idle stroll could end next to the farmer.
+        guard.goalSelector.removeAllGoals(goal -> !goal.getClass().getSimpleName().equals("GuardFoodGoal"));
+        a.check(guard.goalSelector.getAvailableGoals().size() == 1, "the guard has the food goal");
         Villager farmer = villager(a, a.ground(6, 0), VillagerProfession.FARMER);
         a.later(WAIT, () -> {
             a.check(guard.getOffhandItem().is(Items.COOKED_BEEF) && guard.getOffhandItem().getCount() == 1, "the food stays as it was");
