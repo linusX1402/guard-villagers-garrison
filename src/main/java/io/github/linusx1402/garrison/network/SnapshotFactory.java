@@ -288,6 +288,8 @@ public final class SnapshotFactory {
                 : owner.get().equals(player.getUUID()) ? GuardEntry.Relation.OWN : GuardEntry.Relation.OTHER;
         String name = guard.hasCustomName() ? cut(guard.getCustomName().getString()) : "";
         int orders = Authority.allowed(player, guard);
+        // Away from the desk the guard screen still offers Take out, to whoever the server rule allows.
+        if (!move.shown()) move = Moving.takeOutOffer(player, guard, data);
         return new GuardEntry(guard.getId(), name, duty.role(), duty.territoryId(),
                 owner.map(c -> nameOf(player.level().getServer(), data, c)).orElse(""),
                 guard.getHealth(), guard.getMaxHealth(), relation,

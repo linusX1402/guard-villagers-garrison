@@ -297,6 +297,9 @@ public final class ServerHandlers {
                 paid = outcome.paid();
                 yield outcome.result();
             }
+            case GuardAction.MoveOut a -> settlement.isPresent() && guard.level() instanceof ServerLevel level
+                    ? Moving.moveOut(player, guard, level, settlement.get())
+                    : GuardOrders.Result.refuse("move_not_member");
             case GuardAction.Unassign a -> GuardOrders.unassign(player, guard);
             case GuardAction.MoveHome a -> GuardOrders.moveHome(player, guard, a.pos());
             case GuardAction.Mount a -> GuardOrders.mount(player, guard);

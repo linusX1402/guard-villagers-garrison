@@ -72,6 +72,23 @@ public final class Moving {
     }
 
     /**
+     * The Take out card at the guard itself: OUT for a member of a settlement the viewer may take out (its own player,
+     * or a manager with {@code managersMayRemoveGuards}), the slot count being that of the guard's OWN player;
+     * {@link MoveOffer#NONE} otherwise.
+     */
+    public static MoveOffer takeOutOffer(ServerPlayer viewer, Guard guard, GarrisonData data) {
+        if (!GuardOrders.loaded(guard)) return MoveOffer.NONE;
+        GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
+        if (Authority.kindOf(data, duty) != GuardKind.SETTLEMENT_OWNED || Memberships.settlementOf(data, duty).isEmpty()
+                || !Authority.mayTakeOut(viewer, guard)) {
+            return MoveOffer.NONE;
+        }
+        int personal = Caps.personal(data, duty.owner().orElseThrow());
+        int cap = SettlementCaps.personalCap();
+        return new MoveOffer(MoveRules.Kind.OUT, MoveRules.moveOut(personal, cap), personal, cap);
+    }
+
+    /**
      * Moves the sender's own personal guard into the board's settlement. In one duty write it joins (member since now,
      * still owned, origin unchanged), loses role, home, territory, post, route and leader, and stops following; the usual
      * member adoption then sends it HOME to the settlement's centre. A refusal changes nothing.

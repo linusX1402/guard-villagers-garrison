@@ -17,6 +17,9 @@ import io.github.linusx1402.garrison.model.SettlementKind;
 import io.github.linusx1402.garrison.rules.CommandPolicy;
 import io.github.linusx1402.garrison.rules.CommandPolicy.Order;
 import io.github.linusx1402.garrison.rules.RecruitRules;
+import io.github.linusx1402.garrison.network.GuardAction;
+import io.github.linusx1402.garrison.network.GuardActionPayload;
+import io.github.linusx1402.garrison.network.ServerHandlers;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -43,6 +46,7 @@ public final class SettlementOrdersGameTests {
         M3aArena.register(event, "ownership_take_out_config", 100, -112_000, Z, SettlementOrdersGameTests::takeOutConfig);
         M3aArena.register(event, "ownership_move_in_and_recruit", 100, -114_000, Z, SettlementOrdersGameTests::moveInAndRecruit);
         M3aArena.register(event, "ownership_unowned_trust_gives_nothing", 100, -116_000, Z, SettlementOrdersGameTests::unownedTrust);
+        M3aArena.register(event, "ownership_take_out_at_guard", 100, -118_000, Z, SettlementOrdersGameTests::takeOutAtGuard);
     }
 
     private static Settlement owned(M3aArena a, ServerPlayer owner, ServerPlayer... whitelisted) {
@@ -151,6 +155,39 @@ public final class SettlementOrdersGameTests {
         a.check(Authority.allowed(trustedNoRank, moved) == 0, "trusted without rank: nothing");
         a.check(Authority.allowed(commander, moved) == NO_CAMP_RELEASE, "a commander manages an unowned settlement");
         a.check(Authority.allowed(mover, moved) == NO_CAMP, "the own player with the rank: everything but camp");
+        a.finish();
+    }
+
+    private static void send(ServerPlayer p, Guard g, GuardAction action) {
+        ServerHandlers.onGuardAction(p, new GuardActionPayload(g.getId(), Optional.empty(), action));
+    }
+
+    /** At the guard itself: a blacklisted own player without rank takes out and releases; a manager only with the config. */
+    private static void takeOutAtGuard(M3aArena a) {
+        config(a, false);
+        ServerPlayer owner = a.player(a.ground(1, 1), false);
+        ServerPlayer banned = a.player(a.ground(1, 2), false);
+        ServerPlayer mover = a.player(a.ground(1, 3), false);
+        Settlement s = owned(a, owner);
+        a.data().setAccess(s.id(), a.data().access(s.id()).withBlacklisted(banned.getUUID()));
+        Guard bannedOne = member(a, a.ground(3, 2), s, banned);
+        Guard bannedTwo = member(a, a.ground(3, 3), s, banned);
+        Guard moved = member(a, a.ground(3, 4), s, mover);
+        a.check(Moving.takeOutOffer(banned, bannedOne, a.data()).shown(), "the offer is made to the blacklisted own player");
+        a.check(!Moving.takeOutOffer(owner, moved, a.data()).shown(), "no offer to the owner with the config off");
+        send(banned, bannedOne, new GuardAction.MoveOut());
+        a.check(duty(bannedOne).membership().settlement().isEmpty() && duty(bannedOne).owner().equals(Optional.of(banned.getUUID())),
+                "blacklisted without rank takes out: personal guard of the same player: " + duty(bannedOne));
+        send(banned, bannedTwo, new GuardAction.Release());
+        a.check(duty(bannedTwo).membership().settlement().isEmpty() && !duty(bannedTwo).owner().equals(Optional.of(banned.getUUID())),
+                "and releases: " + duty(bannedTwo));
+        send(owner, moved, new GuardAction.MoveOut());
+        a.check(duty(moved).membership().settlement().isPresent(), "the owner cannot take out another player's guard with the config off");
+        config(a, true);
+        a.check(Moving.takeOutOffer(owner, moved, a.data()).shown(), "the offer shows with the config on");
+        send(owner, moved, new GuardAction.MoveOut());
+        a.check(duty(moved).membership().settlement().isEmpty() && duty(moved).owner().equals(Optional.of(mover.getUUID())),
+                "with the config on the guard goes back to its own player: " + duty(moved));
         a.finish();
     }
 }
