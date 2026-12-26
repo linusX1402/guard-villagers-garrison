@@ -630,4 +630,77 @@ class GarrisonDataTest {
         broken.addProperty("camps", 42);
         assertTrue(GarrisonData.CODEC.parse(JsonOps.INSTANCE, broken).getOrThrow().camps().isEmpty(), "a malformed field falls back to none");
     }
+
+    @Test
+    void settlementAccessRoundTripAndOwnedCount() {
+        GarrisonData data = new GarrisonData();
+        Settlement a = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(500, 64, 0), RADIUS);
+        UUID owner = UUID.randomUUID();
+        UUID friend = UUID.randomUUID();
+        assertEquals(SettlementAccess.NONE, data.access(a.id()));
+        data.setAccess(UUID.randomUUID(), SettlementAccess.NONE.withOwner(Optional.of(owner)));
+        assertEquals(0, data.ownedCount(owner), "unknown settlement is ignored");
+        data.setAccess(a.id(), SettlementAccess.NONE.withOwner(Optional.of(owner)).withWhitelisted(friend));
+        data.setAccess(b.id(), SettlementAccess.NONE.withOwner(Optional.of(owner)));
+        assertEquals(2, data.ownedCount(owner));
+        assertEquals(0, data.ownedCount(friend));
+
+        var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow();
+        GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(data.access(a.id()), back.access(a.id()));
+        assertEquals(2, back.ownedCount(owner));
+
+        data.setAccess(b.id(), SettlementAccess.NONE);
+        assertEquals(1, data.ownedCount(owner));
+    }
+
+    @Test
+    void oldSaveWithoutAccessKeyLoadsUnowned() {
+        GarrisonData data = new GarrisonData();
+        Settlement a = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        var old = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow().getAsJsonObject();
+        old.remove("settlement_access");
+        GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, old).getOrThrow();
+        assertEquals(1, back.settlements().size());
+        assertEquals(SettlementAccess.NONE, back.access(a.id()));
+    }
+
+    @Test
+    void badAccessEntryKeepsTheOthersAndUnknownSettlementsAreDropped() {
+        GarrisonData data = new GarrisonData();
+        Settlement a = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(500, 64, 0), RADIUS);
+        UUID owner = UUID.randomUUID();
+        data.setAccess(a.id(), SettlementAccess.NONE.withOwner(Optional.of(owner)));
+        data.setAccess(b.id(), SettlementAccess.NONE.withOwner(Optional.of(owner)));
+        var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow().getAsJsonObject();
+        var list = json.getAsJsonArray("settlement_access");
+        assertEquals(2, list.size());
+        var bad = new com.google.gson.JsonObject();
+        bad.addProperty("settlement", "not a uuid");
+        list.add(bad);
+        list.add(new com.google.gson.JsonPrimitive(7));
+        var ghost = list.get(0).getAsJsonObject().deepCopy();
+        ghost.addProperty("settlement", UUID.randomUUID().toString());
+        list.add(ghost);
+
+        GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(2, back.ownedCount(owner));
+        assertEquals(Optional.of(owner), back.access(a.id()).owner());
+        assertEquals(Optional.of(owner), back.access(b.id()).owner());
+    }
+
+    @Test
+    void dissolvingDropsTheAccessEntry() {
+        GarrisonData data = new GarrisonData();
+        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        UUID owner = UUID.randomUUID();
+        data.setAccess(a.id(), SettlementAccess.NONE.withOwner(Optional.of(owner)));
+        assertTrue(data.removeSettlement(a.id()));
+        assertEquals(0, data.ownedCount(owner));
+        assertEquals(SettlementAccess.NONE, data.access(a.id()));
+        var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow().getAsJsonObject();
+        assertTrue(!json.has("settlement_access") || json.getAsJsonArray("settlement_access").isEmpty());
+    }
 }

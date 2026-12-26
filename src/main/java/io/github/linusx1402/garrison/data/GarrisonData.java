@@ -1,6 +1,10 @@
 package io.github.linusx1402.garrison.data;
 
+import com.mojang.datafixers.util.Pair;
+import com.mojang.logging.LogUtils;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
@@ -16,6 +20,7 @@ import io.github.linusx1402.garrison.model.RosterEntry;
 import io.github.linusx1402.garrison.rules.PlaceHolding;
 import io.github.linusx1402.garrison.model.Names;
 import io.github.linusx1402.garrison.model.Settlement;
+import io.github.linusx1402.garrison.model.SettlementAccess;
 import io.github.linusx1402.garrison.model.SettlementKind;
 import io.github.linusx1402.garrison.model.SettlementName;
 import io.github.linusx1402.garrison.settlement.SettlementNames;
@@ -40,9 +45,12 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
+import org.slf4j.Logger;
 
 /** Settlements, territories and player standings. One per world: the server's storage is the overworld's. */
 public final class GarrisonData extends SavedData {
+    private static final Logger LOGGER = LogUtils.getLogger();
+
     private record StandingEntry(UUID player, PlayerStanding standing) {
         static final Codec<StandingEntry> CODEC = RecordCodecBuilder.create(i -> i.group(
                 UUIDUtil.CODEC.fieldOf("player").forGetter(StandingEntry::player),
@@ -62,6 +70,30 @@ public final class GarrisonData extends SavedData {
         static final Codec<NameEntry> CODEC = RecordCodecBuilder.create(i -> i.group(
                 UUIDUtil.CODEC.fieldOf("settlement").forGetter(NameEntry::settlement),
                 SettlementName.CODEC.fieldOf("name").forGetter(NameEntry::name)).apply(i, NameEntry::new));
+    }
+
+    /** Ownership and lists of one settlement. Read leniently: an entry that cannot be read is logged and skipped. */
+    private record AccessEntry(UUID settlement, SettlementAccess access) {
+        static final Codec<AccessEntry> CODEC = RecordCodecBuilder.create(i -> i.group(
+                UUIDUtil.CODEC.fieldOf("settlement").forGetter(AccessEntry::settlement),
+                SettlementAccess.CODEC.fieldOf("access").forGetter(AccessEntry::access)).apply(i, AccessEntry::new));
+
+        static final Codec<List<AccessEntry>> LENIENT_LIST = new Codec<>() {
+            @Override
+            public <T> DataResult<Pair<List<AccessEntry>, T>> decode(DynamicOps<T> ops, T input) {
+                return ops.getList(input).map(stream -> {
+                    List<AccessEntry> out = new ArrayList<>();
+                    stream.accept(t -> CODEC.parse(ops, t).resultOrPartial(
+                            err -> LOGGER.warn("Dropping an unreadable settlement_access entry: {}", err)).ifPresent(out::add));
+                    return Pair.of(List.copyOf(out), ops.empty());
+                });
+            }
+
+            @Override
+            public <T> DataResult<T> encode(List<AccessEntry> input, DynamicOps<T> ops, T prefix) {
+                return CODEC.listOf().encode(input, ops, prefix);
+            }
+        };
     }
 
     /** A board that joined a settlement it stands outside of (spec Phase 2.3). */
@@ -109,7 +141,12 @@ public final class GarrisonData extends SavedData {
             DissolveOutcome.LENIENT_LIST.lenientOptionalFieldOf("dissolve_outcomes", List.of()).forGetter(d -> List.copyOf(d.dissolveOutcomes.values())),
             Camp.LENIENT_MAP.lenientOptionalFieldOf("camps", Map.of()).forGetter(d -> new LinkedHashMap<>(d.camps)),
             GuardNumber.LENIENT_LIST.lenientOptionalFieldOf("guard_numbers", List.of()).forGetter(d -> d.roster.numbers()),
-            PendingUnassign.LENIENT_LIST.lenientOptionalFieldOf("pending_unassigns", List.of()).forGetter(d -> List.copyOf(d.pendingUnassigns.values())))
+            PendingUnassign.LENIENT_LIST.lenientOptionalFieldOf("pending_unassigns", List.of()).forGetter(d -> List.copyOf(d.pendingUnassigns.values())),
+            AccessEntry.LENIENT_LIST.lenientOptionalFieldOf("settlement_access", List.of()).forGetter(d -> {
+                List<AccessEntry> out = new ArrayList<>();
+                d.access.forEach((id, a) -> out.add(new AccessEntry(id, a)));
+                return out;
+            }))
             .apply(i, GarrisonData::new));
 
     public static final SavedDataType<GarrisonData> TYPE = new SavedDataType<>(
@@ -140,6 +177,8 @@ public final class GarrisonData extends SavedData {
     private final Map<UUID, DissolveOutcome> dissolveOutcomes = new LinkedHashMap<>();
     /** Unassigns of members that were not loaded, by guard; applied when they load, pruned after {@code tombstoneDays}. */
     private final Map<UUID, PendingUnassign> pendingUnassigns = new LinkedHashMap<>();
+    /** Owner and lists per settlement; a settlement without an entry is unowned. Never holds {@link SettlementAccess#NONE}. */
+    private final Map<UUID, SettlementAccess> access = new LinkedHashMap<>();
     /** One camp per player, by owner (spec Phase 4). */
     private final Map<UUID, Camp> camps = new LinkedHashMap<>();
     /**
@@ -156,7 +195,7 @@ public final class GarrisonData extends SavedData {
                          List<ActivityEntry> activityLog, List<Tombstone> tombstones, List<NameEntry> names,
                          List<BindingEntry> bindings, List<DissolvedEntry> dissolved, List<RosterEntry> roster,
                          List<DissolveOutcome> dissolveOutcomes, Map<UUID, Camp> camps, List<GuardNumber> guardNumbers,
-                         List<PendingUnassign> pendingUnassigns) {
+                         List<PendingUnassign> pendingUnassigns, List<AccessEntry> accessEntries) {
         pendingUnassigns.forEach(p -> this.pendingUnassigns.put(p.guard(), p));
         this.camps.putAll(camps);
         dissolveOutcomes.forEach(o -> this.dissolveOutcomes.put(o.guard(), o));
@@ -173,6 +212,13 @@ public final class GarrisonData extends SavedData {
         });
         names.forEach(e -> {
             if (this.settlements.containsKey(e.settlement()) && !e.name().generated().isEmpty()) this.names.put(e.settlement(), e.name());
+        });
+        accessEntries.forEach(e -> {
+            if (!this.settlements.containsKey(e.settlement())) {
+                LOGGER.warn("Dropping settlement_access of unknown settlement {}", e.settlement());
+            } else if (!e.access().equals(SettlementAccess.NONE)) {
+                this.access.put(e.settlement(), e.access());
+            }
         });
         bindings.forEach(e -> {
             if (this.settlements.containsKey(e.settlement())) this.bindings.put(e.board(), e.settlement());
@@ -274,6 +320,32 @@ public final class GarrisonData extends SavedData {
         setDirty();
     }
 
+    // ---- ownership ---------------------------------------------------------------------------------------------
+
+    /** Owner and lists of the settlement; {@link SettlementAccess#NONE} when unowned or unknown. */
+    public SettlementAccess access(UUID settlementId) {
+        return access.getOrDefault(settlementId, SettlementAccess.NONE);
+    }
+
+    /** Stores owner and lists. Ignored for an unknown settlement; {@link SettlementAccess#NONE} removes the entry. */
+    public void setAccess(UUID settlementId, SettlementAccess value) {
+        if (!settlements.containsKey(settlementId)) return;
+        if (value.equals(SettlementAccess.NONE)) {
+            if (access.remove(settlementId) != null) setDirty();
+            return;
+        }
+        if (!value.equals(access.put(settlementId, value))) setDirty();
+    }
+
+    /** How many settlements the player owns. */
+    public int ownedCount(UUID player) {
+        int n = 0;
+        for (SettlementAccess a : access.values()) {
+            if (a.owner().filter(player::equals).isPresent()) n++;
+        }
+        return n;
+    }
+
     // ---- board bindings ---------------------------------------------------------------------------------------
 
     /** The board at this position works as {@code settlement}'s board although it stands outside its radius. */
@@ -309,6 +381,7 @@ public final class GarrisonData extends SavedData {
         if (settlements.remove(id) == null) return false;
         index.remove(id);
         names.remove(id);
+        access.remove(id);
         bindings.values().removeIf(id::equals);
         activity.keySet().removeIf(k -> k.settlement().equals(id));
         for (Territory t : territoriesOf(id)) removeTerritory(t.id());
