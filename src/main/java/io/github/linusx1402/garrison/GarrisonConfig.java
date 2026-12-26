@@ -117,6 +117,8 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue REMOUNT_RADIUS;
     public static final ModConfigSpec.IntValue REMOUNT_TIMEOUT_TICKS;
     public static final ModConfigSpec.DoubleValue MOUNTED_SPEED_BONUS;
+    public static final ModConfigSpec.DoubleValue CAMEL_SPEED_BONUS;
+    public static final ModConfigSpec.DoubleValue CAMEL_CHARGE_SPEED;
     public static final ModConfigSpec.IntValue MOUNTED_FOLLOW_START_DISTANCE;
     public static final ModConfigSpec.IntValue MOUNTED_FOLLOW_STOP_DISTANCE;
     public static final ModConfigSpec.IntValue MOUNTED_CATCH_UP_DISTANCE;
@@ -344,6 +346,11 @@ public final class GarrisonConfig {
                 .defineInRange("remountTimeoutTicks", 200, 1, 24000);
         MOUNTED_SPEED_BONUS = key(b, "mountedSpeedBonus").comment("Extra horse speed on top of the base mod's compensator.")
                 .defineInRange("mountedSpeedBonus", 0.4, 0.0, 5.0);
+        CAMEL_SPEED_BONUS = key(b, "camelSpeedBonus").comment("Extra camel speed on top of the base mod's compensator. The default travels at about foot guard speed.")
+                .defineInRange("camelSpeedBonus", 1.2, 0.0, 5.0);
+        CAMEL_CHARGE_SPEED = key(b, "camelChargeSpeed").comment("Speed of a guard's camel in a spear charge and when catching up with the player, on the scale of guardTopSpeed.",
+                        "Ground speed grows with the square of it: 0.44 is about 1.6 times a foot guard at 0.35.")
+                .defineInRange("camelChargeSpeed", 0.44, 0.1, 1.0);
         MOUNTED_FOLLOW_START_DISTANCE = key(b, "mountedFollowStartDistance").comment("A mounted guard starts following at this distance (blocks).")
                 .defineInRange("mountedFollowStartDistance", 10, 1, 128);
         MOUNTED_FOLLOW_STOP_DISTANCE = key(b, "mountedFollowStopDistance").comment("A mounted guard stops following at this distance (blocks).")
