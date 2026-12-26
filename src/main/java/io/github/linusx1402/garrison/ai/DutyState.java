@@ -193,8 +193,16 @@ public final class DutyState {
     }
 
     boolean mayTarget(Guard guard, DutyZone zone, LivingEntity target) {
-        return LeashMath.mayTarget(zone.distance(target.blockPosition()), zone.chaseLimit(), weaponReach(guard),
-                returning, guard.distanceTo(target));
+        double toZone = zone.distance(target.blockPosition());
+        double toGuard = guard.distanceTo(target);
+        // A mounted spear guard on its way back takes up any enemy near its zone again: it needs room for a charge, so an
+        // enemy right behind its horse would otherwise follow it home unharmed.
+        if (returning && mountedSpear(guard) && LeashMath.mayTarget(toZone, zone.chaseLimit(), weaponReach(guard), false, toGuard)) return true;
+        return LeashMath.mayTarget(toZone, zone.chaseLimit(), weaponReach(guard), returning, toGuard);
+    }
+
+    private static boolean mountedSpear(Guard guard) {
+        return Mounts.ridesOwnMount(guard) && guard.getMainHandItem().has(DataComponents.KINETIC_WEAPON);
     }
 
     private static double weaponReach(Guard guard) {
@@ -557,7 +565,7 @@ public final class DutyState {
 
     private static double leash(Guard guard, DutyZone zone) {
         LivingEntity target = guard.getTarget();
-        boolean charging = target != null && Mounts.ridesOwnMount(guard) && guard.getMainHandItem().has(DataComponents.KINETIC_WEAPON);
+        boolean charging = target != null && mountedSpear(guard);
         return LeashMath.leash(zone.chaseLimit(), charging, charging ? zone.distance(target.blockPosition()) : 0, weaponReach(guard));
     }
 

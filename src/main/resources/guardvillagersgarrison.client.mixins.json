@@ -2,7 +2,7 @@
   "required": true,
   "package": "io.github.linusx1402.garrison.mixin.client",
   "compatibilityLevel": "JAVA_25",
-  "client": ["HudMixin", "EntityRendererMixin", "EntityPortraitWidgetMixin", "EntityRenderStateMixin", "KeyboardHandlerMixin"],
+  "client": ["HudMixin", "EntityRendererMixin", "EntityPortraitWidgetMixin", "EntityRenderStateMixin", "KeyboardHandlerMixin", "GuardSpearPoseMixin"],
   "injectors": {
     "defaultRequire": 1
   },

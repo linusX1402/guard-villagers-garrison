@@ -1,8 +1,11 @@
 package io.github.linusx1402.garrison.ai;
 
 import io.github.linusx1402.garrison.rules.MountedSpeedRules;
+import io.github.linusx1402.garrison.rules.SpearJab;
 import io.github.linusx1402.garrison.rules.SpearLane;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySelector;
@@ -13,6 +16,7 @@ import net.minecraft.world.entity.ai.util.LandRandomPos;
 import net.minecraft.world.item.component.KineticWeapon;
 import net.minecraft.world.item.component.PiercingWeapon;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 import tallestegg.guardvillagers.common.entities.Guard;
 
 /**
@@ -32,6 +36,15 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
     /** The one speed modifier of a mounted charge: approach, charge and ride away (1.0 = what a player gets riding the horse). */
     private static final double MOUNTED_SPEED = 1.0;
     private static final int MOUNT_DISTANCE = 2;
+    private static final int AWAY_CANDIDATES = 12;
+    private static final int RIDE_RANGE = 14;
+    /** Blocks a charge needs between the guard and its enemy. */
+    private static final double CHARGE_ROOM = 8.0;
+    /** Closer than this the enemy is inside the spear's minimum reach. */
+    private static final double TOO_CLOSE = 2.0;
+    /** Ticks a hit counts as this charge's hit: the guard rides on instead of jabbing. */
+    private static final int HIT_MEMORY = 20;
+    private static final int JAB_COOLDOWN = 20;
     private static final double MAX_FLEEING_TIME = Goal.reducedTickDelay(100);
     /** Head tilt (degrees) toward the target: a rider sits high above an enemy on foot. Too steep loses damage (the horse motion is projected on the look vector). */
     private static final float MOUNTED_MAX_TILT = 60.0F;
@@ -43,6 +56,7 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
     private final double approachMin;
     private final double inRangeSq;
     private MountedCharge mounted;
+    private int nextJab;
     private boolean laneBlocked;
     private int laneCheckedAt = -LANE_CHECK_INTERVAL;
     private LivingEntity laneTarget;
@@ -172,7 +186,7 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
 
     /**
      * The mounted charge, modelled on vanilla's SpearUseGoal but at one speed: approach, ride through (spear lowered), ride
-     * away, repeat. Not the base tick: it multiplies the speed by 1.4 for any mount and aims at the eyes.
+     * away, repeat. An enemy that gets to the horse before it is fast enough is jabbed first. Not the base tick: it multiplies the speed by 1.4 for any mount and aims at the eyes.
      */
     private void tickMounted(LivingEntity target) {
         if (mounted == null) return;
@@ -182,6 +196,8 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
         guard.lookAt(target, 30.0F, 30.0F);
         guard.setXRot(pitch);
         lookAtBody(guard, target);
+        if (mounted.fleeingTime < 0 && stalledAt(target)) jabAndLeave(target);
+        if (mounted.done) return;
         if (mounted.engageTime < 0) {
             double approach = approachDistance();
             if (targetDistSqr > approach * approach) {
@@ -195,8 +211,7 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
         if (mounted.engageTime > 0 && --mounted.engageTime == 0) {
             guard.stopUsingItem();
             double distance = Math.sqrt(targetDistSqr);
-            mounted.awayPos = LandRandomPos.getPosAway(guard, Math.max(0.0, 9 + MOUNT_DISTANCE - distance), Math.max(1.0, 11 + MOUNT_DISTANCE - distance), 7,
-                    target.position());
+            mounted.awayPos = awayPos(target, Math.max(0.0, 9 + MOUNT_DISTANCE - distance), Math.max(1.0, 11 + MOUNT_DISTANCE - distance));
             mounted.fleeingTime = 1;
         }
         if (mounted.fleeingTime > 0 && ++mounted.fleeingTime > MAX_FLEEING_TIME) {
@@ -216,9 +231,59 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
             guard.getNavigation().moveTo(target, MOUNTED_SPEED);
             if (targetDistSqr < inRangeSq || guard.getNavigation().isDone()) {
                 double distance = Math.sqrt(targetDistSqr);
-                mounted.awayPos = LandRandomPos.getPosAway(guard, 6 + MOUNT_DISTANCE - distance, 7 + MOUNT_DISTANCE - distance, 7, target.position());
+                mounted.awayPos = awayPos(target, 6 + MOUNT_DISTANCE - distance, 7 + MOUNT_DISTANCE - distance);
             }
         }
+    }
+
+    /**
+     * Where to ride for the next charge: a random place away from the target. A guard on duty looks at a few more places,
+     * also past the enemy, and takes the one closest to its zone: an enemy that runs after the horse would otherwise draw
+     * the fight further and further away, until the guard has to break it off.
+     */
+    private @Nullable Vec3 awayPos(LivingEntity target, double min, double max) {
+        Vec3 best = LandRandomPos.getPosAway(guard, min, max, 7, target.position());
+        DutyZone zone = DutyState.of(guard).activeZone(guard);
+        if (zone == null) return best;
+        double bestDistance = best == null ? Double.POSITIVE_INFINITY : zone.distance(BlockPos.containing(best));
+        for (int i = 0; i < AWAY_CANDIDATES && bestDistance > 0; i++) {
+            Vec3 pos = LandRandomPos.getPos(guard, RIDE_RANGE, 7);
+            if (pos == null || pos.distanceToSqr(target.position()) < CHARGE_ROOM * CHARGE_ROOM) continue;
+            double distance = zone.distance(BlockPos.containing(pos));
+            if (distance < bestDistance) {
+                best = pos;
+                bestDistance = distance;
+            }
+        }
+        return best;
+    }
+
+    /** The enemy is at the horse, and the horse too slow (or the spear not lowered yet) for the charge to do damage. */
+    private boolean stalledAt(LivingEntity target) {
+        Vec3 to = target.position().subtract(guard.position()).multiply(1, 0, 1);
+        if (!guard.isWithinMeleeAttackRange(target) && to.length() > TOO_CLOSE) return false;
+        if (guard.wasRecentlyStabbed(target, HIT_MEMORY)) return false;
+        KineticWeapon weapon = weapon();
+        if (weapon == null || weapon.damageConditions().isEmpty() || to.lengthSqr() < 1.0E-6) return true;
+        if (!guard.isUsingItem() || guard.getTicksUsingItem() < weapon.delayTicks()) return true;
+        KineticWeapon.Condition c = weapon.damageConditions().get();
+        Vec3 dir = to.normalize();
+        return !SpearJab.reachesThreshold(dir.dot(KineticWeapon.getMotion(guard)), dir.dot(KineticWeapon.getMotion(target)), c.minSpeed(), c.minRelativeSpeed());
+    }
+
+    /** Jabs like a guard on foot, if the enemy is not too close even for that, and rides away for a proper charge. */
+    private void jabAndLeave(LivingEntity target) {
+        guard.stopUsingItem();
+        if (guard.tickCount >= nextJab && guard.isWithinMeleeAttackRange(target) && guard.getSensing().hasLineOfSight(target)
+                && guard.level() instanceof ServerLevel level) {
+            nextJab = guard.tickCount + JAB_COOLDOWN;
+            guard.swingForAttack(InteractionHand.MAIN_HAND);
+            guard.doHurtTarget(level, target);
+        }
+        mounted.engageTime = 0;
+        mounted.fleeingTime = 1;
+        mounted.awayPos = awayPos(target, 9, 11);
+        if (mounted.awayPos == null) mounted.done = true;
     }
 
     /** State of one mounted charge. */

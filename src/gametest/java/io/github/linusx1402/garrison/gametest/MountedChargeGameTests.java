@@ -37,6 +37,8 @@ public final class MountedChargeGameTests {
         GameTestArena.register(event, "mounted_spear_hits_level", 900, a -> hit(a, false, false));
         GameTestArena.register(event, "mounted_spear_hits_lower", 900, a -> hit(a, true, false));
         GameTestArena.register(event, "mounted_spear_hits_baby", 900, a -> hit(a, false, true));
+        GameTestArena.register(event, "mounted_spear_jabs_then_charges", 500, MountedChargeGameTests::jabsThenCharges);
+        GameTestArena.register(event, "mounted_spear_keeps_chaser", 1400, MountedChargeGameTests::chased);
         GameTestArena.register(event, "mounted_spear_keeps_charging_home", 1100, a -> keepsCharging(a, a.home(a.centre)));
         GameTestArena.register(event, "mounted_spear_keeps_charging_stay", 1100, a -> keepsCharging(a, a.home(a.centre).withRole(GuardRole.STAY)));
         GameTestArena.register(event, "mounted_spear_keeps_charging_stray", 1100, a -> keepsCharging(a, GuardDuty.UNASSIGNED));
@@ -144,6 +146,66 @@ public final class MountedChargeGameTests {
                     guard.getEyeY() - guard.getY(), maxPitch[0]);
             a.check(minHealth[0] < 1000, "the charge damaged the zombie (lower " + lower + ", baby " + baby + "), health " + minHealth[0]
                     + ", max pitch " + maxPitch[0] + ", eye above the horse's feet " + (guard.getEyeY() - h[0].getY()));
+            a.succeed();
+        });
+    }
+
+    /** An enemy right at the horse, too close for a charge: the guard jabs it, rides away and comes back with a charge. */
+    private static void jabsThenCharges(GameTestArena a) {
+        platform(a, -26, 26, 0);
+        Horse[] h = new Horse[1];
+        Guard guard = rider(a, a.at(0, 0), 0.225, h);
+        guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SPEAR));
+        guard.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        Mob husk = a.spawn(EntityTypes.HUSK, a.at(0, 2), z -> {
+            z.setNoAi(true);
+            z.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+            z.setHealth(1000);
+        });
+        int[] at = {0, -1, -1, -1}; // tick, first hit, away again, hit after that
+        float[] health = {1000};
+        a.helper.startSequence().thenExecuteFor(300, () -> {
+            int t = at[0]++;
+            boolean hit = husk.getHealth() < health[0];
+            health[0] = husk.getHealth();
+            if (at[1] < 0 && hit) at[1] = t;
+            if (at[1] >= 0 && at[2] < 0 && guard.distanceTo(husk) >= 7) at[2] = t;
+            if (at[2] >= 0 && at[3] < 0 && hit) at[3] = t;
+        }).thenExecute(() -> {
+            String result = "jab at tick " + at[1] + ", away at " + at[2] + ", next hit at " + at[3];
+            LOGGER.info("JAB {}", result);
+            a.check(at[1] >= 0 && at[1] < 60 && at[2] >= 0 && at[3] >= 0, result);
+            a.succeed();
+        });
+    }
+
+    /** A husk that runs after a guard told to stay must not draw it away from its spot and end the fight. */
+    private static void chased(GameTestArena a) {
+        platform(a, -26, 26, 0);
+        Horse[] h = new Horse[1];
+        Guard guard = rider(a, a.at(0, 0), 0.225, h);
+        guard.setData(ModAttachments.GUARD_DUTY, a.home(a.centre).withRole(GuardRole.STAY));
+        guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SPEAR));
+        guard.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        Mob husk = a.spawn(EntityTypes.HUSK, a.at(0, 7), z -> {
+            z.setBaby(false);
+            z.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+            z.setHealth(1000);
+            // Its hits do nothing: being hit would hand the guard its target back.
+            z.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(0);
+        });
+        int[] ticks = {0, 0, 0}; // without a target, longest such stretch, current stretch
+        double[] far = {0};
+        a.helper.startSequence().thenExecuteFor(1200, () -> {
+            if (husk.getTarget() == null) husk.setTarget(guard);
+            far[0] = Math.max(far[0], Math.hypot(guard.getX() - a.centre.getX(), guard.getZ() - a.centre.getZ()));
+            ticks[2] = guard.getTarget() == null ? ticks[2] + 1 : 0;
+            if (ticks[2] > 0) ticks[0]++;
+            ticks[1] = Math.max(ticks[1], ticks[2]);
+        }).thenExecute(() -> {
+            String result = "health " + husk.getHealth() + " of 1000, without a target " + ticks[0] + " of 1200 ticks, longest " + ticks[1] + ", furthest " + far[0];
+            LOGGER.info("CHASED {}", result);
+            a.check(ticks[1] < 60 && ticks[0] < 120 && husk.getHealth() < 1000, result);
             a.succeed();
         });
     }

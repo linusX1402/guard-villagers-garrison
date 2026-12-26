@@ -284,7 +284,9 @@ public final class DutyGoal extends Goal {
         if (step == null) step = left > DIRECT_DISTANCE ? towards(here, goal, LEG_LENGTH / left) : goal;
         PathNavigation navigation = guard.getNavigation();
         searches++;
-        Path path = navigation.createPath(step, current.kind() == Kind.SPOT ? 0 : 1);
+        // A horse stops up to a block before the end of its path, so its path must lead to the patrol point itself.
+        boolean exact = current.kind() == Kind.SPOT || current.kind() == Kind.PATROL && Mounts.ridesOwnMount(guard);
+        Path path = navigation.createPath(step, exact ? 0 : 1);
         boolean slow = current.kind() == Kind.STROLL || current.kind() == Kind.PATROL;
         return path != null && navigation.moveTo(path, slow ? STROLL_SPEED : TRAVEL_SPEED);
     }
