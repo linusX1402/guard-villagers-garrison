@@ -128,6 +128,12 @@ public final class GarrisonQuota {
      */
     public static final int STREET_ROOM_DOWN = 16, STREET_ROOM_UP = 12;
 
+    /**
+     * Extra depth reserved under a garrison street, if it is free, for a cellar below its building. A building's children
+     * only get the space its street reserved, so a cellar deeper than this never spawns.
+     */
+    public static final int CELLAR_ROOM = 8;
+
     private static final AtomicInteger streetsRefused = new AtomicInteger();
 
     /**

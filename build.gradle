@@ -64,6 +64,8 @@ neoForge {
         }
         gameTestServer {
             type = 'gameTestServer'
+            // Own directory: mods and logs of the dev client in run/ must not affect the tests.
+            gameDirectory = layout.projectDirectory.dir('runs/gameTestServer')
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
         configureEach {
