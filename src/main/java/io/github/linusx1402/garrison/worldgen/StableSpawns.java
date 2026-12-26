@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.worldgen;
 import com.mojang.logging.LogUtils;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.rules.MountKind;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
@@ -46,7 +47,7 @@ public final class StableSpawns {
             RandomSource random = RandomSource.create(position.asLong() ^ level.getSeed());
             if (horse) spawnHorse(level, position, pos, yaw);
             else if (!GarrisonConfig.STABLE_GUARD_MOUNTED.get()) GuardSpawns.spawn(level, position, random, true);
-            else GuardSpawns.spawnMountedGuard(level, pos, yaw, GuardSpawns.MountType.HORSE, random);
+            else GuardSpawns.spawnMountedGuard(level, pos, yaw, MountKind.HORSE, random);
         } catch (RuntimeException e) {
             // never break world generation over a stable
             LOGGER.error("Could not spawn the stable mob of {} at {}", template, position, e);

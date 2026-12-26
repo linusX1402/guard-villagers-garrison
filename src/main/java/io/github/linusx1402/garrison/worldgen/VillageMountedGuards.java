@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.worldgen;
 
 import com.mojang.logging.LogUtils;
 import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.rules.MountKind;
 import io.github.linusx1402.garrison.rules.MountedSpawnSpot;
 import io.github.linusx1402.garrison.rules.Rideable;
 import io.github.linusx1402.garrison.worldgen.HorsePens.PieceRef;
@@ -60,7 +61,7 @@ public final class VillageMountedGuards {
         RandomSource random = RandomSource.create(spot.asLong() ^ level.getSeed());
         // the spot is the lowest corner of a 2 x 2 footprint, the horse stands in its middle
         Vec3 pos = new Vec3(spot.getX() + 1, spot.getY(), spot.getZ() + 1);
-        GuardSpawns.spawnMountedGuard(level, pos, random.nextFloat() * 360f, GuardSpawns.MountType.HORSE, random);
+        GuardSpawns.spawnMountedGuard(level, pos, random.nextFloat() * 360f, MountKind.HORSE, random);
     }
 
     /** {@code grid} with the footprints of guards spawned in this call blocked, so two near pens do not share a spot. */

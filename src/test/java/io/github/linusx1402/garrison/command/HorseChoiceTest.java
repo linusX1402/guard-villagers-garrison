@@ -2,8 +2,12 @@ package io.github.linusx1402.garrison.command;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.google.gson.JsonParser;
 import io.github.linusx1402.garrison.command.HorseChoice.Candidate;
 import io.github.linusx1402.garrison.command.HorseChoice.Exclusion;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -48,6 +52,17 @@ class HorseChoiceTest {
 
     @Test void horseOnTheEdgeCounts() {
         assertEquals(A, HorseChoice.choose(List.of(horse(A, R, false, null)), R).horse().orElseThrow());
+    }
+
+    @Test void everyExclusionHasItsOwnText() throws Exception {
+        try (var in = getClass().getResourceAsStream("/assets/guardvillagersgarrison/lang/en_us.json")) {
+            var lang = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
+            var keys = new HashSet<String>();
+            for (Exclusion e : Exclusion.values()) {
+                assertTrue(keys.add(e.refusal()), e.name());
+                assertTrue(lang.has("message.guardvillagersgarrison.order." + e.refusal()), e.name());
+            }
+        }
     }
 
     @Test void farUsableHorseDoesNotHideNearUnusableOne() {

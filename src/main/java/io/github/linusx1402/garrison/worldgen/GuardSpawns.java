@@ -10,6 +10,7 @@ import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.Membership;
 import io.github.linusx1402.garrison.mixin.basemod.GuardAccessor;
+import io.github.linusx1402.garrison.rules.MountKind;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -197,22 +198,22 @@ public final class GuardSpawns {
         return guard;
     }
 
-    /** What a mounted guard rides. */
-    public enum MountType { HORSE }
-
     /**
      * Creates and adds one mounted village guard: a tamed, saddled, armoured horse without an owner, and a guard with a
      * spear on it. The only place where a mounted guard is built.
      *
      * @param pos bottom centre of the horse
+     * @param mount only {@link MountKind#HORSE} is built here; other kinds give empty
      * @param yaw the way horse and guard face
      * @return the guard, or empty (and nothing added) if it could not be built
      */
-    public static Optional<Guard> spawnMountedGuard(WorldGenLevel level, Vec3 pos, float yaw, MountType mount, RandomSource random) {
+    public static Optional<Guard> spawnMountedGuard(WorldGenLevel level, Vec3 pos, float yaw, MountKind mount, RandomSource random) {
+        if (mount != MountKind.HORSE) {
+            LOGGER.warn("Cannot spawn a mounted guard on a {} at {}", mount, pos);
+            return Optional.empty();
+        }
         ServerLevel server = level.getLevel();
-        Horse horse = switch (mount) {
-            case HORSE -> EntityTypes.HORSE.create(server, EntitySpawnReason.STRUCTURE);
-        };
+        Horse horse = EntityTypes.HORSE.create(server, EntitySpawnReason.STRUCTURE);
         Guard guard = horse == null ? null : createGuard(level, pos, yaw);
         if (guard == null) {
             LOGGER.warn("Could not create a mounted guard at {}", pos);

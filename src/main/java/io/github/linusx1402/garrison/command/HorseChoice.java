@@ -4,13 +4,13 @@ import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.ai.Mounts;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.MountLink;
+import io.github.linusx1402.garrison.rules.MountKind;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
@@ -18,13 +18,13 @@ import org.jetbrains.annotations.Nullable;
 import tallestegg.guardvillagers.common.entities.Guard;
 
 /**
- * Which horse a guard goes to for the Mount order. {@link #choose} is the pure decision over {@link Candidate}s; the
+ * Which mount (any {@link MountKind}; the names here say horse) a guard goes to for the Mount order. {@link #choose} is the pure decision over {@link Candidate}s; the
  * rest reads the loaded world (never loads a chunk). Spec section 4.
  */
 public final class HorseChoice {
     private HorseChoice() {}
 
-    /** Why a horse cannot be mounted; {@code null} in a {@link Candidate} means it can. */
+    /** Why a mount cannot be mounted ({@code NOT_HORSE}: no {@link MountKind}); {@code null} in a {@link Candidate} means it can. */
     public enum Exclusion { NOT_HORSE, DEAD, BABY, NOT_TAME, NOT_SADDLED, RIDDEN, LEASHED, NOT_USABLE, TAKEN;
 
         /** The refusal key of {@code message.guardvillagersgarrison.order.<key>} for a horse the player picked. */
@@ -101,7 +101,7 @@ public final class HorseChoice {
      * only. {@code guard} is null when the client does not have it loaded.
      */
     public static @Nullable Exclusion visibleExclusion(@Nullable Guard guard, AbstractHorse horse, @Nullable Player player) {
-        if (horse.getType() != EntityTypes.HORSE) return Exclusion.NOT_HORSE;
+        if (MountKind.of(horse.getType()).isEmpty()) return Exclusion.NOT_HORSE;
         if (!horse.isAlive()) return Exclusion.DEAD;
         if (horse.isBaby()) return Exclusion.BABY;
         if (!horse.isTamed()) return Exclusion.NOT_TAME;
