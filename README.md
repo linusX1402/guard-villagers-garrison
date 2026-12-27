@@ -211,6 +211,15 @@ Craft the scroll shapeless from 2 paper, 1 string and 1 ink sac. Choose a territ
 A territory can have several separate areas. Its guards are area guards, post guards or patrols. They chase enemies a
 limited distance and then return.
 
+## Helping in a fight
+
+When a guard of a settlement goes for a hostile mob, or a hostile mob hurts a villager there, the nearest free guards of the same settlement come to help. The defaults below are configurable (section `help` of the synced config).
+
+- **Who comes:** home and area guards within 48 blocks (`range`), even past their usual chase limit. Post and patrol guards keep their duty, and guards that follow someone, were told to stay or already fight do not come.
+- **How many:** two for a single enemy and one more for each further enemy, up to 6 per fight (`maxHelpers`). Guard Villagers also sends nearby guards on its own, so more can show up.
+- **Afterwards** they go back to their home or area. A call ends after 30 seconds (`durationTicks`, 600), or when the enemy dies or gets away.
+- Attacks by players do not call for help. `enabled` turns the feature off.
+
 ## Sending guards
 
 Hold the scroll in your main hand and right-click a guard to select it. The same works from the Select with scroll card on the guard screens.
