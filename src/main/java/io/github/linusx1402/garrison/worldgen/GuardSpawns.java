@@ -205,6 +205,23 @@ public final class GuardSpawns {
         return guard;
     }
 
+    /**
+     * A replacement for a lost building guard, on the live server thread: the gear of its building ({@code armoury} included, the
+     * building tag too), a name in the village style and membership of {@code settlement}. Its home and role come from the normal
+     * duty rules on its first ticks, as for a worldgen guard. Returns null if it could not be created.
+     */
+    public static Guard replacement(ServerLevel level, BlockPos pos, RandomSource random, boolean armoury,
+            io.github.linusx1402.garrison.model.Settlement settlement) {
+        Guard guard = createGuard(level, Vec3.atBottomCenterOf(pos), random.nextFloat() * 360f);
+        if (guard == null) return null;
+        applyBuildingGear(guard, level, random.nextLong(), armoury);
+        GuardDuties.initial(guard, io.github.linusx1402.garrison.settlement.Memberships.joined(GuardDuty.UNASSIGNED, settlement.id(),
+                io.github.linusx1402.garrison.ai.Rosters.now(level.getServer())));
+        io.github.linusx1402.garrison.naming.GuardNaming.nameIfUnnamed(guard);
+        level.addFreshEntityWithPassengers(guard);
+        return guard;
+    }
+
     /** What a mounted guard rides. */
     public enum MountType { HORSE }
 
