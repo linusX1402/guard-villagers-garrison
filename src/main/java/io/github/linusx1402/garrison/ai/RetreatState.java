@@ -60,6 +60,10 @@ public final class RetreatState {
     private boolean arrived;
     private boolean wantsPath;
     private List<Refuge> known = List.of();
+    private boolean wasMounted;
+    private @Nullable BlockPos escortSpot;
+    private @Nullable BlockPos escortAnchor;
+    private long lastEscortPlan = -1000;
 
     private record Refuge(int group, @Nullable UUID entity, BlockPos pos, BlockPos pathedTo) {
         Refuge at(BlockPos now) {
@@ -119,14 +123,10 @@ public final class RetreatState {
         return s.active && !(s.phase == Phase.CORNERED && target.getUUID().equals(s.corneredTarget));
     }
 
-    /**
-     * The one place that keeps a guard off the retreat for now: a player's screen, a fixed post, following a player, riding.
-     * The next step (followers, mounts) takes the last two out of this list.
-     */
+    /** What keeps a guard off the retreat: a player's screen, a vehicle that is not its own mount, a fixed post. Followers and riders retreat. */
     private static boolean excluded(Guard guard) {
         if (guard.interacting) return true;
-        if (guard.isFollowing() || DutyState.isHoldingForLeader(guard)) return true; // next step: fall back behind the leader
-        if (guard.isPassenger()) return true; // next step: mounted guards flee at full horse speed
+        if (guard.isPassenger() && !Mounts.ridesOwnMount(guard)) return true;
         DutyZone zone = DutyState.of(guard).activeZone(guard);
         return zone != null && (zone.role() == GuardRole.POST || zone.role() == GuardRole.CAMP_POST);
     }
@@ -150,7 +150,7 @@ public final class RetreatState {
             if (health > lastHealth) lastRise = now;
             lastHealth = health;
         }
-        if (!guard.isAlive() || guard.interacting || guard.isPassenger() || !GarrisonConfig.RETREAT_ENABLED.get()) {
+        if (!guard.isAlive() || guard.interacting || guard.isPassenger() && !Mounts.ridesOwnMount(guard) && !(guard.getVehicle() instanceof net.minecraft.world.entity.animal.equine.AbstractHorse h && h.isDeadOrDying()) || !GarrisonConfig.RETREAT_ENABLED.get()) {
             finish(guard, 0);
             return;
         }
@@ -176,6 +176,9 @@ public final class RetreatState {
         refuge = null;
         arrived = false;
         wantsPath = true;
+        escortSpot = null;
+        escortAnchor = null;
+        wasMounted = Mounts.ridesOwnMount(guard);
         known = List.of();
         lastRefugeScan = -1000;
         lastScan = -1000;
@@ -198,6 +201,8 @@ public final class RetreatState {
 
     private void finish(Guard guard, int giveUpTicks) {
         boolean wasCornered = phase == Phase.CORNERED;
+        escortSpot = null;
+        escortAnchor = null;
         active = false;
         phase = Phase.FLEE;
         refuge = null;
@@ -300,6 +305,15 @@ public final class RetreatState {
     void steer(Guard guard, ServerLevel level) {
         if (!movesOnFoot()) return;
         long now = level.getGameTime();
+        boolean mounted = Mounts.ridesOwnMount(guard);
+        if (mounted != wasMounted) { // the horse died or the guard was unseated: the old path belongs to the other navigation
+            wasMounted = mounted;
+            wantsPath = true;
+        }
+        if (guard.isFollowing() || DutyState.isHoldingForLeader(guard)) {
+            steerFollower(guard, level, now);
+            return;
+        }
         var nav = guard.getNavigation();
         Refuge r = refuge;
         if (r != null) {
@@ -329,6 +343,74 @@ public final class RetreatState {
         if (r == null || idle || wantsPath) {
             if (!turn.take(now, guard.getId(), DutyGoal.budget(level.dimension()), GarrisonConfig.MAX_PATH_SEARCHES_PER_TICK.get())) return;
             plan(guard, level, now);
+        }
+    }
+
+    /** The spot a follower holds behind its leader (seen from the threat), or null when it backs away instead; read by tests. */
+    public @Nullable BlockPos escortSpot() {
+        return escortSpot;
+    }
+
+    /**
+     * A guard that follows a player never runs to a village: it falls back to a spot behind that player, seen from the threat,
+     * and keeps it as the player moves. Without a player it can reach (other dimension, dead, offline, farther than maxDistance,
+     * or no way to the spot) it backs away from the threat.
+     */
+    private void steerFollower(Guard guard, ServerLevel level, long now) {
+        refuge = null;
+        arrived = false;
+        var nav = guard.getNavigation();
+        LivingEntity threat = threat(level);
+        LivingEntity leader = guard.getOwner();
+        double max = GarrisonConfig.RETREAT_MAX_DISTANCE.get();
+        boolean reachable = leader != null && leader.isAlive() && leader.level() == guard.level() && guard.distanceTo(leader) <= max;
+        if (!reachable) {
+            if (escortSpot != null) {
+                escortSpot = null;
+                wantsPath = true;
+            }
+            if (!wantsPath && !nav.isDone()) return;
+            if (threat == null) {
+                wantsPath = false;
+                return;
+            }
+            if (!turn.take(now, guard.getId(), DutyGoal.budget(level.dimension()), GarrisonConfig.MAX_PATH_SEARCHES_PER_TICK.get())) return;
+            Path away = RetreatMove.pathAway(guard, threat);
+            if (away != null && RetreatMove.move(guard, away, RetreatMove.speed(phase))) {
+                wantsPath = false;
+                failures = 0;
+            } else {
+                failures++;
+            }
+            return;
+        }
+        BlockPos spot = escortSpot;
+        boolean leaderMoved = spot != null && escortAnchor != null && leader.blockPosition().distSqr(escortAnchor) > 9;
+        if (spot != null && !leaderMoved && !wantsPath) {
+            if (guard.blockPosition().distSqr(spot) <= 4) nav.stop(); // at the spot (2 blocks)
+            else if (nav.isDone() && now - lastEscortPlan >= 20) wantsPath = true; // the path ended short
+            if (!wantsPath) return;
+        }
+        if (!turn.take(now, guard.getId(), DutyGoal.budget(level.dimension()), GarrisonConfig.MAX_PATH_SEARCHES_PER_TICK.get())) return;
+        lastEscortPlan = now;
+        BlockPos wanted = RetreatMove.behindSpot(guard, leader, threat);
+        Path path = wanted == null ? null : RetreatMove.pathTo(guard, wanted);
+        if (path != null && RetreatMove.move(guard, path, RetreatMove.speed(phase))) {
+            escortSpot = wanted;
+            escortAnchor = leader.blockPosition();
+            wantsPath = false;
+            failures = 0;
+        } else if (threat != null) {
+            escortSpot = null; // no way to the leader: back away instead
+            Path away = RetreatMove.pathAway(guard, threat);
+            if (away != null && RetreatMove.move(guard, away, RetreatMove.speed(phase))) {
+                wantsPath = false;
+                failures = 0;
+            } else {
+                failures++;
+            }
+        } else {
+            wantsPath = false;
         }
     }
 

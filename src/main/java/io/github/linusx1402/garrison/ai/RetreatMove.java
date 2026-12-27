@@ -46,6 +46,7 @@ final class RetreatMove {
             if (spot.distanceToSqr(guard.position()) < 16) continue; // a spot at its own feet is no way out
             BlockPos pos = BlockPos.containing(spot);
             var level = guard.level();
+            if (Mounts.ridesOwnMount(guard) && !MountedStroll.rideableAt(level, pos)) continue; // the horse must fit with its rider
             if (!level.getFluidState(pos).isEmpty() || !level.getFluidState(pos.below()).isEmpty()
                     || PortalAvoid.isPortal(level.getBlockState(pos)) || PortalAvoid.isPortal(level.getBlockState(pos.below()))) continue;
             spots.add(pos);
@@ -56,6 +57,54 @@ final class RetreatMove {
             if (path != null && path.canReach()) return path;
         }
         return null;
+    }
+
+    /**
+     * The spot a following guard holds: 3 to 5 blocks behind its leader, seen from the threat (or from the guard when there is
+     * none), on ground it can stand on. The nearest of a few distances and sideways steps wins; null when none is fit.
+     */
+    static @Nullable BlockPos behindSpot(Guard guard, LivingEntity leader, @Nullable LivingEntity threat) {
+        Vec3 from = threat != null ? threat.position() : guard.position();
+        double dx = leader.getX() - from.x;
+        double dz = leader.getZ() - from.z;
+        double len = Math.sqrt(dx * dx + dz * dz);
+        if (len < 1.0E-3) {
+            dx = 1;
+            dz = 0;
+            len = 1;
+        }
+        dx /= len;
+        dz /= len;
+        var level = guard.level();
+        boolean mounted = Mounts.ridesOwnMount(guard);
+        BlockPos best = null;
+        double bestScore = Double.MAX_VALUE;
+        for (double distance : new double[] {4, 3, 5}) {
+            for (double side : new double[] {0, 2, -2}) {
+                double x = leader.getX() + dx * distance - dz * side;
+                double z = leader.getZ() + dz * distance + dx * side;
+                for (int dy : new int[] {0, -1, 1, -2, 2}) {
+                    BlockPos pos = BlockPos.containing(x, leader.getY() + dy, z);
+                    if (!standable(guard, pos) || mounted && !MountedStroll.rideableAt(level, pos)) continue;
+                    double score = Math.abs(distance - 4) + Math.abs(side) + Math.abs(dy) * 0.5;
+                    if (score < bestScore) {
+                        bestScore = score;
+                        best = pos;
+                    }
+                    break;
+                }
+            }
+        }
+        return best;
+    }
+
+    private static boolean standable(Guard guard, BlockPos pos) {
+        var level = guard.level();
+        return level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), net.minecraft.core.Direction.UP)
+                && level.getBlockState(pos).getCollisionShape(level, pos).isEmpty()
+                && level.getBlockState(pos.above()).getCollisionShape(level, pos.above()).isEmpty()
+                && level.getFluidState(pos).isEmpty() && !PortalAvoid.isPortal(level.getBlockState(pos))
+                && !PortalAvoid.isPortal(level.getBlockState(pos.below()));
     }
 
     static boolean move(Guard guard, Path path, double speed) {
