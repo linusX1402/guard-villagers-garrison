@@ -33,6 +33,8 @@ public final class DutyEvents {
         Mounts.ensureModifiers(guard);
         if (guard.goalSelector.getAvailableGoals().stream().anyMatch(g -> g.getGoal() instanceof DutyGoal)) return;
         guard.goalSelector.addGoal(0, new LeashGoal(guard));
+        // Above duty, repair, food and combat: a hurt guard in a fight runs instead; only runs while a retreat is active.
+        guard.goalSelector.addGoal(1, new RetreatGoal(guard));
         // Above duty (3), repair (2) and drift (4); it only runs without a target, so combat is never held back.
         guard.goalSelector.addGoal(1, new ViewerHoldGoal(guard));
         guard.goalSelector.addGoal(3, new DutyGoal(guard));
@@ -80,6 +82,7 @@ public final class DutyEvents {
             // after joining this puts the weapon back. Idempotent with the goal's own stop().
             if (!guard.isUsingItem() && MainHandMeal.isEating(guard)) MainHandMeal.end(guard);
             DutyState.of(guard).tick(guard, level);
+            DutyState.of(guard).retreat().tick(guard, level);
         }
     }
 
@@ -87,6 +90,10 @@ public final class DutyEvents {
     static void onChangeTarget(LivingChangeTargetEvent event) {
         LivingEntity target = event.getNewAboutToBeSetTarget();
         if (target == null || !(event.getEntity() instanceof Guard guard)) return;
+        if (RetreatState.vetoes(guard, target)) {
+            event.setCanceled(true);
+            return;
+        }
         DutyState state = DutyState.of(guard);
         DutyZone zone = state.activeZone(guard);
         if (zone != null && !state.mayTarget(guard, zone, target)) event.setCanceled(true);

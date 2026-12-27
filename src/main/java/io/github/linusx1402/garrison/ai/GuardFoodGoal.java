@@ -79,6 +79,7 @@ final class GuardFoodGoal extends Goal {
 
     @Override
     public boolean canUse() {
+        if (RetreatState.isRetreating(guard)) return false;
         if (!(guard.level() instanceof ServerLevel level) || !guard.isAlive()) return false;
         if ((guard.tickCount + guard.getId()) % CHECK_TICKS != 0) return false;
         long now = level.getGameTime();

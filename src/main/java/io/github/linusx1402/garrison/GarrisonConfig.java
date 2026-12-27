@@ -55,6 +55,11 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue HELP_COOLDOWN_TICKS;
     public static final ModConfigSpec.IntValue HELP_DURATION_TICKS;
     public static final ModConfigSpec.IntValue HELP_ARRIVE_DISTANCE;
+    public static final ModConfigSpec.BooleanValue RETREAT_ENABLED;
+    public static final ModConfigSpec.IntValue RETREAT_BELOW_PERCENT;
+    public static final ModConfigSpec.IntValue RETREAT_RETURN_PERCENT;
+    public static final ModConfigSpec.IntValue RETREAT_MAX_DISTANCE;
+    public static final ModConfigSpec.IntValue RETREAT_GIVE_UP_SECONDS;
 
     // Distances
     public static final ModConfigSpec.IntValue HOME_RADIUS;
@@ -224,6 +229,19 @@ public final class GarrisonConfig {
                 .defineInRange("durationTicks", 600, 100, 6000);
         HELP_ARRIVE_DISTANCE = key(b, "arriveDistance").comment("Blocks from the threat at which a helper counts as arrived and fights on its own.")
                 .defineInRange("arriveDistance", 16, 4, 32);
+        b.pop();
+
+        enter(b, "retreat", "Badly hurt guards falling back from a fight and coming back once healed");
+        RETREAT_ENABLED = key(b, "enabled").comment("Guards below the health limit run to a cleric, the bell or a healthy guard instead of fighting on.")
+                .define("enabled", true);
+        RETREAT_BELOW_PERCENT = key(b, "belowPercent").comment("A guard in a fight retreats once its health is below this percentage.")
+                .defineInRange("belowPercent", 30, 1, 90);
+        RETREAT_RETURN_PERCENT = key(b, "returnPercent").comment("A retreating guard goes back to its duty at this health percentage (at least one above belowPercent).")
+                .defineInRange("returnPercent", 70, 10, 100);
+        RETREAT_MAX_DISTANCE = key(b, "maxDistance").comment("Farthest blocks a guard runs to a cleric, the bell or a healthy guard.")
+                .defineInRange("maxDistance", 48, 8, 128);
+        RETREAT_GIVE_UP_SECONDS = key(b, "giveUpSeconds").comment("Seconds a guard may stay in danger while retreating before it gives up and fights; it does not retreat again for as long.")
+                .defineInRange("giveUpSeconds", 30, 5, 600);
         b.pop();
 
         enter(b, "distances", "Distances in blocks");
