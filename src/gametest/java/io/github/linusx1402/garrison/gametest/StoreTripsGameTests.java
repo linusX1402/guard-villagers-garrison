@@ -37,6 +37,8 @@ public final class StoreTripsGameTests {
         M3aArena.register(event, "store_trips_fletcher_ignores_melee", 400, X - 3 * STEP, Z, StoreTripsGameTests::fletcherMelee);
         M3aArena.register(event, "store_trips_arrows_cooldown_separate_from_food", 400, X - 4 * STEP, Z, StoreTripsGameTests::separateCooldowns);
         M3aArena.register(event, "store_trips_fletcher_config_zero_no_trip", 400, X - 5 * STEP, Z, StoreTripsGameTests::configZero);
+        M3aArena.register(event, "store_trips_skips_failed_supplier", 1500, X - 6 * STEP, Z, StoreTripsGameTests::skipsFailedSupplier);
+        M3aArena.register(event, "store_trips_arrow_amount_reached", 400, X - 7 * STEP, Z, StoreTripsGameTests::arrowAmountReached);
     }
 
     /** Only the trip goal may move the guard: an idle stroll could end next to the villager. */
@@ -123,6 +125,37 @@ public final class StoreTripsGameTests {
             a.check(store.find(StoreUses.TIPPED_ARROW) < 0, "no arrows during their cooldown");
             a.check(guard.getData(ModAttachments.ARROWS_READY_AT) == blocked, "the arrow cooldown is unchanged");
             a.check(guard.getData(ModAttachments.FOOD_READY_AT) > 0L, "the food cooldown is set");
+            a.finish();
+        });
+    }
+
+    private static void skipsFailedSupplier(M3aArena a) {
+        Guard guard = bowGuard(a);
+        onlyTripGoal(guard);
+        net.minecraft.core.BlockPos spot = a.ground(5, 0);
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = -1; dy <= 2; dy++) {
+            if (dx == 0 && dz == 0 && dy >= 0 && dy <= 1) continue;
+            a.level.setBlockAndUpdate(spot.offset(dx, dy, dz), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+        }
+        villager(a, spot, VillagerProfession.FLETCHER);
+        villager(a, a.ground(-9, 0), VillagerProfession.FARMER);
+        a.later(1300, () -> {
+            a.check(GuardStore.of(guard).find(StoreUses.FOOD) >= 0, "the guard went on to the reachable farmer after the walled-in fletcher failed");
+            a.finish();
+        });
+    }
+
+    private static void arrowAmountReached(M3aArena a) {
+        int before = GarrisonConfig.FLETCHER_ARROWS_PER_DAY.get();
+        GarrisonConfig.FLETCHER_ARROWS_PER_DAY.set(12);
+        a.onRelease(() -> GarrisonConfig.FLETCHER_ARROWS_PER_DAY.set(before));
+        Guard guard = bowGuard(a);
+        villager(a, a.ground(6, 0), VillagerProfession.FLETCHER);
+        a.later(WAIT, () -> {
+            GuardStore store = GuardStore.of(guard);
+            int total = 0;
+            for (int i = 0; i < GuardStore.SIZE; i++) if (StoreUses.TIPPED_ARROW.matches(store.getItem(i))) total += store.getItem(i).getCount();
+            a.check(total == 12, "exactly 12 arrows after several rolls, has " + total);
             a.finish();
         });
     }

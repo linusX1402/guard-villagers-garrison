@@ -21,6 +21,7 @@ public abstract class GuardProjectileMixin {
         Guard guard = (Guard) (Object) this;
         if (guard.level().isClientSide()) return;
         ItemStack arrow = TippedAmmo.forShot(weapon, GuardStore.of(guard));
+        if (arrow.isEmpty() && TippedAmmo.usesPouchAmmo(weapon.getItem())) arrow = TippedAmmo.takeFromOffHand(guard);
         if (!arrow.isEmpty()) cir.setReturnValue(arrow);
     }
 }

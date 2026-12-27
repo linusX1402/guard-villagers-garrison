@@ -40,6 +40,8 @@ public final class StoreMenuGameTests {
         M3aArena.register(event, "store_menu_shift_click_order", 60, -222_000, Z, StoreMenuGameTests::shiftClickOrder);
         M3aArena.register(event, "store_menu_stranger_cannot_touch", 60, -224_000, Z, StoreMenuGameTests::strangerCannotTouch);
         M3aArena.register(event, "store_menu_two_viewers_no_duplicate", 60, -226_000, Z, StoreMenuGameTests::twoViewers);
+        M3aArena.register(event, "store_menu_shift_click_arrows_and_food_to_pouch", 60, -232_000, Z, StoreMenuGameTests::shiftClickSpecialToPouch);
+        M3aArena.register(event, "store_menu_two_editors_no_duplicate", 60, -234_000, Z, StoreMenuGameTests::twoEditors);
         M3aArena.register(event, "store_menu_death_with_menu_open", 80, -228_000, Z, StoreMenuGameTests::deathWithMenuOpen);
         M3aArena.register(event, "store_menu_client_container_is_local", 60, -230_000, Z, StoreMenuGameTests::clientContainerIsLocal);
     }
@@ -222,6 +224,56 @@ public final class StoreMenuGameTests {
         a.check(count(Items.GOLD_INGOT, m1, owner, other) == total, "gold is conserved over both viewers: " + count(Items.GOLD_INGOT, m1, owner, other));
         a.check(store.getItem(0).getCount() == m2.slots.get(STORE).getItem().getCount(), "the second viewer sees the guard's real stack");
         // The second viewer, a stranger to the guard, moved nothing out of the pouch, so every ingot is still counted once.
+        a.finish();
+    }
+
+    private static void shiftClickSpecialToPouch(M3aArena a) {
+        ServerPlayer owner = viewer(a);
+        Guard guard = guardOf(a, owner);
+        guard.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+        guard.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        GuardMenu menu = open(a, owner, guard);
+        GuardStore store = GuardStore.of(guard);
+        ItemStack arrows = new ItemStack(Items.TIPPED_ARROW, 4);
+        arrows.set(net.minecraft.core.component.DataComponents.POTION_CONTENTS, new net.minecraft.world.item.alchemy.PotionContents(net.minecraft.world.item.alchemy.Potions.POISON));
+        ItemStack healing = new ItemStack(Items.POTION);
+        healing.set(net.minecraft.core.component.DataComponents.POTION_CONTENTS, new net.minecraft.world.item.alchemy.PotionContents(net.minecraft.world.item.alchemy.Potions.HEALING));
+        owner.getInventory().setItem(9, arrows);
+        owner.getInventory().setItem(10, new ItemStack(Items.BREAD, 5));
+        owner.getInventory().setItem(11, healing);
+        for (int i = 0; i < 3; i++) click(menu, owner, INV + i, 0, ContainerInput.QUICK_MOVE);
+        a.check(guard.getMainHandItem().isEmpty() && guard.getOffhandItem().isEmpty(), "both hands stay empty: " + guard.getMainHandItem() + " " + guard.getOffhandItem());
+        a.check(count(Items.TIPPED_ARROW, menu) == 4 && count(Items.BREAD, menu) == 5 && count(Items.POTION, menu) == 1, "arrows, bread and potion are all in the pouch");
+        a.check(store.find(io.github.linusx1402.garrison.store.StoreUses.TIPPED_ARROW) >= 0, "the pouch recognises the arrows");
+        a.finish();
+    }
+
+    private static void twoEditors(M3aArena a) {
+        ServerPlayer owner = viewer(a);
+        ServerPlayer second = viewer(a);
+        // Same account on a second connection: both may edit.
+        second.setUUID(owner.getUUID());
+        Guard guard = guardOf(a, owner);
+        GuardMenu m1 = open(a, owner, guard);
+        GuardMenu m2 = open(a, second, guard);
+        a.check(io.github.linusx1402.garrison.command.GuardAccess.mayEditGear(owner, guard) && io.github.linusx1402.garrison.command.GuardAccess.mayEditGear(second, guard), "both viewers may edit");
+        owner.getInventory().setItem(9, new ItemStack(Items.GOLD_INGOT, 12));
+        second.getInventory().setItem(9, new ItemStack(Items.GOLD_INGOT, 7));
+        second.getInventory().setItem(0, new ItemStack(Items.GOLD_INGOT, 5));
+        int total = count(Items.GOLD_INGOT, m1, owner, second);
+        a.check(total == 24, "start total " + total);
+        click(m1, owner, STORE, 0, ContainerInput.PICKUP);
+        click(m2, second, INV, 0, ContainerInput.QUICK_MOVE);
+        click(m1, owner, STORE, 0, ContainerInput.PICKUP);
+        click(m2, second, STORE, 1, ContainerInput.PICKUP);
+        click(m1, owner, INV, 0, ContainerInput.QUICK_MOVE);
+        click(m2, second, STORE, 0, ContainerInput.SWAP);
+        click(m1, owner, STORE, 0, ContainerInput.QUICK_MOVE);
+        click(m2, second, STORE, 0, ContainerInput.PICKUP);
+        click(m1, owner, STORE + 1, 0, ContainerInput.SWAP);
+        click(m2, second, STORE + 1, 0, ContainerInput.QUICK_MOVE);
+        int now = count(Items.GOLD_INGOT, m1, owner, second);
+        a.check(now == total, "gold is conserved over two editors: " + now + " of " + total);
         a.finish();
     }
 
