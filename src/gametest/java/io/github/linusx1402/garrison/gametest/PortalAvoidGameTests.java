@@ -30,8 +30,8 @@ public final class PortalAvoidGameTests {
         register(event, "portal_avoid_corridor", PortalAvoidGameTests::corridor);
         register(event, "portal_avoid_horse_from_north", PortalAvoidGameTests::horseFromNorth);
         register(event, "portal_avoid_horse_from_west", PortalAvoidGameTests::horseFromWest);
-        register(event, "portal_avoid_back_off", PortalAvoidGameTests::backOffAvoiding);
-        register(event, "portal_avoid_back_off_config_off", PortalAvoidGameTests::backOffNotAvoiding);
+        GameTestArena.register(event, "portal_avoid_back_off", 100, a -> backOff(a, true));
+        GameTestArena.register(event, "portal_avoid_back_off_config_off", 100, a -> backOff(a, false));
         event.registerTest(id, new GarrisonGameTests.LambdaTest(
                 new TestData<>(env, Identifier.withDefaultNamespace("empty"), 100, 1, true), PortalAvoidGameTests::detour));
     }
@@ -193,26 +193,41 @@ public final class PortalAvoidGameTests {
         horseAvoidsFootprint(helper, false);
     }
 
-    /** Strafes a goal-less guard (facing south, so backwards is north) towards a portal wall two cells behind it. */
-    private static void backOff(GameTestHelper helper, boolean avoid) {
-        floor(helper, 5, 7);
-        for (int x = 0; x <= 5; x++) portal(helper, x, 3);
-        Guard guard = helper.spawn(GuardEntityType.GUARD.get(), new BlockPos(2, 2, 5));
+    /**
+     * Strafes a goal-less guard (facing south, so backwards is north) towards a portal wall three cells behind it. In an arena of its own:
+     * near the test grid other tests switch chunks off, the guard then stands frozen, and both tests would show nothing.
+     */
+    private static void backOff(GameTestArena a, boolean avoid) {
+        for (int x = -4; x <= 4; x++) {
+            for (int z = -4; z <= 4; z++) {
+                a.level.setBlockAndUpdate(a.at(x, z).below(), Blocks.STONE.defaultBlockState());
+                for (int y = 0; y <= 2; y++) a.level.setBlockAndUpdate(a.at(x, z).above(y), Blocks.AIR.defaultBlockState());
+            }
+        }
+        // Flag 16 skips shape updates, or the frameless portal would remove itself.
+        for (int x = -4; x <= 4; x++) {
+            for (int y = 0; y <= 1; y++) a.level.setBlock(a.at(x, -3).above(y), Blocks.NETHER_PORTAL.defaultBlockState(), 18);
+        }
+        Guard guard = a.spawn(GuardEntityType.GUARD.get(), a.centre, g -> {});
         guard.goalSelector.removeAllGoals(goal -> true);
         guard.targetSelector.removeAllGoals(goal -> true);
+        double startZ = guard.getZ();
         boolean before = GarrisonConfig.AVOID_PORTALS.get();
         GarrisonConfig.AVOID_PORTALS.set(avoid);
         boolean[] touched = {false};
-        helper.startSequence().thenExecuteFor(60, () -> {
+        double[] moved = {0.0};
+        int ticksBefore = guard.tickCount;
+        a.helper.startSequence().thenExecuteFor(60, () -> {
             if (touched[0]) return;
             // A non-player that touches a portal is carried off within the same tick, before this check can see the box:
             // gone from the world counts as having entered the portal.
-            if (guard.isRemoved() || guard.level() != helper.getLevel()) {
+            if (guard.isRemoved() || guard.level() != a.level) {
                 touched[0] = true;
                 return;
             }
+            moved[0] = startZ - guard.getZ();
             var box = guard.getBoundingBox();
-            if (PortalAvoid.boxInPortal((x, y, z) -> helper.getLevel().getBlockState(new BlockPos(x, y, z)).is(Blocks.NETHER_PORTAL),
+            if (PortalAvoid.boxInPortal((x, y, z) -> a.level.getBlockState(new BlockPos(x, y, z)).is(Blocks.NETHER_PORTAL),
                     box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ)) {
                 touched[0] = true;
                 // Gone before the portal can carry it off to the Nether.
@@ -223,21 +238,15 @@ public final class PortalAvoidGameTests {
             guard.getMoveControl().strafe(-2.0F, 0.0F);
         }).thenExecute(() -> {
             GarrisonConfig.AVOID_PORTALS.set(before);
+            String facts = String.format(java.util.Locale.ROOT, " (moved %.2f back, %d ticks, portal %b)", moved[0], guard.tickCount - ticksBefore,
+                    a.level.getBlockState(a.at(0, -3)).is(Blocks.NETHER_PORTAL));
             if (avoid) {
-                helper.assertFalse(touched[0], "the guard never overlapped a portal cell");
-                helper.assertTrue(!guard.isRemoved() && guard.level() == helper.getLevel(), "the guard is still in the overworld");
+                a.check(!touched[0], "the guard must not touch the portal" + facts);
+                a.check(moved[0] > 1.0, "the guard did back off towards the portal" + facts);
             } else {
-                helper.assertTrue(touched[0], "with the config off the guard does back into the portal (so the other test proves something)");
+                a.check(touched[0], "with the config off the guard backs into the portal, so the other test proves something" + facts);
             }
-            helper.succeed();
+            a.succeed();
         });
-    }
-
-    private static void backOffAvoiding(GameTestHelper helper) {
-        backOff(helper, true);
-    }
-
-    private static void backOffNotAvoiding(GameTestHelper helper) {
-        backOff(helper, false);
     }
 }
