@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.menu;
 
+import io.github.linusx1402.garrison.ai.MainHandMeal;
 import io.github.linusx1402.garrison.store.StoreUses;
 import io.github.linusx1402.garrison.command.GuardAccess;
 import io.github.linusx1402.garrison.network.GuardOrdersSnapshot;
@@ -36,6 +37,8 @@ import tallestegg.guardvillagers.common.entities.Guard;
 public final class GuardMenu extends AbstractContainerMenu {
     /** Gear slots come first in the menu: head, chest, legs, feet, main hand, off hand. */
     public static final int GEAR_SLOTS = 6;
+    /** Index of the main hand in {@link #GEAR}. */
+    private static final int MAIN_HAND = 4;
     private static final EquipmentSlot[] GEAR = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET,
             EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND};
     /** The guard's pouch: four slots after the gear. */
@@ -152,9 +155,12 @@ public final class GuardMenu extends AbstractContainerMenu {
         return editState.get() == 1;
     }
 
-    /** The main hand holds the meal while the guard eats: nobody changes it, and nothing can be put in it. */
+    /**
+     * The main hand holds the meal while the guard eats: nobody changes it, and nothing can be put in it. The meal
+     * attachment is not synced, so the client goes by the data slot even when it knows the guard.
+     */
     private boolean mainHandLocked() {
-        return guard != null ? io.github.linusx1402.garrison.ai.MainHandMeal.isEating(guard) : mealLock.get() == 1;
+        return guard != null && !guard.level().isClientSide() ? MainHandMeal.isEating(guard) : mealLock.get() == 1;
     }
 
     private final class GearSlot extends Slot {
@@ -289,6 +295,8 @@ public final class GuardMenu extends AbstractContainerMenu {
 
     private boolean moveToGear(ItemStack stack) {
         if (stack.is(Items.SHIELD) && moveItemStackTo(stack, GEAR_SLOTS - 1, GEAR_SLOTS, false)) return true;
+        // Vanilla merges into an equal stack without asking mayPlace, so a locked main hand is left out of the range.
+        if (mainHandLocked()) return moveItemStackTo(stack, 0, MAIN_HAND, false) || moveItemStackTo(stack, MAIN_HAND + 1, GEAR_SLOTS, false);
         return moveItemStackTo(stack, 0, GEAR_SLOTS, false);
     }
 
@@ -297,7 +305,7 @@ public final class GuardMenu extends AbstractContainerMenu {
         if (!(player instanceof ServerPlayer serverPlayer)) return true;
         if (guard == null || !guard.isAlive() || guard.isRemoved() || guard.level() != serverPlayer.level()) return false;
         if (serverPlayer.distanceToSqr(guard) > NetLimits.GUARD_REACH * NetLimits.GUARD_REACH) return false;
-        mealLock.set(io.github.linusx1402.garrison.ai.MainHandMeal.isEating(guard) ? 1 : 0);
+        mealLock.set(MainHandMeal.isEating(guard) ? 1 : 0);
         long now = serverPlayer.level().getGameTime();
         if (now >= nextRecheck) {
             nextRecheck = now + RECHECK_TICKS;

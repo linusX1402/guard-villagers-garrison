@@ -236,12 +236,17 @@ public final class DutyState {
     }
 
     static boolean holdsRanged(Guard guard) {
-        return guard.getMainHandItem().getItem() instanceof BowItem || guard.isHolding(stack -> stack.getItem() instanceof CrossbowItem);
+        return MainHandMeal.effectiveMainHand(guard).getItem() instanceof BowItem || holdsCrossbow(guard);
+    }
+
+    /** Also while the guard eats and its weapon is stowed: a meal must not shorten its reach. */
+    private static boolean holdsCrossbow(Guard guard) {
+        return MainHandMeal.effectiveMainHand(guard).getItem() instanceof CrossbowItem || guard.getOffhandItem().getItem() instanceof CrossbowItem;
     }
 
     static double weaponReach(Guard guard) {
-        if (guard.getMainHandItem().getItem() instanceof BowItem) return BOW_REACH;
-        if (guard.isHolding(stack -> stack.getItem() instanceof CrossbowItem)) {
+        if (MainHandMeal.effectiveMainHand(guard).getItem() instanceof BowItem) return BOW_REACH;
+        if (holdsCrossbow(guard)) {
             return ShotAim.effectiveCrossbowRange(GuardConfig.COMMON.guardCrossbowAttackRadius.get(),
                     GarrisonConfig.CROSSBOW_RANGE.get());
         }

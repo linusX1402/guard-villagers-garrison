@@ -9,7 +9,7 @@ import tallestegg.guardvillagers.common.entities.Guard;
 
 /**
  * A hurt guard out of combat eats one food item from its pouch with the main hand (see {@link MainHandMeal}), then takes
- * its weapon back. No flags: it keeps its duty and walks at the base mod's slowed item-use speed. Mounted guards eat too.
+ * its weapon back. No flags: it keeps its duty and walks at half speed while it eats. Mounted guards eat too.
  * Hurt or a target ends it at once, the uneaten item goes back to the pouch.
  */
 final class StoreEatGoal extends Goal {

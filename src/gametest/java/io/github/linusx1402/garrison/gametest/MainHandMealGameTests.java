@@ -52,7 +52,8 @@ public final class MainHandMealGameTests {
         String[] names = {"eats_and_weapon_returns", "shield_guard_eats_with_shield_on", "interrupted_by_hit_returns_food_and_weapon",
                 "bowl_goes_to_pouch", "full_pouch_leftover_drops", "saved_mid_meal_and_reloaded", "death_mid_meal_one_weapon",
                 "zombie_conversion_mid_meal_one_weapon", "lightning_mid_meal", "dimension_change_mid_meal",
-                "menu_main_hand_locked_while_eating", "unarmed_guard_eats", "bow_guard_shoots_after_meal"};
+                "menu_main_hand_locked_while_eating", "unarmed_guard_eats", "bow_guard_shoots_after_meal",
+                "shift_click_never_adds_to_the_meal", "target_ends_meal", "recruit_price_keeps_meal", "eats_slowly"};
         java.util.function.Consumer<M3aArena>[] bodies = bodies();
         for (int i = 0; i < names.length; i++) {
             M3aArena.register(event, "store_meal_" + names[i], 300, -320_000 - 2_000 * i, Z, bodies[i]);
@@ -74,7 +75,11 @@ public final class MainHandMealGameTests {
                 (java.util.function.Consumer<M3aArena>) MainHandMealGameTests::dimension,
                 (java.util.function.Consumer<M3aArena>) MainHandMealGameTests::menuLock,
                 (java.util.function.Consumer<M3aArena>) MainHandMealGameTests::unarmed,
-                (java.util.function.Consumer<M3aArena>) MainHandMealGameTests::bow};
+                (java.util.function.Consumer<M3aArena>) MainHandMealGameTests::bow,
+                (java.util.function.Consumer<M3aArena>) MainHandMealGameTests::shiftClick,
+                (java.util.function.Consumer<M3aArena>) MainHandMealGameTests::target,
+                (java.util.function.Consumer<M3aArena>) MainHandMealGameTests::recruitPrice,
+                (java.util.function.Consumer<M3aArena>) MainHandMealGameTests::slow};
     }
 
     private static ItemStack fancySword(M3aArena a) {
@@ -318,6 +323,74 @@ public final class MainHandMealGameTests {
             a.check(menu.getSlot(GuardMenu.GEAR_SLOTS).mayPlace(new ItemStack(Items.BREAD)), "the pouch stays usable");
             a.later(DONE - MID, () -> {
                 a.check(slot.mayPickup(player), "the lock ends with the meal");
+                a.finish();
+            });
+        });
+    }
+
+    /** With the pouch full, a stack equal to the food in hand must not be merged into the locked main hand. */
+    private static void shiftClick(M3aArena a) {
+        Guard guard = hurt(a, new ItemStack(Items.IRON_SWORD), ItemStack.EMPTY, new ItemStack(Items.BREAD, 64));
+        for (int i : new int[] {0, 2, 3}) GuardStore.of(guard).setItem(i, new ItemStack(Items.COBBLESTONE, 64));
+        ServerPlayer player = a.player(a.ground(0, 0), true);
+        guard.setData(io.github.linusx1402.garrison.registry.ModAttachments.GUARD_DUTY, GuardDuty.UNASSIGNED.withCommander(java.util.Optional.of(player.getUUID())));
+        a.later(MID, () -> {
+            a.check(midMeal(guard, Items.BREAD), "eating");
+            player.getInventory().setItem(9, new ItemStack(Items.BREAD, 10));
+            GuardMenu menu = new GuardMenu(2, player.getInventory(), guard, true, SnapshotFactory.orders(player, guard));
+            int from = -1;
+            for (int i = GuardMenu.GEAR_SLOTS + GuardStore.SIZE; i < menu.slots.size(); i++) if (menu.getSlot(i).getItem().is(Items.BREAD)) from = i;
+            a.check(from >= 0, "the player's bread is in the menu (test setup)");
+            menu.quickMoveStack(player, from);
+            menu.quickMoveStack(player, from);
+            a.check(GuardStore.of(guard).getItem(1).getCount() == 64, "one bread filled the pouch");
+            a.check(guard.getMainHandItem().getCount() == 1, "still one bread in the hand, has " + guard.getMainHandItem());
+            a.check(player.getInventory().countItem(Items.BREAD) == 9, "the player keeps nine");
+            a.finish();
+        });
+    }
+
+    private static void target(M3aArena a) {
+        ItemStack sword = fancySword(a);
+        Guard guard = hurt(a, sword.copy(), ItemStack.EMPTY, new ItemStack(Items.BREAD, 3));
+        a.later(MID, () -> {
+            a.check(midMeal(guard, Items.BREAD), "eating before the target");
+            Zombie zombie = EntityTypes.ZOMBIE.create(a.level, EntitySpawnReason.COMMAND);
+            zombie.setPos(guard.getX() + 8, guard.getY(), guard.getZ());
+            zombie.setNoAi(true);
+            zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+            a.level.addFreshEntity(zombie);
+            a.track(zombie);
+            guard.setTarget(zombie);
+            a.later(3, () -> {
+                a.check(!MainHandMeal.isEating(guard), "a target ends the meal");
+                a.check(ItemStack.isSameItem(guard.getMainHandItem(), sword), "sword in hand for the fight, has " + guard.getMainHandItem());
+                a.check(GuardStore.of(guard).getItem(1).getCount() == 3, "the uneaten bread is back in the pouch");
+                a.finish();
+            });
+        });
+    }
+
+    private static void recruitPrice(M3aArena a) {
+        Guard guard = hurt(a, new ItemStack(Items.IRON_SWORD), ItemStack.EMPTY, new ItemStack(Items.BREAD, 3));
+        int before = io.github.linusx1402.garrison.command.RecruitGear.pieces(guard).size();
+        a.later(MID, () -> {
+            a.check(midMeal(guard, Items.BREAD), "eating");
+            a.check(io.github.linusx1402.garrison.command.RecruitGear.pieces(guard).size() == before, "the stowed sword counts in the price");
+            a.check(midMeal(guard, Items.BREAD), "still eating after the price was read");
+            a.finish();
+        });
+    }
+
+    private static void slow(M3aArena a) {
+        Guard guard = hurt(a, new ItemStack(Items.IRON_SWORD), ItemStack.EMPTY, new ItemStack(Items.BREAD, 1));
+        var speed = net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED;
+        double normal = guard.getAttributeValue(speed);
+        a.later(MID, () -> {
+            a.check(midMeal(guard, Items.BREAD), "eating");
+            a.check(Math.abs(guard.getAttributeValue(speed) - normal / 2) < 1.0E-4, "half speed while eating, is " + guard.getAttributeValue(speed));
+            a.later(DONE - MID, () -> {
+                a.check(!MainHandMeal.isEating(guard) && Math.abs(guard.getAttributeValue(speed) - normal) < 1.0E-4, "full speed afterwards");
                 a.finish();
             });
         });

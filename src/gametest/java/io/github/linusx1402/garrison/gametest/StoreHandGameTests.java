@@ -27,11 +27,13 @@ public final class StoreHandGameTests {
     private StoreHandGameTests() {}
 
     @SubscribeEvent
-    static void onRegisterGameTests(RegisterGameTestsEvent event) {        M3aArena.register(event, "store_hand_full_health_keeps_food", 200, -302_000, Z, StoreHandGameTests::fullHealth);
+    static void onRegisterGameTests(RegisterGameTestsEvent event) {
+        M3aArena.register(event, "store_hand_full_health_keeps_food", 200, -302_000, Z, StoreHandGameTests::fullHealth);
         M3aArena.register(event, "store_hand_spare_shield_equips", 200, -304_000, Z, StoreHandGameTests::shieldEquips);
         M3aArena.register(event, "store_hand_ranged_no_shield", 200, -306_000, Z, StoreHandGameTests::rangedNoShield);
-        M3aArena.register(event, "store_hand_shield_and_food_do_not_compete", 200, -308_000, Z, StoreHandGameTests::shieldWins);
-        M3aArena.register(event, "store_hand_eats_one_at_a_time_then_shield", 300, -312_000, Z, StoreHandGameTests::oneAtATime);        M3aArena.register(event, "store_hand_conservation_after_reload", 100, -310_000, Z, StoreHandGameTests::reload);
+        M3aArena.register(event, "store_hand_shield_and_food_do_not_compete", 200, -308_000, Z, StoreHandGameTests::shieldAndFood);
+        M3aArena.register(event, "store_hand_eats_one_at_a_time_then_shield", 300, -312_000, Z, StoreHandGameTests::oneAtATime);
+        M3aArena.register(event, "store_hand_conservation_after_reload", 100, -310_000, Z, StoreHandGameTests::reload);
     }
 
     private static boolean inStep(Guard guard) {
@@ -82,7 +84,7 @@ public final class StoreHandGameTests {
         });
     }
 
-    private static void shieldWins(M3aArena a) {
+    private static void shieldAndFood(M3aArena a) {
         Guard guard = a.guard(a.ground(0, 0), GuardDuty.UNASSIGNED, false);
         guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
         guard.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);

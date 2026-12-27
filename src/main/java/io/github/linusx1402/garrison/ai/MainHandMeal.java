@@ -1,11 +1,16 @@
 package io.github.linusx1402.garrison.ai;
 
+import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.store.GuardStore;
 import io.github.linusx1402.garrison.store.StowedWeapon;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import tallestegg.guardvillagers.common.entities.Guard;
@@ -16,6 +21,8 @@ import tallestegg.guardvillagers.common.entities.Guard;
  * everything back. {@code end} is safe to call at any time, twice, and when no meal is under way.
  */
 public final class MainHandMeal {
+    private static final Identifier SLOW_ID = Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "eating");
+
     private MainHandMeal() {}
 
     /** True from {@link #begin} to {@link #end}. Not inferred from the weapon: an unarmed guard eats too. */
@@ -48,6 +55,9 @@ public final class MainHandMeal {
             end(guard);
             return false;
         }
+        // Transient: never saved, so a meal cut off by a save leaves no slow guard behind.
+        AttributeInstance speed = guard.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (speed != null) speed.addOrUpdateTransientModifier(new AttributeModifier(SLOW_ID, -0.5, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
         return true;
     }
 
@@ -61,6 +71,8 @@ public final class MainHandMeal {
         if (!stowed.active()) return;
         guard.setData(ModAttachments.STOWED_WEAPON.get(), StowedWeapon.NONE);
         guard.stopUsingItem();
+        AttributeInstance speed = guard.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (speed != null) speed.removeModifier(SLOW_ID);
         ItemStack leftover = guard.getMainHandItem().copy();
         if (!leftover.isEmpty()) {
             ItemStack rest = GuardStore.of(guard).insert(leftover);

@@ -23,13 +23,14 @@ public final class StoreUses {
     }
 
     /**
-     * Eaten to heal. Potions are drunk, not eaten. Food whose on-consume effects apply any harmful mob effect (at any
+     * Eaten to heal: needs the consumable component too, without it an item cannot be eaten. Potions are drunk, not
+     * eaten. Food whose on-consume effects apply any harmful mob effect (at any
      * probability) or teleport randomly is not FOOD, nor is suspicious stew: spider eye, pufferfish, rotten flesh,
      * poisonous potato, chorus fruit. A player may still store such items by hand; the guard just never eats or
      * collects them, and they do not count as food for the farmer's gift.
      */
     public static final StoreUse FOOD = new Use("food",
-            s -> s.has(DataComponents.FOOD) && !s.is(Items.POTION) && !s.is(Items.SUSPICIOUS_STEW) && !isHarmful(s));
+            s -> s.has(DataComponents.FOOD) && s.has(DataComponents.CONSUMABLE) && !s.is(Items.POTION) && !s.is(Items.SUSPICIOUS_STEW) && !isHarmful(s));
 
     private static boolean isHarmful(ItemStack stack) {
         Consumable consumable = stack.get(DataComponents.CONSUMABLE);
