@@ -63,6 +63,10 @@ class GuardNamesTest {
                 assertTrue(!all.isEmpty());
                 all.forEach(e -> assertTrue(e.startsWith("the "), style + ": " + e));
                 assertTrue(all.size() < GuardNames.epithets(NameStyle.CENTRAL).size());
+                for (String e : List.of("the Black", "the Moor", "the Boar", "the Hound", "the Bastard")) {
+                    assertTrue(!all.contains(e), style + ": " + e);
+                    assertTrue(GuardNames.epithets().contains(e), "central keeps " + e);
+                }
             } else {
                 assertEquals(GuardNames.epithets(), all, style.name());
             }

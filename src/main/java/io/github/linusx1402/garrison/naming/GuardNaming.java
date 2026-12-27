@@ -57,7 +57,9 @@ public final class GuardNaming {
         GarrisonData data = GarrisonData.get(level.getServer());
         Optional<Settlement> settlement = Memberships.settlementOf(data, guard.getData(ModAttachments.GUARD_DUTY));
         if (settlement.isEmpty()) settlement = data.settlementAt(level.dimension(), guard.blockPosition());
-        Optional<NameStyle> settlementStyle = settlement.map(s -> NameStyles.ofSettlement(level, s.center()));
+        // The centre is a position in the settlement's own dimension, which the guard may have left with its owner.
+        Optional<NameStyle> settlementStyle = settlement.flatMap(s -> Optional.ofNullable(level.getServer().getLevel(s.dimension()))
+                .map(home -> NameStyles.ofSettlement(home, s.center())));
         return NamingChoice.styleFor(settlementStyle, NameStyles.at(level, guard.blockPosition()));
     }
 }

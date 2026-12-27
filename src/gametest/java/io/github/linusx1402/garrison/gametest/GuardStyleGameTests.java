@@ -20,6 +20,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.commands.FillBiomeCommand;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import net.neoforged.api.distmarker.Dist;
@@ -42,13 +43,18 @@ public final class GuardStyleGameTests {
 
     @SubscribeEvent
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
-        register(event, "naming_guard_village_desert", Biomes.DESERT, Mode.MEMBER, "", NameStyle.ARABIC);
+        register(event, "naming_guard_village_desert", Biomes.SNOWY_PLAINS, Mode.MEMBER, "", NameStyle.ARABIC);
         register(event, "naming_guard_stray_savanna", Biomes.SAVANNA, Mode.STRAY, "", NameStyle.AFRICAN);
         register(event, "naming_guard_stray_snowy", Biomes.SNOWY_PLAINS, Mode.STRAY, "", NameStyle.NORTHERN);
         register(event, "naming_guard_existing_kept", Biomes.DESERT, Mode.MEMBER, "Custom", null);
+        // A member away in another dimension: the overworld at the centre's coordinates is desert, the settlement's own dimension is not.
+        register(event, "naming_guard_village_other_dimension", Biomes.DESERT, Mode.NETHER_MEMBER, "", NameStyle.CENTRAL);
     }
 
-    private enum Mode { MEMBER, STRAY }
+    /** MEMBER: of a desert settlement {@link #HOME_OFFSET} blocks away; NETHER_MEMBER: of a settlement in the Nether at the same coordinates. */
+    private enum Mode { MEMBER, NETHER_MEMBER, STRAY }
+
+    private static final int HOME_OFFSET = 24;
 
     private static void register(RegisterGameTestsEvent event, String name, ResourceKey<Biome> biome, Mode mode, String existing, NameStyle expected) {
         Identifier id = Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, name);
@@ -66,14 +72,17 @@ public final class GuardStyleGameTests {
                     area.floor();
                     ServerLevel level = area.level;
                     BlockPos c = area.centre;
-                    FillBiomeCommand.fill(level, c.offset(-16, -8, -16), c.offset(16, 8, 16), level.registryAccess().lookupOrThrow(Registries.BIOME).getOrThrow(biome));
-                    helper.assertTrue(level.getBiome(c).is(biome), "biome was not set: " + level.getBiome(c).getRegisteredName());
+                    setBiome(helper, level, c, biome);
                     Guard guard = GuardEntityType.GUARD.get().create(level, EntitySpawnReason.COMMAND);
                     helper.assertTrue(guard != null, "guard did not spawn");
                     guard.snapTo(c.getX() + 0.5, c.getY(), c.getZ() + 0.5);
                     guard.setPersistenceRequired();
-                    if (mode == Mode.MEMBER) {
-                        Settlement s = GarrisonData.get(level.getServer()).registerSettlement(SettlementKind.VILLAGE, level.dimension(), c, 1);
+                    if (mode != Mode.STRAY) {
+                        boolean nether = mode == Mode.NETHER_MEMBER;
+                        BlockPos home = nether ? c : c.offset(0, 0, HOME_OFFSET);
+                        if (nether) helper.assertTrue(level.getServer().getLevel(Level.NETHER) != null, "the test server has no Nether");
+                        else setBiome(helper, level, home, Biomes.DESERT);
+                        Settlement s = GarrisonData.get(level.getServer()).registerSettlement(SettlementKind.VILLAGE, nether ? Level.NETHER : level.dimension(), home, 1);
                         guard.setData(ModAttachments.GUARD_DUTY, GuardDuty.UNASSIGNED.withMembership(Membership.NONE.joined(s.id(), 1L)));
                     }
                     if (!existing.isEmpty()) guard.setCustomName(Component.literal(existing));
@@ -97,5 +106,11 @@ public final class GuardStyleGameTests {
                     }
                 })
                 .thenSucceed();
+    }
+
+    /** Sets the biome within 8 blocks of {@code at}. */
+    private static void setBiome(GameTestHelper helper, ServerLevel level, BlockPos at, ResourceKey<Biome> biome) {
+        FillBiomeCommand.fill(level, at.offset(-8, -8, -8), at.offset(8, 8, 8), level.registryAccess().lookupOrThrow(Registries.BIOME).getOrThrow(biome));
+        helper.assertTrue(level.getBiome(at).is(biome), "biome was not set: " + level.getBiome(at).getRegisteredName());
     }
 }

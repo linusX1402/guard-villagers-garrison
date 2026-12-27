@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -65,14 +66,17 @@ public final class GuardNames {
         return epithets(NameStyle.CENTRAL);
     }
 
-    /** All epithets, or only the "the X" ones for styles that use simple epithets. */
+    /** Left out of the simple epithets: harmless on a German-like name, insulting on an Arabic or African one. */
+    private static final Set<String> NOT_SIMPLE = Set.of("the Black", "the Moor", "the Boar", "the Hound", "the Bastard");
+
+    /** All epithets, or only the fitting "the X" ones for styles that use simple epithets. */
     public static List<String> epithets(NameStyle style) {
         synchronized (EPITHETS) {
             List<String> list = EPITHETS.get(style);
             if (list == null) {
                 list = load("epithets.txt");
                 if (style.simpleEpithetsOnly()) {
-                    list = list.stream().filter(e -> e.startsWith("the ")).toList();
+                    list = list.stream().filter(e -> e.startsWith("the ") && !NOT_SIMPLE.contains(e)).toList();
                     if (list.isEmpty()) throw new IllegalStateException("no 'the X' epithets in " + DIR + "epithets.txt");
                 }
                 EPITHETS.put(style, list);

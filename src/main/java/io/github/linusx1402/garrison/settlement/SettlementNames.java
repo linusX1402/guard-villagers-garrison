@@ -49,10 +49,10 @@ public final class SettlementNames {
     private static final Table CENTRAL_TABLE = new Table(PREFIXES, SUFFIXES, SPACED, HYPHENED, false);
 
     static final String[] NORTHERN_PREFIXES = {
-            "Nord", "Hav", "Skog", "Fjord", "Storm", "Ulv", "Bjorn", "Orn", "Hjort", "Ravn",
+            "Hav", "Skog", "Fjord", "Storm", "Ulv", "Bjorn", "Orn", "Hjort", "Ravn",
             "Gran", "Furu", "Bjerk", "Eik", "Lyng", "Sno", "Fros", "Kald", "Stein", "Berg",
             "Elv", "Strand", "Vind", "Sol", "Hvit", "Svart", "Gra", "Lang", "Brede", "Hoy",
-            "Lunde", "Aske", "Hasle", "Rogn", "Mose", "Myr", "Smed", "Kong", "Jarl", "Vester",
+            "Lunde", "Aske", "Hasle", "Rogn", "Mose", "Myr", "Smed", "Kong", "Jarl",
             "Kvit", "Raud", "Ask", "Fisk", "Sild", "Torv",
     };
     static final String[] NORTHERN_SUFFIXES = {
