@@ -185,13 +185,13 @@ public final class ReputationGameTests {
         var stat = Stats.CUSTOM.get(Stats.RAID_WIN);
         p.getStats().setValue(p, stat, 1);
         double first = standing(helper, p).reputation();
-        check(helper, near(first, GarrisonConfig.REWARD_RAID.get()) && standing(helper, p).raidWon(), "raid win rewarded: " + standing(helper, p));
+        check(helper, near(first, GarrisonConfig.REWARD_RAID_FIRST.get()) && standing(helper, p).raidWon(), "raid win rewarded: " + standing(helper, p));
         p.getStats().setValue(p, stat, 1);
         p.getStats().setValue(p, stat, 0);
         check(helper, near(standing(helper, p).reputation(), first), "a write without increase pays nothing");
         p.getStats().increment(p, stat, 1);
         double second = standing(helper, p).reputation();
-        check(helper, second > first && second - first < GarrisonConfig.REWARD_RAID.get(), "second win pays a decayed reward: " + (second - first));
+        check(helper, second > first && second - first < GarrisonConfig.REWARD_RAID_FIRST.get(), "second win pays a decayed reward: " + (second - first));
         helper.succeed();
     }
 

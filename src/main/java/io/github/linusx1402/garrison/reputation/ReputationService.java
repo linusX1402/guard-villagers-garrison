@@ -155,7 +155,7 @@ public final class ReputationService {
             case TRADE -> GarrisonConfig.REWARD_TRADE.get();
             case CURE -> GarrisonConfig.REWARD_CURE.get();
             case HOSTILE_KILL -> GarrisonConfig.REWARD_HOSTILE_KILL.get();
-            case RAID -> GarrisonConfig.REWARD_RAID.get();
+            case RAID -> GarrisonConfig.REWARD_RAID_FIRST.get();
         };
     }
 }

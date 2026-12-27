@@ -22,7 +22,8 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.DoubleValue REWARD_TRADE;
     public static final ModConfigSpec.DoubleValue REWARD_HOSTILE_KILL;
     public static final ModConfigSpec.DoubleValue REWARD_CURE;
-    public static final ModConfigSpec.DoubleValue REWARD_RAID;
+    public static final ModConfigSpec.DoubleValue REWARD_RAID_FIRST;
+    public static final ModConfigSpec.DoubleValue REWARD_RAID_PER_LEVEL;
     public static final ModConfigSpec.DoubleValue PENALTY_HURT;
     public static final ModConfigSpec.DoubleValue PENALTY_KILL;
 
@@ -84,6 +85,17 @@ public final class GarrisonConfig {
 
     // Guard caps, recruiting, converting and strays
     public static final ModConfigSpec.IntValue SETTLEMENT_GUARD_CAP;
+    public static final ModConfigSpec.DoubleValue GUARD_HEALTH;
+    public static final ModConfigSpec.DoubleValue GUARD_HEALTH_HARD_BONUS;
+    public static final ModConfigSpec.IntValue REGEN_DELAY_SECONDS;
+    public static final ModConfigSpec.DoubleValue REGEN_PER_SECOND;
+    public static final ModConfigSpec.IntValue CLERIC_RAID_HEAL_SECONDS;
+    public static final ModConfigSpec.IntValue BELL_BUFF_SECONDS;
+    public static final ModConfigSpec.IntValue BELL_BUFF_LEVEL;
+    public static final ModConfigSpec.IntValue BELL_BUFF_RADIUS;
+    public static final ModConfigSpec.IntValue BELL_BUFF_HOSTILE_RADIUS;
+    public static final ModConfigSpec.IntValue BELL_BUFF_COOLDOWN_SECONDS;
+    public static final ModConfigSpec.BooleanValue AVOID_PORTALS;
     public static final ModConfigSpec.IntValue PERSONAL_GUARD_CAP;
     public static final ModConfigSpec.DoubleValue RECRUIT_MIN_REPUTATION;
     public static final ModConfigSpec.IntValue RECRUIT_BASE_COST;
@@ -156,8 +168,10 @@ public final class GarrisonConfig {
                 .defineInRange("rewardHostileKill", 2.0, 0.0, 100.0);
         REWARD_CURE = key(b, "rewardCure").comment("Reputation for curing a zombie villager.")
                 .defineInRange("rewardCure", 15.0, 0.0, 500.0);
-        REWARD_RAID = key(b, "rewardRaid").comment("Reputation for winning a raid.")
-                .defineInRange("rewardRaid", 60.0, 0.0, 1000.0);
+        REWARD_RAID_FIRST = key(b, "rewardRaidFirst").comment("Reputation for winning a raid of Bad Omen level 1.")
+                .defineInRange("rewardRaidFirst", 40.0, 0.0, 1000.0);
+        REWARD_RAID_PER_LEVEL = key(b, "rewardRaidPerLevel").comment("Extra reputation for each further Bad Omen level of a raid won.")
+                .defineInRange("rewardRaidPerLevel", 15.0, 0.0, 500.0);
         PENALTY_HURT = key(b, "penaltyHurt").comment("Reputation lost for hurting a villager or guard (stored as a positive number).")
                 .defineInRange("penaltyHurt", 5.0, 0.0, 1000.0);
         PENALTY_KILL = key(b, "penaltyKill").comment("Reputation lost for killing a villager or guard (stored as a positive number).")
@@ -234,6 +248,8 @@ public final class GarrisonConfig {
         b.pop();
 
         enter(b, "duty", "Guards on duty: stuck guards, followers whose leader is gone, patrol routes, path searches");
+        AVOID_PORTALS = key(b, "avoidPortals").comment("Guards walk around nether portal blocks (except while following a player).")
+                .define("avoidPortals", true);
         STUCK_AFTER_FAILURES = key(b, "stuckAfterFailures").comment("Failed attempts to reach a post, home or area after which a guard stays where it is,",
                         "defends itself and is shown as stuck.")
                 .defineInRange("stuckAfterFailures", 5, 1, 100);
@@ -283,6 +299,14 @@ public final class GarrisonConfig {
                 .defineInRange("recruitMinReputation", 150.0, -10000.0, 10000.0);
         RECRUIT_BASE_COST = key(b, "recruitBaseCost").comment("Emeralds the first village guard recruited from a settlement costs. Taken from the player's inventory.")
                 .defineInRange("recruitBaseCost", 8, 0, 2304);
+        GUARD_HEALTH = key(b, "guardHealth").comment("Maximum health of a guard (30 = 15 hearts). Overrides the base mod's startup \"Guard health\" setting.")
+                .defineInRange("guardHealth", 30.0, 1.0, 1024.0);
+        GUARD_HEALTH_HARD_BONUS = key(b, "guardHealthHardBonus").comment("Extra maximum health of guards on Hard difficulty. 0 turns it off.")
+                .defineInRange("guardHealthHardBonus", 5.0, 0.0, 1024.0);
+        REGEN_DELAY_SECONDS = key(b, "regenDelaySeconds").comment("Seconds a guard must go without fighting before it starts to regenerate.")
+                .defineInRange("regenDelaySeconds", 10, 1, 600);
+        REGEN_PER_SECOND = key(b, "regenPerSecond").comment("Health a resting guard regains per second. 0 turns regeneration off.")
+                .defineInRange("regenPerSecond", 1.0, 0.0, 100.0);
         RECRUIT_COST_STEP = key(b, "recruitCostStep").comment("Extra emeralds per guard the player already owns that was recruited from the same settlement.")
                 .defineInRange("recruitCostStep", 4, 0, 576);
         STRAY_RECRUIT_COST = key(b, "strayRecruitCost").comment("Emeralds recruiting a stray costs (flat, no reputation needed). Taken from the player's inventory.",
@@ -394,6 +418,22 @@ public final class GarrisonConfig {
         SPAWN_ARMOUR_ENCHANT_CHANCE = key(b, "spawnArmourEnchantChance").comment("Chance that the horse armour of a spawned village mounted guard carries one custom horse armour enchantment (level I). At most 5%.")
                 .defineInRange("spawnArmourEnchantChance", 0.05, 0.0, 0.05);
 
+        b.pop();
+
+        enter(b, "support", "Clerics in raids and the bell");
+        CLERIC_RAID_HEAL_SECONDS = key(b, "clericRaidHealSeconds").comment("During a raid a cleric heals a guard once per this many seconds, replacing the base mod's limit of 3 heals per day.",
+                        "0 keeps the base rules.")
+                .defineInRange("clericRaidHealSeconds", 15, 0, 600);
+        BELL_BUFF_SECONDS = key(b, "bellBuffSeconds").comment("Seconds of Resistance that guards near a rung bell get. Only during a raid or with hostile mobs near. 0 turns it off.")
+                .defineInRange("bellBuffSeconds", 15, 0, 600);
+        BELL_BUFF_LEVEL = key(b, "bellBuffLevel").comment("Level of the bell's Resistance effect (1 = Resistance I).")
+                .defineInRange("bellBuffLevel", 1, 1, 5);
+        BELL_BUFF_RADIUS = key(b, "bellBuffRadius").comment("Blocks around a rung bell within which guards get the effect.")
+                .defineInRange("bellBuffRadius", 48, 1, 128);
+        BELL_BUFF_HOSTILE_RADIUS = key(b, "bellBuffHostileRadius").comment("Outside a raid, a hostile mob must be within this many blocks of the bell for the effect to apply.")
+                .defineInRange("bellBuffHostileRadius", 32, 1, 128);
+        BELL_BUFF_COOLDOWN_SECONDS = key(b, "bellBuffCooldownSeconds").comment("Seconds before the same bell can give the effect again.")
+                .defineInRange("bellBuffCooldownSeconds", 60, 0, 3600);
         b.pop();
 
         SPEC = b.build();
