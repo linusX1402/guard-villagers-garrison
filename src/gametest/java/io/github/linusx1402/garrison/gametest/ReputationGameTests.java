@@ -51,6 +51,7 @@ public final class ReputationGameTests {
         register(event, "rep_zombie_outside_settlement", ReputationGameTests::zombieOutsideSettlement);
         register(event, "rep_raid_member_excluded", ReputationGameTests::raidMemberExcluded);
         register(event, "rep_raid_stat_once", ReputationGameTests::raidStatOnce);
+        register(event, "rep_raid_other_village_milder", ReputationGameTests::raidOtherVillageMilder);
         register(event, "rep_penalties_keep_rank", ReputationGameTests::penaltiesKeepRank);
         register(event, "rep_guard_crimes", ReputationGameTests::guardCrimes);
         register(event, "rep_confirm_needs_both", ReputationGameTests::confirmNeedsBoth);
@@ -194,6 +195,33 @@ public final class ReputationGameTests {
         ReputationEvents.onRaidWin(p, raid);
         double second = standing(helper, p).reputation();
         check(helper, second > first && second - first < expected, "second win pays a decayed reward: " + (second - first));
+        helper.succeed();
+    }
+
+    private static void raidOtherVillageMilder(GameTestHelper helper) {
+        GarrisonData data = GarrisonData.get(helper.getLevel().getServer());
+        BlockPos a = helper.absolutePos(new BlockPos(4000, 0, 0));
+        BlockPos b = helper.absolutePos(new BlockPos(-4000, 0, 0));
+        data.registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), a);
+        data.registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), b);
+        ServerPlayer p = player(helper);
+        double base = GarrisonConfig.REWARD_RAID_FIRST.get();
+        double[] rep = new double[1];
+        BlockPos[] spots = {a, b, a};
+        // the village help multiplier is separate: the second raid in the first village has helped there once before
+        double help = GarrisonConfig.DECAY_VILLAGE_HELP.get();
+        double[] expected = {base, base * 0.75, base * 0.25 * 0.75 * help};
+        String[] names = {"first village", "other village", "first village again"};
+        for (int i = 0; i < spots.length; i++) {
+            p.setPos(spots[i].getX() + 0.5, spots[i].getY(), spots[i].getZ() + 0.5);
+            Raid raid = new Raid(spots[i], Difficulty.NORMAL);
+            raid.setRaidOmenLevel(1);
+            ReputationEvents.onRaidWin(p, raid);
+            double got = standing(helper, p).reputation() - rep[0];
+            check(helper, near(got, expected[i]), names[i] + " pays " + expected[i] + ", got " + got);
+            rep[0] = standing(helper, p).reputation();
+        }
+        check(helper, standing(helper, p).raidsBySettlement().size() == 2, "two villages counted: " + standing(helper, p));
         helper.succeed();
     }
 

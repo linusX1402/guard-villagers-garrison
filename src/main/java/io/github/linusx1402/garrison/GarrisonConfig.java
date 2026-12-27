@@ -35,6 +35,7 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.DoubleValue DECAY_CURE;
     public static final ModConfigSpec.DoubleValue RECOVERY_CURE;
     public static final ModConfigSpec.DoubleValue DECAY_RAID;
+    public static final ModConfigSpec.DoubleValue DECAY_RAID_ELSEWHERE;
     public static final ModConfigSpec.DoubleValue RECOVERY_RAID;
     public static final ModConfigSpec.DoubleValue DECAY_VILLAGE_HELP;
     public static final ModConfigSpec.DoubleValue RECOVERY_VILLAGE_HELP;
@@ -187,6 +188,8 @@ public final class GarrisonConfig {
         DECAY_CURE = decay(b, "decayCure", 0.70);
         RECOVERY_CURE = recovery(b, "recoveryCure", 1.0);
         DECAY_RAID = decay(b, "decayRaid", 0.25);
+        DECAY_RAID_ELSEWHERE = key(b, "decayRaidElsewhere").comment("Factor a won raid is multiplied by for each recent raid you won in ANOTHER village (a raid in the same village uses decayRaid).")
+                .defineInRange("decayRaidElsewhere", 0.75, 0.0, 1.0);
         RECOVERY_RAID = recovery(b, "recoveryRaid", 0.1);
         DECAY_VILLAGE_HELP = decay(b, "decayVillageHelp", 0.99);
         RECOVERY_VILLAGE_HELP = recovery(b, "recoveryVillageHelp", 20.0);

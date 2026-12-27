@@ -62,6 +62,7 @@ Versions look like `26.4.1-0.1.0`: the Minecraft version, a dash, then the mod's
 
 1. Earn reputation (100 by default): trade with villagers, cure zombie villagers, kill hostile mobs in a village, win raids.
    Repeating the same thing earns less for a while. Hurting villagers or guards costs reputation.
+   A won raid repeats per village: another raid in the same village pays only 25% of the reward (`decayRaid`), but each recent raid in a different village costs 25% less (`decayRaidElsewhere` 0.75). Both recover by 0.1 per day (`recoveryRaid`).
    A won raid pays by its Bad Omen level: 40, 55, 70, 85 or 100 for level I to V (`rewardRaidFirst` 40, `rewardRaidPerLevel` 15). Difficulty and kills do not change it.
 2. Complete one defence service: win a raid, or kill 25 hostile mobs inside settlements.
 3. Confirm the rank at a Scribe's Desk. It is permanent and counts everywhere.

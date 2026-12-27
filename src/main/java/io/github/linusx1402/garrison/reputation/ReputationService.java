@@ -7,6 +7,8 @@ import io.github.linusx1402.garrison.model.LogKind;
 import io.github.linusx1402.garrison.model.PlayerStanding;
 import io.github.linusx1402.garrison.model.RepeatCounter;
 import io.github.linusx1402.garrison.rules.ReputationMath;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
@@ -49,6 +51,28 @@ public final class ReputationService {
         double max = GarrisonConfig.REPUTATION_MAX.get();
 
         double[] before = new double[1];
+        if (activity == Activity.RAID) {
+            double elsewhere = GarrisonConfig.DECAY_RAID_ELSEWHERE.get();
+            update(player, s -> {
+                before[0] = s.reputation();
+                Map<UUID, ReputationMath.Counter> villages = new HashMap<>();
+                s.raidsBySettlement().forEach((id, c) -> villages.put(id, toCounter(c)));
+                ReputationMath.RaidResult<UUID> r = ReputationMath.raidReward(s.reputation(), base, toCounter(s.activity(activity)),
+                        villages, settlementId.orElse(null), activityCurve, elsewhere,
+                        toCounter(settlementId.map(s::help).orElse(RepeatCounter.ZERO)), helpCurve, now, floor, min, max);
+                Map<UUID, RepeatCounter> raids = new HashMap<>();
+                r.villages().forEach((id, c) -> raids.put(id, new RepeatCounter(c.count(), c.lastTick())));
+                PlayerStanding next = s.withReputation(r.reputation())
+                        .withActivity(activity, new RepeatCounter(r.global().count(), r.global().lastTick()))
+                        .withRaids(raids).withRaidWon(true);
+                if (settlementId.isPresent()) {
+                    next = next.withHelp(settlementId.get(), new RepeatCounter(r.help().count(), r.help().lastTick()));
+                }
+                return next;
+            });
+            settlementId.ifPresent(id -> logActivity(player, id, LogKind.of(activity), standingOf(player).reputation() - before[0], now));
+            return;
+        }
         update(player, s -> {
             before[0] = s.reputation();
             ReputationMath.Result r = ReputationMath.reward(s.reputation(), base, toCounter(s.activity(activity)), activityCurve,
