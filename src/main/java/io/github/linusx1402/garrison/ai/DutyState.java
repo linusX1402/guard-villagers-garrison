@@ -93,6 +93,8 @@ public final class DutyState {
 
     /** The call for help the guard is answering; transient, never saved (a reload ends it). */
     private @Nullable HelpCall help;
+    /** Where the guard stood when it answered; the call ends if the threat gets farther than the help range from it. */
+    private @Nullable BlockPos helpStart;
 
     /** The live call for help, or null; an expired call, a dead or gone threat or another dimension clear it. */
     public @Nullable HelpCall help(Guard guard) {
@@ -100,18 +102,30 @@ public final class DutyState {
         if (call == null) return null;
         if (!(guard.level() instanceof ServerLevel level) || level.getGameTime() >= call.until()
                 || !(level.getEntity(call.threat()) instanceof LivingEntity threat) || !threat.isAlive()) {
-            help = null;
+            endHelp();
             return null;
         }
         return call;
     }
 
-    public void answer(HelpCall call) {
+    public void answer(HelpCall call, BlockPos start) {
         this.help = call;
+        this.helpStart = start;
+    }
+
+    /** Answers a call from where the threat was; for tests. */
+    public void answer(HelpCall call) {
+        answer(call, call.pos());
+    }
+
+    /** Where the guard stood when it answered the live call (the threat's start position if unknown). */
+    public BlockPos helpStart() {
+        return helpStart != null ? helpStart : help != null ? help.pos() : BlockPos.ZERO;
     }
 
     public void endHelp() {
         this.help = null;
+        this.helpStart = null;
     }
 
     public MountGoal.@Nullable Target mountTarget() {

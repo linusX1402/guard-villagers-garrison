@@ -43,31 +43,33 @@ public final class HelpingGameTests {
         M3aArena.register(event, "help_busy_guards_never_answer", 200, 8_000, Z, a -> wide(a, HelpingGameTests::busyGuards));
         M3aArena.register(event, "help_call_expires", 900, 10_000, Z, a -> wide(a, HelpingGameTests::expires));
         M3aArena.register(event, "help_villager_hurt_calls_guards", 200, 12_000, Z, a -> wide(a, HelpingGameTests::villagerHurt));
+        M3aArena.register(event, "help_unsettled_guard_does_not_block", 200, 14_000, Z, a -> wide(a, HelpingGameTests::unsettledFirst));
+        M3aArena.register(event, "help_other_settlement_does_not_block", 200, 16_000, Z, a -> wide(a, HelpingGameTests::otherSettlementFirst));
     }
 
     /** Forces chunks 30 and 80 blocks out as well, so guards and threats can stand there. */
-    private static void wide(M3aArena a, java.util.function.Consumer<M3aArena> body) {
+    static void wide(M3aArena a, java.util.function.Consumer<M3aArena> body) {
         a.force(a.corner.offset(30, 0, 0));
         a.forceThen(a.corner.offset(80, 0, 0), () -> body.accept(a));
     }
 
-    private static Settlement settlement(M3aArena a) {
+    static Settlement settlement(M3aArena a) {
         Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.ground(0, 0), 1);
         a.onRelease(() -> a.data().removeSettlement(s.id()));
         return s;
     }
 
-    private static GuardDuty duty(M3aArena a, Settlement s, GuardRole role) {
+    static GuardDuty duty(M3aArena a, Settlement s, GuardRole role) {
         GuardDuty duty = GuardDuty.UNASSIGNED.withRole(role)
                 .withHome(Optional.of(GlobalPos.of(a.level.dimension(), s.center())));
         return Memberships.joined(duty, s.id(), 0L);
     }
 
-    private static Guard guard(M3aArena a, Settlement s, int x, GuardRole role) {
+    static Guard guard(M3aArena a, Settlement s, int x, GuardRole role) {
         return a.guard(a.ground(x, 0), duty(a, s, role), true);
     }
 
-    private static Zombie zombie(M3aArena a, int x, int z) {
+    static Zombie zombie(M3aArena a, int x, int z) {
         Zombie zombie = EntityTypes.ZOMBIE.create(a.level, EntitySpawnReason.COMMAND);
         BlockPos p = a.ground(x, z);
         zombie.setPos(p.getX() + 0.5, p.getY(), p.getZ() + 0.5);
@@ -78,7 +80,7 @@ public final class HelpingGameTests {
         return zombie;
     }
 
-    private static boolean called(Guard g) {
+    static boolean called(Guard g) {
         return DutyState.of(g).help(g) != null;
     }
 
@@ -193,6 +195,36 @@ public final class HelpingGameTests {
         Zombie zombie = zombie(a, 2, 2);
         villager.hurtServer(a.level, a.level.damageSources().mobAttack((LivingEntity) zombie), 1.0F);
         a.check(called(g), "a villager hurt by a zombie calls a guard of its settlement");
+        a.finish();
+    }
+
+    /** A guard without a settlement that fights a zombie first must not use up the cooldown of the village guards. */
+    private static void unsettledFirst(M3aArena a) {
+        Settlement s = settlement(a);
+        Guard victim = guard(a, s, 0, GuardRole.HOME);
+        Guard helper = guard(a, s, 4, GuardRole.HOME);
+        Guard loner = a.guard(a.ground(1, 0), GuardDuty.UNASSIGNED, true);
+        Zombie zombie = zombie(a, 2, 2);
+        Helping.onThreat(a.level, loner, zombie);
+        a.check(!called(helper), "a guard without a settlement calls nobody");
+        Helping.onThreat(a.level, victim, zombie);
+        a.check(called(helper), "the village guard's call still goes out for the same zombie");
+        a.finish();
+    }
+
+    /** The same with a guard of another settlement: cooldowns are per settlement. */
+    private static void otherSettlementFirst(M3aArena a) {
+        Settlement mine = settlement(a);
+        Settlement other = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.ground(200, 0), 1);
+        a.onRelease(() -> a.data().removeSettlement(other.id()));
+        Guard victim = guard(a, mine, 0, GuardRole.HOME);
+        Guard helper = guard(a, mine, 4, GuardRole.HOME);
+        Guard stranger = a.guard(a.ground(1, 0), duty(a, other, GuardRole.HOME), true);
+        Zombie zombie = zombie(a, 2, 2);
+        Helping.onThreat(a.level, stranger, zombie);
+        a.check(!called(helper), "a guard of another settlement does not call our guards");
+        Helping.onThreat(a.level, victim, zombie);
+        a.check(called(helper), "our guard's call still goes out for the same zombie");
         a.finish();
     }
 }

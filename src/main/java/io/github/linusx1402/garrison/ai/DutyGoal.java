@@ -21,6 +21,7 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.util.Mth;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
@@ -46,6 +47,10 @@ public final class DutyGoal extends Goal {
     /** Closer to the goal than this, a failed path means waiting instead of trying a way around. */
     private static final int DETOUR_DISTANCE = 8;
     private static final int BACKOFF = 200;
+    /** Failed path searches after which a help trip is dropped together with its call. */
+    private static final int HELP_ATTEMPTS = 2;
+    /** A help trip re-aims at the moving threat at most this often. */
+    private static final int HELP_REAIM_TICKS = 40;
     private static final int STROLL_RANGE = 10;
     private static final int VERTICAL_RANGE = 7;
     private static final int PATROL_ATTEMPTS = 3;
@@ -65,7 +70,7 @@ public final class DutyGoal extends Goal {
     /** Per level, server thread only: all levels tick on the server thread. */
     private static final Map<ResourceKey<Level>, PathSchedule.Budget> BUDGETS = new HashMap<>();
 
-    private enum Kind { STROLL, RETURN, SPOT, AREA, PATROL }
+    private enum Kind { STROLL, RETURN, SPOT, AREA, PATROL, HELP }
 
     private record Trip(Kind kind, BlockPos goal, @Nullable AreaEntry area) {}
 
@@ -90,6 +95,8 @@ public final class DutyGoal extends Goal {
     private int searches;
     private int fails;
     private int giveUps;
+    /** Game time of the last re-aim of a help trip at the moving threat. */
+    private long helpAimedAt;
 
     public DutyGoal(Guard guard) {
         this.guard = guard;
@@ -131,6 +138,7 @@ public final class DutyGoal extends Goal {
         long now = guard.level().getGameTime();
         // Standing in the zone counts as reaching it; a patrol guard only counts when it reaches a point.
         if (zone.role() != GuardRole.PATROL && zone.contains(here)) DutyState.of(guard).targetReached();
+        if (helpTick(zone, here, now)) return;
         if (trip == null) {
             if (now < backoffUntil || now < pauseUntil && zone.contains(here)) return;
             trip = nextTrip(zone, here, now);
@@ -140,6 +148,70 @@ public final class DutyGoal extends Goal {
             if (trip == null) return;
         }
         travel(trip, zone, here, now);
+    }
+
+    /**
+     * Runs the trip to a call for help; true when it took this tick. A new call interrupts a stroll, area or return trip
+     * and any pause at once. The trip aims at the threat's current position (re-aimed every {@link #HELP_REAIM_TICKS}),
+     * and the call ends when the threat gets farther than the help range from where the guard answered.
+     */
+    private boolean helpTick(DutyZone zone, BlockPos here, long now) {
+        DutyState state = DutyState.of(guard);
+        HelpCall call = state.isStuck() ? null : state.help(guard);
+        if (call == null || !(guard.level() instanceof ServerLevel level)
+                || !(level.getEntity(call.threat()) instanceof LivingEntity threat)) {
+            dropHelpTrip();
+            return false;
+        }
+        BlockPos threatPos = threat.blockPosition();
+        if (DutyZone.horizontal(state.helpStart(), threatPos) > GarrisonConfig.HELP_RANGE.get()) {
+            state.endHelp();
+            dropHelpTrip();
+            return false;
+        }
+        if (trip != null && trip.kind() != Kind.HELP) {
+            guard.getNavigation().stop();
+            trip = null;
+            detour = false;
+            failures = 0;
+        }
+        if (DutyZone.horizontal(here, threatPos) <= GarrisonConfig.HELP_ARRIVE_DISTANCE.get()) {
+            // Arrived: the base mod's goals fight from here; the call stays until the threat dies or it expires.
+            guard.getNavigation().stop();
+            trip = null;
+            if (state.mayTarget(guard, zone, threat)) guard.setTarget(threat);
+            return true;
+        }
+        if (trip == null) {
+            if (now < backoffUntil) return true;
+            trip = new Trip(Kind.HELP, threatPos, null);
+            aimHelp(now);
+        } else if (now - helpAimedAt >= HELP_REAIM_TICKS) {
+            if (DutyZone.horizontal(trip.goal(), threatPos) > 2) {
+                trip = new Trip(Kind.HELP, threatPos, null);
+                aimHelp(now);
+            } else {
+                helpAimedAt = now;
+            }
+        }
+        travel(trip, zone, here, now);
+        return true;
+    }
+
+    private void aimHelp(long now) {
+        legStart = -1;
+        bestLeft = Double.MAX_VALUE;
+        bestAt = now;
+        helpAimedAt = now;
+    }
+
+    private void dropHelpTrip() {
+        if (trip != null && trip.kind() == Kind.HELP) {
+            guard.getNavigation().stop();
+            trip = null;
+            detour = false;
+            failures = 0;
+        }
     }
 
     private void startPlan(DutyZone zone, BlockPos here) {
@@ -219,7 +291,7 @@ public final class DutyGoal extends Goal {
     private void travel(Trip current, DutyZone zone, BlockPos here, long now) {
         if (arrived(current, zone, here)) {
             guard.getNavigation().stop();
-            if (current.kind() != Kind.STROLL) {
+            if (current.kind() != Kind.STROLL && current.kind() != Kind.HELP) {
                 DutyState.of(guard).targetReached();
                 Spot spot = spot(current, zone);
                 if (spot != null) GarrisonData.get(guard.level().getServer()).clearBlocked(zone.territory().id(), spot.shape(), spot.point());
@@ -305,6 +377,14 @@ public final class DutyGoal extends Goal {
         failures++;
         // Next to the goal the direct search already covered the surroundings; a detour would only lead the guard away.
         detour = !zone.contains(here) && Math.sqrt(failed.goal().distSqr(here)) > DETOUR_DISTANCE;
+        if (failed.kind() == Kind.HELP) {
+            if (failures >= HELP_ATTEMPTS) {
+                DutyState.of(guard).endHelp();
+                failures = 0;
+                detour = false;
+            }
+            return;
+        }
         if (failed.kind() == Kind.PATROL && failures >= PATROL_ATTEMPTS) {
             nextPatrolPoint(zone);
             failures = 0;
@@ -338,6 +418,7 @@ public final class DutyGoal extends Goal {
                 // The next trip picks another spot.
             }
             case RETURN, SPOT -> backoffUntil = now + BACKOFF;
+            case HELP -> DutyState.of(guard).endHelp();
         }
     }
 
@@ -349,7 +430,7 @@ public final class DutyGoal extends Goal {
      * patrol point the guard could not reach (Phase 1.3). Must run before the patrol step moves on.
      */
     private void reportFailure(Trip failed, DutyZone zone) {
-        if (failed.kind() == Kind.STROLL) return;
+        if (failed.kind() == Kind.STROLL || failed.kind() == Kind.HELP) return;
         DutyState.of(guard).tripFailed(guard, target(failed, zone));
         Spot spot = spot(failed, zone);
         if (spot == null || !(guard.level() instanceof ServerLevel level) || !level.isLoaded(failed.goal())) return;
@@ -429,6 +510,7 @@ public final class DutyGoal extends Goal {
             case AREA -> DutyZone.distance(trip.area(), here) <= 0;
             case PATROL -> DutyZone.horizontal(here, trip.goal()) <= pointReach()
                     && Math.abs(here.getY() - trip.goal().getY()) <= DutyZone.HEIGHT_TOLERANCE;
+            case HELP -> DutyZone.horizontal(here, trip.goal()) <= GarrisonConfig.HELP_ARRIVE_DISTANCE.get();
         };
     }
 
@@ -448,6 +530,7 @@ public final class DutyGoal extends Goal {
             case STROLL, AREA -> 60 + guard.getRandom().nextInt(160);
             case PATROL -> 40 + guard.getRandom().nextInt(40);
             case RETURN, SPOT -> 20;
+            case HELP -> 0;
         };
     }
 

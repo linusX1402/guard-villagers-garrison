@@ -48,33 +48,37 @@ public final class Helping {
 
     /** Cooldown state of one level. */
     static final class Recent {
-        final Map<UUID, Long> threats = new HashMap<>();
+        final Map<ThreatKey, Long> threats = new HashMap<>();
         final List<FightCall> fights = new ArrayList<>();
     }
 
-    record FightCall(BlockPos pos, long tick) {}
+    record ThreatKey(UUID settlement, UUID threat) {}
+
+    record FightCall(UUID settlement, BlockPos pos, long tick) {}
 
     /** Called when {@code victim} (a guard or villager of a settlement) is about to be fought by {@code threat}. */
     public static void onThreat(ServerLevel level, LivingEntity victim, LivingEntity threat) {
         if (!GarrisonConfig.HELP_ENABLED.get()) return;
         if (!(threat instanceof Enemy) || !threat.isAlive() || friendly(threat)) return;
-        long now = level.getGameTime();
-        Recent recent = RECENT.computeIfAbsent(level.dimension(), k -> new Recent());
-        int cooldown = GarrisonConfig.HELP_COOLDOWN_TICKS.get();
-        Long next = recent.threats.get(threat.getUUID());
-        if (next != null && !HelpRules.cooldownPassed(now, next)) return;
-        BlockPos at = threat.blockPosition();
-        for (FightCall f : recent.fights) {
-            if (now - f.tick() < cooldown && horizontal(f.pos(), at) <= FIGHT_RADIUS) return;
-        }
-        // From here the cooldown runs, even when nobody can come.
-        prune(recent, now);
-        recent.threats.put(threat.getUUID(), now + cooldown);
-        recent.fights.add(new FightCall(at, now));
-
         GarrisonData data = GarrisonData.get(level.getServer());
         Settlement settlement = settlementOf(level, data, victim);
         if (settlement == null) return;
+        UUID home = settlement.id();
+        long now = level.getGameTime();
+        Recent recent = RECENT.computeIfAbsent(level.dimension(), k -> new Recent());
+        int cooldown = GarrisonConfig.HELP_COOLDOWN_TICKS.get();
+        ThreatKey key = new ThreatKey(home, threat.getUUID());
+        Long next = recent.threats.get(key);
+        if (next != null && !HelpRules.cooldownPassed(now, next)) return;
+        BlockPos at = threat.blockPosition();
+        for (FightCall f : recent.fights) {
+            if (f.settlement().equals(home) && now - f.tick() < cooldown && horizontal(f.pos(), at) <= FIGHT_RADIUS) return;
+        }
+        // From here the cooldown runs, even when nobody can come.
+        prune(recent, now);
+        recent.threats.put(key, now + cooldown);
+        recent.fights.add(new FightCall(home, at, now));
+
         int range = GarrisonConfig.HELP_RANGE.get();
         List<Guard> nearby = level.getEntitiesOfClass(Guard.class, new AABB(at).inflate(range, 64, range),
                 g -> g != victim && g.isAlive() && g.level() == level
@@ -108,7 +112,7 @@ public final class Helping {
         if (needed <= 0) return;
         candidates.sort(Comparator.comparingDouble(g -> g.distanceToSqr(threat)));
         HelpCall call = new HelpCall(threat.getUUID(), at, now + GarrisonConfig.HELP_DURATION_TICKS.get());
-        for (int i = 0; i < Math.min(needed, candidates.size()); i++) DutyState.of(candidates.get(i)).answer(call);
+        for (int i = 0; i < Math.min(needed, candidates.size()); i++) DutyState.of(candidates.get(i)).answer(call, candidates.get(i).blockPosition());
     }
 
     private static boolean friendly(LivingEntity e) {
