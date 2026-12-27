@@ -38,6 +38,8 @@ public final class StoreArrowsGameTests {
         M3aArena.register(event, "store_arrows_empty_store_unchanged", 200, -264_000, Z, StoreArrowsGameTests::emptyStore);
         M3aArena.register(event, "store_arrows_melee_guard_keeps_store", 200, -266_000, Z, StoreArrowsGameTests::meleeKeeps);
         M3aArena.register(event, "store_arrows_item_conservation", 200, -268_000, Z, StoreArrowsGameTests::conservation);
+        M3aArena.register(event, "store_arrows_offhand_used_up", 200, -270_000, Z, StoreArrowsGameTests::offhandUsedUp);
+        M3aArena.register(event, "store_arrows_multishot_uses_one", 300, -272_000, Z, StoreArrowsGameTests::multishotUsesOne);
     }
 
     private static Guard shooter(M3aArena a, ItemStack weapon) {
@@ -135,6 +137,39 @@ public final class StoreArrowsGameTests {
             a.check(GuardStore.of(g).getItem(0).getCount() == 3, "the store keeps its arrows");
         }
         a.finish();
+    }
+
+    private static void offhandUsedUp(M3aArena a) {
+        Guard guard = shooter(a, new ItemStack(Items.BOW));
+        guard.setItemSlot(EquipmentSlot.OFFHAND, poison(2));
+        Zombie zombie = target(a, guard);
+        AbstractArrow one = shoot(a, guard, zombie);
+        a.check(tipped(one), "shot 1 uses the off-hand arrow");
+        a.check(guard.getOffhandItem().getCount() == 1, "one arrow left in the off hand, has " + guard.getOffhandItem());
+        AbstractArrow two = shoot(a, guard, zombie);
+        a.check(tipped(two), "shot 2 uses the last off-hand arrow");
+        a.check(guard.getOffhandItem().isEmpty(), "the off hand is empty, has " + guard.getOffhandItem());
+        AbstractArrow three = shoot(a, guard, zombie);
+        a.check(!tipped(three), "shot 3 is a plain arrow");
+        a.finish();
+    }
+
+    private static void multishotUsesOne(M3aArena a) {
+        Guard guard = a.guard(a.ground(0, 0), GuardDuty.UNASSIGNED, false);
+        ItemStack crossbow = new ItemStack(Items.CROSSBOW);
+        crossbow.enchant(a.level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+                .getOrThrow(net.minecraft.world.item.enchantment.Enchantments.MULTISHOT), 1);
+        guard.setItemSlot(EquipmentSlot.MAINHAND, crossbow);
+        GuardStore store = GuardStore.of(guard);
+        store.insert(poison(5));
+        a.later(200, () -> {
+            ItemStack held = guard.getMainHandItem();
+            a.check(CrossbowItem.isCharged(held), "the crossbow is charged");
+            var loaded = held.get(DataComponents.CHARGED_PROJECTILES);
+            a.check(loaded != null && loaded.itemCopies().count() == 3, "multishot loads three bolts");
+            a.check(store.getItem(0).getCount() == 4, "one pouch arrow was used, has " + store.getItem(0));
+            a.finish();
+        });
     }
 
     private static void conservation(M3aArena a) {

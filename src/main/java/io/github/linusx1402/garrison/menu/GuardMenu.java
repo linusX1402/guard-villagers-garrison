@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.menu;
 
+import io.github.linusx1402.garrison.store.StoreUses;
 import io.github.linusx1402.garrison.command.GuardAccess;
 import io.github.linusx1402.garrison.network.GuardOrdersSnapshot;
 import io.github.linusx1402.garrison.network.NetLimits;
@@ -259,7 +260,7 @@ public final class GuardMenu extends AbstractContainerMenu {
             moved = moveItemStackTo(stack, INVENTORY_START, END, true);
         } else {
             // Inventory to gear when allowed (a shield tries the off hand first), then the pouch; otherwise within the inventory.
-            moved = canEdit(player) && (moveToGear(stack) || moveItemStackTo(stack, STORE_START, INVENTORY_START, false));
+            moved = canEdit(player) && (pouchFirst(stack) && moveItemStackTo(stack, STORE_START, INVENTORY_START, false) || moveToGear(stack) || moveItemStackTo(stack, STORE_START, INVENTORY_START, false));
             if (!moved) {
                 moved = index < HOTBAR_START ? moveItemStackTo(stack, HOTBAR_START, END, false)
                         : moveItemStackTo(stack, INVENTORY_START, HOTBAR_START, false);
@@ -269,6 +270,11 @@ public final class GuardMenu extends AbstractContainerMenu {
         if (stack.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);
         else slot.setChanged();
         return before;
+    }
+
+    /** Arrows, food and healing potions go to the pouch before any hand slot, which would take them as gear. */
+    private static boolean pouchFirst(ItemStack stack) {
+        return StoreUses.TIPPED_ARROW.matches(stack) || StoreUses.FOOD.matches(stack) || StoreUses.HEALING_POTION.matches(stack);
     }
 
     private boolean moveToGear(ItemStack stack) {

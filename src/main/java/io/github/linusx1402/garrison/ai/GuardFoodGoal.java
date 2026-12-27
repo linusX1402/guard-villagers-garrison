@@ -9,7 +9,10 @@ import io.github.linusx1402.garrison.store.GuardStore;
 import io.github.linusx1402.garrison.store.StoreUses;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -54,6 +57,10 @@ final class GuardFoodGoal extends Goal {
     private boolean wantArrows;
     private int ticks;
     private boolean failed;
+    /** Suppliers whose last trip failed, with the game time until which they are skipped. Not saved. */
+    private final Map<UUID, Long> failedSuppliers = new HashMap<>();
+    private static final int FAILED_SUPPLIER_TICKS = 4800;
+    private static final int MAX_ARROW_ROLLS = 8;
 
     GuardFoodGoal(Guard guard) {
         this.guard = guard;
@@ -75,6 +82,7 @@ final class GuardFoodGoal extends Goal {
         if ((guard.tickCount + guard.getId()) % CHECK_TICKS != 0) return false;
         long now = level.getGameTime();
         if (now < blockedUntil) return false;
+        failedSuppliers.values().removeIf(t -> t <= now);
         GuardStore store = GuardStore.of(guard);
         boolean room = store.canInsert(new ItemStack(Items.BREAD));
         wantFood = FoodRules.ready(now, guard.getData(ModAttachments.FOOD_READY_AT))
@@ -91,6 +99,7 @@ final class GuardFoodGoal extends Goal {
         villager = findVillager(level);
         // Only walk to a villager there is a way to; a pathless target would be retried at every check.
         if (villager != null && !near() && guard.getNavigation().createPath(villager, 0) == null) {
+            failedSuppliers.put(villager.getUUID(), now + FAILED_SUPPLIER_TICKS);
             blockedUntil = now + FAILED_RETRY_TICKS;
             villager = null;
         }
@@ -101,7 +110,7 @@ final class GuardFoodGoal extends Goal {
         DutyZone zone = DutyState.of(guard).activeZone(guard);
         double r = FoodRules.RANGE;
         List<Villager> found = level.getEntitiesOfClass(Villager.class, guard.getBoundingBox().inflate(r, 8, r),
-                v -> v.isAlive() && !v.isBaby());
+                v -> v.isAlive() && !v.isBaby() && failedSuppliers.getOrDefault(v.getUUID(), 0L) <= level.getGameTime());
         List<Candidate> candidates = new ArrayList<>(found.size());
         for (Villager v : found) {
             boolean inZone = zone == null || zone.contains(v.blockPosition());
@@ -183,15 +192,17 @@ final class GuardFoodGoal extends Goal {
                 .create(LootContextParamSets.CHEST);
         GuardStore store = GuardStore.of(guard);
         boolean inserted = false;
-        for (ItemStack rolled : table.getRandomItems(params, guard.getRandom())) {
-            if (!StoreUses.TIPPED_ARROW.matches(rolled)) continue;
-            int give = FoodRules.arrowsToGive(rolled.getCount(), remaining);
-            if (give <= 0) break;
-            ItemStack part = rolled.copyWithCount(give);
-            int left = store.insert(part).getCount();
-            remaining -= give - left;
-            inserted |= left < give;
-            if (left > 0) break;
+        for (int roll = 0; roll < MAX_ARROW_ROLLS && remaining > 0; roll++) {
+            for (ItemStack rolled : table.getRandomItems(params, guard.getRandom())) {
+                if (!StoreUses.TIPPED_ARROW.matches(rolled)) continue;
+                int give = FoodRules.arrowsToGive(rolled.getCount(), remaining);
+                if (give <= 0) break;
+                ItemStack part = rolled.copyWithCount(give);
+                int left = store.insert(part).getCount();
+                remaining -= give - left;
+                inserted |= left < give;
+                if (left > 0) return inserted;
+            }
         }
         return inserted;
     }
@@ -207,6 +218,7 @@ final class GuardFoodGoal extends Goal {
     public void stop() {
         guard.getNavigation().stop();
         if (villager != null && guard.level() instanceof ServerLevel level && (failed || ticks >= TIMEOUT_TICKS)) {
+            failedSuppliers.put(villager.getUUID(), level.getGameTime() + FAILED_SUPPLIER_TICKS);
             blockedUntil = Math.max(blockedUntil, level.getGameTime() + FAILED_RETRY_TICKS);
         }
         villager = null;
