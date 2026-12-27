@@ -31,10 +31,11 @@ import org.jspecify.annotations.Nullable;
 import tallestegg.guardvillagers.common.entities.Guard;
 
 /**
- * A guard with no target whose store has room and holds no food walks to a farmer (bread) or fisherman (cooked cod or
- * salmon) within {@link FoodRules#RANGE} and gets a few. A guard with a bow or crossbow whose store holds no tipped
- * arrows does the same with a fletcher (a few tipped arrows from the village's biome table). Gifts go into the guard's
- * store, never into its hands. The villager loses nothing. One gift of each kind per guard per day: the cooldowns are
+ * A guard with no target whose store has room and holds no food walks to a farmer or fisherman within
+ * {@link FoodRules#RANGE} that sells or carries food (see {@link SupplierStock}) and gets a few of the best. A guard
+ * with a bow or crossbow whose store holds no tipped arrows does the same with a fletcher: the tipped arrows it sells,
+ * else a few from the village's biome table. Gifts go into the guard's store, never into its hands. Sold goods are free;
+ * only carried food leaves the villager. One gift of each kind per guard per day: the cooldowns are
  * the {@code FOOD_READY_AT} and {@code ARROWS_READY_AT} attachments, so they survive a reload and only start when
  * something was really inserted. Villagers outside the guard's duty zone are skipped, and a guard that follows, holds
  * or is stuck stays put.
@@ -114,7 +115,11 @@ final class GuardFoodGoal extends Goal {
         List<Candidate> candidates = new ArrayList<>(found.size());
         for (Villager v : found) {
             boolean inZone = zone == null || zone.contains(v.blockPosition());
-            candidates.add(new Candidate(professionOf(v), v.distanceToSqr(guard), inZone));
+            double distanceSq = v.distanceToSqr(guard);
+            String profession = professionOf(v);
+            // Offers are only read for a farmer or fisherman that is in range and zone, and only when food is wanted.
+            boolean hasFood = wantFood && inZone && distanceSq <= r * r && FoodRules.givesFood(profession) && SupplierStock.hasFood(v);
+            candidates.add(new Candidate(profession, distanceSq, inZone, hasFood));
         }
         int index = FoodRules.pick(candidates, r, wantFood, wantArrows);
         return index < 0 ? null : found.get(index);
@@ -157,7 +162,7 @@ final class GuardFoodGoal extends Goal {
             inserted = giveArrows(level);
             if (inserted) guard.setData(ModAttachments.ARROWS_READY_AT, level.getGameTime() + FoodRules.COOLDOWN_TICKS);
         } else if (wantFood) {
-            inserted = giveFood(level, profession);
+            inserted = giveFood(profession);
             if (inserted) guard.setData(ModAttachments.FOOD_READY_AT, level.getGameTime() + FoodRules.COOLDOWN_TICKS);
         } else {
             inserted = false;
@@ -172,20 +177,22 @@ final class GuardFoodGoal extends Goal {
         villager = null;
     }
 
-    /** Puts the food into the store; true when at least one item went in. What does not fit is simply not given. */
-    private boolean giveFood(ServerLevel level, String profession) {
-        FoodRules.Food food = FoodRules.foodFor(profession, guard.getRandom().nextBoolean());
-        if (food == null) return false;
-        ItemStack stack = new ItemStack(switch (food) {
-            case BREAD -> Items.BREAD;
-            case COOKED_COD -> Items.COOKED_COD;
-            case COOKED_SALMON -> Items.COOKED_SALMON;
-        }, FoodRules.COUNT);
-        return GuardStore.of(guard).insert(stack).getCount() < stack.getCount();
+    /** Puts the best food the villager sells or carries into the store; true when at least one item went in. */
+    private boolean giveFood(String profession) {
+        return FoodRules.givesFood(profession) && SupplierStock.giveFood(villager, GuardStore.of(guard)) > 0;
+    }
+
+    /** A fletcher that sells tipped arrows gives only that kind; any other rolls the biome's table. */
+    private boolean giveArrows(ServerLevel level) {
+        ItemStack sold = SupplierStock.soldTippedArrow(villager, guard.getRandom());
+        if (sold == null) return giveBiomeArrows(level);
+        int perDay = GarrisonConfig.FLETCHER_ARROWS_PER_DAY.get();
+        int left = GuardStore.of(guard).insert(sold.copyWithCount(Math.min(perDay, sold.getMaxStackSize()))).getCount();
+        return left < Math.min(perDay, sold.getMaxStackSize());
     }
 
     /** Rolls the biome's table, keeps the arrows, trims them to the daily amount and stores them. */
-    private boolean giveArrows(ServerLevel level) {
+    private boolean giveBiomeArrows(ServerLevel level) {
         int remaining = GarrisonConfig.FLETCHER_ARROWS_PER_DAY.get();
         LootTable table = level.getServer().reloadableRegistries().getLootTable(arrowTable());
         LootParams params = new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(villager.blockPosition()))

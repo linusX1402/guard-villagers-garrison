@@ -92,7 +92,7 @@ Every guard has a pouch of four slots that holds any item. It is on the guard's 
 - **Food:** a hurt guard that is not fighting eats from the pouch when its off hand is empty. A guard with a shield does not eat yet. Food that harms (spider eye, pufferfish, rotten flesh, raw chicken and the like) and chorus fruit are never eaten or collected, but you can store them.
 - **Tipped and spectral arrows:** guards with a bow or crossbow shoot them first, one per shot, then go back to their endless normal arrows. The same goes for such arrows in the off hand.
 - **Spare shield:** a melee guard with an empty off hand puts on a shield from its pouch, also in the middle of a fight.
-- **Supplies from villagers:** a guard without food fetches 3 from a farmer or fisherman nearby, once a day. Fletchers give ranged guards up to 4 tipped arrows a day (`fletcherArrowsPerDay`); the kind depends on the village's biome.
+- **Supplies from villagers:** a guard without food fetches 3 of the best from a farmer or fisherman nearby that has some, once a day: food they sell (free, their trades are not affected) or carry (taken out of their inventory). Fletchers give ranged guards up to 4 tipped arrows a day (`fletcherArrowsPerDay`): the kind they sell if they sell tipped arrows, otherwise the kind of the village's biome. A villager with nothing suitable is skipped.
 - **Picking up:** idle guards collect food and tipped arrows lying within 8 blocks, but never leave their assigned area for it (`storePickup`).
 - **Death:** everything in the pouch drops, also when a zombie or lightning turns the guard into something else. Only items with Curse of Vanishing are lost.
 

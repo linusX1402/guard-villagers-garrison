@@ -1,7 +1,6 @@
 package io.github.linusx1402.garrison.rules;
 
 import java.util.List;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Decisions of a guard filling its store from a villager: food from a farmer or fisherman, tipped arrows from a
@@ -19,10 +18,11 @@ public final class FoodRules {
     /** The profession id path of the villager that gives tipped arrows. */
     public static final String ARROW_SUPPLIER = "fletcher";
 
-    public enum Food { BREAD, COOKED_COD, COOKED_SALMON }
-
-    /** A villager the guard may walk to: its profession id path, the squared distance, and whether it stands in the guard's zone. */
-    public record Candidate(String profession, double distanceSq, boolean inZone) {}
+    /**
+     * A villager the guard may walk to: its profession id path, the squared distance, whether it stands in the guard's zone,
+     * and whether it sells or carries food (only read for farmers and fishermen).
+     */
+    public record Candidate(String profession, double distanceSq, boolean inZone, boolean hasFood) {}
 
     private FoodRules() {}
 
@@ -44,13 +44,19 @@ public final class FoodRules {
         return now >= readyAt;
     }
 
-    /** The food a villager of this profession (id path, e.g. "farmer") gives; null for every other profession. */
-    public static @Nullable Food foodFor(String profession, boolean salmon) {
-        return switch (profession) {
-            case "farmer" -> Food.BREAD;
-            case "fisherman" -> salmon ? Food.COOKED_SALMON : Food.COOKED_COD;
-            default -> null;
-        };
+    /** True when this profession (id path, e.g. "farmer") may give food it sells or carries. */
+    public static boolean givesFood(String profession) {
+        return "farmer".equals(profession) || "fisherman".equals(profession);
+    }
+
+    /**
+     * True when food A is better than food B: more nutrition, then more saturation, then sold before carried. Equal
+     * foods are not better, so the first found stays.
+     */
+    public static boolean betterFood(int nutritionA, float saturationA, boolean soldA, int nutritionB, float saturationB, boolean soldB) {
+        if (nutritionA != nutritionB) return nutritionA > nutritionB;
+        if (saturationA != saturationB) return saturationA > saturationB;
+        return soldA && !soldB;
     }
 
     /** True when this profession gives tipped arrows. */
@@ -70,7 +76,7 @@ public final class FoodRules {
 
     /**
      * Index of the nearest candidate that is in range, in the zone and gives something the guard needs ({@code wantFood}:
-     * farmer and fisherman, {@code wantArrows}: fletcher); -1 when there is none.
+     * farmer and fisherman that have food, {@code wantArrows}: fletcher); -1 when there is none.
      */
     public static int pick(List<Candidate> candidates, double range, boolean wantFood, boolean wantArrows) {
         int best = -1;
@@ -78,7 +84,7 @@ public final class FoodRules {
         for (int i = 0; i < candidates.size(); i++) {
             Candidate c = candidates.get(i);
             if (!c.inZone()) continue;
-            boolean supplies = (wantFood && foodFor(c.profession(), false) != null) || (wantArrows && givesArrows(c.profession()));
+            boolean supplies = (wantFood && givesFood(c.profession()) && c.hasFood()) || (wantArrows && givesArrows(c.profession()));
             if (!supplies) continue;
             if (c.distanceSq() <= bestDistance) {
                 bestDistance = c.distanceSq();
