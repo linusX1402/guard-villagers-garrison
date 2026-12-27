@@ -289,6 +289,8 @@ public final class MainHandMealGameTests {
             a.check(moved instanceof Guard, "the guard arrived in the End");
             Guard there = (Guard) moved;
             a.track(there);
+            a.check(MainHandMeal.isEating(there) && !there.isUsingItem(), "the meal flag crossed the portal, the item use did not");
+            there.setHealth(there.getMaxHealth()); // or it starts a new meal there, which is fine but not what this checks
             // Entities in the End usually do not tick in this harness (no player). If this one did, its first-tick watchdog has ended the
             // meal already; if not, do here what the watchdog does. Either way nothing may be lost.
             a.later(5, () -> {
