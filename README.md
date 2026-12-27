@@ -17,6 +17,7 @@ this add-on. We wait for a fix there. Guard Villagers and this add-on must be in
 ## Features
 
 - Guards get a home, a post, a patrol or a territory.
+- Guards carry a pouch of four slots for food, tipped arrows and a spare shield.
 - Earn reputation in villages, then the rank of commander.
 - Scribe's Desk block: standing, guards, territories, trust, the settlement and an in-game guide.
 - Guard ownership: personal guards (yours, with a cap), settlement guards and strays. Recruit strays and village guards for emeralds; strays drift toward villages by themselves.
@@ -83,6 +84,19 @@ Guards without orders stay around the village they belong to. Guards that belong
 - **Gear:** a village guard has a 30% chance for each armour slot, mostly leather, then copper, chainmail and rarely iron. Guards of village buildings stay better armoured. Guards that spawn at an armoury have a 3% chance per slot for a diamond piece. Weapons and shields are unchanged.
 - **Clerics in raids:** while a raid is on, a cleric heals a guard every 15 seconds (`clericRaidHealSeconds`) instead of the base limit of 3 per day. Raid heals do not use up that daily limit.
 - **Nether portals:** guards walk around portal blocks on their own (patrols, duty, fights, returning), also on a horse, and do not slide into one while backing off or strafing (`avoidPortals`). Following a player still goes through, and being pushed, led or carried works as before. A horse cannot be posted where its body would touch a portal.
+
+## Guard pouch
+
+Every guard has a pouch of four slots that holds any item. It is on the guard's own screen, next to its gear, and follows the same rules: whoever may change the gear may change the pouch. Shift-click puts food, tipped or spectral arrows and healing potions straight into it.
+
+- **Food:** a hurt guard that is not fighting eats from the pouch when its off hand is empty. A guard with a shield does not eat yet. Food that harms (spider eye, pufferfish, rotten flesh, raw chicken and the like) and chorus fruit are never eaten or collected, but you can store them.
+- **Tipped and spectral arrows:** guards with a bow or crossbow shoot them first, one per shot, then go back to their endless normal arrows. The same goes for such arrows in the off hand.
+- **Spare shield:** a melee guard with an empty off hand puts on a shield from its pouch, also in the middle of a fight.
+- **Supplies from villagers:** a guard without food fetches 3 from a farmer or fisherman nearby, once a day. Fletchers give ranged guards up to 4 tipped arrows a day (`fletcherArrowsPerDay`); the kind depends on the village's biome.
+- **Picking up:** idle guards collect food and tipped arrows lying within 8 blocks, but never leave their assigned area for it (`storePickup`).
+- **Death:** everything in the pouch drops, also when a zombie or lightning turns the guard into something else. Only items with Curse of Vanishing are lost.
+
+Healing potions and everything else are only stored for now.
 
 ## Guards, caps and recruiting
 
@@ -300,6 +314,8 @@ Values added since the first version, with their defaults:
 | `bellBuffSeconds` / `bellBuffLevel` / `bellBuffRadius` | `support` | 15 / 1 / 48 | The bell's Resistance: duration, level, reach |
 | `bellBuffHostileRadius` / `bellBuffCooldownSeconds` | `support` | 32 / 60 | Hostile mob distance outside raids, cooldown per bell |
 | `avoidPortals` | `duty` | true | Guards walk around nether portal blocks |
+| `fletcherArrowsPerDay` | `guards` | 4 | Tipped arrows a ranged guard gets from a fletcher per day (0 to 16, 0 = off) |
+| `storePickup` | `guards` | true | Idle guards pick up food and tipped arrows for their pouch |
 
 `rewardRaid` was replaced by `rewardRaidFirst` and `rewardRaidPerLevel`. If you had changed `rewardRaid`, set the new keys again. `decayRaid` is now `decayRaidSameVillage` (default 0.5) and `recoveryRaid` is now `recoveryRaidPerDay` (default 0.2); set them again if you had changed the old ones.
 
