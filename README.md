@@ -79,8 +79,8 @@ Guards without orders stay around the village they belong to. Guards that belong
 ## Health, gear, raids and portals
 
 - **Health:** guards have 30 health (15 hearts) instead of 20, plus 5 more on Hard (`guardHealth`, `guardHealthHardBonus`). Guards of old worlds get the new health when they load, with their current health scaled to match. This replaces the base mod's "Guard health" setting.
-- **Recovery:** a guard that has not fought for 10 seconds regains 1 health per second (`regenDelaySeconds`, `regenPerSecond`). The base mod's slow regeneration keeps running.
-- **Gear:** a village guard has a 30% chance for each armour slot, mostly leather, then copper, chainmail and rarely iron. Guards of village buildings stay better armoured. Guards that spawn at an armoury have a 1% chance per slot for a diamond piece. Weapons and shields are unchanged.
+- **Recovery:** a guard that has not fought for 30 seconds regains 1 health every 2 seconds (`regenDelaySeconds`, `regenIntervalSeconds`). The base mod's slow regeneration keeps running.
+- **Gear:** a village guard has a 30% chance for each armour slot, mostly leather, then copper, chainmail and rarely iron. Guards of village buildings stay better armoured. Guards that spawn at an armoury have a 3% chance per slot for a diamond piece. Weapons and shields are unchanged.
 - **Clerics in raids:** while a raid is on, a cleric heals a guard every 15 seconds (`clericRaidHealSeconds`) instead of the base limit of 3 per day. Raid heals do not use up that daily limit.
 - **Nether portals:** guards walk around portal blocks on their own (patrols, duty, fights, returning), also on a horse, and do not slide into one while backing off or strafing (`avoidPortals`). Following a player still goes through, and being pushed, led or carried works as before. A horse cannot be posted where its body would touch a portal.
 
@@ -295,7 +295,7 @@ Values added since the first version, with their defaults:
 | `scrollOrderRange` | `distances` | 32 | How far (in blocks, 4 to 64) a guard may be for scroll orders |
 | `rewardRaidFirst` / `rewardRaidPerLevel` | `reputation` | 40 / 15 | Reputation for a won raid of Bad Omen level I, and for each further level |
 | `guardHealth` / `guardHealthHardBonus` | `guards` | 30 / 5 | Maximum guard health, and the extra on Hard |
-| `regenDelaySeconds` / `regenPerSecond` | `guards` | 10 / 1 | Seconds without fighting before regeneration, and health per second |
+| `regenDelaySeconds` / `regenIntervalSeconds` | `guards` | 30 / 2 | Seconds without fighting before regeneration, and seconds per regenerated health point (0 = off) |
 | `clericRaidHealSeconds` | `support` | 15 | Seconds between a cleric's heals during a raid (0 to 600) |
 | `bellBuffSeconds` / `bellBuffLevel` / `bellBuffRadius` | `support` | 15 / 1 / 48 | The bell's Resistance: duration, level, reach |
 | `bellBuffHostileRadius` / `bellBuffCooldownSeconds` | `support` | 32 / 60 | Hostile mob distance outside raids, cooldown per bell |

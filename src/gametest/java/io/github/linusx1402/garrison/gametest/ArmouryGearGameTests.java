@@ -23,7 +23,7 @@ import tallestegg.guardvillagers.GuardEntityType;
 import tallestegg.guardvillagers.common.entities.Guard;
 import tallestegg.guardvillagers.loot_tables.GuardLootTables;
 
-/** Armoury guards roll 1% diamond per armour slot (barracks and towers never); village guards roll 30% leather/copper/chainmail/iron. */
+/** Armoury guards roll 3% diamond per armour slot (barracks and towers never); village guards roll 30% leather/copper/chainmail/iron. */
 // Dedicated-server dist only: the integrated server of runClient would otherwise sync these tests to the client and fail the join.
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
 public final class ArmouryGearGameTests {
@@ -68,7 +68,7 @@ public final class ArmouryGearGameTests {
             helper.assertTrue(!isDiamondArmour(armoury.getMainHandItem()), "diamond weapon on seed " + seed);
         }
         double fraction = armouryDiamond / (double) (guards * ARMOUR.length);
-        helper.assertTrue(fraction >= 0.003 && fraction <= 0.025, "armoury diamond fraction " + fraction + " (" + armouryDiamond + " slots)");
+        helper.assertTrue(fraction >= 0.018 && fraction <= 0.045, "armoury diamond fraction " + fraction + " (" + armouryDiamond + " slots)");
         helper.assertTrue(barracksDiamond == 0, "barracks guards rolled " + barracksDiamond + " diamond pieces");
         helper.succeed();
     }
