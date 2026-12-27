@@ -13,6 +13,9 @@ import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.npc.villager.VillagerProfession;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.trading.ItemCost;
+import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.item.trading.MerchantOffers;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -39,11 +42,21 @@ public final class GuardFoodGameTests {
         Villager villager = EntityTypes.VILLAGER.create(a.level, EntitySpawnReason.COMMAND);
         villager.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
         villager.setVillagerData(villager.getVillagerData().withProfession(a.level.registryAccess(), profession));
+        // Suppliers only give what they sell or carry: a farmer sells bread, a fisherman cooked cod, unless a test sets its own offers.
+        if (profession == VillagerProfession.FARMER) sells(villager, new ItemStack(Items.BREAD, 6));
+        if (profession == VillagerProfession.FISHERMAN) sells(villager, new ItemStack(Items.COOKED_COD, 6));
         villager.setNoAi(true);
         villager.setPersistenceRequired();
         a.level.addFreshEntity(villager);
         a.track(villager);
         return villager;
+    }
+
+    /** Replaces the villager's offers with one trade per result (each for one emerald). */
+    static void sells(Villager villager, ItemStack... results) {
+        MerchantOffers offers = new MerchantOffers();
+        for (ItemStack result : results) offers.add(new MerchantOffer(new ItemCost(Items.EMERALD, 1), result, 12, 1, 0.05F));
+        villager.setOffers(offers);
     }
 
     private static void gives(M3aArena a, ResourceKey<VillagerProfession> profession, boolean bread) {
