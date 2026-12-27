@@ -47,6 +47,12 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue CHASE_HOME;
     public static final ModConfigSpec.IntValue CHASE_POST;
     public static final ModConfigSpec.IntValue CHASE_PATROL;
+    public static final ModConfigSpec.BooleanValue HELP_ENABLED;
+    public static final ModConfigSpec.IntValue HELP_RANGE;
+    public static final ModConfigSpec.IntValue HELP_MAX_HELPERS;
+    public static final ModConfigSpec.IntValue HELP_COOLDOWN_TICKS;
+    public static final ModConfigSpec.IntValue HELP_DURATION_TICKS;
+    public static final ModConfigSpec.IntValue HELP_ARRIVE_DISTANCE;
 
     // Distances
     public static final ModConfigSpec.IntValue HOME_RADIUS;
@@ -184,6 +190,21 @@ public final class GarrisonConfig {
         CHASE_HOME = chase(b, "home", "Blocks beyond its home radius that a home guard chases a target.", 24);
         CHASE_POST = chase(b, "post", "Blocks from its post that a posted guard chases a target.", 8);
         CHASE_PATROL = chase(b, "patrol", "Blocks from its route that a patrolling guard chases a target.", 24);
+        b.pop();
+
+        enter(b, "help", "Guards of a settlement coming to help each other against a threat");
+        HELP_ENABLED = key(b, "enabled").comment("Home and area guards of a settlement go to help when a guard or villager of it is attacked.")
+                .define("enabled", true);
+        HELP_RANGE = key(b, "range").comment("Blocks from the threat within which guards answer a call for help, even past their normal chase limit.")
+                .defineInRange("range", 48, 8, 128);
+        HELP_MAX_HELPERS = key(b, "maxHelpers").comment("Most guards called to one fight (2 for one enemy, one more per further enemy).")
+                .defineInRange("maxHelpers", 6, 1, 12);
+        HELP_COOLDOWN_TICKS = key(b, "cooldownTicks").comment("Ticks before another call for help can be made for the same fight.")
+                .defineInRange("cooldownTicks", 100, 20, 2400);
+        HELP_DURATION_TICKS = key(b, "durationTicks").comment("Ticks after which a call for help ends, whether or not the guard arrived.")
+                .defineInRange("durationTicks", 600, 100, 6000);
+        HELP_ARRIVE_DISTANCE = key(b, "arriveDistance").comment("Blocks from the threat at which a helper counts as arrived and fights on its own.")
+                .defineInRange("arriveDistance", 16, 4, 32);
         b.pop();
 
         enter(b, "distances", "Distances in blocks");
