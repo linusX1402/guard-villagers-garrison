@@ -24,6 +24,7 @@ public final class BellBuffGameTests {
         M3aArena.register(event, "bell_buff_hostile_radius", 200, 0, Z, a -> HelpingGameTests.wide(a, BellBuffGameTests::radius));
         M3aArena.register(event, "bell_buff_needs_raid_or_hostile", 200, 2_000, Z, a -> HelpingGameTests.wide(a, BellBuffGameTests::needsReason));
         M3aArena.register(event, "bell_buff_cooldown", 200, 4_000, Z, a -> HelpingGameTests.wide(a, BellBuffGameTests::cooldown));
+        M3aArena.register(event, "bell_buff_raid_without_hostile", 200, 6_000, Z, a -> HelpingGameTests.wide(a, BellBuffGameTests::raidNoHostile));
     }
 
     private static boolean buffed(Guard g) {
@@ -51,6 +52,20 @@ public final class BellBuffGameTests {
         BlockPos bell = a.ground(0, 0);
         BellBuff.onRing(a.level, bell);
         a.check(!buffed(guard), "no raid and no hostile mob within 32 blocks: no effect");
+        a.finish();
+    }
+
+    private static void raidNoHostile(M3aArena a) {
+        BellBuff.clear();
+        a.onRelease(() -> ClericRaidGameTests.removeRaid(a));
+        Settlement s = HelpingGameTests.settlement(a);
+        Guard guard = HelpingGameTests.guard(a, s, 10, GuardRole.HOME);
+        BlockPos bell = a.ground(0, 0);
+        BellBuff.onRing(a.level, bell);
+        a.check(!buffed(guard), "no raid and no hostile: no effect");
+        ClericRaidGameTests.putRaid(a, bell);
+        BellBuff.onRing(a.level, bell);
+        a.check(buffed(guard), "a raid at the bell buffs with no hostile mob near");
         a.finish();
     }
 
