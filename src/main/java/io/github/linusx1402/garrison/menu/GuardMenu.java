@@ -4,6 +4,7 @@ import io.github.linusx1402.garrison.command.GuardAccess;
 import io.github.linusx1402.garrison.network.GuardOrdersSnapshot;
 import io.github.linusx1402.garrison.network.NetLimits;
 import io.github.linusx1402.garrison.registry.ModMenus;
+import io.github.linusx1402.garrison.store.GuardStore;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
@@ -36,7 +37,10 @@ public final class GuardMenu extends AbstractContainerMenu {
     public static final int GEAR_SLOTS = 6;
     private static final EquipmentSlot[] GEAR = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET,
             EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND};
-    private static final int INVENTORY_START = GEAR_SLOTS;
+    /** The guard's pouch: four slots after the gear. */
+    public static final int STORE_SLOTS = 4;
+    public static final int STORE_START = GEAR_SLOTS;
+    private static final int INVENTORY_START = STORE_START + STORE_SLOTS;
     private static final int HOTBAR_START = INVENTORY_START + 27;
     private static final int END = HOTBAR_START + 9;
     private static final int RECHECK_TICKS = 20;
@@ -61,7 +65,7 @@ public final class GuardMenu extends AbstractContainerMenu {
         this.snapshot = snapshot;
         this.editable = editable;
         initEdit(editable);
-        addSlots(inventory, guard.guardInventory);
+        addSlots(inventory, guard.guardInventory, GuardStore.of(guard));
     }
 
     /** Client side: reads the open packet's extra data. */
@@ -87,7 +91,8 @@ public final class GuardMenu extends AbstractContainerMenu {
         this.editable = editable;
         initEdit(editable);
         // The guard may not be loaded on the client: the slots then show whatever the server sends into a dummy.
-        addSlots(inventory, guard != null ? guard.guardInventory : new SimpleContainer(GEAR_SLOTS));
+        // The pouch is a server attachment that is never synced: the client always holds a local container the slot packets fill.
+        addSlots(inventory, guard != null ? guard.guardInventory : new SimpleContainer(GEAR_SLOTS), new SimpleContainer(STORE_SLOTS));
     }
 
     private void initEdit(boolean editable) {
@@ -96,12 +101,13 @@ public final class GuardMenu extends AbstractContainerMenu {
         addDataSlot(editState);
     }
 
-    private void addSlots(Inventory inventory, Container guardInventory) {
+    private void addSlots(Inventory inventory, Container guardInventory, Container store) {
         // Armour column left, hands to its right; the screen draws the frames at the same spots.
         int[][] at = {{0, 0}, {0, 18}, {0, 36}, {0, 54}, {144, 18}, {144, 36}};
         for (int i = 0; i < GEAR_SLOTS; i++) {
             addSlot(new GearSlot(guardInventory, Guard.slotToInventoryIndex(GEAR[i]), GEAR_X + at[i][0], GEAR_Y + at[i][1], GEAR[i]));
         }
+        for (int i = 0; i < STORE_SLOTS; i++) addSlot(new StoreSlot(store, i, INV_X + i * 18, STORE_Y));
         addInventoryExtendedSlots(inventory, INV_X, INV_Y);
         addInventoryHotbarSlots(inventory, INV_X, INV_Y + 58);
     }
@@ -110,7 +116,8 @@ public final class GuardMenu extends AbstractContainerMenu {
     public static final int GEAR_X = 8;
     public static final int GEAR_Y = 31;
     public static final int INV_X = 8;
-    public static final int INV_Y = 31 + 54 + 18 + 14;
+    public static final int STORE_Y = GEAR_Y + 72 + 14;
+    public static final int INV_Y = STORE_Y + 18 + 14;
 
     /** The synced edit flag itself (what the client holds); {@link #editableFor} is the same on a client. */
     public boolean syncedEditable() {
@@ -207,6 +214,29 @@ public final class GuardMenu extends AbstractContainerMenu {
         }
     }
 
+    /** A pouch slot: any item, but only for someone who may edit, exactly like the gear slots. */
+    private final class StoreSlot extends Slot {
+        StoreSlot(Container container, int index, int x, int y) {
+            super(container, index, x, y, Slot.Section.CONTAINER);
+        }
+
+        @Override
+        public boolean mayPlace(ItemStack stack) {
+            Player viewer = viewer();
+            return viewer != null && canEdit(viewer);
+        }
+
+        @Override
+        public boolean mayPickup(Player player) {
+            return canEdit(player);
+        }
+
+        @Override
+        public boolean allowModification(Player player) {
+            return canEdit(player) && super.allowModification(player);
+        }
+    }
+
     /** The player who owns this menu's inventory slots (mayPlace has no player argument). */
     private @Nullable Player viewer() {
         return slots.size() > INVENTORY_START && slots.get(INVENTORY_START).container instanceof Inventory inv ? inv.player : null;
@@ -223,9 +253,13 @@ public final class GuardMenu extends AbstractContainerMenu {
             // Gear to the inventory: only for someone who may edit.
             if (!canEdit(player)) return ItemStack.EMPTY;
             moved = moveItemStackTo(stack, INVENTORY_START, END, true);
+        } else if (index < INVENTORY_START) {
+            // Pouch to the inventory: only for someone who may edit.
+            if (!canEdit(player)) return ItemStack.EMPTY;
+            moved = moveItemStackTo(stack, INVENTORY_START, END, true);
         } else {
-            // Inventory to gear when allowed (a shield tries the off hand first); otherwise within the inventory.
-            moved = canEdit(player) && moveToGear(stack);
+            // Inventory to gear when allowed (a shield tries the off hand first), then the pouch; otherwise within the inventory.
+            moved = canEdit(player) && (moveToGear(stack) || moveItemStackTo(stack, STORE_START, INVENTORY_START, false));
             if (!moved) {
                 moved = index < HOTBAR_START ? moveItemStackTo(stack, HOTBAR_START, END, false)
                         : moveItemStackTo(stack, INVENTORY_START, HOTBAR_START, false);
