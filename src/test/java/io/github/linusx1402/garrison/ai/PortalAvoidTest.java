@@ -189,6 +189,13 @@ class PortalAvoidTest {
     }
 
     @Test
+    void aLongStepOnIceDoesNotSkipOverAPortal() {
+        double ice = PortalAvoid.lookahead(0.275, 0.125, 0.98 * 0.91); // about 3.7: the end of the step is far past cell 1
+        assertTrue(PortalAvoid.stepsIntoPortal(portalsAt(1, 0, 0), 0.2, 0, 0.2, 0.8, 1.9, 0.8, 1, 0, ice));
+        assertFalse(PortalAvoid.stepsIntoPortal(portalsAt(1, 0, 0), 0.2, 0, 0.2, 0.8, 1.9, 0.8, -1, 0, ice), "away from it is free");
+    }
+
+    @Test
     void stepDiagonalCatchesACornerCell() {
         assertTrue(step(portalsAt(1, 0, 1), 0.5, 0.5, 1, 1));
     }

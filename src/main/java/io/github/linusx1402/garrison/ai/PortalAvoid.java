@@ -140,7 +140,9 @@ public final class PortalAvoid {
         double sx = dirX / length * distance;
         double sz = dirZ / length * distance;
         if (boxInPortal(cells, minX, minY, minZ, maxX, maxY, maxZ)) return false;
-        return boxInPortal(cells, minX + sx, minY, minZ + sz, maxX + sx, maxY, maxZ + sz);
+        // The whole stretch, not only its end: on ice the distance is longer than a portal is thick.
+        return boxInPortal(cells, Math.min(minX, minX + sx), minY, Math.min(minZ, minZ + sz),
+                Math.max(maxX, maxX + sx), maxY, Math.max(maxZ, maxZ + sz));
     }
 
     /**
