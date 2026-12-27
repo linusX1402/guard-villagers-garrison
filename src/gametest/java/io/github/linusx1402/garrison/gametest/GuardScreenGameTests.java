@@ -50,7 +50,7 @@ import tallestegg.guardvillagers.common.entities.Guard;
  */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
 public final class GuardScreenGameTests {
-    private static final int HEAD = 0, MAINHAND = 4, OFFHAND = 5, INVENTORY_FIRST = 6;
+    private static final int HEAD = 0, MAINHAND = 4, OFFHAND = 5, INVENTORY_FIRST = 10;
 
     private GuardScreenGameTests() {}
 

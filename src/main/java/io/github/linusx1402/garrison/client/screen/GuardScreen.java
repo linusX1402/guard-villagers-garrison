@@ -118,6 +118,10 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
         // label for the inventory.
         addRenderableWidget(new InkText(font, px + GuardMenu.INV_X, py + GuardMenu.INV_Y - 11, 120,
                 Component.translatable("container.inventory"), Theme.TEXT).maxLines(1));
+        InkText storeLabel = new InkText(font, px + GuardMenu.INV_X, py + GuardMenu.STORE_Y - 11, 120,
+                Component.translatable("screen.guardvillagersgarrison.guard.store"), Theme.TEXT).maxLines(1);
+        storeLabel.setTooltip(Tooltip.create(Component.translatable("screen.guardvillagersgarrison.guard.store.tooltip")));
+        addRenderableWidget(storeLabel);
         int previewX = px + PREVIEW_X;
         addRenderableWidget(new GuardPreviewWidget(previewX, py + PREVIEW_Y, PREVIEW_W, PREVIEW_H, snapshot.guard()));
         if (!shownEditable) {
@@ -216,7 +220,7 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
     public void extractContents(GuiGraphicsExtractor graphics) {
         super.extractContents(graphics);
         if (shownEditable) return;
-        for (int i = 0; i < GuardMenu.GEAR_SLOTS; i++) {
+        for (int i = 0; i < GuardMenu.STORE_START + GuardMenu.STORE_SLOTS; i++) {
             Slot slot = menu.slots.get(i);
             int sx = leftPos + slot.x, sy = topPos + slot.y;
             graphics.fill(sx, sy, sx + 16, sy + 16, 0x90808080);
