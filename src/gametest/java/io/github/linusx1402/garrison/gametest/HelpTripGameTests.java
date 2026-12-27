@@ -104,24 +104,46 @@ public final class HelpTripGameTests {
         });
     }
 
+
     private static void busyStay(M3aArena a) {
         Settlement s = settlement(a);
         Guard victim = guard(a, s, 30, GuardRole.HOME);
         List<Guard> busy = new ArrayList<>();
-        for (GuardRole role : List.of(GuardRole.POST, GuardRole.PATROL, GuardRole.STAY)) {
-            Guard g = a.guard(a.ground(2 + busy.size(), 0), HelpingGameTests.duty(a, s, role), false);
+        // A guard that is busy with a target of its own never answers (HelpRules.mayAnswer). Without AI it keeps that target:
+        // a decoy zombie next to it, helmeted so the sun does not kill it. (POST and PATROL guards without a post or route
+        // fall back to HOME, and a village guard cannot follow, so those cannot stand for "busy" in a settlement.)
+        Zombie decoy = zombie(a, 3, 6);
+        decoy.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        for (int i = 0; i < 3; i++) {
+            Guard g = helper(a, s, 2 + i);
+            g.setNoAi(true);
+            g.setTarget(decoy);
             busy.add(g);
         }
-        Guard follower = helper(a, s, 6);
-        follower.setFollowing(true);
-        busy.add(follower);
+        // A STAY guard stays at its home spot; check that the role really is kept.
+        Guard stay = a.guard(a.ground(6, 0), HelpingGameTests.duty(a, s, GuardRole.STAY), false);
+        stay.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        busy.add(stay);
         Zombie zombie = zombie(a, 32, 2);
+        // Without a helmet it burns in daylight (Mob.burnUndead also runs without AI) and the check below sees a hurt zombie.
+        zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
         Helping.onThreat(a.level, victim, zombie);
+        // What matters is that no guard answers the call or goes for the zombie: check that at several moments, and that the
+        // zombie, which has no AI, is still alive and unhurt at the end (a guard that fought it would have hurt it).
+        a.later(5, () -> a.check(stay.getData(io.github.linusx1402.garrison.registry.ModAttachments.GUARD_DUTY).role() == GuardRole.STAY, "the STAY guard keeps its role: "
+                + stay.getData(io.github.linusx1402.garrison.registry.ModAttachments.GUARD_DUTY).role()));
+        for (int t = 50; t < 300; t += 50) {
+            a.later(t, () -> {
+                for (Guard g : busy) {
+                    a.check(!called(g) && g.getTarget() != zombie, "busy guard " + g.getName().getString() + " never answers");
+                }
+            });
+        }
         a.later(300, () -> {
             for (Guard g : busy) {
                 a.check(!called(g) && g.getTarget() != zombie, "busy guard " + g.getName().getString() + " never answers");
-                a.check(distance(g.blockPosition(), zombie.blockPosition()) > 20, "busy guard stays away from the fight");
             }
+            a.check(zombie.isAlive() && zombie.getHealth() >= zombie.getMaxHealth(), "nobody went for the zombie");
             a.finish();
         });
     }
@@ -154,7 +176,9 @@ public final class HelpTripGameTests {
     private static void threatLeaves(M3aArena a) {
         Settlement s = settlement(a);
         Guard helper = helper(a, s, 0);
-        Zombie zombie = zombie(a, 16, 0);
+        // Out of the guard's own sight but within the help range: a zombie at 16 blocks was sometimes attacked before it was moved away,
+        // and a guard in a fight of its own does not look at its call (5 of 60 runs).
+        Zombie zombie = zombie(a, 34, 0);
         DutyState state = DutyState.of(helper);
         state.answer(new HelpCall(zombie.getUUID(), zombie.blockPosition(), a.level.getGameTime() + 1100), helper.blockPosition());
         a.later(10, () -> {

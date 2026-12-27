@@ -44,10 +44,12 @@ final class M3aArena {
     /** Registers a test with its own environment (so a test may change config); {@code x}/{@code z} place its arena. */
     static void register(RegisterGameTestsEvent event, String name, int ticks, int x, int z, Consumer<M3aArena> body) {
         Identifier id = Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, name);
+        // --repeatCount runs the same test several times at once: every instance gets its own arena, 1000 blocks further on.
+        java.util.concurrent.atomic.AtomicInteger instances = new java.util.concurrent.atomic.AtomicInteger();
         var env = event.registerEnvironment(id);
         event.registerTest(id, new GarrisonGameTests.LambdaTest(
                 new TestData<>(env, Identifier.withDefaultNamespace("empty"), ticks + 20_000, 1, true), helper -> {
-                    M3aArena arena = new M3aArena(helper, x, z);
+                    M3aArena arena = new M3aArena(helper, x + 1_000 * instances.getAndIncrement(), z);
                     helper.startSequence().thenWaitUntil(() -> helper.assertTrue(TickingArea.loaded(arena.ready()), "chunks tick"))
                             .thenExecute(() -> arena.guarded(() -> body.accept(arena)));
                 }));

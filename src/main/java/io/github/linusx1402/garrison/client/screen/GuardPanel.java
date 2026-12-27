@@ -551,11 +551,13 @@ final class GuardPanel {
         boolean sameLine = x + w - barX >= HEALTH_MIN_W;
         Ui.text(host, tx, y, roleW, roleText);
         if (!sameLine) y += 11;
-        double max = Math.max(1, guard.maxHealth());
-        Component hp = Component.translatable(K + "health", Ui.number(guard.health()), Ui.number(guard.maxHealth()));
         int barW = sameLine ? x + w - barX : w;
-        host.add(new ProgressBar(font, sameLine ? barX : x, y - (sameLine ? 1 : 0), barW, 10, guard.health() / max, hp,
-                Component.translatable(K + "health_narration", Ui.number(guard.health()), Ui.number(guard.maxHealth()))));
+        int id = guard.entityId();
+        float snapHp = guard.health(), snapMax = guard.maxHealth();
+        host.add(new ProgressBar(font, sameLine ? barX : x, y - (sameLine ? 1 : 0), barW, 10,
+                () -> LiveHealth.health(id, snapHp) / Math.max(1f, LiveHealth.maxHealth(id, snapMax)),
+                () -> Component.translatable(K + "health", Ui.number(LiveHealth.health(id, snapHp)), Ui.number(LiveHealth.maxHealth(id, snapMax))),
+                () -> Component.translatable(K + "health_narration", Ui.number(LiveHealth.health(id, snapHp)), Ui.number(LiveHealth.maxHealth(id, snapMax)))));
         y += 13;
 
         y = Ui.text(host, x, y, w, kindName(guard.status().kind()), Theme.MUTED);

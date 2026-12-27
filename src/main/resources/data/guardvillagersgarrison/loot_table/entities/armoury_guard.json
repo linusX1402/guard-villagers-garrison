@@ -1,0 +1,12 @@
+{
+  "type": "guardvillagers:slot",
+  "pools": [
+    { "rolls": 1, "condition": { "type": "minecraft:random_chance", "chance": 0.03 }, "entries": [ { "type": "minecraft:item", "name": "minecraft:diamond_helmet", "modifier": { "type": "guardvillagers:slot", "slot": "head" } } ] }
+    ,
+    { "rolls": 1, "condition": { "type": "minecraft:random_chance", "chance": 0.03 }, "entries": [ { "type": "minecraft:item", "name": "minecraft:diamond_chestplate", "modifier": { "type": "guardvillagers:slot", "slot": "chest" } } ] }
+    ,
+    { "rolls": 1, "condition": { "type": "minecraft:random_chance", "chance": 0.03 }, "entries": [ { "type": "minecraft:item", "name": "minecraft:diamond_leggings", "modifier": { "type": "guardvillagers:slot", "slot": "legs" } } ] }
+    ,
+    { "rolls": 1, "condition": { "type": "minecraft:random_chance", "chance": 0.03 }, "entries": [ { "type": "minecraft:item", "name": "minecraft:diamond_boots", "modifier": { "type": "guardvillagers:slot", "slot": "feet" } } ] }
+  ]
+}
