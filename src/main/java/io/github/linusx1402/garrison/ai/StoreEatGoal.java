@@ -38,6 +38,7 @@ final class StoreEatGoal extends Goal {
         cooldown = CHECK_TICKS;
         if (guard.level().isClientSide() || !guard.isAlive() || guard.isUsingItem() || guard.interacting
                 || MainHandMeal.isEating(guard)) return false;
+        if (RetreatGuarding.wantsPotion(guard)) return false; // a retreating guard drinks before it eats
         slot = GuardStore.of(guard).find(StoreUses.FOOD);
         return StoreHandRules.shouldEat(guard.getHealth() < guard.getMaxHealth(), slot >= 0, inCombat(), false);
     }

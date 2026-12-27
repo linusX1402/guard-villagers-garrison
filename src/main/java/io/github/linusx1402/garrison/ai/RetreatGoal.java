@@ -48,6 +48,7 @@ public final class RetreatGoal extends Goal {
     public void tick() {
         if (!(guard.level() instanceof ServerLevel level)) return;
         RetreatState state = RetreatState.of(guard);
+        if (state.phase() != RetreatRules.Phase.REST && RetreatGuarding.backOff(guard, state.threat(level))) return;
         state.steer(guard, level);
         if (state.phase() == RetreatRules.Phase.REST) RetreatGuarding.rest(guard, state.threat(level));
         else RetreatGuarding.flee(guard, state.threat(level));
