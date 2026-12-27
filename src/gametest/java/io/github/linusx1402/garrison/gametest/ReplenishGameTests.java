@@ -76,6 +76,7 @@ public final class ReplenishGameTests {
         reg(event, "replenish_blocked_spot_waits", 80, ReplenishGameTests::blockedSpot);
         reg(event, "replenish_armoury_and_name_and_membership", 120, ReplenishGameTests::gearNameMembership);
         reg(event, "replenish_old_village_adopts_untagged_guards", 80, ReplenishGameTests::adoptsUntagged);
+        reg(event, "replenish_town_guard_does_not_stand_in", 80, ReplenishGameTests::townGuardStaysTownGuard);
         reg(event, "replenish_off_in_config", 80, ReplenishGameTests::offInConfig);
         reg(event, "replenish_no_chunk_is_loaded_by_a_scan", 80, ReplenishGameTests::noChunkLoaded);
     }
@@ -290,7 +291,7 @@ public final class ReplenishGameTests {
         a.data().putRoster(new RosterEntry(unloaded, "", Optional.empty(), Optional.of(v.settlement.id()), GuardRole.HOME,
                 Optional.empty(), GlobalPos.of(a.level.dimension(), v.origin), 0L, 0L, false, false, Optional.empty()));
         a.onRelease(() -> a.data().removeRoster(unloaded));
-        Replenishing.get(a.level.getServer()).put(new Replenishing.Entry(v.settlement.id(), ReplenishRules.NONE, true, Set.of(unloaded)));
+        Replenishing.get(a.level.getServer()).put(new Replenishing.Entry(v.settlement.id(), ReplenishRules.NONE, true, true, Set.of(unloaded)));
         a.check(a.data().members(v.settlement.id()).stream().anyMatch(e -> e.guard().equals(unloaded)), "roster entry is there");
         a.check(v.scan(DAY).isEmpty() && v.scan(5 * DAY).isEmpty() && v.scan(20 * DAY).isEmpty(), "nothing replaces a guard that is only unloaded");
         a.check(v.state().nextDue() == ReplenishRules.NONE && v.state().tracked().contains(unloaded), "no timer, still tracked");
@@ -441,6 +442,25 @@ public final class ReplenishGameTests {
         a.check(v.state().seen() && v.state().nextDue() == ReplenishRules.NONE, "seen, nothing missing");
         a.check(v.members() == spots.size() + 1, "no new guard");
         a.finish();
+    }
+
+    /** All building guards of a new village die during its first interval: the town guard there must not count for them. */
+    private static void townGuardStaysTownGuard(M3aArena a) {
+        Village v = barracks(a);
+        villager(a, v);
+        v.fill(0);
+        Guard town = a.guard(v.origin.offset(20, 0, 0), GuardDuty.UNASSIGNED.withMembership(
+                io.github.linusx1402.garrison.settlement.Memberships.joined(GuardDuty.UNASSIGNED, v.settlement.id(), 0L).membership()), true);
+        Rosters.update(town);
+        a.check(v.scan(0).isEmpty(), "first sight waits");
+        for (Guard g : v.guards) g.kill(a.level);
+        a.later(30, () -> {
+            a.check(v.scan(DAY / 2).isEmpty() && v.state().tracked().isEmpty(), "all building guards are gone");
+            Optional<Guard> back = v.scan(3 * DAY);
+            a.check(back.isPresent(), "one comes back after the first interval");
+            a.check(!v.state().tracked().contains(town.getUUID()), "the town guard is not taken for a building guard");
+            a.finish();
+        });
     }
 
     private static void offInConfig(M3aArena a) {

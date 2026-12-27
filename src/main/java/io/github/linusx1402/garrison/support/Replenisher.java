@@ -91,14 +91,16 @@ public final class Replenisher {
         Replenishing store = Replenishing.get(server);
         Replenishing.Entry saved = store.entry(settlement.id());
         Set<UUID> tracked = new LinkedHashSet<>(saved.tracked());
-        for (Guard guard : loadedBuildingGuards(level, settlement)) tracked.add(guard.getUUID());
+        List<Guard> tagged = loadedBuildingGuards(level, settlement);
+        tagged.forEach(guard -> tracked.add(guard.getUUID()));
+        boolean marked = saved.marked() || !tagged.isEmpty();
         Set<UUID> present = present(data, settlement, tracked);
         tracked.retainAll(present);
 
         long interval = ReplenishRules.interval(minDays, maxDays, level.getRandom().nextDouble());
         ReplenishRules.Decision decision = ReplenishRules.decide(target, present.size(), saved.seen(), saved.nextDue(), now, interval);
         if (decision.action() == ReplenishRules.Action.ADOPT) {
-            if (tracked.isEmpty()) tracked.addAll(adopt(data, settlement, spots, target));
+            if (!marked) tracked.addAll(adopt(data, settlement, spots, target));
             present = present(data, settlement, tracked);
             decision = ReplenishRules.decide(target, present.size(), true, decision.nextDue(), now, interval);
         }
@@ -109,7 +111,7 @@ public final class Replenisher {
             spawned.ifPresent(g -> tracked.add(g.getUUID()));
             nextDue = ReplenishRules.afterSpawn(spawned.isPresent(), target - present.size(), nextDue, now, interval);
         }
-        store.put(new Replenishing.Entry(settlement.id(), nextDue, decision.seen(), tracked));
+        store.put(new Replenishing.Entry(settlement.id(), nextDue, decision.seen(), marked || spawned.isPresent(), tracked));
         return spawned;
     }
 

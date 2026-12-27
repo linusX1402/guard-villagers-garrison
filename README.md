@@ -19,6 +19,7 @@ this add-on. We wait for a fix there. Guard Villagers and this add-on must be in
 - Guards get a home, a post, a patrol or a territory.
 - Guards carry a pouch of four slots for food, tipped arrows and a spare shield.
 - Badly hurt guards fall back from a fight, heal and come back.
+- Lost guards of barracks, guard towers and armouries are replaced over time.
 - Earn reputation in villages, then the rank of commander.
 - Scribe's Desk block: standing, guards, territories, trust, the settlement and an in-game guide.
 - Guard ownership: personal guards (yours, with a cap), settlement guards and strays. Recruit strays and village guards for emeralds; strays drift toward villages by themselves.
@@ -192,6 +193,15 @@ The Guards page lists a settlement's members even when they are not loaded: grey
 4. An unowned guard at home in a village becomes a village guard of it.
 5. An unowned guard assigned to a territory becomes a village guard of that territory's settlement.
 6. Every other unowned guard becomes a stray, including one at home in a desk settlement. Guards Garrison never touched (they have no saved duty) are strays too.
+
+## Replacing lost guards
+
+Guards of barracks, guard towers and armouries that die or are recruited come back. This also works for buildings in existing worlds. Town guards and mounted guards are not replaced.
+
+- **When:** one guard per village every 1 to 2 in-game days (`minDays`, `maxDays` in the section `replenish` of the synced config; 0 turns it off). The wait starts when the village notices the loss. A day here is 20 minutes of play; sleeping does not shorten it.
+- **Conditions:** a living villager in the village, no raid, a free spot in the building, no player within 16 blocks of it (`playerClearRadius`) and room below the village's guard cap. Otherwise the village tries again until it works. The village has to be loaded.
+- **The new guard** has the gear of its building and a name of its own, and belongs to the village.
+- **Older worlds:** a village waits one full interval first. If its guards were made by an older version, they count as guards of its buildings, so it may replace fewer.
 
 ## Settlements
 

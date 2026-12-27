@@ -21,7 +21,7 @@ class ReplenishingTest {
     void roundTrip() {
         UUID settlement = UUID.randomUUID(), a = UUID.randomUUID(), b = UUID.randomUUID();
         Replenishing data = new Replenishing();
-        data.put(new Replenishing.Entry(settlement, 4242, true, Set.of(a, b)));
+        data.put(new Replenishing.Entry(settlement, 4242, true, true, Set.of(a, b)));
         JsonElement json = Replenishing.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow();
         Replenishing back = Replenishing.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
         Replenishing.Entry e = back.entry(settlement);
