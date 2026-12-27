@@ -75,8 +75,9 @@ public final class ReplenishGameTests {
         reg(event, "replenish_waits_at_cap", 80, ReplenishGameTests::waitsAtCap);
         reg(event, "replenish_blocked_spot_waits", 80, ReplenishGameTests::blockedSpot);
         reg(event, "replenish_armoury_and_name_and_membership", 120, ReplenishGameTests::gearNameMembership);
-        reg(event, "replenish_old_village_adopts_untagged_guards", 80, ReplenishGameTests::adoptsUntagged);
+        reg(event, "replenish_lost_before_first_scan_comes_back", 80, ReplenishGameTests::lostBeforeFirstScan);
         reg(event, "replenish_town_guard_does_not_stand_in", 80, ReplenishGameTests::townGuardStaysTownGuard);
+        reg(event, "replenish_server_tick_runs_the_scan", 260, ReplenishGameTests::serverTick);
         reg(event, "replenish_off_in_config", 80, ReplenishGameTests::offInConfig);
         reg(event, "replenish_no_chunk_is_loaded_by_a_scan", 80, ReplenishGameTests::noChunkLoaded);
     }
@@ -84,7 +85,8 @@ public final class ReplenishGameTests {
     private static int slot;
 
     private static void reg(RegisterGameTestsEvent event, String name, int ticks, Consumer<M3aArena> body) {
-        M3aArena.register(event, name, ticks, -2_000 * slot++, Z, body);
+        // The entities of the arena's chunks load a little after the chunks; until then a building's guards are unknown.
+        M3aArena.register(event, name, ticks + 20, -2_000 * slot++, Z, a -> a.later(20, () -> body.accept(a)));
     }
 
     // ------------------------------------------------------------------ fixture
@@ -291,7 +293,7 @@ public final class ReplenishGameTests {
         a.data().putRoster(new RosterEntry(unloaded, "", Optional.empty(), Optional.of(v.settlement.id()), GuardRole.HOME,
                 Optional.empty(), GlobalPos.of(a.level.dimension(), v.origin), 0L, 0L, false, false, Optional.empty()));
         a.onRelease(() -> a.data().removeRoster(unloaded));
-        Replenishing.get(a.level.getServer()).put(new Replenishing.Entry(v.settlement.id(), ReplenishRules.NONE, true, true, Set.of(unloaded)));
+        Replenishing.get(a.level.getServer()).put(new Replenishing.Entry(v.settlement.id(), ReplenishRules.NONE, true, Set.of(unloaded)));
         a.check(a.data().members(v.settlement.id()).stream().anyMatch(e -> e.guard().equals(unloaded)), "roster entry is there");
         a.check(v.scan(DAY).isEmpty() && v.scan(5 * DAY).isEmpty() && v.scan(20 * DAY).isEmpty(), "nothing replaces a guard that is only unloaded");
         a.check(v.state().nextDue() == ReplenishRules.NONE && v.state().tracked().contains(unloaded), "no timer, still tracked");
@@ -419,29 +421,36 @@ public final class ReplenishGameTests {
         });
     }
 
-    private static void adoptsUntagged(M3aArena a) {
+    /** An old world: the building guards were gone before the mod knew of this feature, only town guards are left. */
+    private static void lostBeforeFirstScan(M3aArena a) {
         Village v = barracks(a);
         villager(a, v);
-        List<BuildingSpots.Spot> spots = v.spots();
-        List<Guard> old = new ArrayList<>();
-        for (BuildingSpots.Spot s : spots) {
-            Guard g = a.guard(s.pos(), GuardDuty.UNASSIGNED.withRole(GuardRole.HOME)
-                    .withMembership(io.github.linusx1402.garrison.settlement.Memberships.joined(GuardDuty.UNASSIGNED, v.settlement.id(), 0L).membership()), true);
+        Set<UUID> town = new HashSet<>();
+        for (int i = 0; i < 4; i++) {
+            Guard g = a.guard(v.origin.offset(20 + i, 0, 0), GuardDuty.UNASSIGNED.withMembership(
+                    io.github.linusx1402.garrison.settlement.Memberships.joined(GuardDuty.UNASSIGNED, v.settlement.id(), 0L).membership()), true);
             Rosters.update(g);
-            old.add(g);
+            town.add(g.getUUID());
         }
-        Guard far = a.guard(v.origin.offset(40, 0, 0), GuardDuty.UNASSIGNED.withMembership(
-                io.github.linusx1402.garrison.settlement.Memberships.joined(GuardDuty.UNASSIGNED, v.settlement.id(), 0L).membership()), true);
-        Rosters.update(far);
-        a.check(old.stream().noneMatch(g -> g.entityTags().contains(GuardNaming.BUILDING_TAG)), "none is tagged");
-        a.check(v.scan(0).isEmpty() && v.state().tracked().isEmpty() && !v.state().seen(), "first sight adopts nobody and waits");
-        a.check(v.scan(3 * DAY).isEmpty(), "after the interval the guards are adopted, none is added");
-        Set<UUID> want = new HashSet<>();
-        old.forEach(g -> want.add(g.getUUID()));
-        a.check(v.state().tracked().equals(want), "adopted exactly the ones at the spots, nearest first: " + v.state().tracked().size());
-        a.check(v.state().seen() && v.state().nextDue() == ReplenishRules.NONE, "seen, nothing missing");
-        a.check(v.members() == spots.size() + 1, "no new guard");
+        a.check(v.scan(0).isEmpty() && !v.state().seen(), "first sight waits a full interval");
+        Optional<Guard> back = v.scan(3 * DAY);
+        a.check(back.isPresent(), "then a guard comes back, although town guards are there");
+        a.check(v.state().tracked().equals(Set.of(back.get().getUUID())), "no town guard counts as a building guard");
         a.finish();
+    }
+
+    /** Nothing here calls the scan: the server tick has to. */
+    private static void serverTick(M3aArena a) {
+        Village v = barracks(a);
+        villager(a, v);
+        v.fill(1);
+        int before = v.members();
+        Replenishing.get(a.level.getServer()).put(new Replenishing.Entry(v.settlement.id(), Rosters.now(a.level.getServer()) - 1, true, Set.of()));
+        a.later(Replenisher.SCAN_TICKS + 10, () -> {
+            a.level.getEntitiesOfClass(Guard.class, new net.minecraft.world.phys.AABB(v.origin).inflate(60)).forEach(a::track);
+            a.check(v.members() == before + 1, "the due guard came by itself, members " + before + " -> " + v.members());
+            a.finish();
+        });
     }
 
     /** All building guards of a new village die during its first interval: the town guard there must not count for them. */

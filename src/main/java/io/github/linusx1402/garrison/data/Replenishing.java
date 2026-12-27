@@ -25,26 +25,22 @@ import net.minecraft.world.level.saveddata.SavedDataType;
  * seen there. Lenient: a bad entry or field is dropped or default, it never throws.
  */
 public final class Replenishing extends SavedData {
-    /**
-     * {@code nextDue} is {@link ReplenishRules#NONE} when no timer runs. {@code marked}: a guard with the building tag was seen
-     * here once, so this is no village from before the tag and its untagged guards are town guards.
-     */
-    public record Entry(UUID settlement, long nextDue, boolean seen, boolean marked, Set<UUID> tracked) {
+    /** {@code nextDue} is {@link ReplenishRules#NONE} when no timer runs. */
+    public record Entry(UUID settlement, long nextDue, boolean seen, Set<UUID> tracked) {
         public Entry {
             tracked = Set.copyOf(tracked);
         }
 
         public static Entry fresh(UUID settlement) {
-            return new Entry(settlement, ReplenishRules.NONE, false, false, Set.of());
+            return new Entry(settlement, ReplenishRules.NONE, false, Set.of());
         }
 
         static final Codec<Entry> CODEC = RecordCodecBuilder.create(i -> i.group(
                 UUIDUtil.CODEC.fieldOf("settlement").forGetter(Entry::settlement),
                 Codec.LONG.lenientOptionalFieldOf("next_due", ReplenishRules.NONE).forGetter(Entry::nextDue),
                 Codec.BOOL.lenientOptionalFieldOf("seen", false).forGetter(Entry::seen),
-                Codec.BOOL.lenientOptionalFieldOf("marked", false).forGetter(Entry::marked),
                 skipBad(UUIDUtil.CODEC).lenientOptionalFieldOf("tracked", List.of()).forGetter(e -> List.copyOf(e.tracked())))
-                .apply(i, (id, due, seen, marked, tracked) -> new Entry(id, due, seen, marked, new LinkedHashSet<>(tracked))));
+                .apply(i, (id, due, seen, tracked) -> new Entry(id, due, seen, new LinkedHashSet<>(tracked))));
     }
 
     public static final Codec<Replenishing> CODEC = RecordCodecBuilder.create(i -> i.group(

@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructurePiece;
@@ -29,6 +30,8 @@ public final class BuildingSpots {
     /**
      * The spots that belong to the settlement, or empty when no village structure start is in a loaded chunk within its
      * radius (unknown, not "none"). A start holds all pieces of its village, so one loaded start gives the whole village.
+     * Also empty while a spot's chunk or its entities are not loaded: its guards cannot be seen, and in a chunk that was never
+     * generated they do not exist yet but will.
      */
     public static Optional<List<Spot>> of(ServerLevel level, GarrisonData data, Settlement settlement) {
         int radius = GarrisonConfig.SETTLEMENT_RADIUS.get();
@@ -47,6 +50,10 @@ public final class BuildingSpots {
                     found |= collect(level, data, settlement, start, spots);
                 }
             }
+        }
+        for (Spot spot : spots) {
+            if (level.getChunkSource().getChunkNow(spot.pos().getX() >> 4, spot.pos().getZ() >> 4) == null
+                    || !level.areEntitiesLoaded(ChunkPos.pack(spot.pos()))) return Optional.empty();
         }
         return found ? Optional.of(List.copyOf(spots)) : Optional.empty();
     }

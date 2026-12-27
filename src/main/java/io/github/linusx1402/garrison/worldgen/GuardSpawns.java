@@ -219,7 +219,7 @@ public final class GuardSpawns {
                 io.github.linusx1402.garrison.ai.Rosters.now(level.getServer())));
         io.github.linusx1402.garrison.naming.GuardNaming.nameIfUnnamed(guard);
         level.addFreshEntityWithPassengers(guard);
-        return guard;
+        return guard.isAddedToLevel() ? guard : null; // another mod may refuse it
     }
 
     /** What a mounted guard rides. */

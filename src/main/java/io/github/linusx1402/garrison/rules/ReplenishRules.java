@@ -13,8 +13,6 @@ public final class ReplenishRules {
     public enum Action {
         /** Nothing to do now. */
         WAIT,
-        /** The first interval of a village not seen before is over: adopt its untagged guards, then decide again. */
-        ADOPT,
         /** Try to spawn one guard. */
         SPAWN
     }
@@ -53,14 +51,19 @@ public final class ReplenishRules {
         if (!seen) {
             // first sight: a full interval, so that the existing guards have been seen first
             if (nextDue == NONE) return new Decision(Action.WAIT, now + interval, false);
-            if (now >= nextDue) return new Decision(Action.ADOPT, nextDue, true);
-            return new Decision(Action.WAIT, nextDue, false);
+            if (now < nextDue) return new Decision(Action.WAIT, nextDue, false);
+            // over: from here the normal rules, with the timer due now
         }
         int missing = target - current;
         if (missing <= 0) return new Decision(Action.WAIT, NONE, true);
         if (nextDue == NONE) return new Decision(Action.WAIT, now + interval, true);
         if (now >= nextDue) return new Decision(Action.SPAWN, nextDue, true);
         return new Decision(Action.WAIT, nextDue, true);
+    }
+
+    /** A timer never lies farther ahead than the longest interval: a lowered config works at once. */
+    public static long clamped(long nextDue, long now, int minDays, int maxDays) {
+        return nextDue == NONE ? NONE : Math.min(nextDue, now + Math.max(minDays, maxDays) * DAY_TICKS);
     }
 
     /** The timer after a spawn was tried: a success starts the next interval if more are missing, a failure keeps it due. */

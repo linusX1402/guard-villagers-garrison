@@ -1,5 +1,8 @@
 package io.github.linusx1402.garrison.support;
 
+import io.github.linusx1402.garrison.settlement.Memberships;
+import io.github.linusx1402.garrison.registry.ModAttachments;
+import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.ai.Rosters;
@@ -13,7 +16,6 @@ import io.github.linusx1402.garrison.settlement.Caps;
 import io.github.linusx1402.garrison.worldgen.BuildingSpots;
 import io.github.linusx1402.garrison.worldgen.GuardSpawns;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -90,56 +92,45 @@ public final class Replenisher {
 
         Replenishing store = Replenishing.get(server);
         Replenishing.Entry saved = store.entry(settlement.id());
+        // Loaded ones count even before their first tick puts them on the roster.
+        Set<UUID> loaded = new LinkedHashSet<>();
+        for (Guard guard : loadedBuildingGuards(level, settlement)) loaded.add(guard.getUUID());
         Set<UUID> tracked = new LinkedHashSet<>(saved.tracked());
-        List<Guard> tagged = loadedBuildingGuards(level, settlement);
-        tagged.forEach(guard -> tracked.add(guard.getUUID()));
-        boolean marked = saved.marked() || !tagged.isEmpty();
-        Set<UUID> present = present(data, settlement, tracked);
-        tracked.retainAll(present);
+        tracked.retainAll(unownedMembers(data, settlement));
+        tracked.addAll(loaded);
+        int present = tracked.size();
 
         long interval = ReplenishRules.interval(minDays, maxDays, level.getRandom().nextDouble());
-        ReplenishRules.Decision decision = ReplenishRules.decide(target, present.size(), saved.seen(), saved.nextDue(), now, interval);
-        if (decision.action() == ReplenishRules.Action.ADOPT) {
-            if (!marked) tracked.addAll(adopt(data, settlement, spots, target));
-            present = present(data, settlement, tracked);
-            decision = ReplenishRules.decide(target, present.size(), true, decision.nextDue(), now, interval);
-        }
+        ReplenishRules.Decision decision = ReplenishRules.decide(target, present, saved.seen(),
+                ReplenishRules.clamped(saved.nextDue(), now, minDays, maxDays), now, interval);
         Optional<Guard> spawned = Optional.empty();
         long nextDue = decision.nextDue();
         if (decision.action() == ReplenishRules.Action.SPAWN) {
             spawned = trySpawn(level, data, settlement, spots, now);
             spawned.ifPresent(g -> tracked.add(g.getUUID()));
-            nextDue = ReplenishRules.afterSpawn(spawned.isPresent(), target - present.size(), nextDue, now, interval);
+            nextDue = ReplenishRules.afterSpawn(spawned.isPresent(), target - present, nextDue, now, interval);
         }
-        store.put(new Replenishing.Entry(settlement.id(), nextDue, decision.seen(), marked || spawned.isPresent(), tracked));
+        store.put(new Replenishing.Entry(settlement.id(), nextDue, decision.seen(), tracked));
         return spawned;
     }
 
+    /** The loaded building guards without an owner that belong to the settlement, or will on their first tick. */
     private static List<Guard> loadedBuildingGuards(ServerLevel level, Settlement settlement) {
         int r = GarrisonConfig.SETTLEMENT_RADIUS.get();
         BlockPos c = settlement.center();
         AABB box = new AABB(c.getX() - r, level.getMinY(), c.getZ() - r, c.getX() + r + 1, level.getMaxY() + 1, c.getZ() + r + 1);
-        return level.getEntitiesOfClass(Guard.class, box, g -> g.isAlive() && g.entityTags().contains(GuardNaming.BUILDING_TAG));
+        return level.getEntitiesOfClass(Guard.class, box, g -> {
+            if (!g.isAlive() || !g.entityTags().contains(GuardNaming.BUILDING_TAG)) return false;
+            GuardDuty duty = g.getData(ModAttachments.GUARD_DUTY);
+            return duty.owner().isEmpty() && (Memberships.isMemberOf(duty, settlement.id()) || duty.membership().pendingVillage());
+        });
     }
 
-    /** The tracked guards that are unowned members of the settlement on the roster (which has unloaded guards, not dead ones). */
-    private static Set<UUID> present(GarrisonData data, Settlement settlement, Set<UUID> tracked) {
-        Set<UUID> out = new LinkedHashSet<>();
-        for (RosterEntry entry : data.members(settlement.id())) {
-            if (entry.owner().isEmpty() && tracked.contains(entry.guard())) out.add(entry.guard());
-        }
+    /** The unowned members on the roster, which has unloaded guards but no dead ones. */
+    private static Set<UUID> unownedMembers(GarrisonData data, Settlement settlement) {
+        Set<UUID> out = new HashSet<>();
+        for (RosterEntry entry : data.members(settlement.id())) if (entry.owner().isEmpty()) out.add(entry.guard());
         return out;
-    }
-
-    /** A village from before the building tag existed: its untagged, unowned, unmounted members count, those nearest a spot first. */
-    private static List<UUID> adopt(GarrisonData data, Settlement settlement, List<BuildingSpots.Spot> spots, int target) {
-        List<RosterEntry> candidates = new ArrayList<>();
-        for (RosterEntry e : data.members(settlement.id())) {
-            if (e.owner().isEmpty() && !e.mounted() && e.lastPos().dimension().equals(settlement.dimension())) candidates.add(e);
-        }
-        candidates.sort(Comparator.comparingDouble(e -> spots.stream()
-                .mapToDouble(s -> s.pos().distSqr(e.lastPos().pos())).min().orElse(Double.MAX_VALUE)));
-        return candidates.stream().limit(target).map(RosterEntry::guard).toList();
     }
 
     private static Optional<Guard> trySpawn(ServerLevel level, GarrisonData data, Settlement settlement,

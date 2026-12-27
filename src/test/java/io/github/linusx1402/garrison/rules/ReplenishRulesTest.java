@@ -21,12 +21,21 @@ class ReplenishRulesTest {
     }
 
     @Test
-    void afterTheFirstIntervalTheVillageIsAdoptedAndSeen() {
+    void afterTheFirstIntervalTheNormalRulesApply() {
         Decision d = ReplenishRules.decide(3, 0, false, 5000, 5000, DAY);
-        assertEquals(Action.ADOPT, d.action());
+        assertEquals(Action.SPAWN, d.action());
         assertTrue(d.seen());
-        assertEquals(5000, d.nextDue(), "the due time stays so that the normal rules apply at once");
-        assertEquals(Action.SPAWN, ReplenishRules.decide(3, 1, true, d.nextDue(), 5000, DAY).action());
+        Decision full = ReplenishRules.decide(3, 3, false, 5000, 5000, DAY);
+        assertEquals(Action.WAIT, full.action());
+        assertTrue(full.seen());
+        assertEquals(NONE, full.nextDue());
+    }
+
+    @Test
+    void aLoweredConfigShortensARunningTimer() {
+        assertEquals(100 + 2 * DAY, ReplenishRules.clamped(100 + 30 * DAY, 100, 1, 2));
+        assertEquals(500, ReplenishRules.clamped(500, 100, 1, 2));
+        assertEquals(NONE, ReplenishRules.clamped(NONE, 100, 1, 2));
     }
 
     @Test
