@@ -91,6 +91,13 @@ public final class DutyState {
     /** The horse a Mount order sent the guard to; transient, never saved. Set by the order, cleared by {@link MountGoal}. */
     private MountGoal.@Nullable Target mountTarget;
 
+    /** The retreat of a badly hurt guard; transient, never saved. */
+    private final RetreatState retreat = new RetreatState();
+
+    public RetreatState retreat() {
+        return retreat;
+    }
+
     /** The call for help the guard is answering; transient, never saved (a reload ends it). */
     private @Nullable HelpCall help;
     /** Where the guard stood when it answered; the call ends if the threat gets farther than the help range from it. */
@@ -188,6 +195,7 @@ public final class DutyState {
      * its own duty, not while it holds for a leader, waits as away or holds as stuck.
      */
     void tripFailed(Guard guard, @Nullable UUID target) {
+        if (retreat.active()) return; // running away is not a failure to reach the duty
         if (!dutyZoneActive) return;
         long now = guard.level().getGameTime();
         if (stuck.failed(now, GarrisonConfig.STUCK_AFTER_FAILURES.get(), GarrisonConfig.STUCK_RETRY_TICKS.get())) {

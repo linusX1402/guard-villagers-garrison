@@ -1,0 +1,352 @@
+package io.github.linusx1402.garrison.gametest;
+
+import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.ai.DutyState;
+import io.github.linusx1402.garrison.ai.Helping;
+import io.github.linusx1402.garrison.ai.RetreatGoal;
+import io.github.linusx1402.garrison.ai.RetreatState;
+import io.github.linusx1402.garrison.model.GuardDuty;
+import io.github.linusx1402.garrison.model.GuardRole;
+import io.github.linusx1402.garrison.model.Post;
+import io.github.linusx1402.garrison.model.Settlement;
+import io.github.linusx1402.garrison.model.Territory;
+import io.github.linusx1402.garrison.rules.RetreatRules;
+import io.github.linusx1402.garrison.settlement.Memberships;
+import io.github.linusx1402.garrison.store.GuardStore;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.npc.villager.VillagerProfession;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.RegisterGameTestsEvent;
+import tallestegg.guardvillagers.common.entities.Guard;
+
+/** Hurt guards retreat (feature/guard-retreat, m4-core): start, refuges, cornered, rest, give-up and what must not stick. */
+@EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
+public final class RetreatGameTests {
+    private static final int Z = -500_000;
+
+    private RetreatGameTests() {}
+
+    @SubscribeEvent
+    static void onRegisterGameTests(RegisterGameTestsEvent event) {
+        reg(event, "retreat_starts_below_30_drops_target", 60, RetreatGameTests::starts);
+        reg(event, "retreat_not_above_threshold", 80, RetreatGameTests::notAbove);
+        reg(event, "retreat_post_guard_stays_and_fights", 100, RetreatGameTests::postGuard);
+        reg(event, "retreat_runs_to_cleric_before_bell", 160, RetreatGameTests::clericBeforeBell);
+        reg(event, "retreat_bell_without_cleric", 160, RetreatGameTests::bellOnly);
+        reg(event, "retreat_healthy_guard_as_refuge", 160, RetreatGameTests::guardRefuge);
+        reg(event, "retreat_refuge_behind_enemy_skipped", 160, RetreatGameTests::behindEnemy);
+        reg(event, "retreat_no_refuge_backs_away", 120, RetreatGameTests::backsAway);
+        reg(event, "retreat_cornered_fights_that_enemy_only", 220, RetreatGameTests::cornered);
+        reg(event, "retreat_no_new_target_while_retreating", 100, RetreatGameTests::noNewTarget);
+        reg(event, "retreat_rest_eats_and_returns_at_70", 420, RetreatGameTests::restEats);
+        reg(event, "retreat_gives_up_after_timeout_and_fights", 260, RetreatGameTests::givesUp);
+        reg(event, "retreat_disabled_in_config", 80, RetreatGameTests::disabled);
+        reg(event, "retreat_does_not_answer_help", 100, RetreatGameTests::noHelp);
+        reg(event, "retreat_duty_resumes_afterwards", 300, RetreatGameTests::dutyResumes);
+    }
+
+    private static int slot;
+
+    private static void reg(RegisterGameTestsEvent event, String name, int ticks, Consumer<M3aArena> body) {
+        M3aArena.register(event, name, ticks, -2_000 * slot++, Z, body);
+    }
+
+    private static Guard hurtGuard(M3aArena a, Settlement s, int x, float health) {
+        Guard guard = a.guard(a.ground(x, 0), HelpingGameTests.duty(a, s, GuardRole.HOME), false);
+        guard.setHealth(health);
+        return guard;
+    }
+
+    /** A zombie that does nothing but stand there; it targets {@code at}, which makes it a threat for the guard. */
+    private static Zombie foe(M3aArena a, int x, int z, Guard at) {
+        Zombie zombie = HelpingGameTests.zombie(a, x, z);
+        zombie.setTarget(at);
+        return zombie;
+    }
+
+    private static Villager cleric(M3aArena a, int x) {
+        Villager v = EntityTypes.VILLAGER.create(a.level, EntitySpawnReason.COMMAND);
+        BlockPos p = a.ground(x, 0);
+        v.setPos(p.getX() + 0.5, p.getY(), p.getZ() + 0.5);
+        v.setVillagerData(v.getVillagerData().withProfession(a.level.registryAccess(), VillagerProfession.CLERIC));
+        v.setNoAi(true);
+        v.setPersistenceRequired();
+        a.level.addFreshEntity(v);
+        a.track(v);
+        return v;
+    }
+
+    private static void bell(M3aArena a, int x) {
+        BlockPos p = a.ground(x, 0);
+        a.level.setBlock(p, Blocks.BELL.defaultBlockState(), 3);
+        a.onRelease(() -> a.level.setBlock(p, Blocks.AIR.defaultBlockState(), 3));
+    }
+
+    private static void fight(Guard guard, Zombie zombie) {
+        guard.setTarget(zombie);
+    }
+
+    private static void starts(M3aArena a) {
+        Settlement s = HelpingGameTests.settlement(a);
+        Guard guard = hurtGuard(a, s, 0, 5);
+        Zombie zombie = foe(a, 6, 0, guard);
+        a.later(2, () -> fight(guard, zombie));
+        a.later(20, () -> {
+            a.check(RetreatState.isRetreating(guard), "the guard at 25% retreats");
+            a.check(guard.getTarget() == null, "its target is dropped");
+            a.check(RetreatState.of(guard).starts() == 1, "one start");
+            a.check(RetreatState.phase(guard) != null, "it has a phase");
+            a.finish();
+        });
+    }
+
+    private static void notAbove(M3aArena a) {
+        Settlement s = HelpingGameTests.settlement(a);
+        Guard guard = hurtGuard(a, s, 0, 8);
+        Zombie zombie = foe(a, 6, 0, guard);
+        a.later(2, () -> fight(guard, zombie));
+        a.later(40, () -> {
+            a.check(!RetreatState.isRetreating(guard), "40% health does not retreat");
+            a.check(RetreatState.of(guard).starts() == 0, "never started");
+            a.finish();
+        });
+    }
+
+    private static void postGuard(M3aArena a) {
+        Settlement s = HelpingGameTests.settlement(a);
+        Territory t = Territory.create(UUID.randomUUID(), "Test", s.id(), UUID.randomUUID())
+                .withPosts(List.of(new Post(UUID.randomUUID(), a.ground(0, 0))));
+        a.data().putTerritory(t);
+        a.onRelease(() -> a.data().removeTerritory(t.id()));
+        GuardDuty duty = Memberships.joined(GuardDuty.UNASSIGNED.withRole(GuardRole.POST).withTerritoryId(Optional.of(t.id()))
+                .withPostId(t.posts().stream().findFirst().map(Post::id)), s.id(), 0L);
+        Guard guard = a.guard(a.ground(0, 0), duty, false);
+        guard.setHealth(5);
+        Zombie zombie = foe(a, 3, 0, guard);
+        a.later(2, () -> fight(guard, zombie));
+        a.later(50, () -> {
+            a.check(!RetreatState.isRetreating(guard), "a posted guard does not retreat");
+            a.check(guard.getTarget() == zombie, "it keeps fighting");
+            a.finish();
+        });
+    }
+
+    private static void refugeTest(M3aArena a, Consumer<Settlement> setup, int expectedGroup, int zombieX, String what) {
+        Settlement s = HelpingGameTests.settlement(a);
+        Guard guard = hurtGuard(a, s, 0, 5);
+        setup.accept(s);
+        Zombie zombie = foe(a, zombieX, 0, guard);
+        a.later(2, () -> fight(guard, zombie));
+        a.later(120, () -> {
+            a.check(RetreatState.isRetreating(guard), "still retreating");
+            a.check(RetreatState.of(guard).refugeGroup() == expectedGroup, what + ", refuge group " + RetreatState.of(guard).refugeGroup());
+            a.check(guard.getTarget() == null, "no target on the way");
+            a.finish();
+        });
+    }
+
+    private static void clericBeforeBell(M3aArena a) {
+        refugeTest(a, s -> {
+            bell(a, -4);
+            cleric(a, -12);
+        }, RetreatRules.CLERIC, 8, "the cleric comes before the nearer bell");
+    }
+
+    private static void bellOnly(M3aArena a) {
+        refugeTest(a, s -> bell(a, -10), RetreatRules.BELL, 8, "the bell is the refuge");
+    }
+
+    private static void guardRefuge(M3aArena a) {
+        refugeTest(a, s -> HelpingGameTests.guard(a, s, -10, GuardRole.HOME), RetreatRules.GUARD, 8, "a healthy guard is the refuge");
+    }
+
+    private static void behindEnemy(M3aArena a) {
+        refugeTest(a, s -> {
+            cleric(a, 14);
+            bell(a, -10);
+        }, RetreatRules.BELL, 6, "the cleric behind the enemy is skipped");
+    }
+
+    private static void backsAway(M3aArena a) {
+        Settlement s = HelpingGameTests.settlement(a);
+        Guard guard = hurtGuard(a, s, 0, 5);
+        Zombie zombie = foe(a, 5, 0, guard);
+        a.later(2, () -> fight(guard, zombie));
+        a.later(80, () -> {
+            a.check(RetreatState.isRetreating(guard), "retreating");
+            a.check(RetreatState.of(guard).refugeGroup() == -1, "no refuge exists");
+            a.check(guard.distanceTo(zombie) > 12, "it backed away, distance " + guard.distanceTo(zombie));
+            a.finish();
+        });
+    }
+
+    /** A cell of two blocks under a roof: the guard has no way out and the zombie next to it is in reach. */
+    private static void cell(M3aArena a, BlockPos guardAt, int cells) {
+        for (int dx = -1; dx <= cells; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                for (int dy = 0; dy <= 2; dy++) {
+                    BlockPos p = guardAt.offset(dx, dy, dz);
+                    boolean inside = dz == 0 && dx >= 0 && dx < cells && dy < 2;
+                    a.level.setBlock(p, inside ? Blocks.AIR.defaultBlockState() : Blocks.STONE.defaultBlockState(), 3);
+                    a.onRelease(() -> a.level.setBlock(p, Blocks.AIR.defaultBlockState(), 3));
+                }
+            }
+        }
+    }
+
+    private static void cornered(M3aArena a) {
+        Settlement s = HelpingGameTests.settlement(a);
+        BlockPos at = a.ground(0, 0);
+        cell(a, at, 2);
+        Guard guard = hurtGuard(a, s, 0, 5);
+        Zombie near = foe(a, 1, 0, guard);
+        Zombie far = foe(a, 9, 0, guard);
+        a.later(2, () -> fight(guard, near));
+        a.later(150, () -> {
+            a.check(RetreatState.isRetreating(guard) && RetreatState.phase(guard) == RetreatRules.Phase.CORNERED,
+                    "cornered, phase " + RetreatState.phase(guard));
+            a.check(guard.getTarget() == near, "it fights the enemy in reach");
+            guard.setTarget(far);
+            a.check(guard.getTarget() == near, "no other target is taken");
+            a.finish();
+        });
+    }
+
+    private static void noNewTarget(M3aArena a) {
+        Settlement s = HelpingGameTests.settlement(a);
+        Guard guard = hurtGuard(a, s, 0, 5);
+        Zombie one = foe(a, 6, 0, guard);
+        Zombie two = foe(a, 8, 2, guard);
+        a.later(2, () -> fight(guard, one));
+        for (int t = 10; t <= 70; t += 10) {
+            a.later(t, () -> {
+                guard.setTarget(two);
+                a.check(guard.getTarget() == null, "a new target is refused while retreating");
+            });
+        }
+        a.later(80, () -> {
+            a.check(RetreatState.isRetreating(guard) && guard.getTarget() == null, "still retreating without a target");
+            a.finish();
+        });
+    }
+
+    private static void restEats(M3aArena a) {
+        Settlement s = HelpingGameTests.settlement(a);
+        cleric(a, -12);
+        Guard guard = hurtGuard(a, s, 0, 5);
+        GuardStore.of(guard).insert(new ItemStack(Items.COOKED_BEEF, 6));
+        Zombie zombie = foe(a, 8, 0, guard);
+        a.later(2, () -> fight(guard, zombie));
+        a.later(150, () -> {
+            a.check(RetreatState.isRetreating(guard) && RetreatState.phase(guard) == RetreatRules.Phase.REST,
+                    "resting near the cleric, phase " + RetreatState.phase(guard));
+            a.check(RetreatState.of(guard).refugeGroup() == RetreatRules.CLERIC, "at the cleric");
+        });
+        a.later(300, () -> {
+            a.check(guard.getHealth() > 5, "the guard ate while resting, health " + guard.getHealth());
+            if (guard.getHealth() < 14) guard.setHealth(13.9F);
+        });
+        a.later(330, () -> {
+            a.check(RetreatState.isRetreating(guard), "13.9 of 20 is below 70%: still retreating");
+            guard.setHealth(14);
+        });
+        a.later(360, () -> {
+            a.check(!RetreatState.isRetreating(guard), "at 70% the retreat ends");
+            a.check(RetreatState.of(guard).starts() == 1, "no flicker, starts " + RetreatState.of(guard).starts());
+            a.finish();
+        });
+    }
+
+    private static void givesUp(M3aArena a) {
+        int before = GarrisonConfig.RETREAT_GIVE_UP_SECONDS.get();
+        GarrisonConfig.RETREAT_GIVE_UP_SECONDS.set(5);
+        a.onRelease(() -> GarrisonConfig.RETREAT_GIVE_UP_SECONDS.set(before));
+        Settlement s = HelpingGameTests.settlement(a);
+        cell(a, a.ground(0, 0), 1);
+        Guard guard = hurtGuard(a, s, 0, 5);
+        Zombie zombie = foe(a, 6, 0, guard);
+        a.later(2, () -> fight(guard, zombie));
+        a.later(60, () -> a.check(RetreatState.isRetreating(guard), "retreating while in danger"));
+        a.later(150, () -> {
+            a.check(!RetreatState.isRetreating(guard), "gave up after 5 s in danger");
+            guard.setTarget(zombie);
+        });
+        a.later(200, () -> {
+            a.check(!RetreatState.isRetreating(guard) && RetreatState.of(guard).starts() == 1, "does not start again at once");
+            a.check(guard.getTarget() == zombie, "it fights normally");
+            a.finish();
+        });
+    }
+
+    private static void disabled(M3aArena a) {
+        GarrisonConfig.RETREAT_ENABLED.set(false);
+        a.onRelease(() -> GarrisonConfig.RETREAT_ENABLED.set(true));
+        Settlement s = HelpingGameTests.settlement(a);
+        Guard guard = hurtGuard(a, s, 0, 5);
+        Zombie zombie = foe(a, 6, 0, guard);
+        a.later(2, () -> fight(guard, zombie));
+        a.later(40, () -> {
+            a.check(!RetreatState.isRetreating(guard), "disabled in the config: no retreat");
+            a.check(guard.getTarget() == zombie, "the guard fights on");
+            a.finish();
+        });
+    }
+
+    private static void noHelp(M3aArena a) {
+        Settlement s = HelpingGameTests.settlement(a);
+        Guard retreating = hurtGuard(a, s, -3, 5);
+        Zombie mine = foe(a, 5, 0, retreating);
+        Guard victim = HelpingGameTests.guard(a, s, 3, GuardRole.HOME);
+        Guard control = HelpingGameTests.guard(a, s, 4, GuardRole.HOME);
+        Zombie attacker = HelpingGameTests.zombie(a, 10, 2);
+        a.later(2, () -> fight(retreating, mine));
+        a.later(30, () -> {
+            a.check(RetreatState.isRetreating(retreating), "retreating");
+            Helping.onThreat(a.level, victim, attacker);
+            a.check(DutyState.of(control).help(control) != null, "the healthy guard answers the call");
+            a.check(DutyState.of(retreating).help(retreating) == null, "the retreating guard does not");
+            a.finish();
+        });
+    }
+
+    private static void dutyResumes(M3aArena a) {
+        Settlement s = HelpingGameTests.settlement(a);
+        Guard guard = hurtGuard(a, s, 0, 5);
+        double speed = guard.getAttributeValue(Attributes.MOVEMENT_SPEED);
+        Zombie zombie = foe(a, 6, 0, guard);
+        a.later(2, () -> fight(guard, zombie));
+        a.later(60, () -> {
+            a.check(RetreatState.isRetreating(guard), "retreating");
+            guard.setHealth(20);
+        });
+        a.later(120, () -> {
+            a.check(!RetreatState.isRetreating(guard), "healed: the retreat is over");
+            a.check(guard.goalSelector.getAvailableGoals().stream().noneMatch(g -> g.getGoal() instanceof RetreatGoal && g.isRunning()),
+                    "the retreat goal stopped");
+            a.check(!DutyState.of(guard).isStuck(), "a retreat is no failure to reach the duty");
+            a.check(guard.getAttributeValue(Attributes.MOVEMENT_SPEED) == speed, "speed is as before");
+            zombie.setTarget(null);
+            guard.setTarget(zombie);
+        });
+        a.later(160, () -> {
+            a.check(guard.getTarget() == zombie, "the guard may fight again");
+            a.check(RetreatState.of(guard).starts() == 1, "it did not start again at full health");
+            a.finish();
+        });
+    }
+}

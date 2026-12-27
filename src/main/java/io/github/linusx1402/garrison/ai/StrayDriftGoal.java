@@ -97,6 +97,7 @@ public final class StrayDriftGoal extends Goal {
 
     @Override
     public boolean canUse() {
+        if (RetreatState.isRetreating(guard)) return false;
         if (!(guard.level() instanceof ServerLevel level)) return false;
         GarrisonData data = GarrisonData.get(level.getServer());
         if (!drifts(guard, data)) {

@@ -81,7 +81,7 @@ public final class Helping {
 
         int range = GarrisonConfig.HELP_RANGE.get();
         List<Guard> nearby = level.getEntitiesOfClass(Guard.class, new AABB(at).inflate(range, 64, range),
-                g -> g != victim && g.isAlive() && g.level() == level
+                g -> g != victim && g.isAlive() && g.level() == level && !RetreatState.isRetreating(g)
                         && Memberships.isMemberOf(g.getData(ModAttachments.GUARD_DUTY), settlement.id())
                         && HelpRules.withinRange(horizontal(g.blockPosition(), at), range));
         if (nearby.isEmpty()) return;

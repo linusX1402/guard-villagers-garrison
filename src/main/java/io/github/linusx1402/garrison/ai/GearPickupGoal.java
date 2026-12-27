@@ -126,6 +126,7 @@ final class GearPickupGoal extends Goal {
 
     @Override
     public boolean canUse() {
+        if (RetreatState.isRetreating(guard)) return false;
         if (!(guard.level() instanceof ServerLevel level) || !guard.isAlive()) return false;
         if ((guard.tickCount + guard.getId()) % CHECK_TICKS != 0) return false;
         if (level.getGameTime() < blockedUntil || !idle() || guard.isPatrolling()) return false;
