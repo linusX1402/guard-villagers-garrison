@@ -33,6 +33,8 @@ public final class StoreHandGameTests {
         M3aArena.register(event, "store_hand_spare_shield_equips", 200, -304_000, Z, StoreHandGameTests::shieldEquips);
         M3aArena.register(event, "store_hand_ranged_no_shield", 200, -306_000, Z, StoreHandGameTests::rangedNoShield);
         M3aArena.register(event, "store_hand_shield_wins_over_food", 200, -308_000, Z, StoreHandGameTests::shieldWins);
+        M3aArena.register(event, "store_hand_eats_one_at_a_time_then_shield", 300, -312_000, Z, StoreHandGameTests::oneAtATime);
+        M3aArena.register(event, "store_hand_bowl_returns_to_pouch", 200, -314_000, Z, StoreHandGameTests::bowlReturns);
         M3aArena.register(event, "store_hand_conservation_after_reload", 100, -310_000, Z, StoreHandGameTests::reload);
     }
 
@@ -44,13 +46,15 @@ public final class StoreHandGameTests {
     private static void eats(M3aArena a) {
         Guard guard = a.guard(a.ground(0, 0), GuardDuty.UNASSIGNED, false);
         guard.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
-        guard.setHealth(5.0F);
+        guard.setHealth(guard.getMaxHealth() - 3.0F);
         GuardStore.of(guard).setItem(1, new ItemStack(Items.BREAD, 3));
         a.later(WAIT, () -> {
             ItemStack off = guard.getOffhandItem();
-            a.check(GuardStore.of(guard).isEmpty(), "the store slot is empty");
-            // The base eat goal may already have eaten some: nothing may be left over in both places.
-            a.check(off.is(Items.BREAD) && off.getCount() <= 3 || guard.getHealth() > 5.0F, "the bread is in the off hand or eaten, has " + off);
+            // One item moves at a time; the base eat goal may already have eaten it.
+            int left = GuardStore.of(guard).getItem(1).getCount();
+            a.check(left == 2, "two bread stay in the store, has " + left);
+            a.check(off.isEmpty() || off.is(Items.BREAD) && off.getCount() == 1, "the off hand holds at most one bread, has " + off);
+            a.check(guard.getHealth() > guard.getMaxHealth() - 3.0F || !off.isEmpty(), "the guard ate or is about to");
             a.check(inStep(guard), "the base inventory is in step with the off hand");
             a.finish();
         });
@@ -94,7 +98,7 @@ public final class StoreHandGameTests {
         a.later(WAIT, () -> {
             a.check(!guard.getOffhandItem().is(Items.SHIELD), "no shield for a bow guard, has " + guard.getOffhandItem());
             a.check(GuardStore.of(guard).getItem(0).is(Items.SHIELD), "the shield stays in the store");
-            a.check(GuardStore.of(guard).getItem(1).isEmpty(), "the bow guard took the bread");
+            a.check(GuardStore.of(guard).getItem(1).getCount() < 3, "the bow guard took bread (one at a time), has " + GuardStore.of(guard).getItem(1));
             a.finish();
         });
     }
@@ -127,5 +131,42 @@ public final class StoreHandGameTests {
         a.check(loaded.getOffhandItem().is(Items.BREAD) && loaded.getOffhandItem().getCount() == 5, "the off hand holds 5 bread, has " + loaded.getOffhandItem());
         a.check(inStep(loaded), "the base inventory of the reloaded guard is in step");
         a.finish();
+    }
+
+    private static void oneAtATime(M3aArena a) {
+        Guard guard = a.guard(a.ground(0, 0), GuardDuty.UNASSIGNED, false);
+        guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        guard.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        guard.setHealth(guard.getMaxHealth() - 3.0F);
+        GuardStore.of(guard).setItem(0, new ItemStack(Items.BREAD, 16));
+        a.later(WAIT, () -> {
+            int total = GuardStore.of(guard).getItem(0).getCount() + guard.getOffhandItem().getCount();
+            a.check(GuardStore.of(guard).getItem(0).getCount() >= 15, "at least 15 bread stay in the pouch, has " + GuardStore.of(guard).getItem(0));
+            a.check(guard.getOffhandItem().getCount() <= 1, "the off hand never holds more than one");
+            a.check(total >= 15, "no bread was lost beyond the one eaten, total " + total);
+            guard.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+            guard.setHealth(guard.getMaxHealth());
+            GuardStore.of(guard).setItem(1, new ItemStack(Items.SHIELD));
+            a.later(60, () -> {
+                a.check(guard.getOffhandItem().is(Items.SHIELD), "the spare shield is equipped, has " + guard.getOffhandItem());
+                a.finish();
+            });
+        });
+    }
+
+    private static void bowlReturns(M3aArena a) {
+        Guard guard = a.guard(a.ground(0, 0), GuardDuty.UNASSIGNED, false);
+        guard.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.BOWL));
+        a.later(WAIT, () -> {
+            a.check(guard.getOffhandItem().isEmpty(), "the bowl left the off hand, has " + guard.getOffhandItem());
+            a.check(GuardStore.of(guard).getItem(0).is(Items.BOWL), "the bowl is in the pouch");
+            // No room: it stays.
+            for (int i = 0; i < GuardStore.SIZE; i++) GuardStore.of(guard).setItem(i, new ItemStack(Items.COBBLESTONE, 64));
+            guard.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.GLASS_BOTTLE));
+            a.later(WAIT, () -> {
+                a.check(guard.getOffhandItem().is(Items.GLASS_BOTTLE), "with no room the bottle stays in the off hand");
+                a.finish();
+            });
+        });
     }
 }

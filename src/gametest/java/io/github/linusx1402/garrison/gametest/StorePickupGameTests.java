@@ -30,6 +30,7 @@ public final class StorePickupGameTests {
         M3aArena.register(event, "store_pickup_config_off", 250, -284_000, Z, StorePickupGameTests::configOff);
         M3aArena.register(event, "store_pickup_two_guards_conserved", 300, -286_000, Z, StorePickupGameTests::twoGuards);
         M3aArena.register(event, "store_pickup_gear_has_priority", 300, -288_000, Z, StorePickupGameTests::gearFirst);
+        M3aArena.register(event, "store_pickup_ignores_rotten_flesh", 250, -292_000, Z, StorePickupGameTests::rottenFlesh);
         M3aArena.register(event, "store_pickup_full_store_and_stone_ignored", 250, -290_000, Z, StorePickupGameTests::ignored);
     }
 
@@ -135,6 +136,16 @@ public final class StorePickupGameTests {
         a.later(200, () -> {
             a.check(bread.isAlive() && bread.getItem().getCount() == 5, "a full store ignores food");
             a.check(stone.isAlive() && GuardStore.of(other).isEmpty(), "stone is ignored");
+            a.finish();
+        });
+    }
+
+    private static void rottenFlesh(M3aArena a) {
+        Guard guard = bareGuard(a, 0);
+        ItemEntity item = drop(a, new ItemStack(Items.ROTTEN_FLESH, 5), 5);
+        a.later(200, () -> {
+            a.check(GuardStore.of(guard).isEmpty(), "the store stays empty");
+            a.check(item.isAlive() && item.getItem().getCount() == 5, "the rotten flesh stays on the ground");
             a.finish();
         });
     }
