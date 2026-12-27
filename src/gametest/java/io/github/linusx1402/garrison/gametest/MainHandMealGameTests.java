@@ -330,7 +330,7 @@ public final class MainHandMealGameTests {
 
     /** With the pouch full, a stack equal to the food in hand must not be merged into the locked main hand. */
     private static void shiftClick(M3aArena a) {
-        Guard guard = hurt(a, new ItemStack(Items.IRON_SWORD), ItemStack.EMPTY, new ItemStack(Items.BREAD, 64));
+        Guard guard = hurt(a, new ItemStack(Items.IRON_SWORD), new ItemStack(Items.SHIELD), new ItemStack(Items.BREAD, 64)); // a free off hand would take the bread
         for (int i : new int[] {0, 2, 3}) GuardStore.of(guard).setItem(i, new ItemStack(Items.COBBLESTONE, 64));
         ServerPlayer player = a.player(a.ground(0, 0), true);
         guard.setData(io.github.linusx1402.garrison.registry.ModAttachments.GUARD_DUTY, GuardDuty.UNASSIGNED.withCommander(java.util.Optional.of(player.getUUID())));
