@@ -60,6 +60,21 @@ public final class ClericRaidGameTests {
         }
     }
 
+    /** Sets the raid put by putRaid to VICTORY, as it stays for the celebration after a win. */
+    @SuppressWarnings("unchecked")
+    static void finishRaid(M3aArena a) {
+        try {
+            Field f = net.minecraft.world.entity.raid.Raids.class.getDeclaredField("raidMap");
+            f.setAccessible(true);
+            Raid raid = ((it.unimi.dsi.fastutil.ints.Int2ObjectMap<Raid>) f.get(a.level.getRaids())).get(RAID_ID);
+            Field status = Raid.class.getDeclaredField("status");
+            status.setAccessible(true);
+            status.set(raid, Enum.valueOf((Class<Enum>) status.getType(), "VICTORY"));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("cannot reach the raid status", e);
+        }
+    }
+
     private static Villager cleric(M3aArena a) {
         Villager cleric = EntityTypes.VILLAGER.create(a.level, EntitySpawnReason.COMMAND);
         BlockPos p = a.ground(0, 0);
@@ -76,6 +91,12 @@ public final class ClericRaidGameTests {
         Villager cleric = cleric(a);
         a.check(!ClericRaid.active(cleric), "no raid here, so the raid rules are not active");
         a.check(ClericRaid.limit(cleric, 3) == 3, "the base limit of 3 is returned outside a raid");
+        // A raid that is won or lost stays in the map for its celebration: it must not count.
+        a.onRelease(() -> removeRaid(a));
+        putRaid(a, cleric.blockPosition());
+        a.check(ClericRaid.active(cleric), "a running raid counts");
+        finishRaid(a);
+        a.check(!ClericRaid.active(cleric) && ClericRaid.limit(cleric, 3) == 3, "a raid that is already over does not count");
         a.finish();
     }
 

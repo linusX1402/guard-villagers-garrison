@@ -66,6 +66,12 @@ public final class BellBuffGameTests {
         ClericRaidGameTests.putRaid(a, bell);
         BellBuff.onRing(a.level, bell);
         a.check(buffed(guard), "a raid at the bell buffs with no hostile mob near");
+        // A won raid stays in the map for its celebration and must not count.
+        guard.removeEffect(MobEffects.RESISTANCE);
+        BellBuff.clear();
+        ClericRaidGameTests.finishRaid(a);
+        BellBuff.onRing(a.level, bell);
+        a.check(!buffed(guard), "a raid that is already over does not buff");
         a.finish();
     }
 

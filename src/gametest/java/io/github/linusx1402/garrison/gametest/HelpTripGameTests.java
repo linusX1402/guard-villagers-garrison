@@ -117,11 +117,23 @@ public final class HelpTripGameTests {
         busy.add(follower);
         Zombie zombie = zombie(a, 32, 2);
         Helping.onThreat(a.level, victim, zombie);
+        // The four guards have no post, route or owner, so POST, PATROL and STAY fall back to HOME at the settlement centre
+        // and the follower strolls too: all of them wander freely within homeRadius (32) of x 0, in hops of up to 10 blocks.
+        // That includes the zombie at x 32, so a distance check from the zombie fails by chance (once in three runs).
+        // What matters is that no guard answers the call or goes for the zombie: check that at several moments, and that the
+        // zombie, which has no AI, is still alive and unhurt at the end (a guard that fought it would have hurt it).
+        for (int t = 50; t < 300; t += 50) {
+            a.later(t, () -> {
+                for (Guard g : busy) {
+                    a.check(!called(g) && g.getTarget() != zombie, "busy guard " + g.getName().getString() + " never answers");
+                }
+            });
+        }
         a.later(300, () -> {
             for (Guard g : busy) {
                 a.check(!called(g) && g.getTarget() != zombie, "busy guard " + g.getName().getString() + " never answers");
-                a.check(distance(g.blockPosition(), zombie.blockPosition()) > 20, "busy guard stays away from the fight");
             }
+            a.check(zombie.isAlive() && zombie.getHealth() >= zombie.getMaxHealth(), "nobody went for the zombie");
             a.finish();
         });
     }
