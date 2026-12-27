@@ -62,6 +62,8 @@ public final class PortalAvoidGameTests {
     private static Guard guard(GameTestHelper helper, int x, int z) {
         Guard guard = helper.spawn(GuardEntityType.GUARD.get(), new BlockPos(x, 2, z));
         guard.setNoAi(true);
+        // Vanilla plans no ground path for a mob in the air, and without AI a fresh guard never lands.
+        guard.setOnGround(true);
         return guard;
     }
 
