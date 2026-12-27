@@ -185,7 +185,10 @@ public final class HelpingGameTests {
 
     private static void villagerHurt(M3aArena a) {
         Settlement s = settlement(a);
-        Guard g = guard(a, s, 20, GuardRole.HOME);
+        // The base mod sends guards at whoever hurts a villager, up to their chase limit. This guard's home is too far for
+        // that, so only the call for help can reach it.
+        GuardDuty farHome = duty(a, s, GuardRole.HOME).withHome(Optional.of(GlobalPos.of(a.level.dimension(), a.ground(70, 0))));
+        Guard g = a.guard(a.ground(40, 0), farHome, true);
         Villager villager = EntityTypes.VILLAGER.create(a.level, EntitySpawnReason.COMMAND);
         BlockPos p = a.ground(1, 1);
         villager.setPos(p.getX() + 0.5, p.getY(), p.getZ() + 0.5);
@@ -195,6 +198,7 @@ public final class HelpingGameTests {
         Zombie zombie = zombie(a, 2, 2);
         villager.hurtServer(a.level, a.level.damageSources().mobAttack((LivingEntity) zombie), 1.0F);
         a.check(called(g), "a villager hurt by a zombie calls a guard of its settlement");
+        a.check(g.getTarget() == null, "the base mod does not send this guard");
         a.finish();
     }
 

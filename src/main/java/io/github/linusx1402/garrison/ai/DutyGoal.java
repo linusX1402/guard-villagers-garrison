@@ -97,6 +97,8 @@ public final class DutyGoal extends Goal {
     private int giveUps;
     /** Game time of the last re-aim of a help trip at the moving threat. */
     private long helpAimedAt;
+    /** The call the help trip last ran for; a new one ignores the wait left over from earlier failures. */
+    private @Nullable HelpCall helpSeen;
 
     public DutyGoal(Guard guard) {
         this.guard = guard;
@@ -153,7 +155,8 @@ public final class DutyGoal extends Goal {
     /**
      * Runs the trip to a call for help; true when it took this tick. A new call interrupts a stroll, area or return trip
      * and any pause at once. The trip aims at the threat's current position (re-aimed every {@link #HELP_REAIM_TICKS}),
-     * and the call ends when the threat gets farther than the help range from where the guard answered.
+     * and the call ends when the threat gets farther than the help range plus the arrive distance from where the guard
+     * answered.
      */
     private boolean helpTick(DutyZone zone, BlockPos here, long now) {
         DutyState state = DutyState.of(guard);
@@ -163,8 +166,14 @@ public final class DutyGoal extends Goal {
             dropHelpTrip();
             return false;
         }
+        if (call != helpSeen) {
+            helpSeen = call;
+            backoffUntil = 0;
+        }
         BlockPos threatPos = threat.blockPosition();
-        if (DutyZone.horizontal(state.helpStart(), threatPos) > GarrisonConfig.HELP_RANGE.get()) {
+        // Some slack, or a helper called from the edge of the range would give up as soon as the threat steps back.
+        if (DutyZone.horizontal(state.helpStart(), threatPos)
+                > GarrisonConfig.HELP_RANGE.get() + GarrisonConfig.HELP_ARRIVE_DISTANCE.get()) {
             state.endHelp();
             dropHelpTrip();
             return false;
