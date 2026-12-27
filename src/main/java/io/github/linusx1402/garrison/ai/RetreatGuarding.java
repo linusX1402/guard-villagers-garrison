@@ -89,6 +89,7 @@ final class RetreatGuarding {
             if (stuck) {
                 h.backing = false;
                 h.runUntil = now + RUN_AFTER_STUCK;
+                RetreatState.of(guard).hurry();
                 lowerShield(guard);
                 return false;
             }

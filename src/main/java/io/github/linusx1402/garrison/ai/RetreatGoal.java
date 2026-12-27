@@ -20,12 +20,12 @@ public final class RetreatGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        return RetreatState.of(guard).movesOnFoot();
+        return RetreatState.of(guard).moves(guard);
     }
 
     @Override
     public boolean canContinueToUse() {
-        return guard.isAlive() && RetreatState.of(guard).movesOnFoot();
+        return guard.isAlive() && RetreatState.of(guard).moves(guard);
     }
 
     @Override
@@ -49,7 +49,8 @@ public final class RetreatGoal extends Goal {
         if (!(guard.level() instanceof ServerLevel level)) return;
         RetreatState state = RetreatState.of(guard);
         if (state.phase() != RetreatRules.Phase.REST && RetreatGuarding.backOff(guard, state.threat(level))) return;
-        state.steer(guard, level);
+        if (state.phase() == RetreatRules.Phase.REST && ViewerHoldGoal.heldByViewer(guard)) guard.getNavigation().stop(); // stay in reach
+        else state.steer(guard, level);
         if (state.phase() == RetreatRules.Phase.REST) RetreatGuarding.rest(guard, state.threat(level));
         else RetreatGuarding.flee(guard, state.threat(level));
     }

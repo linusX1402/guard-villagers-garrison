@@ -1,5 +1,10 @@
 package io.github.linusx1402.garrison.gametest;
 
+import io.github.linusx1402.garrison.network.SnapshotFactory;
+import io.github.linusx1402.garrison.menu.GuardMenu;
+import io.github.linusx1402.garrison.registry.ModAttachments;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.server.level.ServerPlayer;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.ai.DutyState;
@@ -59,6 +64,9 @@ public final class RetreatGameTests {
         reg(event, "retreat_disabled_in_config", 80, RetreatGameTests::disabled);
         reg(event, "retreat_does_not_answer_help", 100, RetreatGameTests::noHelp);
         reg(event, "retreat_leaves_refuge_when_enemy_comes", 200, RetreatGameTests::leavesRefuge);
+        reg(event, "retreat_reaches_refuge_40_blocks_away", 400, RetreatGameTests::farRefuge);
+        reg(event, "retreat_open_screen_does_not_freeze", 120, RetreatGameTests::openScreen);
+        reg(event, "retreat_cornered_with_offhand_food_hits_enemy", 300, RetreatGameTests::corneredWithFood);
         reg(event, "retreat_duty_resumes_afterwards", 300, RetreatGameTests::dutyResumes);
     }
 
@@ -225,6 +233,10 @@ public final class RetreatGameTests {
             a.check(guard.getTarget() == near, "it fights the enemy in reach");
             guard.setTarget(far);
             a.check(guard.getTarget() == near, "no other target is taken");
+            guard.setTarget(null); // as LeashGoal and others do
+        });
+        a.later(170, () -> {
+            a.check(guard.getTarget() == near, "a cornered guard takes its enemy back");
             a.finish();
         });
     }
@@ -285,7 +297,7 @@ public final class RetreatGameTests {
         a.later(60, () -> a.check(RetreatState.isRetreating(guard), "retreating while in danger"));
         a.later(150, () -> {
             a.check(!RetreatState.isRetreating(guard), "gave up after 5 s in danger");
-            guard.setTarget(zombie);
+            a.check(guard.getTarget() == zombie, "and turns on the enemy by itself");
         });
         a.later(200, () -> {
             a.check(!RetreatState.isRetreating(guard) && RetreatState.of(guard).starts() == 1, "does not start again at once");
@@ -343,6 +355,57 @@ public final class RetreatGameTests {
         a.later(150, () -> {
             a.check(RetreatState.isRetreating(guard), "still retreating");
             a.check(guard.distanceTo(zombie) > 7, "it left the bell instead of waiting for the enemy, distance " + guard.distanceTo(zombie));
+            a.finish();
+        });
+    }
+
+    private static void farRefuge(M3aArena a) {
+        a.force(a.ground(-20, 0));
+        a.forceThen(a.ground(-40, 0), () -> {
+            Settlement s = HelpingGameTests.settlement(a);
+            Guard guard = hurtGuard(a, s, 0, 0.2F);
+            Villager cleric = cleric(a, -40);
+            Zombie zombie = foe(a, 8, 0, guard);
+            a.later(2, () -> fight(guard, zombie));
+            a.later(30, () -> a.check(RetreatState.of(guard).refugeGroup() == RetreatRules.CLERIC, "it sets out for the cleric 40 blocks away"));
+            a.later(360, () -> {
+                a.check(RetreatState.isRetreating(guard), "still retreating");
+                a.check(guard.distanceTo(cleric) <= 6, "it got there, distance " + guard.distanceTo(cleric));
+                a.finish();
+            });
+        });
+    }
+
+    private static void openScreen(M3aArena a) {
+        Settlement s = HelpingGameTests.settlement(a);
+        Guard guard = hurtGuard(a, s, 0, 0.2F);
+        ServerPlayer player = a.player(a.ground(0, 1), true);
+        guard.setData(ModAttachments.GUARD_DUTY, guard.getData(ModAttachments.GUARD_DUTY).withCommander(Optional.of(player.getUUID())));
+        player.containerMenu = new GuardMenu(1, player.getInventory(), guard, true, SnapshotFactory.orders(player, guard));
+        Zombie[] zombie = new Zombie[1];
+        a.later(20, () -> {
+            a.check(guard.distanceTo(player) < 5, "held by the screen while nothing happens");
+            zombie[0] = foe(a, 6, 0, guard);
+            guard.setLastHurtByMob(zombie[0]);
+        });
+        a.later(90, () -> {
+            a.check(RetreatState.isRetreating(guard), "retreating with its screen open");
+            a.check(guard.distanceTo(zombie[0]) > 9, "it runs, distance " + guard.distanceTo(zombie[0]));
+            a.finish();
+        });
+    }
+
+    private static void corneredWithFood(M3aArena a) {
+        Settlement s = HelpingGameTests.settlement(a);
+        BlockPos at = a.ground(0, 0);
+        Guard guard = hurtGuard(a, s, 0, 0.2F);
+        guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        guard.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.BREAD, 4));
+        Zombie near = foe(a, 1, 0, guard);
+        cell(a, at, 2);
+        a.later(2, () -> fight(guard, near));
+        a.later(250, () -> {
+            a.check(!near.isAlive() || near.getHealth() < near.getMaxHealth(), "the cornered guard hits its enemy");
             a.finish();
         });
     }

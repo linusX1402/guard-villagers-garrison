@@ -25,6 +25,12 @@ public final class RetreatRules {
     public static final double MOVED = 4;
     public static final double THREAT_NEAR_ARRIVED = 8;
     public static final int MAX_REFUGES_TRIED = 4;
+    /** A refuge the guard found no way to is left out for this long. */
+    public static final int UNREACHABLE_TICKS = 200;
+    /** A safe follower whose leader is farther away than this follows again (as the base follow goal starts), */
+    public static final double FOLLOW_FROM = 10;
+    /** until it is this close. */
+    public static final double FOLLOW_UNTIL = 6;
     /** Refuge groups, best first. */
     public static final int CLERIC = 0;
     public static final int BELL = 1;
@@ -51,7 +57,7 @@ public final class RetreatRules {
     }
 
     /**
-     * @param blocked one of the exclusions: post, screen open, following, mounted
+     * @param blocked one of the exclusions: a post, a vehicle that is not the guard's own mount
      * @param noStartUntil tick before which a guard that gave up does not start again
      */
     public static boolean shouldStart(boolean enabled, float health, float maxHealth, int belowPercent, boolean inFight,
@@ -111,6 +117,11 @@ public final class RetreatRules {
         return order.size() > MAX_REFUGES_TRIED ? new ArrayList<>(order.subList(0, MAX_REFUGES_TRIED)) : order;
     }
 
+    /** The enemy stands between the guard and the refuge it runs to: it turns away. An enemy at its heels does not count. */
+    public static boolean cutOff(Candidate c) {
+        return c.threatDistance() < c.distance();
+    }
+
     /** A moving refuge (cleric, guard) that moved more than {@link #MOVED} blocks since the path was made. */
     public static boolean refugeMoved(double movedDistance) {
         return movedDistance > MOVED;
@@ -128,6 +139,11 @@ public final class RetreatRules {
     /** Cornered: a threat in reach and the guard found no way out several times in a row. */
     public static boolean cornered(double nearestThreatDistance, int failedAttempts) {
         return nearestThreatDistance >= 0 && nearestThreatDistance <= CORNER_REACH && failedAttempts >= CORNER_FAILURES;
+    }
+
+    /** A resting follower lets the normal follow (and its teleport) run until it is back with its leader. */
+    public static boolean followsLeader(boolean resting, double leaderDistance, boolean wasFollowing) {
+        return resting && leaderDistance > (wasFollowing ? FOLLOW_UNTIL : FOLLOW_FROM);
     }
 
     /** The cornering enemy is dead, or has been farther than {@link #CORNER_FREE_DISTANCE} for {@link #CORNER_FREE_TICKS}. */

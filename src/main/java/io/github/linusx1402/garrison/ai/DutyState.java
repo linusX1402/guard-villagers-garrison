@@ -238,6 +238,7 @@ public final class DutyState {
     }
 
     public boolean mayTarget(Guard guard, DutyZone zone, LivingEntity target) {
+        if (retreat.cornersMe(target)) return true;
         HelpCall call = help(guard);
         if (call != null && target.getUUID().equals(call.threat())) return true;
         return LeashMath.mayTarget(zone.distance(target.blockPosition()), zone.chaseLimit(), weaponReach(guard), guard.distanceTo(target));

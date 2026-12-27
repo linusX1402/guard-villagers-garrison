@@ -30,6 +30,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
+import net.minecraft.world.phys.Vec3;
 import tallestegg.guardvillagers.common.entities.Guard;
 
 /** Followers, riders and ranged guards retreat (feature/guard-retreat-escort, m4-escort). */
@@ -44,10 +45,11 @@ public final class RetreatEscortGameTests {
         reg(event, "retreat_escort_follower_goes_behind_player", 160, RetreatEscortGameTests::behindPlayer);
         reg(event, "retreat_escort_follower_never_runs_to_village", 200, RetreatEscortGameTests::neverToVillage);
         reg(event, "retreat_escort_follower_without_reachable_player_backs_away", 200, RetreatEscortGameTests::backsAway);
-        reg(event, "retreat_escort_mounted_retreats_mounted_and_faster_than_on_foot", 200, RetreatEscortGameTests::mountedFaster);
+        reg(event, "retreat_escort_mounted_retreats_mounted_and_faster_than_on_foot", 100, RetreatEscortGameTests::mountedFaster);
         reg(event, "retreat_escort_horse_dies_continues_on_foot", 300, RetreatEscortGameTests::horseDies);
         reg(event, "retreat_escort_bow_guard_does_not_shoot_then_shoots_again", 500, RetreatEscortGameTests::bow);
         reg(event, "retreat_escort_crossbow_stays_loaded", 200, RetreatEscortGameTests::crossbow);
+        reg(event, "retreat_escort_safe_follower_catches_up", 380, RetreatEscortGameTests::safeCatchesUp);
         reg(event, "retreat_escort_follower_resumes_following", 400, RetreatEscortGameTests::resumes);
     }
 
@@ -164,17 +166,26 @@ public final class RetreatEscortGameTests {
         Guard walker = hurt(a, s, a.ground(14, 16));
         Zombie ridingFoe = foe(a, 22, 0, rider);
         Zombie walkingFoe = foe(a, 22, 16, walker);
-        double riderStart = rider.getX(), riderZ = rider.getZ();
-        double walkerStart = walker.getX(), walkerZ = walker.getZ();
-        a.later(30, () -> {
+        // The most each covers in 10 ticks: the way itself is random, and a horse has to turn round first.
+        double[] ridden = new double[1];
+        double[] walked = new double[1];
+        for (int t = 2; t <= 50; t += 2) {
+            a.later(t, () -> {
+                Vec3 r = rider.position();
+                Vec3 w = walker.position();
+                a.later(10, () -> {
+                    ridden[0] = Math.max(ridden[0], rider.position().distanceTo(r));
+                    walked[0] = Math.max(walked[0], walker.position().distanceTo(w));
+                });
+            });
+        }
+        a.later(62, () -> {
             a.check(RetreatState.isRetreating(rider), "the rider retreats");
             a.check(RetreatState.isRetreating(walker), "the walker retreats");
             a.check(Mounts.ridesOwnMount(rider), "it did not dismount");
-            double ridden = Math.hypot(rider.getX() - riderStart, rider.getZ() - riderZ);
-            double walked = Math.hypot(walker.getX() - walkerStart, walker.getZ() - walkerZ);
-            a.check(walked > 2, "the walker moved: " + walked);
-            a.check(ridden > walked * 1.25, "mounted " + ridden + " blocks, on foot " + walked);
-            a.check(rider.distanceTo(ridingFoe) > 8, "away from its enemy");
+            a.check(walked[0] > 1, "the walker moved: " + walked[0]);
+            a.check(ridden[0] > walked[0] * 1.25, "in 10 ticks mounted " + ridden[0] + " blocks, on foot " + walked[0]);
+            a.check(rider.distanceTo(ridingFoe) > 8 && walker.distanceTo(walkingFoe) > 8, "away from their enemies");
             a.finish();
         });
     }
@@ -264,6 +275,25 @@ public final class RetreatEscortGameTests {
             a.check(!bad[0], "no bolt fired and no crossbow charging while retreating");
             a.check(CrossbowItem.isCharged(full.getMainHandItem()), "the loaded crossbow stays loaded");
             a.check(!CrossbowItem.isCharged(empty.getMainHandItem()), "the empty one is not charged while retreating");
+            a.finish();
+        });
+    }
+
+    private static void safeCatchesUp(M3aArena a) {
+        Settlement s = HelpingGameTests.settlement(a);
+        a.force(a.ground(0, 30));
+        ServerPlayer player = a.player(a.ground(0, 0), false);
+        Guard guard = follower(a, s, player, a.ground(3, 0));
+        Zombie zombie = foe(a, 11, 0, guard);
+        a.later(40, () -> {
+            a.check(RetreatState.isRetreating(guard), "retreating");
+            zombie.discard();
+            guard.setLastHurtByMob(null);
+        });
+        a.later(80, () -> player.setPos(player.getX(), player.getY(), player.getZ() + 28));
+        a.later(320, () -> {
+            a.check(RetreatState.isRetreating(guard), "still hurt and resting, health " + guard.getHealth());
+            a.check(guard.distanceTo(player) <= 11, "a safe follower keeps up with its player, distance " + guard.distanceTo(player));
             a.finish();
         });
     }

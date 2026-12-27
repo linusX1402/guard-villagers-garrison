@@ -90,6 +90,21 @@ class RetreatRulesTest {
     }
 
     @Test
+    void onlyAnEnemyInBetweenCutsOffARefuge() {
+        assertTrue(RetreatRules.cutOff(new Candidate(RetreatRules.BELL, 10, 5)));
+        assertFalse(RetreatRules.cutOff(new Candidate(RetreatRules.BELL, 5, 7)), "the enemy at its heels");
+    }
+
+    @Test
+    void aSafeFollowerCatchesUpWithoutFlicker() {
+        assertFalse(RetreatRules.followsLeader(false, 40, false), "not while in danger");
+        assertFalse(RetreatRules.followsLeader(true, 9, false));
+        assertTrue(RetreatRules.followsLeader(true, 11, false));
+        assertTrue(RetreatRules.followsLeader(true, 9, true));
+        assertFalse(RetreatRules.followsLeader(true, 6, true));
+    }
+
+    @Test
     void atMostFourRefugesAreTried() {
         List<Candidate> c = new java.util.ArrayList<>();
         for (int i = 0; i < 9; i++) c.add(new Candidate(RetreatRules.GUARD, 10 + i, 100));
