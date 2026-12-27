@@ -55,6 +55,8 @@ public final class GuardMenu extends AbstractContainerMenu {
     private long nextRecheck;
     /** Server value, synced: 1 while the viewer may edit the gear (a recruit from the screen flips it live). */
     private final DataSlot editState = DataSlot.standalone();
+    /** 1 while the guard eats with its main hand; the server decides from the guard itself, the client from this synced value. */
+    private final DataSlot mealLock = DataSlot.standalone();
     /** The viewer has had edit access at some point; losing it afterwards closes the screen. */
     private boolean hadAccess;
 
@@ -100,6 +102,7 @@ public final class GuardMenu extends AbstractContainerMenu {
         this.hadAccess = editable;
         this.editState.set(editable ? 1 : 0);
         addDataSlot(editState);
+        addDataSlot(mealLock);
     }
 
     private void addSlots(Inventory inventory, Container guardInventory, Container store) {
@@ -149,6 +152,11 @@ public final class GuardMenu extends AbstractContainerMenu {
         return editState.get() == 1;
     }
 
+    /** The main hand holds the meal while the guard eats: nobody changes it, and nothing can be put in it. */
+    private boolean mainHandLocked() {
+        return guard != null ? io.github.linusx1402.garrison.ai.MainHandMeal.isEating(guard) : mealLock.get() == 1;
+    }
+
     private final class GearSlot extends Slot {
         private final EquipmentSlot equipment;
 
@@ -164,6 +172,7 @@ public final class GuardMenu extends AbstractContainerMenu {
         @Override
         public boolean mayPlace(ItemStack stack) {
             Player viewer = viewer();
+            if (equipment == EquipmentSlot.MAINHAND && mainHandLocked()) return false;
             if (viewer == null || !canEdit(viewer)) return false;
             if (guard == null) return false;
             return !isArmour() || stack.canEquip(equipment, guard);
@@ -171,12 +180,12 @@ public final class GuardMenu extends AbstractContainerMenu {
 
         @Override
         public boolean mayPickup(Player player) {
-            return canEdit(player);
+            return canEdit(player) && !(equipment == EquipmentSlot.MAINHAND && mainHandLocked());
         }
 
         @Override
         public boolean allowModification(Player player) {
-            return canEdit(player) && super.allowModification(player);
+            return canEdit(player) && !(equipment == EquipmentSlot.MAINHAND && mainHandLocked()) && super.allowModification(player);
         }
 
         @Override
@@ -253,6 +262,7 @@ public final class GuardMenu extends AbstractContainerMenu {
         if (index < GEAR_SLOTS) {
             // Gear to the inventory: only for someone who may edit.
             if (!canEdit(player)) return ItemStack.EMPTY;
+            if (GEAR[index] == EquipmentSlot.MAINHAND && mainHandLocked()) return ItemStack.EMPTY;
             moved = moveItemStackTo(stack, INVENTORY_START, END, true);
         } else if (index < INVENTORY_START) {
             // Pouch to the inventory: only for someone who may edit.
@@ -287,6 +297,7 @@ public final class GuardMenu extends AbstractContainerMenu {
         if (!(player instanceof ServerPlayer serverPlayer)) return true;
         if (guard == null || !guard.isAlive() || guard.isRemoved() || guard.level() != serverPlayer.level()) return false;
         if (serverPlayer.distanceToSqr(guard) > NetLimits.GUARD_REACH * NetLimits.GUARD_REACH) return false;
+        mealLock.set(io.github.linusx1402.garrison.ai.MainHandMeal.isEating(guard) ? 1 : 0);
         long now = serverPlayer.level().getGameTime();
         if (now >= nextRecheck) {
             nextRecheck = now + RECHECK_TICKS;

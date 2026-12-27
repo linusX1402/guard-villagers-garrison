@@ -76,6 +76,9 @@ public final class DutyEvents {
     @SubscribeEvent
     static void onTick(EntityTickEvent.Pre event) {
         if (event.getEntity() instanceof Guard guard && guard.level() instanceof ServerLevel level) {
+            // A meal whose goal never got to stop it (save and load, dimension change): item use is not saved, so on the first tick
+            // after joining this puts the weapon back. Idempotent with the goal's own stop().
+            if (!guard.isUsingItem() && MainHandMeal.isEating(guard)) MainHandMeal.end(guard);
             DutyState.of(guard).tick(guard, level);
         }
     }

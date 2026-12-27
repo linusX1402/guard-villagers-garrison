@@ -26,19 +26,4 @@ public final class StoreHand {
         return true;
     }
 
-    /**
-     * Moves one item from {@code storeSlot} to the empty off hand (off hand set first, then the slot shrunk by one).
-     * Used for eating, so a stack never ends up in the off hand. Returns false when nothing was moved.
-     */
-    public static boolean moveOneToOffhand(Guard guard, int storeSlot) {
-        GuardStore store = GuardStore.of(guard);
-        if (storeSlot < 0 || storeSlot >= GuardStore.SIZE) return false;
-        if (!guard.getOffhandItem().isEmpty()) return false;
-        ItemStack stack = store.getItem(storeSlot);
-        if (stack.isEmpty()) return false;
-        guard.setItemSlot(EquipmentSlot.OFFHAND, stack.copyWithCount(1));
-        if (guard.getOffhandItem().isEmpty()) return false;
-        store.takeOne(storeSlot);
-        return true;
-    }
 }

@@ -24,6 +24,8 @@ public final class RecruitGear {
 
     /** Empty slots count nothing; armour only in a slot it fits; main hand only a weapon; off hand only a shield. */
     public static List<Piece> pieces(LivingEntity guard) {
+        // A guard caught mid-meal holds food in the main hand; its weapon is what counts.
+        if (guard instanceof tallestegg.guardvillagers.common.entities.Guard g) io.github.linusx1402.garrison.ai.MainHandMeal.end(g);
         List<Piece> pieces = new ArrayList<>();
         for (EquipmentSlot slot : ARMOUR) {
             ItemStack stack = guard.getItemBySlot(slot);

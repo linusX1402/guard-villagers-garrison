@@ -7,22 +7,16 @@ import org.junit.jupiter.api.Test;
 
 class StoreHandRulesTest {
     @Test
-    void hurtGuardWithEmptyHandEats() {
-        assertTrue(StoreHandRules.shouldEat(true, true, true, false, false, true));
+    void hurtGuardWithFoodEats() {
+        assertTrue(StoreHandRules.shouldEat(true, true, false, false));
     }
 
     @Test
-    void noEatingWhenNotHurtFullHandNoFoodOrInCombat() {
-        assertFalse(StoreHandRules.shouldEat(false, true, true, false, false, true));
-        assertFalse(StoreHandRules.shouldEat(true, false, true, false, false, true));
-        assertFalse(StoreHandRules.shouldEat(true, true, false, false, false, true));
-        assertFalse(StoreHandRules.shouldEat(true, true, true, true, false, true));
-    }
-
-    @Test
-    void shieldWinsOverFoodForMeleeOnly() {
-        assertFalse(StoreHandRules.shouldEat(true, true, true, false, true, true));
-        assertTrue(StoreHandRules.shouldEat(true, true, true, false, true, false));
+    void noEatingWhenNotHurtNoFoodInCombatOrUsingAnItem() {
+        assertFalse(StoreHandRules.shouldEat(false, true, false, false));
+        assertFalse(StoreHandRules.shouldEat(true, false, false, false));
+        assertFalse(StoreHandRules.shouldEat(true, true, true, false));
+        assertFalse(StoreHandRules.shouldEat(true, true, false, true));
     }
 
     @Test
