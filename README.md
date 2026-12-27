@@ -62,6 +62,7 @@ Versions look like `26.4.1-0.1.0`: the Minecraft version, a dash, then the mod's
 
 1. Earn reputation (100 by default): trade with villagers, cure zombie villagers, kill hostile mobs in a village, win raids.
    Repeating the same thing earns less for a while. Hurting villagers or guards costs reputation.
+   A won raid pays by its Bad Omen level: 40, 55, 70, 85 or 100 for level I to V (`rewardRaidFirst` 40, `rewardRaidPerLevel` 15). Difficulty and kills do not change it.
 2. Complete one defence service: win a raid, or kill 25 hostile mobs inside settlements.
 3. Confirm the rank at a Scribe's Desk. It is permanent and counts everywhere.
 
@@ -71,7 +72,16 @@ Once everything is checked, a Confirm rank button appears there.
 To get a guard of your own, sneak and right-click a villager while holding a sword or crossbow. This needs 200 reputation (`convertMinReputation`) and a free personal guard slot (`personalGuardCap`, 8), creative mode included; otherwise the villager stays a villager and you keep the sword. A guard converted this way is your personal guard, and you can open its inventory right away. Recruiting village guards is covered in Guards, caps and recruiting below.
 Without the rank you can still tell your own guards to follow (the same card unfollows), stay or make a place their home. Commanders can also tell a village's own guards to stay, go home or guard one of that village's territories, but village guards never follow anyone. Strays take no orders, but anyone can recruit one.
 Ringing a village bell makes your nearby guards follow you; ringing it again sends them back to their duty. Village guards and guards that belong to another player ignore your bell.
+A rung bell also gives guards within 48 blocks Resistance I for 15 seconds, but only during a raid or with a hostile mob within 32 blocks of the bell. The same bell does this at most once a minute (`bellBuffSeconds`, `bellBuffLevel`, `bellBuffRadius`, `bellBuffHostileRadius`, `bellBuffCooldownSeconds`).
 Guards without orders stay around the village they belong to. Guards that belong to no village and no player wander like Guard Villagers guards.
+
+## Health, gear, raids and portals
+
+- **Health:** guards have 30 health (15 hearts) instead of 20, plus 5 more on Hard (`guardHealth`, `guardHealthHardBonus`). Guards of old worlds get the new health when they load, with their current health scaled to match. This replaces the base mod's "Guard health" setting.
+- **Recovery:** a guard that has not fought for 10 seconds regains 1 health per second (`regenDelaySeconds`, `regenPerSecond`). The base mod's slow regeneration keeps running.
+- **Gear:** a village guard has a 30% chance for each armour slot, mostly leather, then copper, chainmail and rarely iron. Guards of village buildings stay better armoured. Guards that spawn at an armoury have a 1% chance per slot for a diamond piece. Weapons and shields are unchanged.
+- **Clerics in raids:** while a raid is on, a cleric heals a guard every 15 seconds (`clericRaidHealSeconds`) instead of the base limit of 3 per day. Raid heals do not use up that daily limit.
+- **Nether portals:** guards walk around portal blocks on their own (patrols, duty, fights, returning), also on a horse, and do not slide into one while backing off or strafing (`avoidPortals`). Following a player still goes through, and being pushed, led or carried works as before. A horse cannot be posted where its body would touch a portal.
 
 ## Guards, caps and recruiting
 
@@ -282,6 +292,15 @@ Values added since the first version, with their defaults:
 | `campMaxRadius` | `camp` | 24 | Camp reach in blocks (4 to 64) |
 | `campMaxPosts` | `camp` | 2 | Posts per camp (0 to 8) |
 | `scrollOrderRange` | `distances` | 32 | How far (in blocks, 4 to 64) a guard may be for scroll orders |
+| `rewardRaidFirst` / `rewardRaidPerLevel` | `reputation` | 40 / 15 | Reputation for a won raid of Bad Omen level I, and for each further level |
+| `guardHealth` / `guardHealthHardBonus` | `guards` | 30 / 5 | Maximum guard health, and the extra on Hard |
+| `regenDelaySeconds` / `regenPerSecond` | `guards` | 10 / 1 | Seconds without fighting before regeneration, and health per second |
+| `clericRaidHealSeconds` | `support` | 15 | Seconds between a cleric's heals during a raid (0 to 600) |
+| `bellBuffSeconds` / `bellBuffLevel` / `bellBuffRadius` | `support` | 15 / 1 / 48 | The bell's Resistance: duration, level, reach |
+| `bellBuffHostileRadius` / `bellBuffCooldownSeconds` | `support` | 32 / 60 | Hostile mob distance outside raids, cooldown per bell |
+| `avoidPortals` | `duty` | true | Guards walk around nether portal blocks |
+
+`rewardRaid` was replaced by `rewardRaidFirst` and `rewardRaidPerLevel`. If you had changed `rewardRaid`, set the new keys again.
 
 `config/guardvillagersgarrison-client.toml` (this client only): `highlightSeconds` (10, 1 to 60) and `followMarker` (true).
 
