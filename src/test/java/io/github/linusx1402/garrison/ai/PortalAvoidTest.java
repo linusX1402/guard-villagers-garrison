@@ -171,6 +171,24 @@ class PortalAvoidTest {
     }
 
     @Test
+    void lookaheadCoversTheSlideAfterTheInputStops() {
+        double plain = 0.6 * 0.91;
+        assertEquals(0.35, PortalAvoid.lookahead(0, 0.0, plain), 1.0E-9, "never below the base distance");
+        // Guard backing off steadily: speed 0.125, velocity 0.275 along the step: (0.275 + 0.125) / 0.454 = 0.88.
+        assertEquals(0.4 / (1 - plain), PortalAvoid.lookahead(0.275, 0.125, plain), 1.0E-9);
+        assertTrue(PortalAvoid.lookahead(0.275, 0.125, plain) > 0.275 + 0.33, "more than a step plus the slide");
+        assertEquals(PortalAvoid.lookahead(0, 0.125, plain), PortalAvoid.lookahead(-0.3, 0.125, plain), 1.0E-9, "moving away counts as standing");
+        assertTrue(PortalAvoid.lookahead(0.275, 0.125, 0.98 * 0.91) > PortalAvoid.lookahead(0.275, 0.125, plain), "ice slides further");
+    }
+
+    @Test
+    void aLongerLookaheadStopsAtAFartherPortal() {
+        double far = PortalAvoid.lookahead(0.5, 0.2, 0.6 * 0.91); // about 1.54: body edge 0.8 reaches 2.34, cell 2
+        assertTrue(PortalAvoid.stepsIntoPortal(portalsAt(2, 0, 0), 0.2, 0, 0.2, 0.8, 1.9, 0.8, 1, 0, far));
+        assertFalse(PortalAvoid.stepsIntoPortal(portalsAt(2, 0, 0), 0.2, 0, 0.2, 0.8, 1.9, 0.8, 1, 0, PortalAvoid.STEP_LOOKAHEAD));
+    }
+
+    @Test
     void stepDiagonalCatchesACornerCell() {
         assertTrue(step(portalsAt(1, 0, 1), 0.5, 0.5, 1, 1));
     }

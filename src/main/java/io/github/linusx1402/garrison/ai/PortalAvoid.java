@@ -143,6 +143,17 @@ public final class PortalAvoid {
         return boxInPortal(cells, minX + sx, minY, minZ + sz, maxX + sx, maxY, maxZ + sz);
     }
 
+    /**
+     * How far a mob that stops pushing now still travels, plus this tick's push: ground friction makes the velocity per tick
+     * {@code v * friction + speed}, so a body that keeps going covers {@code (v + speed) / (1 - friction)} blocks before it
+     * rests (the steady state of backing off is about 0.275 per tick and 0.33 of slide on plain ground). {@code along} is
+     * the part of the current velocity in the direction of the step; a mob moving the other way counts as standing.
+     */
+    public static double lookahead(double along, double speed, double friction) {
+        double f = Math.min(Math.max(friction, 0.0), 0.99);
+        return Math.max(STEP_LOOKAHEAD, (Math.max(along, 0.0) + Math.max(speed, 0.0)) / (1.0 - f));
+    }
+
     /** The same for a mob's own box, in the direction of the strafe its move control has just set. */
     public static boolean stepsIntoPortal(Mob mob, float forwards, float right) {
         // The axes of the movement itself (Entity.getInputVector): right is the x input, forwards the z input.
@@ -152,9 +163,17 @@ public final class PortalAvoid {
         double dz = forwards * cos + right * sin;
         var box = mob.getBoundingBox();
         var level = mob.level();
+        double length = Math.sqrt(dx * dx + dz * dz);
+        double along = length < 1.0E-6 ? 0.0 : (mob.getDeltaMovement().x * dx + mob.getDeltaMovement().z * dz) / length;
+        // As LivingEntity.travel: block friction times 0.91 on the ground, 0.91 in the air.
+        double friction = 0.91;
+        if (mob.onGround()) {
+            friction *= level.getBlockState(mob.getBlockPosBelowThatAffectsMyMovement()).getBlock().getFriction();
+        }
+        double distance = lookahead(along, mob.getSpeed(), friction);
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         return stepsIntoPortal((x, y, z) -> isPortal(level.getBlockState(pos.set(x, y, z))),
-                box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, dx, dz, STEP_LOOKAHEAD);
+                box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, dx, dz, distance);
     }
 
     /** {@link #filter(Node[], int, Node, Cells, int, int)} for a body one cell wide. */
