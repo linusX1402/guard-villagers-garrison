@@ -25,6 +25,11 @@ import tallestegg.guardvillagers.common.entities.Guard;
  */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID)
 public final class GuardHealth {
+    @SubscribeEvent
+    static void onServerStopped(net.neoforged.neoforge.event.server.ServerStoppedEvent event) {
+        LAST_COMBAT.clear();
+    }
+
     private static final int SYNC_INTERVAL = 100;
     private static final int REGEN_INTERVAL = 20;
     /** Game time of the last fight of each guard, by entity id. Transient; a guard without an entry may regenerate. */

@@ -40,7 +40,7 @@ public final class BellBuff {
         long last = LAST_BUFF.getOrDefault(key, BellBuffRules.NEVER);
         // Cheapest test first: a bell still on cooldown skips the entity scans.
         if (!BellBuffRules.shouldBuff(true, true, now, last, cooldown)) return;
-        boolean raid = level.getRaidAt(pos) != null;
+        boolean raid = ClericRaid.ongoing(level, pos);
         if (!BellBuffRules.shouldBuff(raid, raid || hostileNear(level, pos), now, last, cooldown)) return;
 
         int radius = GarrisonConfig.BELL_BUFF_RADIUS.get();

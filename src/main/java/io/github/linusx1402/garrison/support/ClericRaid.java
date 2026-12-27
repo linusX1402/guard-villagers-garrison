@@ -13,11 +13,17 @@ public final class ClericRaid {
 
     private ClericRaid() {}
 
-    /** True while the raid rules apply to this cleric: server side, feature on, and a raid active at its position. */
+    /** A raid at the position that is running: getRaidAt also returns one that is already won or lost (celebration). */
+    public static boolean ongoing(ServerLevel level, net.minecraft.core.BlockPos pos) {
+        net.minecraft.world.entity.raid.Raid raid = level.getRaidAt(pos);
+        return raid != null && raid.isActive() && !raid.isOver();
+    }
+
+    /** True while the raid rules apply to this cleric: server side, feature on, and a running raid at its position. */
     public static boolean active(Entity cleric) {
         if (!(cleric.level() instanceof ServerLevel level)) return false;
         int seconds = GarrisonConfig.CLERIC_RAID_HEAL_SECONDS.get();
-        return ClericRaidRules.applies(level.getRaidAt(cleric.blockPosition()) != null, seconds);
+        return ClericRaidRules.applies(ongoing(level, cleric.blockPosition()), seconds);
     }
 
     public static int limit(Entity cleric, int original) {
