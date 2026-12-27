@@ -2,7 +2,7 @@
   "required": true,
   "package": "io.github.linusx1402.garrison.mixin.server",
   "compatibilityLevel": "JAVA_25",
-  "mixins": ["MinecraftServerMixin", "LivingEntityStabMixin", "NodeEvaluatorMixin", "PathNavigationMixin", "AbstractHorseMixin", "BellRingMixin"],
+  "mixins": ["MinecraftServerMixin", "LivingEntityStabMixin", "NodeEvaluatorMixin", "PathNavigationMixin", "AbstractHorseMixin", "BellRingMixin", "WalkNodeEvaluatorMixin"],
   "injectors": {
     "defaultRequire": 1
   },
