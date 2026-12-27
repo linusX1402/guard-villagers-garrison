@@ -358,12 +358,13 @@ public final class MainHandMealGameTests {
             Zombie zombie = EntityTypes.ZOMBIE.create(a.level, EntitySpawnReason.COMMAND);
             zombie.setPos(guard.getX() + 8, guard.getY(), guard.getZ());
             zombie.setNoAi(true);
+            zombie.setPersistenceRequired(); // else it despawns when another test left a player far away
             zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
             a.level.addFreshEntity(zombie);
             a.track(zombie);
             guard.setTarget(zombie);
             a.later(3, () -> {
-                a.check(!MainHandMeal.isEating(guard), "a target ends the meal");
+                a.check(!MainHandMeal.isEating(guard), "a target ends the meal; target " + guard.getTarget() + ", zombie alive " + zombie.isAlive() + ", using " + guard.isUsingItem() + ", pouch " + GuardStore.of(guard).getItem(1));
                 a.check(ItemStack.isSameItem(guard.getMainHandItem(), sword), "sword in hand for the fight, has " + guard.getMainHandItem());
                 a.check(GuardStore.of(guard).getItem(1).getCount() == 3, "the uneaten bread is back in the pouch");
                 a.finish();
