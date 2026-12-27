@@ -10,24 +10,43 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
+import java.util.function.DoubleSupplier;
+import java.util.function.Supplier;
+
 /** A non-interactive bar filled to a fraction, with an optional centred label. The narration says what it shows. */
 public class ProgressBar extends AbstractWidget {
     private static final int INK = 0xFFFFFFFF;
     private static final int OUTLINE = 0xFF2B1E12;
     private final Font font;
-    private final double fraction;
-    private final @Nullable Component label;
+    private final DoubleSupplier fraction;
+    private final Supplier<@Nullable Component> label;
+    private final @Nullable Supplier<Component> narration;
 
     public ProgressBar(Font font, int x, int y, int width, int height, double fraction, @Nullable Component label, Component narration) {
-        super(x, y, width, height, narration);
+        this(font, x, y, width, height, () -> Math.max(0, Math.min(1, fraction)), () -> label, narration, null);
+    }
+
+    /** A bar that reads its fraction, label and narration afresh each frame, so it follows a value that changes while it is open. */
+    public ProgressBar(Font font, int x, int y, int width, int height, DoubleSupplier fraction, Supplier<@Nullable Component> label,
+                       Supplier<Component> narration) {
+        this(font, x, y, width, height, fraction, label, narration.get(), narration);
+    }
+
+    private ProgressBar(Font font, int x, int y, int width, int height, DoubleSupplier fraction, Supplier<@Nullable Component> label,
+                        Component narrationNow, @Nullable Supplier<Component> narration) {
+        super(x, y, width, height, narrationNow);
         this.font = font;
-        this.fraction = Math.max(0, Math.min(1, fraction));
+        this.fraction = fraction;
         this.label = label;
+        this.narration = narration;
         this.active = false;
     }
 
     @Override
     protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
+        if (narration != null) setMessage(narration.get());
+        double fraction = Math.max(0, Math.min(1, this.fraction.getAsDouble()));
+        Component label = this.label.get();
         graphics.blitSprite(GuiPipeline.TEXTURED, Theme.BAR_BACKGROUND, getX(), getY(), width, height);
         int filled = (int) Math.round(width * fraction);
         if (filled > 0) {
