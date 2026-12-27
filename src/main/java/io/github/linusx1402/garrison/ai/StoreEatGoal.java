@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.ai;
 
+import io.github.linusx1402.garrison.rules.RetreatRules;
 import io.github.linusx1402.garrison.rules.StoreHandRules;
 import io.github.linusx1402.garrison.store.GuardStore;
 import io.github.linusx1402.garrison.store.StoreUses;
@@ -38,6 +39,8 @@ final class StoreEatGoal extends Goal {
         cooldown = CHECK_TICKS;
         if (guard.level().isClientSide() || !guard.isAlive() || guard.isUsingItem() || guard.interacting
                 || MainHandMeal.isEating(guard)) return false;
+        // Running away it would put the food back at once: it eats when it rests.
+        if (RetreatState.phase(guard) == RetreatRules.Phase.FLEE) return false;
         if (RetreatGuarding.wantsPotion(guard)) return false; // a retreating guard drinks before it eats
         slot = GuardStore.of(guard).find(StoreUses.FOOD);
         return StoreHandRules.shouldEat(guard.getHealth() < guard.getMaxHealth(), slot >= 0, inCombat(), false);

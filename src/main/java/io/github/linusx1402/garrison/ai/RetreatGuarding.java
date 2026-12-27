@@ -51,8 +51,10 @@ final class RetreatGuarding {
         return guard.getOffhandItem().has(DataComponents.BLOCKS_ATTACKS) && guard.shieldCoolDown <= 0;
     }
 
+    /** Only the shield: food in the off hand (the base mod's own meal) is left alone. */
     private static void lowerShield(Guard guard) {
-        if (guard.isUsingItem() && guard.getUsedItemHand() == InteractionHand.OFF_HAND) guard.stopUsingItem();
+        if (guard.isUsingItem() && guard.getUsedItemHand() == InteractionHand.OFF_HAND
+                && guard.getUseItem().has(DataComponents.BLOCKS_ATTACKS)) guard.stopUsingItem();
     }
 
     /**
@@ -79,7 +81,9 @@ final class RetreatGuarding {
             h.lastPos = guard.position();
             h.lastCheck = now;
         } else if (now - h.lastCheck >= STUCK_CHECK_TICKS) {
-            boolean stuck = RetreatRecoverRules.stuck(guard.position().distanceTo(h.lastPos));
+            // Only movement away from the threat counts: at a ledge or water the vanilla strafe turns round and walks forward.
+            Vec3 away = guard.position().subtract(threat.position()).horizontal().normalize();
+            boolean stuck = RetreatRecoverRules.stuck(guard.position().subtract(h.lastPos).dot(away));
             h.lastPos = guard.position();
             h.lastCheck = now;
             if (stuck) {

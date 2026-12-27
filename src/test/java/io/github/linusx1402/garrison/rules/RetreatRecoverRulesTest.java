@@ -45,6 +45,7 @@ class RetreatRecoverRulesTest {
     @Test
     void stuckWhenBarelyMoved() {
         assertTrue(RetreatRecoverRules.stuck(0.05));
+        assertTrue(RetreatRecoverRules.stuck(-1.0), "walking towards the threat is no way out");
         assertFalse(RetreatRecoverRules.stuck(1.0));
     }
 }

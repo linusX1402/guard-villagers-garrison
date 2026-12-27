@@ -30,8 +30,8 @@ public final class RetreatRecoverRules {
         return retreating && resting && belowReturn && hasPotion && !effectActive && !busy;
     }
 
-    /** The backing guard moved less than this in a check and is stuck: it runs instead. */
-    public static boolean stuck(double movedSinceCheck) {
-        return movedSinceCheck < 0.15;
+    /** The backing guard got less than this far away from the threat in a check (negative: towards it): it runs instead. */
+    public static boolean stuck(double movedAwaySinceCheck) {
+        return movedAwaySinceCheck < 0.15;
     }
 }

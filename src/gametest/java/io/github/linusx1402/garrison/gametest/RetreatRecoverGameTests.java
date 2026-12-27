@@ -26,6 +26,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
+import net.minecraft.world.level.block.Blocks;
 import tallestegg.guardvillagers.common.entities.Guard;
 
 /** Potions, food and the shield during a retreat (feature/guard-retreat-recover). */
@@ -46,6 +47,8 @@ public final class RetreatRecoverGameTests {
         reg(event, "retreat_recover_shield_up_and_facing_while_close", 80, RetreatRecoverGameTests::shieldClose);
         reg(event, "retreat_recover_turns_and_runs_when_far", 80, RetreatRecoverGameTests::runsWhenFar);
         reg(event, "retreat_recover_shield_down_before_meal", 300, RetreatRecoverGameTests::shieldDownBeforeMeal);
+        reg(event, "retreat_recover_offhand_food_is_eaten", 300, RetreatRecoverGameTests::offhandFood);
+        reg(event, "retreat_recover_backs_off_to_water_not_into_enemy", 120, RetreatRecoverGameTests::waterBehind);
         reg(event, "retreat_recover_shield_guard_without_food_heals_by_rest", 420, RetreatRecoverGameTests::shieldHealsByRest);
     }
 
@@ -272,6 +275,40 @@ public final class RetreatRecoverGameTests {
             a.check(ate[0], "the guard ate");
             a.check(!both[0], "the shield was never up during the meal");
             a.check(guard.getOffhandItem().is(Items.SHIELD), "the shield stays on the arm");
+            a.finish();
+        });
+    }
+
+    private static void offhandFood(M3aArena a) {
+        Guard guard = resting(a, false);
+        a.later(REST_AT, () -> {
+            requireRest(a, guard);
+            guard.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.COOKED_BEEF, 3));
+        });
+        a.later(REST_AT + 100, () -> {
+            a.check(guard.getOffhandItem().getCount() < 3, "food in the off hand is eaten to the end, left " + guard.getOffhandItem());
+            a.finish();
+        });
+    }
+
+    private static void waterBehind(M3aArena a) {
+        Settlement s = HelpingGameTests.settlement(a);
+        for (int x = -5; x <= -3; x++) {
+            for (int z = -8; z <= 8; z++) {
+                BlockPos p = a.ground(x, z).below();
+                var old = a.level.getBlockState(p);
+                a.level.setBlock(p, Blocks.WATER.defaultBlockState(), 2);
+                a.onRelease(() -> a.level.setBlock(p, old, 2));
+            }
+        }
+        Guard guard = guard(a, s, 0, 0.2F, true);
+        Zombie zombie = foe(a, 4, guard);
+        a.later(2, () -> guard.setTarget(zombie));
+        double[] nearest = {100};
+        for (int t = 4; t < 100; t++) a.later(t, () -> nearest[0] = Math.min(nearest[0], guard.distanceTo(zombie)));
+        a.later(100, () -> {
+            a.check(RetreatState.isRetreating(guard), "retreating");
+            a.check(nearest[0] > 3, "it never walks up to the enemy, nearest " + nearest[0]);
             a.finish();
         });
     }
