@@ -52,6 +52,9 @@ public final class DutyEvents {
         guard.goalSelector.addGoal(4, new MountedFollowGoal(guard));
         // No flags: reloads an empty crossbow while the guard walks its duty and has no target.
         guard.goalSelector.addGoal(5, new CrossbowReloadGoal(guard));
+        // No flags, once a second each: food from the store for a hurt guard, a spare shield for a melee guard (the shield wins).
+        guard.goalSelector.addGoal(5, new SpareShieldGoal(guard));
+        guard.goalSelector.addGoal(5, new StoreEatGoal(guard));
         // Above duty (3), like repair and food, so a posted guard gets to it: loose armour and shields for empty slots,
         // only when idle and for items inside the duty zone.
         guard.goalSelector.addGoal(2, new GearPickupGoal(guard));
