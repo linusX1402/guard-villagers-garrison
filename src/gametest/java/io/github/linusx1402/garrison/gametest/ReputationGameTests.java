@@ -210,7 +210,7 @@ public final class ReputationGameTests {
         BlockPos[] spots = {a, b, a};
         // the village help multiplier is separate: the second raid in the first village has helped there once before
         double help = GarrisonConfig.DECAY_VILLAGE_HELP.get();
-        double[] expected = {base, base * 0.75, base * 0.25 * 0.75 * help};
+        double[] expected = {base, base * 0.75, base * 0.5 * 0.75 * help};
         String[] names = {"first village", "other village", "first village again"};
         for (int i = 0; i < spots.length; i++) {
             p.setPos(spots[i].getX() + 0.5, spots[i].getY(), spots[i].getZ() + 0.5);

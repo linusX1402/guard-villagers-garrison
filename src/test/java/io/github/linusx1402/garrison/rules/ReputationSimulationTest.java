@@ -10,7 +10,7 @@ class ReputationSimulationTest {
     static final double FLOOR = 0.01, MIN = -200, MAX = 1000, THRESHOLD = 100;
     /** A raid at Bad Omen level I; higher levels pay more. */
     static final double RAID_BASE = 40;
-    static final Curve TRADE = new Curve(0.95, 12), KILL = new Curve(0.93, 10), RAID = new Curve(0.25, 0.1),
+    static final Curve TRADE = new Curve(0.95, 12), KILL = new Curve(0.93, 10), RAID = new Curve(0.5, 0.2),
             HELP = new Curve(0.99, 20);
 
     static final class Player {

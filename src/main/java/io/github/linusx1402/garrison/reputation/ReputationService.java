@@ -174,7 +174,7 @@ public final class ReputationService {
             case TRADE -> new ReputationMath.Curve(GarrisonConfig.DECAY_TRADE.get(), GarrisonConfig.RECOVERY_TRADE.get());
             case CURE -> new ReputationMath.Curve(GarrisonConfig.DECAY_CURE.get(), GarrisonConfig.RECOVERY_CURE.get());
             case HOSTILE_KILL -> new ReputationMath.Curve(GarrisonConfig.DECAY_KILL.get(), GarrisonConfig.RECOVERY_KILL.get());
-            case RAID -> new ReputationMath.Curve(GarrisonConfig.DECAY_RAID.get(), GarrisonConfig.RECOVERY_RAID.get());
+            case RAID -> new ReputationMath.Curve(GarrisonConfig.DECAY_RAID_SAME_VILLAGE.get(), GarrisonConfig.RECOVERY_RAID_PER_DAY.get());
         };
     }
 
