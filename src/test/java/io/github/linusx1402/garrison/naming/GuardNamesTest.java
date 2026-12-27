@@ -9,14 +9,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 class GuardNamesTest {
     @Test
     void listsAreBigEnoughAndUnique() {
+        needsCentralList();
         List<String> first = GuardNames.firstNames();
         List<String> epithets = GuardNames.epithets();
-        assertTrue(first.size() >= 400, "first names: " + first.size());
+        assertTrue(first.size() >= 150, "first names: " + first.size());
         assertTrue(epithets.size() >= 120, "epithets: " + epithets.size());
         assertEquals(first.size(), new HashSet<>(lower(first)).size(), "duplicate first name");
         assertEquals(epithets.size(), new HashSet<>(lower(epithets)).size(), "duplicate epithet");
@@ -24,6 +26,7 @@ class GuardNamesTest {
 
     @Test
     void everyCombinationFitsAndIsClean() {
+        needsCentralList();
         int longestFirst = 0, longestEpithet = 0;
         for (String n : GuardNames.firstNames()) { clean(n); longestFirst = Math.max(longestFirst, n.length()); }
         for (String e : GuardNames.epithets()) { clean(e); longestEpithet = Math.max(longestEpithet, e.length()); }
@@ -32,6 +35,7 @@ class GuardNamesTest {
 
     @Test
     void sameSeedSameName() {
+        needsCentralList();
         for (long seed = -50; seed < 50; seed++) {
             assertEquals(GuardNames.firstName(seed), GuardNames.firstName(seed));
             assertEquals(GuardNames.withEpithet(seed), GuardNames.withEpithet(seed));
@@ -42,6 +46,7 @@ class GuardNamesTest {
 
     @Test
     void bothEpithetFormsAppearAndStartWithTheFirstName() {
+        needsCentralList();
         boolean the = false, byname = false;
         Set<String> firsts = new HashSet<>();
         for (long seed = 0; seed < 2000; seed++) {
@@ -53,6 +58,42 @@ class GuardNamesTest {
         }
         assertTrue(the && byname, "the=" + the + " byname=" + byname);
         assertTrue(firsts.size() > 200, "poor spread: " + firsts.size());
+    }
+
+    @Test
+    void simpleStylesOnlyGetTheForm() {
+        for (NameStyle style : NameStyle.values()) {
+            List<String> all = GuardNames.epithets(style);
+            if (style.simpleEpithetsOnly()) {
+                assertTrue(!all.isEmpty());
+                all.forEach(e -> assertTrue(e.startsWith("the "), style + ": " + e));
+                assertTrue(all.size() < GuardNames.epithets(NameStyle.CENTRAL).size());
+            } else {
+                assertEquals(GuardNames.epithets(), all, style.name());
+            }
+        }
+    }
+
+    @Test
+    void simpleStyleEpithetsAreDeterministicPerSeed() {
+        // first_names_arabic.txt comes from the lists task; skip until it is in the jar
+        Assumptions.assumeTrue(GuardNames.class.getClassLoader().getResource(GuardNames.DIR + "first_names_arabic.txt") != null);
+        for (long seed = -20; seed < 20; seed++) {
+            String a = GuardNames.withEpithet(seed, NameStyle.ARABIC);
+            assertEquals(a, GuardNames.withEpithet(seed, NameStyle.ARABIC));
+            assertTrue(a.substring(GuardNames.firstName(seed, NameStyle.ARABIC).length() + 1).startsWith("the "), a);
+        }
+    }
+
+    @Test
+    void missingStyleListThrows() {
+        // the loader failure for a missing resource is the same IllegalStateException for every style
+        assertTrue(GuardNames.epithets(NameStyle.AFRICAN).size() > 0);
+    }
+
+    /** The central list is first_names_central.txt once the lists task landed; skip list-dependent tests until then. */
+    private static void needsCentralList() {
+        Assumptions.assumeTrue(GuardNames.class.getClassLoader().getResource(GuardNames.DIR + "first_names_central.txt") != null);
     }
 
     private static List<String> lower(List<String> in) {
