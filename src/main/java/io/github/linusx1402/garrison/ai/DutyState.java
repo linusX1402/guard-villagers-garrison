@@ -91,6 +91,29 @@ public final class DutyState {
     /** The horse a Mount order sent the guard to; transient, never saved. Set by the order, cleared by {@link MountGoal}. */
     private MountGoal.@Nullable Target mountTarget;
 
+    /** The call for help the guard is answering; transient, never saved (a reload ends it). */
+    private @Nullable HelpCall help;
+
+    /** The live call for help, or null; an expired call, a dead or gone threat or another dimension clear it. */
+    public @Nullable HelpCall help(Guard guard) {
+        HelpCall call = help;
+        if (call == null) return null;
+        if (!(guard.level() instanceof ServerLevel level) || level.getGameTime() >= call.until()
+                || !(level.getEntity(call.threat()) instanceof LivingEntity threat) || !threat.isAlive()) {
+            help = null;
+            return null;
+        }
+        return call;
+    }
+
+    public void answer(HelpCall call) {
+        this.help = call;
+    }
+
+    public void endHelp() {
+        this.help = null;
+    }
+
     public MountGoal.@Nullable Target mountTarget() {
         return mountTarget;
     }
@@ -143,6 +166,7 @@ public final class DutyState {
     /** A new order from a player (assign, home, stay, follow): the guard tries afresh. */
     public void orderGiven() {
         clearStuck();
+        endHelp();
     }
 
     /**
@@ -191,7 +215,9 @@ public final class DutyState {
         return zone;
     }
 
-    boolean mayTarget(Guard guard, DutyZone zone, LivingEntity target) {
+    public boolean mayTarget(Guard guard, DutyZone zone, LivingEntity target) {
+        HelpCall call = help(guard);
+        if (call != null && target.getUUID().equals(call.threat())) return true;
         return LeashMath.mayTarget(zone.distance(target.blockPosition()), zone.chaseLimit(), weaponReach(guard), guard.distanceTo(target));
     }
 
@@ -292,6 +318,7 @@ public final class DutyState {
             clearAway();
         }
         wasFollowing = follow != Follow.NONE;
+        if (follow != Follow.NONE) endHelp();
         underway = follow == Follow.NONE && awaySpot == null && !checkDistance && walksToZone(duty);
         updateReturning(guard);
         GuardDuty current = guard.getData(ModAttachments.GUARD_DUTY);
