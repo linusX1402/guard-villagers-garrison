@@ -47,7 +47,6 @@ Juma
 Amani
 Baraka
 Zawadi
-Rafiki
 Neema
 Kamau
 Wanjiru
@@ -98,7 +97,6 @@ Tatenda
 Chipo
 Tinashe
 Shamiso
-Simba
 Tsitsi
 Adebayo
 Adunni
