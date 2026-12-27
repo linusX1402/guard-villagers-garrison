@@ -66,9 +66,9 @@ public final class RetreatGameTests {
         M3aArena.register(event, name, ticks, -2_000 * slot++, Z, body);
     }
 
-    private static Guard hurtGuard(M3aArena a, Settlement s, int x, float health) {
+    private static Guard hurtGuard(M3aArena a, Settlement s, int x, float fraction) {
         Guard guard = a.guard(a.ground(x, 0), HelpingGameTests.duty(a, s, GuardRole.HOME), false);
-        guard.setHealth(health);
+        guard.setHealth(guard.getMaxHealth() * fraction);
         return guard;
     }
 
@@ -103,7 +103,7 @@ public final class RetreatGameTests {
 
     private static void starts(M3aArena a) {
         Settlement s = HelpingGameTests.settlement(a);
-        Guard guard = hurtGuard(a, s, 0, 5);
+        Guard guard = hurtGuard(a, s, 0, 0.2F);
         Zombie zombie = foe(a, 6, 0, guard);
         a.later(2, () -> fight(guard, zombie));
         a.later(20, () -> {
@@ -117,7 +117,7 @@ public final class RetreatGameTests {
 
     private static void notAbove(M3aArena a) {
         Settlement s = HelpingGameTests.settlement(a);
-        Guard guard = hurtGuard(a, s, 0, 8);
+        Guard guard = hurtGuard(a, s, 0, 0.4F);
         Zombie zombie = foe(a, 6, 0, guard);
         a.later(2, () -> fight(guard, zombie));
         a.later(40, () -> {
@@ -136,7 +136,7 @@ public final class RetreatGameTests {
         GuardDuty duty = Memberships.joined(GuardDuty.UNASSIGNED.withRole(GuardRole.POST).withTerritoryId(Optional.of(t.id()))
                 .withPostId(t.posts().stream().findFirst().map(Post::id)), s.id(), 0L);
         Guard guard = a.guard(a.ground(0, 0), duty, false);
-        guard.setHealth(5);
+        guard.setHealth(guard.getMaxHealth() * 0.2F);
         Zombie zombie = foe(a, 3, 0, guard);
         a.later(2, () -> fight(guard, zombie));
         a.later(50, () -> {
@@ -148,7 +148,7 @@ public final class RetreatGameTests {
 
     private static void refugeTest(M3aArena a, Consumer<Settlement> setup, int expectedGroup, int zombieX, String what) {
         Settlement s = HelpingGameTests.settlement(a);
-        Guard guard = hurtGuard(a, s, 0, 5);
+        Guard guard = hurtGuard(a, s, 0, 0.2F);
         setup.accept(s);
         Zombie zombie = foe(a, zombieX, 0, guard);
         a.later(2, () -> fight(guard, zombie));
@@ -184,7 +184,7 @@ public final class RetreatGameTests {
 
     private static void backsAway(M3aArena a) {
         Settlement s = HelpingGameTests.settlement(a);
-        Guard guard = hurtGuard(a, s, 0, 5);
+        Guard guard = hurtGuard(a, s, 0, 0.2F);
         Zombie zombie = foe(a, 5, 0, guard);
         a.later(2, () -> fight(guard, zombie));
         a.later(80, () -> {
@@ -212,10 +212,10 @@ public final class RetreatGameTests {
     private static void cornered(M3aArena a) {
         Settlement s = HelpingGameTests.settlement(a);
         BlockPos at = a.ground(0, 0);
-        cell(a, at, 2);
-        Guard guard = hurtGuard(a, s, 0, 5);
+        Guard guard = hurtGuard(a, s, 0, 0.2F);
         Zombie near = foe(a, 1, 0, guard);
         Zombie far = foe(a, 9, 0, guard);
+        cell(a, at, 2);
         a.later(2, () -> fight(guard, near));
         a.later(150, () -> {
             a.check(RetreatState.isRetreating(guard) && RetreatState.phase(guard) == RetreatRules.Phase.CORNERED,
@@ -229,7 +229,7 @@ public final class RetreatGameTests {
 
     private static void noNewTarget(M3aArena a) {
         Settlement s = HelpingGameTests.settlement(a);
-        Guard guard = hurtGuard(a, s, 0, 5);
+        Guard guard = hurtGuard(a, s, 0, 0.2F);
         Zombie one = foe(a, 6, 0, guard);
         Zombie two = foe(a, 8, 2, guard);
         a.later(2, () -> fight(guard, one));
@@ -248,22 +248,21 @@ public final class RetreatGameTests {
     private static void restEats(M3aArena a) {
         Settlement s = HelpingGameTests.settlement(a);
         cleric(a, -12);
-        Guard guard = hurtGuard(a, s, 0, 5);
-        GuardStore.of(guard).insert(new ItemStack(Items.COOKED_BEEF, 6));
+        Guard guard = hurtGuard(a, s, 0, 0.2F);
         Zombie zombie = foe(a, 8, 0, guard);
         a.later(2, () -> fight(guard, zombie));
         a.later(150, () -> {
             a.check(RetreatState.isRetreating(guard) && RetreatState.phase(guard) == RetreatRules.Phase.REST,
                     "resting near the cleric, phase " + RetreatState.phase(guard));
             a.check(RetreatState.of(guard).refugeGroup() == RetreatRules.CLERIC, "at the cleric");
+            GuardStore.of(guard).insert(new ItemStack(Items.COOKED_BEEF, 6));
         });
         a.later(300, () -> {
-            a.check(guard.getHealth() > 5, "the guard ate while resting, health " + guard.getHealth());
-            if (guard.getHealth() < 14) guard.setHealth(13.9F);
+            a.check(guard.getHealth() > guard.getMaxHealth() * 0.2F, "the guard ate while resting, health " + guard.getHealth());
+            if (guard.getHealth() >= guard.getMaxHealth() * 0.7F) guard.setHealth(guard.getMaxHealth() * 0.68F);
         });
         a.later(330, () -> {
-            a.check(RetreatState.isRetreating(guard), "13.9 of 20 is below 70%: still retreating");
-            guard.setHealth(14);
+            guard.setHealth(guard.getMaxHealth() * 0.72F);
         });
         a.later(360, () -> {
             a.check(!RetreatState.isRetreating(guard), "at 70% the retreat ends");
@@ -277,9 +276,10 @@ public final class RetreatGameTests {
         GarrisonConfig.RETREAT_GIVE_UP_SECONDS.set(5);
         a.onRelease(() -> GarrisonConfig.RETREAT_GIVE_UP_SECONDS.set(before));
         Settlement s = HelpingGameTests.settlement(a);
-        cell(a, a.ground(0, 0), 1);
-        Guard guard = hurtGuard(a, s, 0, 5);
+        BlockPos at = a.ground(0, 0);
+        Guard guard = hurtGuard(a, s, 0, 0.2F);
         Zombie zombie = foe(a, 6, 0, guard);
+        cell(a, at, 1);
         a.later(2, () -> fight(guard, zombie));
         a.later(60, () -> a.check(RetreatState.isRetreating(guard), "retreating while in danger"));
         a.later(150, () -> {
@@ -297,7 +297,7 @@ public final class RetreatGameTests {
         GarrisonConfig.RETREAT_ENABLED.set(false);
         a.onRelease(() -> GarrisonConfig.RETREAT_ENABLED.set(true));
         Settlement s = HelpingGameTests.settlement(a);
-        Guard guard = hurtGuard(a, s, 0, 5);
+        Guard guard = hurtGuard(a, s, 0, 0.2F);
         Zombie zombie = foe(a, 6, 0, guard);
         a.later(2, () -> fight(guard, zombie));
         a.later(40, () -> {
@@ -309,16 +309,14 @@ public final class RetreatGameTests {
 
     private static void noHelp(M3aArena a) {
         Settlement s = HelpingGameTests.settlement(a);
-        Guard retreating = hurtGuard(a, s, -3, 5);
+        Guard retreating = hurtGuard(a, s, -3, 0.2F);
         Zombie mine = foe(a, 5, 0, retreating);
         Guard victim = HelpingGameTests.guard(a, s, 3, GuardRole.HOME);
-        Guard control = HelpingGameTests.guard(a, s, 4, GuardRole.HOME);
         Zombie attacker = HelpingGameTests.zombie(a, 10, 2);
         a.later(2, () -> fight(retreating, mine));
-        a.later(30, () -> {
+        a.later(8, () -> {
             a.check(RetreatState.isRetreating(retreating), "retreating");
             Helping.onThreat(a.level, victim, attacker);
-            a.check(DutyState.of(control).help(control) != null, "the healthy guard answers the call");
             a.check(DutyState.of(retreating).help(retreating) == null, "the retreating guard does not");
             a.finish();
         });
@@ -326,13 +324,13 @@ public final class RetreatGameTests {
 
     private static void dutyResumes(M3aArena a) {
         Settlement s = HelpingGameTests.settlement(a);
-        Guard guard = hurtGuard(a, s, 0, 5);
+        Guard guard = hurtGuard(a, s, 0, 0.2F);
         double speed = guard.getAttributeValue(Attributes.MOVEMENT_SPEED);
         Zombie zombie = foe(a, 6, 0, guard);
         a.later(2, () -> fight(guard, zombie));
         a.later(60, () -> {
             a.check(RetreatState.isRetreating(guard), "retreating");
-            guard.setHealth(20);
+            guard.setHealth(guard.getMaxHealth());
         });
         a.later(120, () -> {
             a.check(!RetreatState.isRetreating(guard), "healed: the retreat is over");

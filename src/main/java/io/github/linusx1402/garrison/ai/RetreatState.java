@@ -45,8 +45,8 @@ public final class RetreatState {
     private long lastRise;
     private float lastHealth;
     private long noStartUntil;
-    private long lastScan = Long.MIN_VALUE;
-    private long lastRefugeScan = Long.MIN_VALUE;
+    private long lastScan = -1000;
+    private long lastRefugeScan = -1000;
     private long lastRefugeUpdate;
     private @Nullable UUID threatId;
     private double threatDistance = -1;
@@ -177,8 +177,8 @@ public final class RetreatState {
         arrived = false;
         wantsPath = true;
         known = List.of();
-        lastRefugeScan = Long.MIN_VALUE;
-        lastScan = Long.MIN_VALUE;
+        lastRefugeScan = -1000;
+        lastScan = -1000;
         corneredTarget = null;
         farSince = -1;
         turn.reset();
