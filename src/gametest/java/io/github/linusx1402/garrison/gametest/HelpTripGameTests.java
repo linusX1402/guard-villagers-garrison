@@ -176,7 +176,9 @@ public final class HelpTripGameTests {
     private static void threatLeaves(M3aArena a) {
         Settlement s = settlement(a);
         Guard helper = helper(a, s, 0);
-        Zombie zombie = zombie(a, 16, 0);
+        // Out of the guard's own sight but within the help range: a zombie at 16 blocks was sometimes attacked before it was moved away,
+        // and a guard in a fight of its own does not look at its call (5 of 60 runs).
+        Zombie zombie = zombie(a, 34, 0);
         DutyState state = DutyState.of(helper);
         state.answer(new HelpCall(zombie.getUUID(), zombie.blockPosition(), a.level.getGameTime() + 1100), helper.blockPosition());
         a.later(10, () -> {
