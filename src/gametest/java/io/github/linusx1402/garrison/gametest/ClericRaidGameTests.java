@@ -103,7 +103,7 @@ public final class ClericRaidGameTests {
     private static void raidHeals(M3aArena a) {
         a.onRelease(() -> removeRaid(a));
         Villager cleric = cleric(a);
-        Guard guard = a.guard(a.ground(1, 0), io.github.linusx1402.garrison.model.GuardDuty.UNASSIGNED, false);
+        Guard guard = a.guard(a.ground(1, 0), io.github.linusx1402.garrison.model.GuardDuty.UNASSIGNED, true);
         guard.setHealth(5.0F);
         cleric.getBrain().setMemory(MemoryModuleType.NEAREST_LIVING_ENTITIES, List.of(guard));
         // The cleric has used its 3 for today: count at the limit, time stamp now.
@@ -134,6 +134,8 @@ public final class ClericRaidGameTests {
         }).thenExecute(() -> a.guarded(() -> {
             putRaid(a, cleric.blockPosition());
             long later = a.level.getGameTime();
+            // The first raid heal threw a healing potion at the guard (hp 5 to full): hurt it again, or no heal has a target.
+            guard.setHealth(5.0F);
             a.check(heal.tryStart(a.level, cleric, later), "after the gate a second raid heal is allowed");
             heal.doStop(a.level, cleric, later);
             removeRaid(a);

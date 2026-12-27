@@ -44,8 +44,13 @@ public final class PortalAvoidGameTests {
     }
 
     private static void floor(GameTestHelper helper) {
-        for (int x = 0; x <= 8; x++) {
-            for (int z = 0; z <= 9; z++) {
+        floor(helper, 8, 9);
+    }
+
+    /** Instances of a repeated test sit 6 apart in x and 8 in z: a smaller floor keeps them off each other. */
+    private static void floor(GameTestHelper helper, int maxX, int maxZ) {
+        for (int x = 0; x <= maxX; x++) {
+            for (int z = 0; z <= maxZ; z++) {
                 helper.setBlock(new BlockPos(x, 1, z), Blocks.STONE.defaultBlockState());
                 helper.setBlock(new BlockPos(x, 2, z), Blocks.AIR.defaultBlockState());
                 helper.setBlock(new BlockPos(x, 3, z), Blocks.AIR.defaultBlockState());
@@ -190,16 +195,22 @@ public final class PortalAvoidGameTests {
 
     /** Strafes a goal-less guard (facing south, so backwards is north) towards a portal wall two cells behind it. */
     private static void backOff(GameTestHelper helper, boolean avoid) {
-        floor(helper);
-        for (int x = 1; x <= 7; x++) portal(helper, x, 3);
-        Guard guard = helper.spawn(GuardEntityType.GUARD.get(), new BlockPos(4, 2, 5));
+        floor(helper, 5, 7);
+        for (int x = 0; x <= 5; x++) portal(helper, x, 3);
+        Guard guard = helper.spawn(GuardEntityType.GUARD.get(), new BlockPos(2, 2, 5));
         guard.goalSelector.removeAllGoals(goal -> true);
         guard.targetSelector.removeAllGoals(goal -> true);
         boolean before = GarrisonConfig.AVOID_PORTALS.get();
         GarrisonConfig.AVOID_PORTALS.set(avoid);
         boolean[] touched = {false};
         helper.startSequence().thenExecuteFor(60, () -> {
-            if (touched[0] || guard.isRemoved()) return;
+            if (touched[0]) return;
+            // A non-player that touches a portal is carried off within the same tick, before this check can see the box:
+            // gone from the world counts as having entered the portal.
+            if (guard.isRemoved() || guard.level() != helper.getLevel()) {
+                touched[0] = true;
+                return;
+            }
             var box = guard.getBoundingBox();
             if (PortalAvoid.boxInPortal((x, y, z) -> helper.getLevel().getBlockState(new BlockPos(x, y, z)).is(Blocks.NETHER_PORTAL),
                     box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ)) {
