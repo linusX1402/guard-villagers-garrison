@@ -307,10 +307,13 @@ Needs JDK 25.
 
 ```
 ./gradlew build              # jar in build/libs, runs unit tests
-./gradlew runGameTestServer  # game tests (sources in src/gametest, not in the jar)
+./gradlew runGameTests       # all game tests, split over 3 servers at once (sources in src/gametest, not in the jar)
+./gradlew runGameTestServer  # the same tests one after another, or a few of them, see below
 ./gradlew runClient
 ./gradlew runClientBackground  # never takes focus or the mouse, no sound, no pausing, no fullscreen
 ```
+
+To run only some game tests, set `GARRISON_ONLY` to a regex that matches their whole name, for example `GARRISON_ONLY='stable_.*' ./gradlew runGameTestServer`. `GARRISON_SHARD=2/4` runs the second of four parts. Full runs on one machine wait for each other, also across checkouts.
 
 `runClientBackground` is for automated checks while you work. It has its own worlds and options in `runs/clientBackground`.
 
@@ -321,9 +324,9 @@ Guard Villagers is fetched from Modrinth Maven and is never bundled.
 ## CI
 
 `.github/workflows/build.yml` runs on every pull request to `dev` or `main`, on a GitHub-hosted `ubuntu-latest` runner with JDK 25.
-It runs `./gradlew build` (compile and unit tests), then `./gradlew runGameTestServer`; a failing GameTest fails the job.
+It runs `./gradlew build` (compile and unit tests) and, at the same time, the GameTests in four parts (`GARRISON_SHARD`). The required check `build` passes only if all of them did.
 The same code is tested only once: if a run already passed with exactly the same files, a later pull request (normally `dev` to `main`) skips the tests and links to that run. Starting the workflow by hand always tests.
-The mod jar is attached to the run as the `guardvillagersgarrison-jar` artifact (Actions run page, "Artifacts"). On failure the run logs are uploaded as `gametest-logs`.
+The mod jar is attached to the run as the `guardvillagersgarrison-jar` artifact (Actions run page, "Artifacts"). On failure the run logs are uploaded as `gametest-logs-<part>` or `unit-test-logs`.
 `.github/workflows/pr-title.yml` checks that the pull request title is a Conventional Commit.
 
 ## Releases and branches
