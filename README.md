@@ -18,6 +18,7 @@ this add-on. We wait for a fix there. Guard Villagers and this add-on must be in
 
 - Guards get a home, a post, a patrol or a territory.
 - Guards carry a pouch of four slots for food, tipped arrows and a spare shield.
+- Badly hurt guards fall back from a fight, heal and come back.
 - Earn reputation in villages, then the rank of commander.
 - Scribe's Desk block: standing, guards, territories, trust, the settlement and an in-game guide.
 - Guard ownership: personal guards (yours, with a cap), settlement guards and strays. Recruit strays and village guards for emeralds; strays drift toward villages by themselves.
@@ -91,6 +92,7 @@ Every guard has a pouch of four slots that holds any item. It is on the guard's 
 
 - **Food:** a hurt guard that is not fighting eats from the pouch with its main hand, then takes its weapon back. Guards with a shield eat too. Food that harms (spider eye, pufferfish, rotten flesh, raw chicken and the like) and chorus fruit are never eaten or collected, but you can store them.
 - **Tipped and spectral arrows:** guards with a bow or crossbow shoot them first, one per shot, then go back to their endless normal arrows. The same goes for such arrows in the off hand.
+- **Potions:** a guard drinks healing and regeneration potions only while [retreating](#retreating-from-a-fight).
 - **Spare shield:** a melee guard with an empty off hand puts on a shield from its pouch, also in the middle of a fight.
 - **Supplies from villagers:** a guard without food fetches 3 of the best from a farmer or fisherman nearby that has some, once a day: food they sell (free, their trades are not affected) or carry (taken out of their inventory). Fletchers give ranged guards up to 4 tipped arrows a day (`fletcherArrowsPerDay`): the kind they sell if they sell tipped arrows, otherwise the kind of the village's biome. A villager with nothing suitable is skipped.
 - **Picking up:** idle guards collect food and tipped arrows lying within 8 blocks, but never leave their assigned area for it (`storePickup`).
@@ -244,6 +246,19 @@ When a guard of a settlement goes for a hostile mob, or a hostile mob hurts a vi
 - **How many:** two for a single enemy and one more for each further enemy, up to 6 per fight (`maxHelpers`). Guard Villagers also sends nearby guards on its own, so more can show up.
 - **Afterwards** they go back to their home or area. A call ends after 30 seconds (`durationTicks`, 600), or when the enemy dies or gets away.
 - Attacks by players do not call for help. `enabled` turns the feature off.
+
+## Retreating from a fight
+
+A guard in a fight that drops below 30% health (`belowPercent`) retreats and goes back to its duty at 70% (`returnPercent`). The settings are in the section `retreat` of the synced config.
+
+- **Where to:** a cleric, else the bell, else a healthy guard, inside its settlement and at most 48 blocks away (`maxDistance`). It skips places the enemy is close to. If there is none, it backs away from the enemy.
+- **Following guards** fall back behind the player they follow and never run to a village. **Mounted guards** ride away on their horse.
+- **Guards on a post** do not retreat.
+- **On the way** it does not attack, shoot or answer calls for help. A guard with a shield backs away with the shield up while the enemy is within 6 blocks.
+- **Once safe** it drinks a healing or regeneration potion from its pouch, then eats. A guard that is safe but does not heal for a minute goes back to its duty.
+- **Cornered,** with an enemy in reach and no way out, it fights that enemy.
+- **Giving up:** a guard that does not get to safety within 30 seconds (`giveUpSeconds`) fights again and does not retreat for the same time.
+- `enabled` turns the feature off.
 
 ## Sending guards
 
