@@ -89,14 +89,22 @@ public final class RetreatRules {
     public record Candidate(int group, double distance, double threatDistance) {}
 
     /**
+     * Worth running to: not too far, not closer to the threat than to the guard, and the threat so far from it that the
+     * guard could rest anywhere within {@link #ARRIVED} of it. Otherwise an arrived guard would choose the same refuge
+     * again and stand there while the enemy walks up.
+     */
+    public static boolean usable(Candidate c, double maxDistance) {
+        return c.distance() <= maxDistance && c.threatDistance() >= c.distance() && c.threatDistance() >= THREAT_NEAR_ARRIVED + ARRIVED;
+    }
+
+    /**
      * Indexes into {@code candidates} in the order to try them: best group first, then nearest. A candidate beyond
-     * {@code maxDistance} or closer to the threat than to the guard is skipped. At most {@link #MAX_REFUGES_TRIED}.
+     * {@code maxDistance} or that the threat is too close to (see {@link #usable}) is skipped. At most {@link #MAX_REFUGES_TRIED}.
      */
     public static List<Integer> rank(List<Candidate> candidates, double maxDistance) {
         List<Integer> order = new ArrayList<>();
         for (int i = 0; i < candidates.size(); i++) {
-            Candidate c = candidates.get(i);
-            if (c.distance() <= maxDistance && c.threatDistance() >= c.distance()) order.add(i);
+            if (usable(candidates.get(i), maxDistance)) order.add(i);
         }
         order.sort(Comparator.<Integer>comparingInt(i -> candidates.get(i).group())
                 .thenComparingDouble(i -> candidates.get(i).distance()).thenComparingInt(i -> i));

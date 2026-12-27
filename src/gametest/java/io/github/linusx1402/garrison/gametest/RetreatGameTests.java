@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.gametest;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.ai.DutyState;
+import io.github.linusx1402.garrison.ai.HelpCall;
 import io.github.linusx1402.garrison.ai.Helping;
 import io.github.linusx1402.garrison.ai.RetreatGoal;
 import io.github.linusx1402.garrison.ai.RetreatState;
@@ -57,6 +58,7 @@ public final class RetreatGameTests {
         reg(event, "retreat_gives_up_after_timeout_and_fights", 260, RetreatGameTests::givesUp);
         reg(event, "retreat_disabled_in_config", 80, RetreatGameTests::disabled);
         reg(event, "retreat_does_not_answer_help", 100, RetreatGameTests::noHelp);
+        reg(event, "retreat_leaves_refuge_when_enemy_comes", 200, RetreatGameTests::leavesRefuge);
         reg(event, "retreat_duty_resumes_afterwards", 300, RetreatGameTests::dutyResumes);
     }
 
@@ -249,7 +251,7 @@ public final class RetreatGameTests {
         Settlement s = HelpingGameTests.settlement(a);
         cleric(a, -12);
         Guard guard = hurtGuard(a, s, 0, 0.2F);
-        Zombie zombie = foe(a, 8, 0, guard);
+        Zombie zombie = foe(a, 11, 0, guard); // clearly over 16 blocks from anywhere within 4 blocks of the cleric
         a.later(2, () -> fight(guard, zombie));
         a.later(150, () -> {
             a.check(RetreatState.isRetreating(guard) && RetreatState.phase(guard) == RetreatRules.Phase.REST,
@@ -272,9 +274,8 @@ public final class RetreatGameTests {
     }
 
     private static void givesUp(M3aArena a) {
-        int before = GarrisonConfig.RETREAT_GIVE_UP_SECONDS.get();
         GarrisonConfig.RETREAT_GIVE_UP_SECONDS.set(5);
-        a.onRelease(() -> GarrisonConfig.RETREAT_GIVE_UP_SECONDS.set(before));
+        a.onRelease(() -> GarrisonConfig.RETREAT_GIVE_UP_SECONDS.set(GarrisonConfig.RETREAT_GIVE_UP_SECONDS.getDefault()));
         Settlement s = HelpingGameTests.settlement(a);
         BlockPos at = a.ground(0, 0);
         Guard guard = hurtGuard(a, s, 0, 0.2F);
@@ -310,14 +311,38 @@ public final class RetreatGameTests {
     private static void noHelp(M3aArena a) {
         Settlement s = HelpingGameTests.settlement(a);
         Guard retreating = hurtGuard(a, s, -3, 0.2F);
-        Zombie mine = foe(a, 5, 0, retreating);
+        // More than Helping.FIGHT_RADIUS from the attacker: the retreating guard's own fight must not use up the call.
+        Zombie mine = foe(a, -8, 0, retreating);
+        Guard healthy = HelpingGameTests.guard(a, s, -6, GuardRole.HOME);
         Guard victim = HelpingGameTests.guard(a, s, 3, GuardRole.HOME);
         Zombie attacker = HelpingGameTests.zombie(a, 10, 2);
         a.later(2, () -> fight(retreating, mine));
         a.later(8, () -> {
             a.check(RetreatState.isRetreating(retreating), "retreating");
             Helping.onThreat(a.level, victim, attacker);
+            HelpCall call = DutyState.of(healthy).help(healthy);
+            a.check(call != null && call.threat().equals(attacker.getUUID()), "the healthy guard, though farther away, answers");
             a.check(DutyState.of(retreating).help(retreating) == null, "the retreating guard does not");
+            a.finish();
+        });
+    }
+
+    private static void leavesRefuge(M3aArena a) {
+        Settlement s = HelpingGameTests.settlement(a);
+        Guard guard = hurtGuard(a, s, 0, 0.2F);
+        BlockPos bell = a.ground(-6, 0); // before the bell stands there and raises the ground
+        bell(a, -6);
+        Zombie zombie = foe(a, 10, 0, guard);
+        a.later(2, () -> fight(guard, zombie));
+        a.later(80, () -> {
+            a.check(RetreatState.of(guard).refugeGroup() == RetreatRules.BELL, "it is at the bell");
+            BlockPos p = guard.blockPosition();
+            a.check(p.distSqr(bell) <= 16, "arrived at the bell, at " + p);
+            zombie.setPos(guard.getX() + 5, guard.getY(), guard.getZ());
+        });
+        a.later(150, () -> {
+            a.check(RetreatState.isRetreating(guard), "still retreating");
+            a.check(guard.distanceTo(zombie) > 7, "it left the bell instead of waiting for the enemy, distance " + guard.distanceTo(zombie));
             a.finish();
         });
     }

@@ -78,9 +78,15 @@ class RetreatRulesTest {
     @Test
     void refugesAreSkippedWhenTooFarOrBehindTheEnemy() {
         List<Candidate> c = List.of(new Candidate(RetreatRules.CLERIC, 10, 4), new Candidate(RetreatRules.BELL, 60, 100),
-                new Candidate(RetreatRules.GUARD, 10, 10));
+                new Candidate(RetreatRules.GUARD, 12, 12));
         assertEquals(List.of(2), RetreatRules.rank(c, 48), "cleric behind the enemy, bell too far; equal distance is fine");
         assertEquals(List.of(), RetreatRules.rank(List.of(), 48));
+    }
+
+    @Test
+    void aRefugeWithTheEnemyAtItIsNoRefuge() {
+        assertFalse(RetreatRules.usable(new Candidate(RetreatRules.BELL, 4, 11), 48), "arrived 4 blocks from the bell, the enemy may be 7 from the guard");
+        assertTrue(RetreatRules.usable(new Candidate(RetreatRules.BELL, 4, 12), 48));
     }
 
     @Test

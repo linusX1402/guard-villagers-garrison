@@ -1,6 +1,9 @@
 package io.github.linusx1402.garrison.ai;
 
 import io.github.linusx1402.garrison.rules.RetreatRules;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
@@ -18,7 +21,8 @@ final class RetreatMove {
     static final double FLEE_SPEED = 1.0;
     /** Walking on to a refuge while safe. */
     static final double REST_SPEED = 0.6;
-    private static final int AWAY_TRIES = 3;
+    private static final int AWAY_SPOTS = 10;
+    private static final int AWAY_PATHS = 3;
 
     private RetreatMove() {}
 
@@ -32,9 +36,11 @@ final class RetreatMove {
         return path != null && path.canReach() ? path : null;
     }
 
-    /** A path to a spot away from the threat on dry, safe ground (never water, lava or a portal), or null. */
+    /** A path to a spot away from the threat on dry, safe ground (never water, lava or a portal), or null. The random spots
+     *  can lie sideways or close by, so the ones farthest from the threat are tried first. */
     static @Nullable Path pathAway(Guard guard, LivingEntity threat) {
-        for (int i = 0; i < AWAY_TRIES; i++) {
+        List<BlockPos> spots = new ArrayList<>();
+        for (int i = 0; i < AWAY_SPOTS; i++) {
             Vec3 spot = DefaultRandomPos.getPosAway(guard, 16, 7, threat.position());
             if (spot == null) continue;
             if (spot.distanceToSqr(guard.position()) < 16) continue; // a spot at its own feet is no way out
@@ -42,6 +48,10 @@ final class RetreatMove {
             var level = guard.level();
             if (!level.getFluidState(pos).isEmpty() || !level.getFluidState(pos.below()).isEmpty()
                     || PortalAvoid.isPortal(level.getBlockState(pos)) || PortalAvoid.isPortal(level.getBlockState(pos.below()))) continue;
+            spots.add(pos);
+        }
+        spots.sort(Comparator.comparingDouble((BlockPos p) -> threat.distanceToSqr(Vec3.atCenterOf(p))).reversed());
+        for (BlockPos pos : spots.subList(0, Math.min(AWAY_PATHS, spots.size()))) {
             Path path = guard.getNavigation().createPath(pos, 0);
             if (path != null && path.canReach()) return path;
         }

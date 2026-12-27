@@ -334,10 +334,12 @@ public final class RetreatState {
 
     private void plan(Guard guard, ServerLevel level, long now) {
         double speed = RetreatMove.speed(phase);
+        LivingEntity threat = threat(level);
+        int max = GarrisonConfig.RETREAT_MAX_DISTANCE.get();
         Refuge current = refuge;
         // A refuge we already have: only the way to it is new (the moving refuge went on, the path ended short).
         if (current != null && !arrived) {
-            Path path = RetreatMove.pathTo(guard, current.pos());
+            Path path = RetreatRules.usable(candidate(guard, threat, current), max) ? RetreatMove.pathTo(guard, current.pos()) : null;
             if (path != null && RetreatMove.move(guard, path, speed)) {
                 refuge = current.pathed();
                 wantsPath = false;
@@ -350,14 +352,8 @@ public final class RetreatState {
             lastRefugeScan = now;
             known = scanRefuges(guard, level);
         }
-        LivingEntity threat = threat(level);
-        List<Candidate> cands = new ArrayList<>();
-        for (Refuge c : known) {
-            double d = Math.sqrt(guard.blockPosition().distSqr(c.pos()));
-            double td = threat == null ? Double.POSITIVE_INFINITY : Math.sqrt(threat.blockPosition().distSqr(c.pos()));
-            cands.add(new Candidate(c.group(), d, td));
-        }
-        for (int i : RetreatRules.rank(cands, GarrisonConfig.RETREAT_MAX_DISTANCE.get())) {
+        List<Candidate> cands = known.stream().map(c -> candidate(guard, threat, c)).toList();
+        for (int i : RetreatRules.rank(cands, max)) {
             Refuge c = known.get(i);
             Path path = RetreatMove.pathTo(guard, c.pos());
             if (path != null && RetreatMove.move(guard, path, speed)) {
@@ -381,6 +377,11 @@ public final class RetreatState {
         } else {
             failures++;
         }
+    }
+
+    private static Candidate candidate(Guard guard, @Nullable LivingEntity threat, Refuge r) {
+        double toThreat = threat == null ? Double.POSITIVE_INFINITY : Math.sqrt(threat.blockPosition().distSqr(r.pos()));
+        return new Candidate(r.group(), Math.sqrt(guard.blockPosition().distSqr(r.pos())), toThreat);
     }
 
     private List<Refuge> scanRefuges(Guard guard, ServerLevel level) {
