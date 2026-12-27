@@ -165,7 +165,14 @@ public final class StoreHandGameTests {
             guard.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.GLASS_BOTTLE));
             a.later(WAIT, () -> {
                 a.check(guard.getOffhandItem().is(Items.GLASS_BOTTLE), "with no room the bottle stays in the off hand");
-                a.finish();
+                // Room for only four of ten: four move, six stay, none are duplicated.
+                GuardStore.of(guard).setItem(0, new ItemStack(Items.BOWL, 60));
+                guard.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.BOWL, 10));
+                a.later(WAIT, () -> {
+                    a.check(GuardStore.of(guard).getItem(0).getCount() == 64, "four bowls moved to the pouch");
+                    a.check(guard.getOffhandItem().getCount() == 6, "six bowls stay in the off hand, has " + guard.getOffhandItem());
+                    a.finish();
+                });
             });
         });
     }

@@ -51,7 +51,7 @@ final class StoreEatGoal extends Goal {
     private void returnEmptyContainer(GuardStore store) {
         ItemStack off = guard.getOffhandItem();
         if (!(off.is(Items.BOWL) || off.is(Items.GLASS_BOTTLE)) || !store.canInsert(off)) return;
-        ItemStack rest = store.insert(off.copy());
-        if (rest.isEmpty()) guard.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        // Whatever did not fit stays in the hand; keeping the whole stack there would duplicate the part that fitted.
+        guard.setItemSlot(EquipmentSlot.OFFHAND, store.insert(off.copy()));
     }
 }
