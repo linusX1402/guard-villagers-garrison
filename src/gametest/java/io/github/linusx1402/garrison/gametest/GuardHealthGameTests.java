@@ -27,8 +27,8 @@ public final class GuardHealthGameTests {
         M3aArena.register(event, "health_old_guard_scaled_once", 60, -90_000, Z, GuardHealthGameTests::scaledOnce);
         M3aArena.register(event, "health_hard_bonus", 60, -92_000, Z, GuardHealthGameTests::hard);
         M3aArena.register(event, "health_keeps_modifiers", 60, -94_000, Z, GuardHealthGameTests::modifiers);
-        M3aArena.register(event, "regen_after_delay", 300, -96_000, Z, GuardHealthGameTests::regen);
-        M3aArena.register(event, "regen_not_in_combat", 300, -98_000, Z, GuardHealthGameTests::noRegenInCombat);
+        M3aArena.register(event, "regen_after_delay", 1100, -96_000, Z, GuardHealthGameTests::regen);
+        M3aArena.register(event, "regen_not_in_combat", 620, -98_000, Z, GuardHealthGameTests::noRegenInCombat);
     }
 
     private static Guard oldGuard(M3aArena a, double health) {
@@ -84,9 +84,17 @@ public final class GuardHealthGameTests {
         a.guarded(() -> {
             Guard guard = a.guard(a.ground(0, 0), GuardDuty.UNASSIGNED, true);
             guard.setHealth(5f);
-            a.later(260, () -> {
-                a.check(guard.getHealth() >= 5f + 3f, "healed after the delay, health " + guard.getHealth());
-                a.finish();
+            GuardHealth.touch(guard);
+            // Before 30 s only the base mod's own heal (1 per 10 s) may have run.
+            a.later(500, () -> a.check(guard.getHealth() <= 5f + 3f, "no extra healing before the delay, health " + guard.getHealth()));
+            a.later(620, () -> {
+                float start = guard.getHealth();
+                // Over the next 20 s: 1 per 2 s = 10, plus the base mod's 2.
+                a.later(400, () -> {
+                    float gained = guard.getHealth() - start;
+                    a.check(gained >= 9f && gained <= 14f, "about 1 health per 2 s after the delay, gained " + gained + " in 20 s");
+                    a.finish();
+                });
             });
         });
     }
@@ -102,7 +110,8 @@ public final class GuardHealthGameTests {
             a.track(zombie);
             guard.setHealth(5f);
             guard.setTarget(zombie);
-            a.later(260, () -> {
+            GuardHealth.touch(guard);
+            a.later(560, () -> {
                 // Only the base mod's own heal (1 per 10 s) may have run.
                 a.check(guard.getHealth() <= 5f + 2f, "no extra healing in combat, health " + guard.getHealth());
                 a.finish();

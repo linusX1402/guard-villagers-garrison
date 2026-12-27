@@ -89,7 +89,7 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.DoubleValue GUARD_HEALTH;
     public static final ModConfigSpec.DoubleValue GUARD_HEALTH_HARD_BONUS;
     public static final ModConfigSpec.IntValue REGEN_DELAY_SECONDS;
-    public static final ModConfigSpec.DoubleValue REGEN_PER_SECOND;
+    public static final ModConfigSpec.IntValue REGEN_INTERVAL_SECONDS;
     public static final ModConfigSpec.IntValue CLERIC_RAID_HEAL_SECONDS;
     public static final ModConfigSpec.IntValue BELL_BUFF_SECONDS;
     public static final ModConfigSpec.IntValue BELL_BUFF_LEVEL;
@@ -307,9 +307,9 @@ public final class GarrisonConfig {
         GUARD_HEALTH_HARD_BONUS = key(b, "guardHealthHardBonus").comment("Extra maximum health of guards on Hard difficulty. 0 turns it off.")
                 .defineInRange("guardHealthHardBonus", 5.0, 0.0, 1024.0);
         REGEN_DELAY_SECONDS = key(b, "regenDelaySeconds").comment("Seconds a guard must go without fighting before it starts to regenerate.")
-                .defineInRange("regenDelaySeconds", 10, 1, 600);
-        REGEN_PER_SECOND = key(b, "regenPerSecond").comment("Health a resting guard regains per second. 0 turns regeneration off.")
-                .defineInRange("regenPerSecond", 1.0, 0.0, 100.0);
+                .defineInRange("regenDelaySeconds", 30, 1, 600);
+        REGEN_INTERVAL_SECONDS = key(b, "regenIntervalSeconds").comment("Seconds between the single health points a resting guard regains. 0 turns regeneration off.")
+                .defineInRange("regenIntervalSeconds", 2, 0, 600);
         RECRUIT_COST_STEP = key(b, "recruitCostStep").comment("Extra emeralds per guard the player already owns that was recruited from the same settlement.")
                 .defineInRange("recruitCostStep", 4, 0, 576);
         STRAY_RECRUIT_COST = key(b, "strayRecruitCost").comment("Emeralds recruiting a stray costs (flat, no reputation needed). Taken from the player's inventory.",

@@ -71,10 +71,11 @@ public final class GuardHealth {
         if (guard.tickCount % REGEN_INTERVAL != 0) return;
         long now = level.getGameTime();
         if (guard.getTarget() != null && guard.getTarget().isAlive()) LAST_COMBAT.put(guard.getId(), now);
-        double perSecond = GarrisonConfig.REGEN_PER_SECOND.get();
-        if (perSecond <= 0.0 || guard.getHealth() >= guard.getMaxHealth()) return;
+        int interval = GarrisonConfig.REGEN_INTERVAL_SECONDS.get();
+        if (interval <= 0 || guard.getHealth() >= guard.getMaxHealth()) return;
+        if (guard.tickCount % (interval * REGEN_INTERVAL) != 0) return;
         long last = LAST_COMBAT.containsKey(guard.getId()) ? LAST_COMBAT.get(guard.getId()) : Long.MIN_VALUE / 2;
-        if (RecoveryRule.ready(now, last, GarrisonConfig.REGEN_DELAY_SECONDS.get())) guard.heal((float) perSecond);
+        if (RecoveryRule.ready(now, last, GarrisonConfig.REGEN_DELAY_SECONDS.get())) guard.heal(1.0f);
     }
 
     @SubscribeEvent

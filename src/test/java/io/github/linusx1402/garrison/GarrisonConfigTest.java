@@ -163,12 +163,12 @@ class GarrisonConfigTest {
     void guardHealthAndRegenKeys() {
         assertEquals(30.0, GarrisonConfig.GUARD_HEALTH.getDefault());
         assertEquals(5.0, GarrisonConfig.GUARD_HEALTH_HARD_BONUS.getDefault());
-        assertEquals(10, GarrisonConfig.REGEN_DELAY_SECONDS.getDefault());
-        assertEquals(1.0, GarrisonConfig.REGEN_PER_SECOND.getDefault());
+        assertEquals(30, GarrisonConfig.REGEN_DELAY_SECONDS.getDefault());
+        assertEquals(2, GarrisonConfig.REGEN_INTERVAL_SECONDS.getDefault());
         assertTrue(GarrisonConfig.GUARD_HEALTH.getSpec().test(1.0) && !GarrisonConfig.GUARD_HEALTH.getSpec().test(0.5));
         assertTrue(GarrisonConfig.GUARD_HEALTH_HARD_BONUS.getSpec().test(0.0) && !GarrisonConfig.GUARD_HEALTH_HARD_BONUS.getSpec().test(1025.0));
         assertTrue(GarrisonConfig.REGEN_DELAY_SECONDS.getSpec().test(600) && !GarrisonConfig.REGEN_DELAY_SECONDS.getSpec().test(0));
-        assertTrue(GarrisonConfig.REGEN_PER_SECOND.getSpec().test(0.0) && !GarrisonConfig.REGEN_PER_SECOND.getSpec().test(100.1));
+        assertTrue(GarrisonConfig.REGEN_INTERVAL_SECONDS.getSpec().test(0) && !GarrisonConfig.REGEN_INTERVAL_SECONDS.getSpec().test(601));
     }
 
     @Test
