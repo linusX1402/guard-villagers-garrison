@@ -19,10 +19,12 @@ public abstract class NodeEvaluatorMixin implements io.github.linusx1402.garriso
     @Shadow protected Mob mob;
     @Shadow protected net.minecraft.world.level.pathfinder.PathfindingContext currentContext;
     @Shadow protected int entityHeight;
+    @Shadow protected int entityWidth;
 
     @Override public Mob guardvillagersgarrison$mob() { return mob; }
     @Override public net.minecraft.world.level.pathfinder.PathfindingContext guardvillagersgarrison$context() { return currentContext; }
     @Override public int guardvillagersgarrison$height() { return entityHeight; }
+    @Override public int guardvillagersgarrison$width() { return entityWidth; }
 
     @Inject(method = "prepare", at = @At("TAIL"), require = 1)
     private void guardvillagersgarrison$countTheRider(PathNavigationRegion region, Mob mob, CallbackInfo ci) {

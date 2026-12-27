@@ -84,4 +84,94 @@ class PortalAvoidTest {
         Node[] n = around(0, 0, 0);
         assertEquals(n.length, PortalAvoid.filter(n, n.length, new Node(0, 0, 0), portalsAt(), 2));
     }
+
+    // Width 2: a node (x, z) covers the cells x..x+1, z..z+1.
+    @Test
+    void wideBodyIsInAPortalInEachOfItsFourCells() {
+        for (int[] cell : new int[][] {{0, 0}, {1, 0}, {0, 1}, {1, 1}}) {
+            assertTrue(PortalAvoid.inPortal(portalsAt(cell[0], 0, cell[1]), 0, 0, 0, 2, 2), "cell " + cell[0] + "," + cell[1]);
+        }
+        assertFalse(PortalAvoid.inPortal(portalsAt(2, 0, 0), 0, 0, 0, 2, 2));
+    }
+
+    @Test
+    void wideBodyIsNearAPortalJustOutsideEachSideButNotAtTheCorners() {
+        for (int[] cell : new int[][] {{-1, 0}, {-1, 1}, {2, 0}, {2, 1}, {0, -1}, {1, -1}, {0, 2}, {1, 2}}) {
+            assertTrue(PortalAvoid.nearPortal(portalsAt(cell[0], 0, cell[1]), 0, 0, 0, 2, 2), "cell " + cell[0] + "," + cell[1]);
+            assertFalse(PortalAvoid.inPortal(portalsAt(cell[0], 0, cell[1]), 0, 0, 0, 2, 2));
+        }
+        for (int[] corner : new int[][] {{-1, -1}, {2, -1}, {-1, 2}, {2, 2}, {3, 0}, {0, 3}}) {
+            assertFalse(PortalAvoid.nearPortal(portalsAt(corner[0], 0, corner[1]), 0, 0, 0, 2, 2), "corner " + corner[0] + "," + corner[1]);
+        }
+    }
+
+    @Test
+    void wideBodyNodeNorthAndWestOfAPortalIsRefused() {
+        // Portal at (5,0,5). A horse at node (4,0,5) covers x 4..5: in the portal. At (3,0,5) it only touches the portal's side.
+        Node west = new Node(4, 0, 5);
+        Node westNear = new Node(3, 0, 5);
+        assertEquals(0, PortalAvoid.filter(new Node[] {west}, 1, new Node(3, 0, 5), portalsAt(5, 0, 5), 2, 2));
+        assertEquals(1, PortalAvoid.filter(new Node[] {westNear}, 1, new Node(2, 0, 5), portalsAt(5, 0, 5), 2, 2));
+        assertEquals(PortalAvoid.NEAR_MALUS, westNear.costMalus);
+        Node north = new Node(5, 0, 4);
+        Node northNear = new Node(5, 0, 3);
+        assertEquals(0, PortalAvoid.filter(new Node[] {north}, 1, new Node(5, 0, 3), portalsAt(5, 0, 5), 2, 2));
+        assertEquals(1, PortalAvoid.filter(new Node[] {northNear}, 1, new Node(5, 0, 2), portalsAt(5, 0, 5), 2, 2));
+        assertEquals(PortalAvoid.NEAR_MALUS, northNear.costMalus);
+    }
+
+    @Test
+    void wideBodyDiagonalChecksItsFootprintAtBothSidePositions() {
+        // Portal at (2,0,0): the side position (1,0,0) of the move (0,0,0) -> (1,0,1) covers x 1..2 and holds it.
+        Node[] n = {new Node(1, 0, 1)};
+        assertEquals(0, PortalAvoid.filter(n, 1, new Node(0, 0, 0), portalsAt(2, 0, 0), 2, 2));
+        Node[] one = {new Node(1, 0, 1)};
+        assertEquals(1, PortalAvoid.filter(one, 1, new Node(0, 0, 0), portalsAt(2, 0, 0), 2, 1), "width 1 is unchanged");
+    }
+
+    @Test
+    void wideBodyThatStandsInAPortalCanWalkOutButNotDeeper() {
+        // Portals at (0,0,0) and (1,0,0); from (-1,0,0) the footprint holds one of them.
+        Node[] n = {new Node(0, 0, 0), new Node(-2, 0, 0)};
+        int count = PortalAvoid.filter(n, n.length, new Node(-1, 0, 0), portalsAt(0, 0, 0, 1, 0, 0), 2, 2);
+        assertEquals(1, count, "a step that holds more portal is refused");
+        assertEquals(-2, n[0].x);
+        // From (0,0,0) (two portal columns) the step to (-1,0,0) holds one: allowed.
+        Node[] out = {new Node(-1, 0, 0)};
+        assertEquals(1, PortalAvoid.filter(out, 1, new Node(0, 0, 0), portalsAt(0, 0, 0, 1, 0, 0), 2, 2));
+    }
+
+    // Box test, a mob 0.6 wide and 1.9 high standing at (0.5, 0, 0.5) in cell (0,0,0); stepping 0.35.
+    private static boolean step(PortalAvoid.Cells cells, double cx, double cz, double dirX, double dirZ) {
+        return PortalAvoid.stepsIntoPortal(cells, cx - 0.3, 0, cz - 0.3, cx + 0.3, 1.9, cz + 0.3, dirX, dirZ, PortalAvoid.STEP_LOOKAHEAD);
+    }
+
+    @Test
+    void stepIsRefusedInAllFourDirectionsWhenTheBodyWouldReachAPortal() {
+        // Body x 0.2..0.8; one step of 0.35 reaches 1.15 / -0.15: the next cell.
+        assertTrue(step(portalsAt(1, 0, 0), 0.5, 0.5, 1, 0));
+        assertTrue(step(portalsAt(-1, 0, 0), 0.5, 0.5, -1, 0));
+        assertTrue(step(portalsAt(0, 0, 1), 0.5, 0.5, 0, 1));
+        assertTrue(step(portalsAt(0, 1, -1), 0.5, 0.5, 0, -1), "a portal at head height counts");
+        assertFalse(step(portalsAt(0, 3, 1), 0.5, 0.5, 0, 1), "a portal above the head does not");
+    }
+
+    @Test
+    void stepIsAllowedWhenTheBodyStaysShortOfThePortalOrMovesAway() {
+        assertFalse(step(portalsAt(2, 0, 0), 0.5, 0.5, 1, 0), "two cells away: 1.15 is still in cell 1");
+        assertFalse(step(portalsAt(1, 0, 0), 0.5, 0.5, -1, 0), "moving away");
+        assertFalse(step(portalsAt(1, 0, 0), 0.5, 0.5, 0, 1), "moving sideways along the portal");
+        assertFalse(step(portalsAt(1, 0, 0), 0.5, 0.5, 0, 0), "no direction, no step");
+    }
+
+    @Test
+    void stepFromInsideAPortalIsAlwaysAllowed() {
+        assertFalse(step(portalsAt(0, 0, 0, 1, 0, 0), 0.5, 0.5, 1, 0));
+        assertFalse(step(portalsAt(0, 0, 0), 0.5, 0.5, -1, 0));
+    }
+
+    @Test
+    void stepDiagonalCatchesACornerCell() {
+        assertTrue(step(portalsAt(1, 0, 1), 0.5, 0.5, 1, 1));
+    }
 }

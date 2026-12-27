@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.gametest;
 
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.ai.PortalAvoid;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestData;
@@ -27,6 +28,10 @@ public final class PortalAvoidGameTests {
         var env = event.registerEnvironment(id);
         register(event, "portal_avoid_front", PortalAvoidGameTests::inFront);
         register(event, "portal_avoid_corridor", PortalAvoidGameTests::corridor);
+        register(event, "portal_avoid_horse_from_north", PortalAvoidGameTests::horseFromNorth);
+        register(event, "portal_avoid_horse_from_west", PortalAvoidGameTests::horseFromWest);
+        register(event, "portal_avoid_back_off", PortalAvoidGameTests::backOffAvoiding);
+        register(event, "portal_avoid_back_off_config_off", PortalAvoidGameTests::backOffNotAvoiding);
         event.registerTest(id, new GarrisonGameTests.LambdaTest(
                 new TestData<>(env, Identifier.withDefaultNamespace("empty"), 100, 1, true), PortalAvoidGameTests::detour));
     }
@@ -127,5 +132,101 @@ public final class PortalAvoidGameTests {
             helper.assertFalse(portalAt(helper, path.getNode(i).asBlockPos()), "no node in the portal");
         }
         helper.succeed();
+    }
+
+    private static boolean footprintHasPortal(GameTestHelper helper, BlockPos node, int width) {
+        for (int dx = 0; dx < width; dx++) {
+            for (int dz = 0; dz < width; dz++) {
+                if (portalAt(helper, node.offset(dx, 0, dz))) return true;
+            }
+        }
+        return false;
+    }
+
+    private static net.minecraft.world.entity.animal.equine.Horse mountedHorse(GameTestHelper helper, int x, int z) {
+        var spawned = io.github.linusx1402.garrison.worldgen.GuardSpawns.spawnMountedGuard(helper.getLevel(),
+                helper.absoluteVec(net.minecraft.world.phys.Vec3.atBottomCenterOf(new BlockPos(x, 2, z))), 0f,
+                io.github.linusx1402.garrison.worldgen.GuardSpawns.MountType.HORSE, net.minecraft.util.RandomSource.create(3));
+        helper.assertTrue(spawned.isPresent(), "a mounted guard was spawned");
+        var horse = (net.minecraft.world.entity.animal.equine.Horse) spawned.get().getVehicle();
+        horse.setNoAi(true);
+        horse.setOnGround(true);
+        return horse;
+    }
+
+    private static void horseAvoidsFootprint(GameTestHelper helper, boolean fromNorth) {
+        floor(helper);
+        // A wall of portals across the way; the way around is at the end of the wall.
+        for (int i = 0; i <= 5; i++) {
+            if (fromNorth) portal(helper, i, 5);
+            else portal(helper, 5, i);
+        }
+        var horse = mountedHorse(helper, fromNorth ? 2 : 1, fromNorth ? 1 : 2);
+        BlockPos target = helper.absolutePos(fromNorth ? new BlockPos(2, 2, 8) : new BlockPos(8, 2, 2));
+        boolean before = GarrisonConfig.AVOID_PORTALS.get();
+        try {
+            GarrisonConfig.AVOID_PORTALS.set(true);
+            Path path = horse.getNavigation().createPath(target, 0);
+            helper.assertTrue(path != null && path.getNodeCount() > 0, "a path around the wall exists");
+            for (int i = 0; i < path.getNodeCount(); i++) {
+                BlockPos node = path.getNode(i).asBlockPos();
+                helper.assertFalse(footprintHasPortal(helper, node, 2), "the horse's 2x2 footprint at node " + node + " holds a portal");
+            }
+        } finally {
+            GarrisonConfig.AVOID_PORTALS.set(before);
+        }
+        helper.succeed();
+    }
+
+    /** Horse and rider coming from the north of a portal wall: no node whose footprint reaches into it. */
+    private static void horseFromNorth(GameTestHelper helper) {
+        horseAvoidsFootprint(helper, true);
+    }
+
+    /** The same coming from the west. */
+    private static void horseFromWest(GameTestHelper helper) {
+        horseAvoidsFootprint(helper, false);
+    }
+
+    /** Strafes a goal-less guard (facing south, so backwards is north) towards a portal wall two cells behind it. */
+    private static void backOff(GameTestHelper helper, boolean avoid) {
+        floor(helper);
+        for (int x = 1; x <= 7; x++) portal(helper, x, 3);
+        Guard guard = helper.spawn(GuardEntityType.GUARD.get(), new BlockPos(4, 2, 5));
+        guard.goalSelector.removeAllGoals(goal -> true);
+        guard.targetSelector.removeAllGoals(goal -> true);
+        boolean before = GarrisonConfig.AVOID_PORTALS.get();
+        GarrisonConfig.AVOID_PORTALS.set(avoid);
+        boolean[] touched = {false};
+        helper.startSequence().thenExecuteFor(60, () -> {
+            if (touched[0] || guard.isRemoved()) return;
+            var box = guard.getBoundingBox();
+            if (PortalAvoid.boxInPortal((x, y, z) -> helper.getLevel().getBlockState(new BlockPos(x, y, z)).is(Blocks.NETHER_PORTAL),
+                    box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ)) {
+                touched[0] = true;
+                // Gone before the portal can carry it off to the Nether.
+                guard.discard();
+                return;
+            }
+            guard.setYRot(0f);
+            guard.getMoveControl().strafe(-2.0F, 0.0F);
+        }).thenExecute(() -> {
+            GarrisonConfig.AVOID_PORTALS.set(before);
+            if (avoid) {
+                helper.assertFalse(touched[0], "the guard never overlapped a portal cell");
+                helper.assertTrue(!guard.isRemoved() && guard.level() == helper.getLevel(), "the guard is still in the overworld");
+            } else {
+                helper.assertTrue(touched[0], "with the config off the guard does back into the portal (so the other test proves something)");
+            }
+            helper.succeed();
+        });
+    }
+
+    private static void backOffAvoiding(GameTestHelper helper) {
+        backOff(helper, true);
+    }
+
+    private static void backOffNotAvoiding(GameTestHelper helper) {
+        backOff(helper, false);
     }
 }

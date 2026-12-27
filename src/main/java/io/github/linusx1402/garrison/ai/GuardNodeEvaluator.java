@@ -54,7 +54,7 @@ public class GuardNodeEvaluator extends WalkNodeEvaluator {
         if (PortalAvoid.applies(mob)) {
             BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
             count = PortalAvoid.filter(neighbors, count, node,
-                    (cx, cy, cz) -> PortalAvoid.isPortal(currentContext.getBlockState(pos.set(cx, cy, cz))), entityHeight);
+                    (cx, cy, cz) -> PortalAvoid.isPortal(currentContext.getBlockState(pos.set(cx, cy, cz))), entityHeight, entityWidth);
         }
         return count;
     }

@@ -10,4 +10,6 @@ public interface NodeEvaluatorAccess {
     PathfindingContext guardvillagersgarrison$context();
 
     int guardvillagersgarrison$height();
+
+    int guardvillagersgarrison$width();
 }

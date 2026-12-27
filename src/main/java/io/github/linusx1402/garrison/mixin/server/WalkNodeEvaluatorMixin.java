@@ -20,6 +20,6 @@ public abstract class WalkNodeEvaluatorMixin {
         var context = self.guardvillagersgarrison$context();
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         cir.setReturnValue(PortalAvoid.filter(neighbors, cir.getReturnValue(), node,
-                (x, y, z) -> PortalAvoid.isPortal(context.getBlockState(pos.set(x, y, z))), self.guardvillagersgarrison$height()));
+                (x, y, z) -> PortalAvoid.isPortal(context.getBlockState(pos.set(x, y, z))), self.guardvillagersgarrison$height(), self.guardvillagersgarrison$width()));
     }
 }
