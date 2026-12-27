@@ -16,6 +16,17 @@ import tallestegg.guardvillagers.common.entities.Guard;
 public abstract class GuardStoreDropMixin {
     private static final String DISCARD = "Ltallestegg/guardvillagers/common/entities/Guard;discard()V";
 
+    /** A meal in progress ends first, so a zombie villager gets the weapon and a normal death drops it by the base rules. */
+    @Inject(method = "die", at = @At("HEAD"))
+    private void garrison$endMealOnDeath(net.minecraft.world.damagesource.DamageSource source, CallbackInfo ci) {
+        io.github.linusx1402.garrison.ai.MainHandMeal.end((Guard) (Object) this);
+    }
+
+    @Inject(method = "thunderHit", at = @At("HEAD"))
+    private void garrison$endMealOnLightning(net.minecraft.server.level.ServerLevel level, net.minecraft.world.entity.LightningBolt bolt, CallbackInfo ci) {
+        io.github.linusx1402.garrison.ai.MainHandMeal.end((Guard) (Object) this);
+    }
+
     @Inject(method = "die", at = @At(value = "INVOKE", target = DISCARD), require = 1)
     private void garrison$dropStoreOnConversion(net.minecraft.world.damagesource.DamageSource source, CallbackInfo ci) {
         StoreEvents.dropAll((Guard) (Object) this);

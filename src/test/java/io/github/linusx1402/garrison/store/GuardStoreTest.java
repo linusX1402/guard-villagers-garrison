@@ -52,6 +52,9 @@ class GuardStoreTest {
     @Test
     void usePredicates() {
         assertTrue(StoreUses.FOOD.matches(new ItemStack(Items.BREAD)));
+        ItemStack inedible = new ItemStack(Items.BREAD);
+        inedible.remove(net.minecraft.core.component.DataComponents.CONSUMABLE);
+        assertFalse(StoreUses.FOOD.matches(inedible), "food that cannot be consumed would restart meals forever");
         assertFalse(StoreUses.FOOD.matches(new ItemStack(Items.STONE)));
         assertTrue(StoreUses.TIPPED_ARROW.matches(new ItemStack(Items.TIPPED_ARROW)));
         assertTrue(StoreUses.TIPPED_ARROW.matches(new ItemStack(Items.SPECTRAL_ARROW)));

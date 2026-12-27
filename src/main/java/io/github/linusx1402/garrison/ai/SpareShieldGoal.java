@@ -32,7 +32,7 @@ final class SpareShieldGoal extends Goal {
         GuardStore store = GuardStore.of(guard);
         int shield = store.find(StoreUses.SPARE_SHIELD);
         if (StoreHandRules.shouldEquipShield(guard.getOffhandItem().isEmpty(), shield >= 0,
-                RangedOffhand.isRanged(guard.getMainHandItem()))) {
+                RangedOffhand.isRanged(MainHandMeal.effectiveMainHand(guard)))) {
             StoreHand.moveToOffhand(guard, shield);
         }
         return false;

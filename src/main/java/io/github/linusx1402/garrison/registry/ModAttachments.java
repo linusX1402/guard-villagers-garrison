@@ -57,6 +57,11 @@ public final class ModAttachments {
             () -> AttachmentType.builder(() -> 0L)
                     .serialize(com.mojang.serialization.Codec.LONG.fieldOf("arrows_ready_at"), t -> t != 0L).build());
 
+    /** The weapon a guard put aside while it eats with the main hand; inactive otherwise. Saved, never synced, not copied on death. */
+    public static final Supplier<AttachmentType<io.github.linusx1402.garrison.store.StowedWeapon>> STOWED_WEAPON = ATTACHMENT_TYPES.register("stowed_weapon",
+            () -> AttachmentType.builder(() -> io.github.linusx1402.garrison.store.StowedWeapon.NONE)
+                    .serialize(new io.github.linusx1402.garrison.store.StowedWeapon.Serializer()).build());
+
     private ModAttachments() {}
 
     /** Reads leniently: bad saved data must never stop a guard from loading. */

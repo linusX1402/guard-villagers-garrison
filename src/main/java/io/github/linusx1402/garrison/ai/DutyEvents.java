@@ -52,7 +52,7 @@ public final class DutyEvents {
         guard.goalSelector.addGoal(4, new MountedFollowGoal(guard));
         // No flags: reloads an empty crossbow while the guard walks its duty and has no target.
         guard.goalSelector.addGoal(5, new CrossbowReloadGoal(guard));
-        // No flags, once a second each: food from the store for a hurt guard, a spare shield for a melee guard (the shield wins).
+        // No flags, once a second each: food from the store for a hurt guard, a spare shield for a melee guard.
         guard.goalSelector.addGoal(5, new SpareShieldGoal(guard));
         guard.goalSelector.addGoal(5, new StoreEatGoal(guard));
         // Above duty (3), like repair and food, so a posted guard gets to it: loose armour and shields for empty slots,
@@ -76,6 +76,9 @@ public final class DutyEvents {
     @SubscribeEvent
     static void onTick(EntityTickEvent.Pre event) {
         if (event.getEntity() instanceof Guard guard && guard.level() instanceof ServerLevel level) {
+            // A meal whose goal never got to stop it (save and load, dimension change): item use is not saved, so on the first tick
+            // after joining this puts the weapon back. Idempotent with the goal's own stop().
+            if (!guard.isUsingItem() && MainHandMeal.isEating(guard)) MainHandMeal.end(guard);
             DutyState.of(guard).tick(guard, level);
         }
     }

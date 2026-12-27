@@ -23,7 +23,8 @@ final class StoreTestBoot {
         Bootstrap.bootStrap();
         DataComponentMap plain = DataComponentMap.builder().set(DataComponents.MAX_STACK_SIZE, 64).build();
         DataComponentMap food = DataComponentMap.builder().set(DataComponents.MAX_STACK_SIZE, 64)
-                .set(DataComponents.FOOD, new FoodProperties(5, 6.0f, false)).build();
+                .set(DataComponents.FOOD, new FoodProperties(5, 6.0f, false))
+                .set(DataComponents.CONSUMABLE, net.minecraft.world.item.component.Consumable.builder().build()).build();
         BuiltInRegistries.ITEM.listElements().forEach(h -> h.bindComponents(h.is(Items.BREAD.builtInRegistryHolder().key()) ? food : plain));
         done = true;
     }
