@@ -108,6 +108,8 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.DoubleValue CONVERT_MIN_REPUTATION;
     public static final ModConfigSpec.IntValue STRAY_SCAN_TICKS;
     public static final ModConfigSpec.IntValue STRAY_VILLAGE_RANGE;
+    public static final ModConfigSpec.IntValue FLETCHER_ARROWS_PER_DAY;
+    public static final ModConfigSpec.BooleanValue STORE_PICKUP;
 
     // Camp (Phase 4)
     public static final ModConfigSpec.IntValue CAMP_MAX_RADIUS;
@@ -330,6 +332,10 @@ public final class GarrisonConfig {
         STRAY_VILLAGE_RANGE = key(b, "strayVillageRange").comment("Blocks from a stray to a village centre within which the stray drifts toward that village (the nearest with room below its guard cap) and joins it.",
                         "Only while the stray is loaded; no chunk is loaded for it. 0 turns drifting off.")
                 .defineInRange("strayVillageRange", 512, 0, 4096);
+        FLETCHER_ARROWS_PER_DAY = key(b, "fletcherArrowsPerDay").comment("Tipped arrows a fletcher gives a ranged guard per day, put in the guard's pouch. 0 turns it off.")
+                .defineInRange("fletcherArrowsPerDay", 4, 0, 16);
+        STORE_PICKUP = key(b, "storePickup").comment("Guards pick up food and tipped arrows lying nearby and keep them in their pouch.")
+                .define("storePickup", true);
         b.pop();
 
         enter(b, "camp", "Each player's camp: one guard area and a few posts their personal guards can guard, in any dimension");
