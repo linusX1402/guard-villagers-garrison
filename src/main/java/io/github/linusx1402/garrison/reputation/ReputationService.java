@@ -33,13 +33,17 @@ public final class ReputationService {
      * and is 1 when there is none. Kills add to service, a raid win marks it done.
      */
     public static void reward(ServerPlayer player, Activity activity, Optional<UUID> settlementId) {
+        reward(player, activity, settlementId, base(activity));
+    }
+
+    /** As above with an explicit base amount, for rewards that vary by case (a raid by its Bad Omen level). */
+    public static void reward(ServerPlayer player, Activity activity, Optional<UUID> settlementId, double base) {
         if (!isEligible(player)) return;
         long now = player.level().getGameTime();
         ReputationMath.Curve activityCurve = curve(activity);
         ReputationMath.Curve helpCurve = settlementId.isPresent()
                 ? new ReputationMath.Curve(GarrisonConfig.DECAY_VILLAGE_HELP.get(), GarrisonConfig.RECOVERY_VILLAGE_HELP.get())
                 : new ReputationMath.Curve(1.0, 0.0);
-        double base = base(activity);
         double floor = GarrisonConfig.DECAY_FLOOR.get();
         double min = GarrisonConfig.REPUTATION_MIN.get();
         double max = GarrisonConfig.REPUTATION_MAX.get();

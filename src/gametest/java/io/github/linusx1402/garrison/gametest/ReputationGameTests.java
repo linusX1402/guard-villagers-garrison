@@ -6,6 +6,7 @@ import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Activity;
 import io.github.linusx1402.garrison.model.PlayerStanding;
 import io.github.linusx1402.garrison.model.SettlementKind;
+import io.github.linusx1402.garrison.reputation.ReputationEvents;
 import io.github.linusx1402.garrison.reputation.ReputationService;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -182,16 +183,17 @@ public final class ReputationGameTests {
 
     private static void raidStatOnce(GameTestHelper helper) {
         ServerPlayer p = player(helper);
-        var stat = Stats.CUSTOM.get(Stats.RAID_WIN);
-        p.getStats().setValue(p, stat, 1);
+        Raid raid = new Raid(helper.absolutePos(BlockPos.ZERO), Difficulty.NORMAL);
+        raid.setRaidOmenLevel(3);
+        double expected = GarrisonConfig.REWARD_RAID_FIRST.get() + 2 * GarrisonConfig.REWARD_RAID_PER_LEVEL.get();
+        ReputationEvents.onRaidWin(p, raid);
         double first = standing(helper, p).reputation();
-        check(helper, near(first, GarrisonConfig.REWARD_RAID_FIRST.get()) && standing(helper, p).raidWon(), "raid win rewarded: " + standing(helper, p));
-        p.getStats().setValue(p, stat, 1);
-        p.getStats().setValue(p, stat, 0);
-        check(helper, near(standing(helper, p).reputation(), first), "a write without increase pays nothing");
-        p.getStats().increment(p, stat, 1);
+        check(helper, near(first, expected) && standing(helper, p).raidWon(), "omen III win pays " + expected + ": " + standing(helper, p));
+        p.getStats().setValue(p, Stats.CUSTOM.get(Stats.RAID_WIN), 5);
+        check(helper, near(standing(helper, p).reputation(), first), "writing the raid win stat directly pays nothing");
+        ReputationEvents.onRaidWin(p, raid);
         double second = standing(helper, p).reputation();
-        check(helper, second > first && second - first < GarrisonConfig.REWARD_RAID_FIRST.get(), "second win pays a decayed reward: " + (second - first));
+        check(helper, second > first && second - first < expected, "second win pays a decayed reward: " + (second - first));
         helper.succeed();
     }
 
