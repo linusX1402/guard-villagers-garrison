@@ -125,6 +125,8 @@ public final class GarrisonData extends SavedData {
     private final Map<UUID, Tombstone> tombstones = new LinkedHashMap<>();
     /** Names per settlement id; every registered settlement has one (DECISIONS.md, Settlements). */
     private final Map<UUID, SettlementName> names = new LinkedHashMap<>();
+    /** Set by {@link #get}; only used to read the biome of a new settlement. Not saved. */
+    private @org.jetbrains.annotations.Nullable MinecraftServer server;
     /** Boards that joined a settlement from outside its radius, by board position (DECISIONS.md, Settlements). */
     private final Map<GlobalPos, UUID> bindings = new LinkedHashMap<>();
     /** Centres of dissolved villages, oldest first (DECISIONS.md, Settlements). */
@@ -181,7 +183,7 @@ public final class GarrisonData extends SavedData {
         boolean named = false;
         for (Settlement s : this.settlements.values()) {
             if (!this.names.containsKey(s.id())) {
-                assignGeneratedName(s.id());
+                assignGeneratedName(s.id(), io.github.linusx1402.garrison.naming.NameStyle.CENTRAL);
                 named = true;
             }
         }
@@ -200,7 +202,9 @@ public final class GarrisonData extends SavedData {
     }
 
     public static GarrisonData get(MinecraftServer server) {
-        return server.getDataStorage().computeIfAbsent(TYPE);
+        GarrisonData data = server.getDataStorage().computeIfAbsent(TYPE);
+        data.server = server;
+        return data;
     }
 
     public Optional<Settlement> settlementAt(ResourceKey<Level> dimension, BlockPos pos) {
@@ -228,15 +232,22 @@ public final class GarrisonData extends SavedData {
         Settlement created = new Settlement(UUID.randomUUID(), kind, dimension, center.immutable());
         settlements.put(created.id(), created);
         index.add(created);
-        assignGeneratedName(created.id());
+        assignGeneratedName(created.id(), styleAt(dimension, center));
         setDirty();
         return created;
     }
 
     // ---- settlement names -----------------------------------------------------------------------------------
 
-    private void assignGeneratedName(UUID id) {
-        names.put(id, SettlementName.generated(SettlementNames.unique(id, key -> nameTaken(key, id))));
+    /** Style of a new settlement: the biome at its centre; central when there is no server or level (unit tests). */
+    private io.github.linusx1402.garrison.naming.NameStyle styleAt(ResourceKey<Level> dimension, BlockPos center) {
+        net.minecraft.server.level.ServerLevel level = server == null ? null : server.getLevel(dimension);
+        return level == null ? io.github.linusx1402.garrison.naming.NameStyle.CENTRAL
+                : io.github.linusx1402.garrison.naming.NameStyles.ofSettlement(level, center);
+    }
+
+    private void assignGeneratedName(UUID id, io.github.linusx1402.garrison.naming.NameStyle style) {
+        names.put(id, SettlementName.generated(SettlementNames.unique(id, style, key -> nameTaken(key, id))));
     }
 
     /** True when a settlement other than {@code except} shows a name with this {@link Names#key}. */
