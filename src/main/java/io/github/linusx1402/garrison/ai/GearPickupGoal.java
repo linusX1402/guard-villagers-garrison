@@ -1,6 +1,9 @@
 package io.github.linusx1402.garrison.ai;
 
+import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.rules.GearPickupRules;
+import io.github.linusx1402.garrison.store.GuardStore;
+import io.github.linusx1402.garrison.store.StoreUses;
 import io.github.linusx1402.garrison.rules.GearPickupRules.Slot;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -39,6 +42,7 @@ final class GearPickupGoal extends Goal {
     private final Guard guard;
     private ItemEntity item;
     private Slot slot;
+    private boolean forStore;
     private int ticks;
     private long blockedUntil = Long.MIN_VALUE;
     /** Items found unreachable, until the game time given. Bounded; entries expire. */
@@ -97,14 +101,25 @@ final class GearPickupGoal extends Goal {
                 && !guard.isBlocking() && !guard.isEating();
     }
 
+    private boolean wantsGear(ItemStack stack, Set<Slot> empty) {
+        if (!GearPickupRules.wants(slotOf(stack), empty)) return false;
+        Equippable equippable = stack.get(DataComponents.EQUIPPABLE);
+        return equippable == null || equippable.canBeEquippedBy(guard.typeHolder());
+    }
+
+    /** Food and tipped/spectral arrows for the store; gear wins when both apply. */
+    private boolean wantsStore(ItemStack stack, Set<Slot> empty) {
+        if (wantsGear(stack, empty)) return false;
+        boolean useful = StoreUses.FOOD.matches(stack) || StoreUses.TIPPED_ARROW.matches(stack);
+        return GearPickupRules.wantsForStore(GarrisonConfig.STORE_PICKUP.get(), useful,
+                useful && GuardStore.of(guard).canInsert(stack));
+    }
+
     private boolean eligible(ItemEntity e, Set<Slot> empty, DutyZone zone) {
         // Not while it falls: there is no path to a spot in the air, and it would count as unreachable for a while.
         if (!e.isAlive() || e.hasPickUpDelay() || !(e.onGround() || e.isInWater())) return false;
         ItemStack stack = e.getItem();
-        Slot s = slotOf(stack);
-        if (!GearPickupRules.wants(s, empty)) return false;
-        Equippable equippable = stack.get(DataComponents.EQUIPPABLE);
-        if (equippable != null && !equippable.canBeEquippedBy(guard.typeHolder())) return false;
+        if (!wantsGear(stack, empty) && !wantsStore(stack, empty)) return false;
         // Leash and duty win: never walk out of an assigned zone for a pickup.
         return zone == null || zone.contains(e.blockPosition());
     }
@@ -117,7 +132,7 @@ final class GearPickupGoal extends Goal {
         // The navigation finds no path for a guard in the air; that says nothing about the items.
         if (!guard.onGround() && !guard.isInWater()) return false;
         Set<Slot> empty = emptySlots();
-        if (empty.isEmpty()) return false;
+        if (empty.isEmpty() && !GarrisonConfig.STORE_PICKUP.get()) return false;
         DutyZone zone = DutyState.of(guard).activeZone(guard);
         long now = level.getGameTime();
         unreachable.values().removeIf(until -> until <= now);
@@ -136,7 +151,8 @@ final class GearPickupGoal extends Goal {
         }
         if (found == null) return false;
         item = found;
-        slot = slotOf(item.getItem());
+        forStore = !wantsGear(item.getItem(), empty);
+        slot = forStore ? Slot.NONE : slotOf(item.getItem());
         return true;
     }
 
@@ -155,7 +171,9 @@ final class GearPickupGoal extends Goal {
 
     @Override
     public boolean canContinueToUse() {
-        return item != null && item.isAlive() && idle() && ticks < TIMEOUT_TICKS && guard.getItemBySlot(equipmentSlot(slot)).isEmpty();
+        if (item == null || !item.isAlive() || !idle() || ticks >= TIMEOUT_TICKS) return false;
+        if (forStore) return GarrisonConfig.STORE_PICKUP.get() && GuardStore.of(guard).canInsert(item.getItem());
+        return guard.getItemBySlot(equipmentSlot(slot)).isEmpty();
     }
 
     @Override
@@ -176,7 +194,28 @@ final class GearPickupGoal extends Goal {
         }
     }
 
+    private void takeForStore() {
+        ItemStack stack = item.getItem();
+        ItemStack remainder = GuardStore.of(guard).insert(stack.copy());
+        int taken = stack.getCount() - remainder.getCount();
+        if (taken <= 0) {
+            // Nothing fitted after all: block a retry instead of standing there.
+            if (guard.level() instanceof ServerLevel level) blockedUntil = level.getGameTime() + FAILED_RETRY_TICKS;
+            item = null;
+            return;
+        }
+        guard.onItemPickup(item);
+        guard.take(item, taken);
+        stack.setCount(remainder.getCount());
+        if (stack.isEmpty()) item.discard();
+        item = null;
+    }
+
     private void take() {
+        if (forStore) {
+            takeForStore();
+            return;
+        }
         ItemStack stack = item.getItem();
         ItemStack one = stack.copyWithCount(1);
         guard.setItemSlot(equipmentSlot(slot), one);
