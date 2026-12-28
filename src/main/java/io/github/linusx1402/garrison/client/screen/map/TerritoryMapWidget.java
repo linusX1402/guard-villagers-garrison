@@ -80,6 +80,7 @@ public final class TerritoryMapWidget extends AbstractWidget {
     private boolean showCentre = true;
     private boolean fitPlayer;
     private int colourBase;
+    private boolean boldRoute;
     private Component centreTip;
 
     /** A clickable guard marker: its world column, tooltip lines and whether it is the selected guard. */
@@ -154,6 +155,12 @@ public final class TerritoryMapWidget extends AbstractWidget {
     /** The zoom fit also takes in the player, so the player stays on the map next to a far camp. */
     public TerritoryMapWidget fitPlayer() {
         this.fitPlayer = true;
+        return this;
+    }
+
+    /** Draws patrol routes as a lighter 4 px line with a 1 px dark edge (small personal map); default off. */
+    public TerritoryMapWidget boldRoute() {
+        this.boldRoute = true;
         return this;
     }
 
@@ -365,7 +372,8 @@ public final class TerritoryMapWidget extends AbstractWidget {
             else if (r.join().isEmpty() && pts.size() >= 3) segment(core, edge, pts.getLast(), pts.getFirst(), top);
         }
         paint(g, edge, core, in, ix, iy, routeDark);
-        paint(g, core, null, in, ix, iy, top ? colour : TerritoryColours.withAlpha(colour, DIM_ALPHA));
+        int routeColour = boldRoute ? TerritoryColours.lighten(colour, 0.45F) : colour;
+        paint(g, core, null, in, ix, iy, top ? routeColour : TerritoryColours.withAlpha(routeColour, DIM_ALPHA));
         for (PatrolRoute r : t.routes()) {
             for (BlockPos p : r.points()) sprite(g, Theme.MAP_PATROL, p.getX() + 0.5, p.getZ() + 0.5, top ? 5 : 4, alpha);
         }
@@ -483,8 +491,8 @@ public final class TerritoryMapWidget extends AbstractWidget {
         int z0 = screenZ(a.getZ() + 0.5);
         int x1 = screenX(b.getX() + 0.5);
         int z1 = screenZ(b.getZ() + 0.5);
-        route(core, in, ix, iy, x0, z0, x1, z1, top ? -1 : 0, 2);
-        route(edge, in, ix, iy, x0, z0, x1, z1, top ? -2 : -1, 3);
+        route(core, in, ix, iy, x0, z0, x1, z1, boldRoute ? -2 : top ? -1 : 0, 2);
+        route(edge, in, ix, iy, x0, z0, x1, z1, boldRoute ? -3 : top ? -2 : -1, 3);
     }
 
     /**
