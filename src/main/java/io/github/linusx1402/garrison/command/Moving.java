@@ -69,7 +69,7 @@ public final class Moving {
         if (kind == GuardKind.SETTLEMENT_OWNED && Memberships.isMemberOf(duty, settlement.id())) {
             int personal = Caps.personal(data, viewer.getUUID());
             int cap = SettlementCaps.personalCap();
-            if (Seats.pairOf(guard).isPresent()) personal++;
+            personal += extraSlots(guard, duty);
             return new MoveOffer(MoveRules.Kind.OUT, MoveRules.moveOut(personal, cap), personal, cap);
         }
         return MoveOffer.NONE;
@@ -87,7 +87,7 @@ public final class Moving {
                 || !Authority.mayTakeOut(viewer, guard)) {
             return MoveOffer.NONE;
         }
-        int personal = Caps.personal(data, duty.owner().orElseThrow());
+        int personal = Caps.personal(data, duty.owner().orElseThrow()) + extraSlots(guard, duty);
         int cap = SettlementCaps.personalCap();
         return new MoveOffer(MoveRules.Kind.OUT, MoveRules.moveOut(personal, cap), personal, cap);
     }
@@ -150,12 +150,19 @@ public final class Moving {
     public static GuardOrders.Result moveOut(ServerPlayer player, Guard guard, ServerLevel level, Settlement settlement) {
         Optional<Guard> partner = Seats.pairOf(guard);
         if (partner.isEmpty()) return moveOut(player, guard, level, settlement, 0, true);
-        GuardOrders.Result mine = moveOut(player, guard, level, settlement, 1, false);
+        // Each guard goes back to its own player: only a pair of one player needs two of his slots.
+        int extra = extraSlots(guard, guard.getData(ModAttachments.GUARD_DUTY));
+        GuardOrders.Result mine = moveOut(player, guard, level, settlement, extra, false);
         if (!mine.success()) return mine;
-        GuardOrders.Result other = moveOut(player, partner.get(), level, settlement, 1, false);
+        GuardOrders.Result other = moveOut(player, partner.get(), level, settlement, extra, false);
         if (!other.success()) return other;
         moveOut(player, guard, level, settlement, 0, true);
         return moveOut(player, partner.get(), level, settlement, 0, true);
+    }
+
+    /** Slots the guard's own player needs for the other rider of a pair: 1 if that one is his too, else 0. */
+    private static int extraSlots(Guard guard, GuardDuty duty) {
+        return Seats.pairOf(guard).filter(other -> other.getData(ModAttachments.GUARD_DUTY).owner().equals(duty.owner())).isPresent() ? 1 : 0;
     }
 
     private static GuardOrders.Result moveOut(ServerPlayer player, Guard guard, ServerLevel level, Settlement settlement,

@@ -5,6 +5,7 @@ import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.ai.PlayerRiderEvents;
 import io.github.linusx1402.garrison.ai.Rosters;
 import io.github.linusx1402.garrison.ai.Seats;
+import io.github.linusx1402.garrison.command.Moving;
 import io.github.linusx1402.garrison.command.Authority;
 import io.github.linusx1402.garrison.command.GuardOrders;
 import io.github.linusx1402.garrison.command.Recruiting;
@@ -44,6 +45,7 @@ public final class CamelSettlementAccessGameTests {
         GameTestArena.register(event, "camel_access_release_needs_both_guards", 100, CamelSettlementAccessGameTests::release);
         GameTestArena.register(event, "camel_access_swap_seats_needs_both_guards", 100, CamelSettlementAccessGameTests::swap);
         GameTestArena.register(event, "camel_access_ride_follows_blacklist", 100, CamelSettlementAccessGameTests::ride);
+        GameTestArena.register(event, "camel_access_take_out_counts_per_owner", 100, CamelSettlementAccessGameTests::takeOut);
         GameTestArena.register(event, "camel_access_pair_recruit_needs_both_villages", 100, CamelSettlementAccessGameTests::recruit);
     }
 
@@ -141,6 +143,34 @@ public final class CamelSettlementAccessGameTests {
             a.data().setAccess(s.id(), a.data().access(s.id()).withBlacklisted(friend.getUUID()));
             a.check(!PlayerRiderEvents.mayRideWith(friend, camel), "a blacklisted player may not");
         } finally {
+            a.data().removeSettlement(s.id());
+        }
+        a.succeed();
+    }
+
+    /** A pair of two players taken out by the manager: each guard goes back to its own player and needs one slot of that player. */
+    private static void takeOut(GameTestArena a) {
+        ServerPlayer manager = player(a);
+        UUID one = UUID.randomUUID();
+        UUID two = UUID.randomUUID();
+        Settlement s = owned(a, SettlementKind.BOARD, manager.getUUID());
+        int cap = GarrisonConfig.PERSONAL_GUARD_CAP.get();
+        boolean remove = GarrisonConfig.MANAGERS_MAY_REMOVE_GUARDS.get();
+        try {
+            GarrisonConfig.PERSONAL_GUARD_CAP.set(1);
+            GarrisonConfig.MANAGERS_MAY_REMOVE_GUARDS.set(false);
+            Camel camel = camel(a);
+            Guard front = seat(a, camel, member(a, s, one), 2, false);
+            Guard back = seat(a, camel, member(a, s, two), 3, true);
+            a.check(!Moving.moveOut(manager, front, a.level, s).success(), "control: managers may not remove guards");
+            GarrisonConfig.MANAGERS_MAY_REMOVE_GUARDS.set(true);
+            a.check(Moving.takeOutOffer(manager, front, a.data()).reason() == io.github.linusx1402.garrison.rules.MoveRules.Reason.OK, "the card offers it");
+            a.check(Moving.moveOut(manager, front, a.level, s).success(), "one free slot for each player is enough");
+            a.check(!Memberships.isMemberOf(duty(front), s.id()) && !Memberships.isMemberOf(duty(back), s.id()), "both left");
+            a.check(duty(front).owner().equals(Optional.of(one)) && duty(back).owner().equals(Optional.of(two)), "each stays with its own player");
+        } finally {
+            GarrisonConfig.PERSONAL_GUARD_CAP.set(cap);
+            GarrisonConfig.MANAGERS_MAY_REMOVE_GUARDS.set(remove);
             a.data().removeSettlement(s.id());
         }
         a.succeed();
