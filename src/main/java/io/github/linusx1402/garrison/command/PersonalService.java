@@ -131,8 +131,10 @@ public final class PersonalService {
     public static Done dismiss(ServerPlayer player, UUID id) {
         Found f = findPersonal(player, id);
         if (f.refusal() != null) return Done.of(f.refusal());
+        Optional<Guard> partner = io.github.linusx1402.garrison.ai.Seats.pairOf(f.guard());
         GuardOrders.Result result = GuardOrders.release(player, f.guard());
-        return result.success() ? Done.ok("dismissed") : Done.of(result);
+        if (!result.success()) return Done.of(result);
+        return partner.isPresent() ? Done.ok("dismissed_pair", f.guard().getName(), partner.get().getName()) : Done.ok("dismissed", f.guard().getName());
     }
 
     /**

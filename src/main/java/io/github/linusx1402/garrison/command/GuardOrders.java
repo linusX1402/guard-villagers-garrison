@@ -5,6 +5,7 @@ import io.github.linusx1402.garrison.ai.DutyState;
 import io.github.linusx1402.garrison.ai.GuardDuties;
 import io.github.linusx1402.garrison.ai.MountGoal;
 import io.github.linusx1402.garrison.ai.Mounts;
+import io.github.linusx1402.garrison.ai.Seats;
 import io.github.linusx1402.garrison.ai.Rosters;
 import io.github.linusx1402.garrison.model.MountLink;
 import io.github.linusx1402.garrison.settlement.Memberships;
@@ -14,6 +15,7 @@ import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.model.Membership;
+import io.github.linusx1402.garrison.rules.MountKind;
 import io.github.linusx1402.garrison.rules.CampHome;
 import io.github.linusx1402.garrison.rules.ReleaseRule;
 import io.github.linusx1402.garrison.model.Post;
@@ -37,6 +39,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.Nullable;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import tallestegg.guardvillagers.common.entities.Guard;
 
@@ -78,6 +81,8 @@ public final class GuardOrders {
     }
 
     public static Result follow(ServerPlayer player, Guard guard) {
+        Result viaDriver = viaDriver(player, guard, Order.FOLLOW, g -> follow(player, g));
+        if (viaDriver != null) return viaDriver;
         Result check = check(player, guard, Order.FOLLOW);
         if (!check.success()) return check;
         guard.setFollowing(true);
@@ -94,11 +99,14 @@ public final class GuardOrders {
     public static Result mount(ServerPlayer player, Guard guard) {
         Result check = check(player, guard, Order.MOUNT);
         if (!check.success()) return check;
-        if (Mounts.ridesOwnMount(guard)) return Result.OK;
+        if (Seats.ridesLinkedMount(guard)) return Result.OK;
         if (guard.getVehicle() != null) return Result.refuse("already_riding");
         HorseChoice.Choice choice = HorseChoice.choose(HorseChoice.candidates(guard, player), GarrisonConfig.MOUNT_SEARCH_RADIUS.get());
         if (!choice.success()) return Result.refuse(choice.refusal());
-        Result ride = rideRefusalForCurrentDuty(player, guard);
+        AbstractHorse chosen = HorseChoice.find(guard, choice.horse().get());
+        // The back seat: the guard gives its duty up there, so the ride check of that duty does not apply.
+        Result ride = chosen != null && HorseChoice.backSeatFree(guard, chosen, player) ? null
+                : rideRefusalForCurrentDuty(player, guard, kindOf(chosen));
         if (ride != null) return ride;
         walkToHorse(player, guard, choice.horse().get());
         return Result.OK;
@@ -116,12 +124,14 @@ public final class GuardOrders {
         int range = GarrisonConfig.SCROLL_ORDER_RANGE.get();
         if (player.distanceToSqr(horse) > (double) range * range) return Result.refuse("horse_too_far", range);
         if (guard.getVehicle() == horse) return Result.refuse("horse_already_ridden");
-        if (guard.getVehicle() != null && !Mounts.ridesOwnMount(guard)) return Result.refuse("already_riding");
+        if (guard.getVehicle() != null && !Seats.ridesLinkedMount(guard)) return Result.refuse("already_riding");
         HorseChoice.Exclusion exclusion = HorseChoice.exclusion(guard, horse, player);
         if (exclusion != null) return Result.refuse(exclusion.refusal());
-        Result ride = rideRefusalForCurrentDuty(player, guard);
+        Result ride = HorseChoice.backSeatFree(guard, horse, player) ? null : rideRefusalForCurrentDuty(player, guard, kindOf(horse));
         if (ride != null) return ride;
         if (guard.getVehicle() != null) leaveMount(guard);
+        // A driver on foot in its window sent to ANOTHER camel hands its duty to the gunner steering for it first.
+        else if (Seats.steeringFor(guard).isPresent() && !horse.getUUID().equals(Mounts.link(guard).horse().orElse(null))) leaveMount(guard);
         walkToHorse(player, guard, horseId);
         return Result.OK;
     }
@@ -135,8 +145,25 @@ public final class GuardOrders {
 
     /** Wish first: the unseat detection in MountEvents treats a dismount with wantsMount still set as an unordered one. */
     private static void leaveMount(Guard guard) {
+        // The guard behind a driver that leaves takes over at once, with the duty.
+        // Also a driver on foot inside its remount window: the gunner steering for it takes over now.
+        Optional<Guard> successor = Seats.isGunner(guard) ? Optional.<Guard>empty() : Seats.partner(guard).or(() -> Seats.steeringFor(guard));
         guard.setData(ModAttachments.MOUNT, Mounts.link(guard).withWants(false).withUnseatedAt(0L));
-        if (guard.getVehicle() != null && Mounts.ridesOwnMount(guard)) guard.stopRiding();
+        if (guard.getVehicle() != null && Seats.ridesLinkedMount(guard)) guard.stopRiding();
+        // After the dismount (the unseat check reads the flag before): no seat any more.
+        guard.setData(ModAttachments.MOUNT, Mounts.link(guard).withGunner(false));
+        successor.ifPresent(next -> PairOrders.succeed(guard, next));
+    }
+
+    /** Swap places: both riders of one camel change seats. The player must be allowed to command both. */
+    public static Result swapSeats(ServerPlayer player, Guard guard) {
+        Result check = check(player, guard, Order.MOUNT);
+        if (!check.success()) return check;
+        Optional<Guard> partner = Seats.partner(guard);
+        if (partner.isEmpty() || guard.getVehicle().getPassengers().size() != 2) return Result.refuse("swap_no_partner");
+        Result other = check(player, partner.get(), Order.MOUNT);
+        if (!other.success()) return other;
+        return PairOrders.swap(guard) ? Result.OK : Result.refuse("swap_no_partner");
     }
 
     /** The guard leaves its horse and stays on foot; the horse link is kept, but nothing remounts it until a Mount order. */
@@ -149,6 +176,8 @@ public final class GuardOrders {
     }
 
     public static Result stopFollowing(ServerPlayer player, Guard guard) {
+        Result viaDriver = viaDriver(player, guard, Order.FOLLOW, g -> stopFollowing(player, g));
+        if (viaDriver != null) return viaDriver;
         Result check = check(player, guard, Order.FOLLOW);
         if (!check.success()) return check;
         DutyState.of(guard).orderGiven();
@@ -186,6 +215,8 @@ public final class GuardOrders {
     /** {@code routeId} is only allowed with PATROL and must be a route of the territory; any other role clears it. */
     public static Result assign(ServerPlayer player, Guard guard, UUID territoryId, GuardRole role,
                                 Optional<UUID> postId, Optional<UUID> routeId) {
+        Result viaDriver = viaDriver(player, guard, Order.ASSIGN, g -> assign(player, g, territoryId, role, postId, routeId));
+        if (viaDriver != null) return viaDriver;
         Result check = check(player, guard, Order.ASSIGN);
         if (!check.success()) return check;
         if (role != GuardRole.AREA && role != GuardRole.POST && role != GuardRole.PATROL) {
@@ -235,7 +266,8 @@ public final class GuardOrders {
         }
         // Last of the refusals and before anything changes: a refused order leaves the old duty as it is.
         if (Mounts.ridesOwnMount(guard) && guard.level() instanceof ServerLevel level) {
-            Result ride = rideRefusal(level, guard, territoryId, territory, role, postId, routeId);
+            Result ride = rideRefusal(level, guard, territoryId, territory, role, postId, routeId,
+                    kindOf(guard.getVehicle()));
             if (ride != null) return ride;
         }
         DutyState.of(guard).orderGiven();
@@ -264,6 +296,8 @@ public final class GuardOrders {
     }
 
     private static Result assignCamp(ServerPlayer player, Guard guard, Optional<UUID> postId, boolean onRoute) {
+        Result viaDriver = viaDriver(player, guard, Order.CAMP, g -> assignCamp(player, g, postId, onRoute));
+        if (viaDriver != null) return viaDriver;
         if (!loaded(guard)) return Result.refuse("unavailable");
         GarrisonData data = GarrisonData.get(player.level().getServer());
         GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
@@ -295,7 +329,7 @@ public final class GuardOrders {
             ServerLevel campLevel = player.level().getServer().getLevel(camp.get().dimension());
             if (campLevel != null) {
                 Result ride = rideRefusal(campLevel, guard, before.owner().get(), camp.get().view(before.owner().get()), role,
-                        postId, routeId);
+                        postId, routeId, kindOf(guard.getVehicle()));
                 if (ride != null) return ride;
             }
         }
@@ -306,8 +340,13 @@ public final class GuardOrders {
         return Result.OK;
     }
 
-    /** Checks the duty the guard has now, for a Mount order; null when there is nothing to refuse. */
-    private static @Nullable Result rideRefusalForCurrentDuty(ServerPlayer player, Guard guard) {
+    /** The kind of this mount; a horse when there is none to go by. */
+    private static MountKind kindOf(@Nullable Entity mount) {
+        return mount == null ? MountKind.HORSE : MountKind.of(mount.getType()).orElse(MountKind.HORSE);
+    }
+
+    /** Checks the duty the guard has now, for a Mount order onto a mount of {@code kind}; null when there is nothing to refuse. */
+    private static @Nullable Result rideRefusalForCurrentDuty(ServerPlayer player, Guard guard, MountKind kind) {
         GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
         if (!MountedDutyCheck.checked(duty.role())) return null;
         MinecraftServer server = player.level().getServer();
@@ -316,27 +355,27 @@ public final class GuardOrders {
             Optional<Camp> camp = duty.owner().flatMap(data::camp);
             ServerLevel level = camp.map(c -> server.getLevel(c.dimension())).orElse(null);
             if (level == null) return null;
-            return rideRefusal(level, guard, duty.owner().get(), camp.get().view(duty.owner().get()), duty.role(), duty.postId(), duty.routeId());
+            return rideRefusal(level, guard, duty.owner().get(), camp.get().view(duty.owner().get()), duty.role(), duty.postId(), duty.routeId(), kind);
         }
         Optional<Territory> territory = duty.territoryId().flatMap(data::territory);
         if (territory.isEmpty() || !(guard.level() instanceof ServerLevel level)) return null;
         Optional<Settlement> settlement = data.settlement(territory.get().settlementId());
         if (settlement.isEmpty() || !settlement.get().dimension().equals(level.dimension())) return null;
-        return rideRefusal(level, guard, territory.get().id(), territory.get(), duty.role(), duty.postId(), duty.routeId());
+        return rideRefusal(level, guard, territory.get().id(), territory.get(), duty.role(), duty.postId(), duty.routeId(), kind);
     }
 
     /**
-     * The mounted duty check for one duty of a guard on its own horse; null when it passes (or the role is never checked).
+     * The mounted duty check for one duty of a guard on a mount of {@code kind}; null when it passes (or the role is never checked).
      * Refuses with {@code duty_not_rideable} (reason text and position of the first blocker) or {@code ride_check_unloaded},
      * and carries the blockers in the result.
      */
     private static @Nullable Result rideRefusal(ServerLevel level, Guard guard, UUID owner, Territory zone, GuardRole role,
-                                                Optional<UUID> postId, Optional<UUID> routeId) {
+                                                Optional<UUID> postId, Optional<UUID> routeId, MountKind kind) {
         if (!MountedDutyCheck.checked(role)) return null;
         // The horse's feet, not the rider at saddle height.
         var horse = guard.getRootVehicle();
         BlockPos from = guard.level() == level ? BlockPos.containing(horse.getX(), horse.getY() + 0.5, horse.getZ()) : null;
-        MountedDutyCheck.Result result = MountedDutyCheck.check(level, owner, zone, role, postId, routeId, from);
+        MountedDutyCheck.Result result = MountedDutyCheck.check(level, owner, zone, role, postId, routeId, from, kind);
         if (result.ok()) return null;
         var first = result.first().get();
         if (result.unloaded()) return Result.refuseRide("ride_check_unloaded", result.blockers());
@@ -356,6 +395,9 @@ public final class GuardOrders {
      * the duty itself needs: ASSIGN for a territory duty, CAMP for a camp duty.
      */
     public static Result unassign(ServerPlayer player, Guard guard) {
+        Result viaDriver = viaDriver(player, guard,
+                guard.getData(ModAttachments.GUARD_DUTY).role().isCamp() ? Order.CAMP : Order.ASSIGN, g -> unassign(player, g));
+        if (viaDriver != null) return viaDriver;
         if (!loaded(guard)) return Result.refuse("unavailable");
         GuardRole role = guard.getData(ModAttachments.GUARD_DUTY).role();
         boolean territory = role == GuardRole.AREA || role == GuardRole.POST || role == GuardRole.PATROL;
@@ -383,6 +425,8 @@ public final class GuardOrders {
      * settlement's shape reach.
      */
     public static Result moveHome(ServerPlayer player, Guard guard, BlockPos spot) {
+        Result viaDriver = viaDriver(player, guard, Order.HOME, g -> moveHome(player, g, spot));
+        if (viaDriver != null) return viaDriver;
         Result check = check(player, guard, Order.HOME);
         if (!check.success()) return check;
         if (!(player.level() instanceof ServerLevel level) || guard.level() != level) return Result.refuse("unavailable");
@@ -429,6 +473,15 @@ public final class GuardOrders {
     public static Result release(ServerPlayer player, Guard guard) {
         Result check = check(player, guard, Order.RELEASE);
         if (!check.success()) return check;
+        Optional<Guard> partner = Seats.pairOf(guard);
+        if (partner.isPresent()) {
+            Result other = check(player, partner.get(), Order.RELEASE);
+            if (!other.success()) return other;
+            PairRelease plan = pairRelease(guard, partner.get());
+            clearAll(partner.get(), plan);
+            clearAll(guard, plan);
+            return Result.OK;
+        }
         clearAll(guard);
         return Result.OK;
     }
@@ -436,8 +489,42 @@ public final class GuardOrders {
     /** Operator command path: no player authority, the caller has checked the command permission level. */
     public static boolean adminRelease(Guard guard) {
         if (!loaded(guard)) return false;
-        clearAll(guard);
+        Optional<Guard> partner = Seats.pairOf(guard);
+        if (partner.isPresent() && loaded(partner.get())) {
+            PairRelease plan = pairRelease(guard, partner.get());
+            clearAll(partner.get(), plan);
+            clearAll(guard, plan);
+        } else clearAll(guard);
         return true;
+    }
+
+    /** Where the two guards of a released pair end up. They never end in different states. */
+    private enum PairRelease { ORIGIN, STAY, STRAY }
+
+    /**
+     * ORIGIN: both have the same origin and it has room for the one or two of them that are not members yet, as for a single
+     * guard. Otherwise (different origins, or no room): if the settlement both are members of is the origin of one of them
+     * (or neither has an origin left), both stay in it as unowned members; in every other case both become strays.
+     */
+    private static PairRelease pairRelease(Guard a, Guard b) {
+        GuardDuty da = a.getData(ModAttachments.GUARD_DUTY);
+        GuardDuty db = b.getData(ModAttachments.GUARD_DUTY);
+        GarrisonData data = GarrisonData.get(a.level().getServer());
+        Optional<Settlement> originA = da.membership().origin().flatMap(data::settlement);
+        Optional<Settlement> originB = db.membership().origin().flatMap(data::settlement);
+        if (originA.isPresent() && originB.isPresent() && originA.get().id().equals(originB.get().id())
+                && originA.get().dimension().equals(a.level().dimension())) {
+            Settlement origin = originA.get();
+            int joining = (Memberships.isMemberOf(da, origin.id()) ? 0 : 1) + (Memberships.isMemberOf(db, origin.id()) ? 0 : 1);
+            if (Caps.members(data, origin) + joining <= io.github.linusx1402.garrison.rules.SettlementCaps.capFor(origin)) return PairRelease.ORIGIN;
+        }
+        Optional<java.util.UUID> common = da.membership().settlement().filter(id -> db.membership().settlement().equals(Optional.of(id)))
+                .filter(id -> Memberships.isMemberOf(da, id) && Memberships.isMemberOf(db, id));
+        if (common.isPresent()) {
+            boolean isOrigin = originA.filter(o -> o.id().equals(common.get())).isPresent() || originB.filter(o -> o.id().equals(common.get())).isPresent();
+            if (isOrigin || originA.isEmpty() && originB.isEmpty()) return PairRelease.STAY;
+        }
+        return PairRelease.STRAY;
     }
 
     /** The leader lost the commander's trust: stop at once, without any order from a player. */
@@ -466,6 +553,9 @@ public final class GuardOrders {
     }
 
     private static Result placeAt(ServerPlayer player, Guard guard, BlockPos spot, GuardRole role) {
+        Result viaDriver = viaDriver(player, guard, role == GuardRole.STAY ? Order.STAY : Order.HOME,
+                g -> placeAt(player, g, spot, role));
+        if (viaDriver != null) return viaDriver;
         Result check = check(player, guard, role == GuardRole.STAY ? Order.STAY : Order.HOME);
         if (!check.success()) return check;
         GlobalPos home = GlobalPos.of(guard.level().dimension(), spot.immutable());
@@ -493,6 +583,27 @@ public final class GuardOrders {
         return Result.refuse("denied");
     }
 
+    /**
+     * A pair acts as one: an order given to either rider goes to the driver, and the player needs the permission for both.
+     * Null when the guard is alone or already the driver and the order carries on as for any guard; a refusal or the
+     * driver's result otherwise.
+     */
+    private static @Nullable Result viaDriver(ServerPlayer player, Guard guard, Order order,
+                                              java.util.function.Function<Guard, Result> again) {
+        Optional<Guard> partner = Seats.pairOf(guard);
+        if (partner.isEmpty()) {
+            // Steering for a driver that cannot be found: nobody is coming back, so it drives and takes the order itself.
+            if (Seats.steersForDriver(guard)) PairOrders.promote(guard);
+            return null;
+        }
+        Result mine = check(player, guard, order);
+        if (!mine.success()) return mine;
+        Result other = check(player, partner.get(), order);
+        if (!other.success()) return other;
+        Guard driver = Seats.driverOf(guard);
+        return driver == guard ? null : again.apply(driver);
+    }
+
     private static void endFollowing(Guard guard) {
         guard.setFollowing(false);
         endPatrolling(guard);
@@ -509,11 +620,16 @@ public final class GuardOrders {
      * settlement that has no origin to go to; anything else becomes a stray that keeps its origin. No refund.
      */
     private static void clearAll(Guard guard) {
+        clearAll(guard, null);
+    }
+
+    /** {@code plan}: the answer of {@link #pairRelease} for a pair released together, null for a single guard. */
+    private static void clearAll(Guard guard, @Nullable PairRelease plan) {
         // A release never dismounts: a guard on its own horse keeps it and still wants it, so an unseat later is
         // remounted. A guard on foot stops wanting a mount (a pending remount or Mount order ends here).
         DutyState.of(guard).setMountTarget(null);
         MountLink link = Mounts.link(guard);
-        if (!Mounts.ridesOwnMount(guard)) link = link.withWants(false);
+        if (!Seats.ridesLinkedMount(guard)) link = link.withWants(false);
         guard.setData(ModAttachments.MOUNT, link.withUnseatedAt(0L));
         endFollowing(guard);
         GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
@@ -524,7 +640,9 @@ public final class GuardOrders {
         boolean memberOfOrigin = origin.isPresent() && Memberships.isMemberOf(before, origin.get().id());
         ReleaseRule.Target target = ReleaseRule.target(origin.isPresent(),
                 origin.isPresent() && origin.get().dimension().equals(guard.level().dimension()),
-                origin.isPresent() && Caps.settlementRoom(data, origin.get()), memberOfOrigin, Memberships.isMember(data, before));
+                origin.isPresent() && (plan != null ? plan == PairRelease.ORIGIN : Caps.settlementRoom(data, origin.get())), memberOfOrigin, Memberships.isMember(data, before));
+        if (plan == PairRelease.STAY) target = ReleaseRule.Target.STAY_MEMBER;
+        else if (plan == PairRelease.STRAY) target = ReleaseRule.Target.STRAY;
         Membership next = switch (target) {
             case ORIGIN -> membership.left().joined(origin.get().id(), Rosters.now(server));
             case STAY_MEMBER -> membership;

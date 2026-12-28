@@ -305,6 +305,7 @@ public final class ServerHandlers {
             case GuardAction.Mount a -> GuardOrders.mount(player, guard);
             case GuardAction.Dismount a -> GuardOrders.dismount(player, guard);
             case GuardAction.MountHorse a -> GuardOrders.mountHorse(player, guard, a.horse());
+            case GuardAction.SwapSeats a -> GuardOrders.swapSeats(player, guard);
         };
         if (result.success() && payload.action() instanceof GuardAction.Recruit) {
             send(player, true, reason("recruited", paid));
@@ -654,9 +655,10 @@ public final class ServerHandlers {
             send(player, false, reason("unknown_territory"));
             return;
         }
-        MountedDutyCheck.Result result = MountedDutyCheck.check(level, owner, zone, role, post, route, null);
+        MountedDutyCheck.Result result = MountedDutyCheck.check(level, owner, zone, role, post, route, null, io.github.linusx1402.garrison.rules.MountKind.HORSE);
         if (result.ok()) {
-            send(player, true, reason("ride_check_ok"));
+            boolean horsesOnly = io.github.linusx1402.garrison.ai.MountedDutyCheck.horsesOnly(level, owner, zone, role, post, route, result);
+            send(player, true, reason(horsesOnly ? "ride_check_horses_only" : "ride_check_ok"));
             GarrisonNetwork.send(player, new RideBlockersPayload(owner, shape, List.of()));
             return;
         }

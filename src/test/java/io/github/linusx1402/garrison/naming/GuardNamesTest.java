@@ -23,6 +23,46 @@ class GuardNamesTest {
     }
 
     @Test
+    void everyFirstNameLineIsMarkedAndNoNameCarriesTheMark() throws Exception {
+        for (NameStyle style : NameStyle.values()) {
+            String file = GuardNames.DIR + "first_names_" + style.fileSuffix() + ".txt";
+            try (var in = GuardNamesTest.class.getClassLoader().getResourceAsStream(file)) {
+                assertTrue(in != null, file);
+                for (String line : new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).split("\\R")) {
+                    line = line.strip();
+                    if (line.isEmpty() || line.startsWith("#")) continue;
+                    assertTrue(line.matches("[^|]+\\|[mfu]"), "unmarked line in " + file + ": " + line);
+                }
+            }
+            for (String n : GuardNames.firstNames(style)) assertTrue(n.indexOf('|') < 0, n);
+        }
+    }
+
+    @Test
+    void genderIsTheFirstWordAndUnknownIsNeutral() {
+        assertEquals(GuardGender.MALE, GuardNames.genderOf("Aldric"));
+        assertEquals(GuardGender.FEMALE, GuardNames.genderOf("Layla"));
+        assertEquals(GuardGender.NEUTRAL, GuardNames.genderOf("Zuri"));
+        assertEquals(GuardGender.MALE, GuardNames.genderOf("Ulf the Grim"));
+        assertEquals(GuardGender.FEMALE, GuardNames.genderOf("astrid #2"));
+        assertEquals(GuardGender.FEMALE, GuardNames.genderOf("  Astrid Crowfoot #12"));
+        assertEquals(GuardGender.NEUTRAL, GuardNames.genderOf("Sir Nobody"));
+        assertEquals(GuardGender.NEUTRAL, GuardNames.genderOf(""));
+        assertEquals(GuardGender.NEUTRAL, GuardNames.genderOf(null));
+    }
+
+    @Test
+    void everyGeneratedNameHasAGender() {
+        for (NameStyle style : NameStyle.values()) {
+            for (String n : GuardNames.firstNames(style)) {
+                assertTrue(GuardNames.genderOf(n) != null, n);
+            }
+        }
+        assertEquals(GuardGender.FEMALE, GuardNames.genderOf("Marta"));
+        assertEquals(GuardGender.FEMALE, GuardNames.genderOf("Emma"));
+    }
+
+    @Test
     void everyCombinationFitsAndIsClean() {
         int longestFirst = 0, longestEpithet = 0;
         for (String n : GuardNames.firstNames()) { clean(n); longestFirst = Math.max(longestFirst, n.length()); }

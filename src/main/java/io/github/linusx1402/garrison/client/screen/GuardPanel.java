@@ -10,6 +10,9 @@ import io.github.linusx1402.garrison.client.screen.widget.Swatch;
 import io.github.linusx1402.garrison.model.GuardKind;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.rules.CommandPolicy.Order;
+import io.github.linusx1402.garrison.naming.GuardGender;
+import io.github.linusx1402.garrison.naming.GuardNames;
+import io.github.linusx1402.garrison.naming.GuardText;
 import io.github.linusx1402.garrison.network.RosterRow;
 import io.github.linusx1402.garrison.client.orders.DisplayNames;
 import io.github.linusx1402.garrison.model.GuardNumber;
@@ -69,6 +72,8 @@ final class GuardPanel {
     private static final int HEALTH_MIN_W = 64;
 
     enum Page { MAIN, ASSIGN, RENAME, RELEASE }
+    /** What the mount card offers: Mount (saddle), Cancel mounting while an order stands (barrier), Dismount while mounted (barrier). */
+    enum MountCard { MOUNT, CANCEL, DISMOUNT }
 
     /** What survives a rebuild. Reset whenever another guard is shown. */
     static final class State {
@@ -100,17 +105,18 @@ final class GuardPanel {
             followExpected = follow(guard).unfollowOffered() ? FollowState.NONE : FollowState.FOLLOWING_YOU;
         }
 
-        /** Same idea for the Mount/Dismount swap. */
+        /** Same idea for the Mount / Cancel mounting / Dismount card. */
         GuardEntry mountFor;
-        boolean mountExpected;
+        MountCard mountExpected = MountCard.MOUNT;
 
-        boolean mounted(GuardEntry guard) {
+        MountCard mountCard(GuardEntry guard) {
             if (mountFor != null && mountFor != guard) mountFor = null;
-            return mountFor != null ? mountExpected : guard.status().mounted();
+            if (mountFor != null) return mountExpected;
+            return guard.status().mounted() ? MountCard.DISMOUNT : guard.status().mountOrdered() ? MountCard.CANCEL : MountCard.MOUNT;
         }
 
         void mountToggled(GuardEntry guard) {
-            boolean now = !mounted(guard);
+            MountCard now = mountCard(guard) == MountCard.MOUNT ? MountCard.CANCEL : MountCard.MOUNT;
             mountFor = guard;
             mountExpected = now;
         }
@@ -660,9 +666,9 @@ final class GuardPanel {
         return switch (offer.reason()) {
             case NO_REPUTATION -> Component.translatable(K + "recruit.no_reputation", offer.needed(), offer.reputation());
             case NOT_MANAGER -> Component.translatable(K + "recruit.not_manager");
-            case NO_SLOT -> Component.translatable(K + "recruit.no_slot", offer.slots());
+            case NO_SLOT -> Component.translatable(K + (offer.pair() ? "recruit.no_slot_pair" : "recruit.no_slot"), offer.slots());
             case NO_EMERALDS -> Component.translatable(K + "recruit.no_emeralds", offer.cost(), offer.emeralds());
-            default -> Component.translatable(K + "card.recruit.desc", offer.cost());
+            default -> Component.translatable(K + (offer.pair() ? "card.recruit.desc_pair" : "card.recruit.desc"), offer.cost());
         };
     }
 
@@ -711,13 +717,18 @@ final class GuardPanel {
             }));
         }
         if (Order.MOUNT.in(orders)) {
-            // One toggle like Follow: Dismount while it rides its own mount, Mount otherwise.
-            boolean dismount = state.mounted(guard);
-            cards.add(new CardSpec(new ItemStack(dismount ? Items.BARRIER : Items.SADDLE), dismount ? "dismount" : "mount", b -> {
-                act(host, guard, boardPos, dismount ? new GuardAction.Dismount() : new GuardAction.Mount());
+            // One toggle like Follow: Mount on foot, Cancel mounting while the order stands, Dismount while it rides.
+            MountCard mount = state.mountCard(guard);
+            String key = mount == MountCard.MOUNT ? "mount" : mount == MountCard.CANCEL ? "cancel_mount" : "dismount";
+            cards.add(new CardSpec(new ItemStack(mount == MountCard.MOUNT ? Items.SADDLE : Items.BARRIER), key, b -> {
+                act(host, guard, boardPos, mount == MountCard.MOUNT ? new GuardAction.Mount() : new GuardAction.Dismount());
                 state.mountToggled(guard);
                 host.rebuild();
             }));
+        }
+        if (Order.MOUNT.in(orders) && guard.status().canSwap()) {
+            // Two guards on one camel: exchange the seats without anybody getting off.
+            cards.add(new CardSpec(new ItemStack(Items.ENDER_PEARL), "swap", b -> act(host, guard, boardPos, new GuardAction.SwapSeats())));
         }
         if (Order.STAY.in(orders)) {
             cards.add(new CardSpec(new ItemStack(Items.SHIELD), "stay", b -> act(host, guard, boardPos, new GuardAction.Stay())));
@@ -742,7 +753,7 @@ final class GuardPanel {
         int hintH = simpleOnly ? host.font().split(Component.translatable(K + hintKey), w).size() * 9 + 4 : 0;
         y = cards(host, x, y, w, cards, hintH);
         // A stray only has the Recruit card: say what it is instead of the general "no orders".
-        if (orders == 0 && guard.status().kind() == GuardKind.STRAY) return Ui.text(host, x, y + 2, w, Component.translatable(K + "stray_hint"), Theme.MUTED);
+        if (orders == 0 && guard.status().kind() == GuardKind.STRAY) return Ui.text(host, x, y + 2, w, GuardText.of(K + "stray_hint", guard.name()), Theme.MUTED);
         if (orders == 0) return Ui.text(host, x, y + 2, w, Component.translatable(K + "no_orders"), Theme.MUTED);
         // An owner without the rank: assigning needs it; for a settlement guard rename and release too.
         if (simpleOnly) {
@@ -820,13 +831,13 @@ final class GuardPanel {
 
     // ---- sub-pages ------------------------------------------------------------------------------------------
 
-    private static int pageHeading(Host host, int x, int y, int w, String key) {
-        return pageHeading(host, x, y, w, key, Theme.MUTED);
+    private static int pageHeading(Host host, GuardEntry guard, int x, int y, int w, String key) {
+        return pageHeading(host, guard, x, y, w, key, Theme.MUTED);
     }
 
-    private static int pageHeading(Host host, int x, int y, int w, String key, int introColour) {
+    private static int pageHeading(Host host, GuardEntry guard, int x, int y, int w, String key, int introColour) {
         y = Ui.text(host, x, y, w, Component.translatable(K + "card." + key).withStyle(ChatFormatting.BOLD));
-        return Ui.text(host, x, y, w, Component.translatable(K + "page." + key + ".intro"), introColour);
+        return Ui.text(host, x, y, w, GuardText.of(K + "page." + key + ".intro", guard.name()), introColour);
     }
 
     /** The primary button followed by a grey Cancel that returns to the command cards. */
@@ -837,11 +848,11 @@ final class GuardPanel {
 
     private static int assign(Host host, int x, int y, int w, GuardEntry guard, List<TerritoryEntry> territories,
                               Optional<BlockPos> boardPos, State state) {
-        y = pageHeading(host, x, y, w, "assign");
+        y = pageHeading(host, guard, x, y, w, "assign");
         // A non-member has no settlement to serve yet: say how it gets one (the server refuses with not_member).
         // Nothing else on the page then: no Territory heading, no Duty row, no Apply.
         if (guard.status().kind() == GuardKind.PERSONAL) {
-            y = Ui.text(host, x, y + 2, w, Component.translatable(K + "assign_move_in_first"), Theme.MUTED);
+            y = Ui.text(host, x, y + 2, w, GuardText.of(K + "assign_move_in_first", guard.name()), Theme.MUTED);
             return Ui.buttons(host, x, y, w, List.of(new Ui.Btn(Component.translatable(K + "back"), b -> go(host, state, Page.MAIN))
                     .variant(SpriteButton.Variant.GREY)));
         }
@@ -997,7 +1008,7 @@ final class GuardPanel {
     }
 
     private static int rename(Host host, int x, int y, int w, GuardEntry guard, Optional<BlockPos> boardPos, State state) {
-        y = pageHeading(host, x, y, w, "rename") + 2;
+        y = pageHeading(host, guard, x, y, w, "rename") + 2;
         FocusEditBox box = new FocusEditBox(host.font(), x, y, w, Ui.BUTTON_H, Component.translatable(K + "name_field"));
         box.setMaxLength(Limits.NAME_LENGTH);
         box.setHint(Component.translatable(K + "name_hint"));
@@ -1012,8 +1023,13 @@ final class GuardPanel {
     }
 
     private static int release(Host host, int x, int y, int w, GuardEntry guard, Optional<BlockPos> boardPos, State state) {
-        y = pageHeading(host, x, y, w, "release", Theme.TEXT);
-        y = Ui.text(host, x, y + 2, w, Component.translatable(K + "release_warning"), Theme.NEGATIVE);
+        y = pageHeading(host, guard, x, y, w, "release", Theme.TEXT);
+        boolean pair = guard.status().partnerName().isPresent();
+        if (pair) {
+            y = Ui.text(host, x, y + 2, w, Component.translatable(K + "release_pair", label(guard.name(), guard.status().assignment().number()),
+                    label(guard.status().partnerName().get(), 0)), Theme.TEXT);
+        }
+        y = Ui.text(host, x, y + 2, w, GuardText.of(K + "release_warning", pair ? GuardGender.NEUTRAL : GuardNames.genderOf(guard.name())), Theme.NEGATIVE);
         // Release and Cancel stay pinned below the scrolling text, so a short panel never hides them.
         host.footer(fy -> withCancel(host, x, fy + 2, w, state, new Ui.Btn(Component.translatable(K + "release_confirm"), b -> {
             state.page = Page.MAIN;

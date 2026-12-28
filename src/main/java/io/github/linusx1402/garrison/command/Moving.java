@@ -1,6 +1,7 @@
 package io.github.linusx1402.garrison.command;
 
 import io.github.linusx1402.garrison.ai.DutyState;
+import io.github.linusx1402.garrison.ai.Seats;
 import io.github.linusx1402.garrison.ai.GuardDuties;
 import io.github.linusx1402.garrison.ai.Rosters;
 import io.github.linusx1402.garrison.data.GarrisonData;
@@ -60,12 +61,15 @@ public final class Moving {
         if (kind == GuardKind.PERSONAL) {
             int members = Caps.members(data, settlement);
             int cap = SettlementCaps.capFor(settlement);
+            // A pair moves together, so the card counts a place for the other rider too.
+            if (Seats.pairOf(guard).isPresent()) members++;
             return new MoveOffer(MoveRules.Kind.IN, MoveRules.moveIn(Authority.mayUseGuardSlots(viewer, settlement.id()),
                     near(data, viewer, guard, level, board), members, cap), members, cap);
         }
         if (kind == GuardKind.SETTLEMENT_OWNED && Memberships.isMemberOf(duty, settlement.id())) {
             int personal = Caps.personal(data, viewer.getUUID());
             int cap = SettlementCaps.personalCap();
+            personal += extraSlots(guard, duty);
             return new MoveOffer(MoveRules.Kind.OUT, MoveRules.moveOut(personal, cap), personal, cap);
         }
         return MoveOffer.NONE;
@@ -83,7 +87,7 @@ public final class Moving {
                 || !Authority.mayTakeOut(viewer, guard)) {
             return MoveOffer.NONE;
         }
-        int personal = Caps.personal(data, duty.owner().orElseThrow());
+        int personal = Caps.personal(data, duty.owner().orElseThrow()) + extraSlots(guard, duty);
         int cap = SettlementCaps.personalCap();
         return new MoveOffer(MoveRules.Kind.OUT, MoveRules.moveOut(personal, cap), personal, cap);
     }
@@ -94,12 +98,26 @@ public final class Moving {
      * member adoption then sends it HOME to the settlement's centre. A refusal changes nothing.
      */
     public static GuardOrders.Result moveIn(ServerPlayer player, Guard guard, ServerLevel level, BlockPos board, Settlement settlement) {
+        Optional<Guard> partner = Seats.pairOf(guard);
+        if (partner.isEmpty()) return moveIn(player, guard, level, board, settlement, 0, true);
+        // Two guards on one mount move together: both are checked completely (with a place for the other), then both move.
+        GuardOrders.Result mine = moveIn(player, guard, level, board, settlement, 1, false);
+        if (!mine.success()) return mine;
+        GuardOrders.Result other = moveIn(player, partner.get(), level, board, settlement, 1, false);
+        if (!other.success()) return other;
+        moveIn(player, guard, level, board, settlement, 0, true);
+        return moveIn(player, partner.get(), level, board, settlement, 0, true);
+    }
+
+    /** {@code extra}: places the other rider of a pair needs as well; {@code apply} false only checks. */
+    private static GuardOrders.Result moveIn(ServerPlayer player, Guard guard, ServerLevel level, BlockPos board,
+                                             Settlement settlement, int extra, boolean apply) {
         if (!GuardOrders.loaded(guard) || guard.level() != level) return GuardOrders.Result.refuse("unavailable");
         GarrisonData data = GarrisonData.get(level.getServer());
         GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
         if (Authority.kindOf(data, before) != GuardKind.PERSONAL) return GuardOrders.Result.refuse("move_not_personal");
         if (!ownedBy(before, player)) return GuardOrders.Result.refuse("move_not_owner");
-        int members = Caps.members(data, settlement);
+        int members = Caps.members(data, settlement) + extra;
         int cap = SettlementCaps.capFor(settlement);
         switch (MoveRules.moveIn(Authority.mayUseGuardSlots(player, settlement.id()), near(data, player, guard, level, board), members, cap)) {
             case NOT_MANAGER -> {
@@ -109,10 +127,11 @@ public final class Moving {
                 return GuardOrders.Result.refuse("move_too_far");
             }
             case FULL -> {
-                return GuardOrders.Result.refuse("move_full", data.name(settlement.id()), members, cap);
+                return GuardOrders.Result.refuse(extra > 0 ? "move_full_pair" : "move_full", data.name(settlement.id()), members - extra, cap);
             }
             default -> {}
         }
+        if (!apply) return GuardOrders.Result.OK;
         guard.setFollowing(false);
         guard.setPatrolling(false);
         DutyState.of(guard).orderGiven();
@@ -129,6 +148,25 @@ public final class Moving {
      * of its own player, never of the clicker. A refusal changes nothing.
      */
     public static GuardOrders.Result moveOut(ServerPlayer player, Guard guard, ServerLevel level, Settlement settlement) {
+        Optional<Guard> partner = Seats.pairOf(guard);
+        if (partner.isEmpty()) return moveOut(player, guard, level, settlement, 0, true);
+        // Each guard goes back to its own player: only a pair of one player needs two of his slots.
+        int extra = extraSlots(guard, guard.getData(ModAttachments.GUARD_DUTY));
+        GuardOrders.Result mine = moveOut(player, guard, level, settlement, extra, false);
+        if (!mine.success()) return mine;
+        GuardOrders.Result other = moveOut(player, partner.get(), level, settlement, extra, false);
+        if (!other.success()) return other;
+        moveOut(player, guard, level, settlement, 0, true);
+        return moveOut(player, partner.get(), level, settlement, 0, true);
+    }
+
+    /** Slots the guard's own player needs for the other rider of a pair: 1 if that one is his too, else 0. */
+    private static int extraSlots(Guard guard, GuardDuty duty) {
+        return Seats.pairOf(guard).filter(other -> other.getData(ModAttachments.GUARD_DUTY).owner().equals(duty.owner())).isPresent() ? 1 : 0;
+    }
+
+    private static GuardOrders.Result moveOut(ServerPlayer player, Guard guard, ServerLevel level, Settlement settlement,
+                                              int extra, boolean apply) {
         if (!GuardOrders.loaded(guard) || guard.level() != level) return GuardOrders.Result.refuse("unavailable");
         GarrisonData data = GarrisonData.get(level.getServer());
         GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
@@ -139,7 +177,10 @@ public final class Moving {
         java.util.UUID guardOwner = before.owner().orElseThrow();
         int personal = Caps.personal(data, guardOwner);
         int cap = SettlementCaps.personalCap();
-        if (MoveRules.moveOut(personal, cap) != MoveRules.Reason.OK) return GuardOrders.Result.refuse("move_slot", personal, cap);
+        if (MoveRules.moveOut(personal + extra, cap) != MoveRules.Reason.OK) {
+            return GuardOrders.Result.refuse(extra > 0 ? "move_slot_pair" : "move_slot", personal, cap);
+        }
+        if (!apply) return GuardOrders.Result.OK;
         guard.setFollowing(false);
         guard.setPatrolling(false);
         DutyState.of(guard).orderGiven();

@@ -23,7 +23,7 @@ public final class Rosters {
                 duty.membership().settlement(), duty.role(), duty.territoryId(),
                 GlobalPos.of(guard.level().dimension(), guard.blockPosition()), now, duty.membership().memberSince(),
                 DutyState.of(guard).isStuck(), guard.isFollowing(), duty.membership().origin(), duty.postId(), duty.routeId(),
-                duty.home(), Mounts.ridesOwnMount(guard));
+                duty.home(), Seats.ridesLinkedMount(guard));
     }
 
     /** Overworld game time, the clock of every roster entry. */
@@ -46,7 +46,7 @@ public final class Rosters {
         } else {
             data.putRoster(entryOf(guard, now(level.getServer())));
         }
-        DutyState.of(guard).rosterWritten(guard.getData(ModAttachments.GUARD_DUTY), Mounts.ridesOwnMount(guard));
+        DutyState.of(guard).rosterWritten(guard.getData(ModAttachments.GUARD_DUTY), Seats.ridesLinkedMount(guard));
     }
 
     /** True when the guard is loaded in any level of the server. Never loads a chunk. */

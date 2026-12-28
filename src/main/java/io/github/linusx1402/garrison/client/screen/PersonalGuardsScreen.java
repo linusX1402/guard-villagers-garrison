@@ -17,6 +17,7 @@ import io.github.linusx1402.garrison.network.TerritoryStatus;
 import net.minecraft.core.BlockPos;
 import io.github.linusx1402.garrison.client.screen.widget.SpriteButton;
 import io.github.linusx1402.garrison.model.GuardKind;
+import io.github.linusx1402.garrison.naming.GuardText;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.model.Post;
@@ -613,10 +614,19 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
                 new Ui.Btn(Component.translatable(G + "cancel"), b -> back()).variant(SpriteButton.Variant.GREY)));
     }
 
-    /** "Dismiss <name> to stray? It leaves your service." with Yes and No; nothing is sent before Yes. */
+    /**
+     * "Dismiss Ulf? He will no longer serve you." with Yes and No; nothing is sent before Yes. A guard on a camel with a
+     * partner names both, as the server releases both; if the partner may not be dismissed the server refuses, so only Back is offered.
+     */
     private int dismiss(int x, int y, int w, PersonalRow sel) {
         Component who = displayName(sel);
-        y = Ui.text(this, x, y, w, Component.translatable(K + "dismiss_confirm", who), Theme.NEGATIVE, 3);
+        if (sel.partner().isPresent() && !sel.partnerMayFull()) {
+            y = Ui.text(this, x, y, w, Component.translatable(K + "dismiss_pair_refused", who, partnerName(sel)), Theme.NEGATIVE, 3);
+            return Ui.buttons(this, x, y, w, List.of(new Ui.Btn(Component.translatable(G + "cancel"), b -> back()).variant(SpriteButton.Variant.GREY)));
+        }
+        Component text = sel.partner().isPresent() ? Component.translatable(K + "dismiss_pair_confirm", who, partnerName(sel))
+                : GuardText.of(K + "dismiss_confirm", who.getString(), who);
+        y = Ui.text(this, x, y, w, text, Theme.NEGATIVE, 3);
         return Ui.buttons(this, x, y, w, List.of(
                 new Ui.Btn(Component.translatable(K + "yes"), b -> {
                     page = Page.MAIN;
@@ -625,6 +635,13 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
                     rebuildFromTop();
                 }).variant(SpriteButton.Variant.RED),
                 new Ui.Btn(Component.translatable(K + "no"), b -> back()).variant(SpriteButton.Variant.GREY)));
+    }
+
+    /** The name of the camel partner of {@code r}: from its own row when listed (with its number), else the name that came along. */
+    private Component partnerName(PersonalRow r) {
+        PersonalRow other = rowOf(r.partner().orElse(null));
+        if (other != null) return displayName(other);
+        return Component.literal(GuardPanel.label(r.partnerName(), 0));
     }
 
     /** Which camp spot: the camp area, or one of the posts (names are cut, the tooltip has them whole). */
@@ -680,8 +697,21 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     private int multiControls(int x, int y, int w) {
         List<PersonalRow> rows = selectedRows();
         if (page == Page.MULTI_DISMISS) {
-            y = Ui.text(this, x, y, w, Component.translatable(K + "multi_dismiss_confirm",
-                    rows.stream().filter(r -> r.kind() == GuardKind.PERSONAL && r.loaded() && r.mayFull()).count()), Theme.NEGATIVE, 3);
+            // The server dismisses a guard together with its camel partner, and refuses both if the partner may not be dismissed.
+            List<PersonalRow> going = rows.stream().filter(r -> r.kind() == GuardKind.PERSONAL && r.loaded() && r.mayFull()
+                    && (r.partner().isEmpty() || r.partnerMayFull())).toList();
+            java.util.Set<UUID> goingIds = new java.util.HashSet<>();
+            for (PersonalRow r : going) goingIds.add(r.guard());
+            List<PersonalRow> withPartner = new ArrayList<>();
+            for (PersonalRow r : going) if (r.partner().isPresent() && goingIds.add(r.partner().get())) withPartner.add(r);
+            y = Ui.text(this, x, y, w, Component.translatable(K + "multi_dismiss_confirm", goingIds.size()), Theme.NEGATIVE, 3);
+            if (withPartner.size() > 2) {
+                y = Ui.text(this, x, y, w, Component.translatable(K + "multi_dismiss_partners", withPartner.size()), Theme.NEGATIVE, 2);
+            } else {
+                for (PersonalRow r : withPartner) {
+                    y = Ui.text(this, x, y, w, Component.translatable(K + "multi_dismiss_partner", partnerName(r), displayName(r)), Theme.NEGATIVE, 2);
+                }
+            }
             return Ui.buttons(this, x, y, w, List.of(
                     new Ui.Btn(Component.translatable(K + "yes"), b -> {
                         page = Page.MAIN;

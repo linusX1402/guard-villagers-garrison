@@ -23,6 +23,8 @@ import tallestegg.guardvillagers.common.entities.Guard;
 public final class GuardNaming {
     /** Vanilla entity tag (saved with the entity) marking a guard that a garrison building spawned. */
     public static final String BUILDING_TAG = "guardvillagersgarrison.building_guard";
+    /** Set on the two foot guards of a garrison stable ({@code stableGuardMounted} off); the replenisher neither counts nor replaces them. */
+    public static final String STABLE_TAG = "guardvillagersgarrison.stable_guard";
     public static final int NAME_DELAY_TICKS = 40;
 
     private GuardNaming() {}

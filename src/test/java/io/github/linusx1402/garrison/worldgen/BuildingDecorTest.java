@@ -18,14 +18,14 @@ class BuildingDecorTest {
     private static final String MOD = "guardvillagersgarrison";
 
     @Test
-    void onlyTheSixteenBuildingsMatch() {
-        // the buildings that exist: three per style, and the stable in plains only
-        List<String> buildings = new ArrayList<>(List.of("plains/stable"));
+    void onlyTheSeventeenBuildingsMatch() {
+        // the buildings that exist: three per style, and the stables of plains and desert
+        List<String> buildings = new ArrayList<>(List.of("plains/stable", "desert/stable"));
         for (String style : List.of("plains", "desert", "savanna", "taiga", "snowy"))
             for (String type : List.of("barracks", "guard_tower", "armoury")) buildings.add(style + "/" + type);
-        assertEquals(16, buildings.size());
+        assertEquals(17, buildings.size());
         assertTrue(buildings.contains("plains/stable"));
-        assertFalse(buildings.contains("desert/stable"));
+        assertTrue(buildings.contains("desert/stable"));
         for (String building : buildings) {
             String[] parts = building.split("/");
             assertEquals(Optional.of(new BuildingDecor.Building(parts[0], parts[1])), BuildingDecor.building(MOD, MOD, "village/" + building));

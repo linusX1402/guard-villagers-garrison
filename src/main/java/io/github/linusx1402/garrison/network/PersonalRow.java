@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.network;
 import io.github.linusx1402.garrison.model.GuardKind;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.netty.buffer.ByteBuf;
+import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.UUIDUtil;
@@ -27,11 +28,24 @@ import net.minecraft.network.codec.StreamCodec;
  * @param mayMoveOut      a settlement guard that can be moved out now (loaded, a free personal slot)
  * @param assignment      its post, route, fixed number and home, also for unloaded guards
  * @param mounted         it rides its own mount (loaded), or did when last seen (unloaded)
+ * @param partner         the other guard on its camel, when a release of this guard releases that one too; empty for a single guard,
+ *                        a camel with a player in front, and unloaded rows (an unloaded guard is never released as a pair)
+ * @param partnerName     the partner's custom name (empty for the default name), only set with a partner
+ * @param partnerMayFull  the viewer may dismiss the partner too; if not, the server refuses to dismiss this guard
  */
 public record PersonalRow(UUID guard, int entityId, String name, GuardKind kind, GuardRole role, String place, GlobalPos lastPos,
                           boolean loaded, int distance, boolean stuck, FollowState follow, boolean savedFollowing,
                           boolean maySimple, boolean mayFull, String settlementName, boolean mayMoveOut, GuardAssignment assignment,
-                          boolean mounted) {
+                          boolean mounted, Optional<UUID> partner, String partnerName, boolean partnerMayFull) {
+    /** No partner (old callers and tests). */
+    public PersonalRow(UUID guard, int entityId, String name, GuardKind kind, GuardRole role, String place, GlobalPos lastPos,
+                       boolean loaded, int distance, boolean stuck, FollowState follow, boolean savedFollowing,
+                       boolean maySimple, boolean mayFull, String settlementName, boolean mayMoveOut, GuardAssignment assignment,
+                       boolean mounted) {
+        this(guard, entityId, name, kind, role, place, lastPos, loaded, distance, stuck, follow, savedFollowing, maySimple, mayFull,
+                settlementName, mayMoveOut, assignment, mounted, Optional.empty(), "", false);
+    }
+
     /** Not mounted (old callers and tests). */
     public PersonalRow(UUID guard, int entityId, String name, GuardKind kind, GuardRole role, String place, GlobalPos lastPos,
                        boolean loaded, int distance, boolean stuck, FollowState follow, boolean savedFollowing,
@@ -52,6 +66,8 @@ public record PersonalRow(UUID guard, int entityId, String name, GuardKind kind,
         name = cut(name);
         place = cut(place);
         settlementName = cut(settlementName);
+        partnerName = cut(partnerName);
+        if (partner == null) partner = Optional.empty();
         if (follow == null) follow = FollowState.NONE;
         if (!loaded) entityId = -1;
     }
@@ -79,6 +95,9 @@ public record PersonalRow(UUID guard, int entityId, String name, GuardKind kind,
         buf.writeBoolean(r.mayMoveOut);
         GuardAssignment.STREAM_CODEC.encode(buf, r.assignment);
         buf.writeBoolean(r.mounted);
+        ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC).encode(buf, r.partner);
+        TEXT.encode(buf, r.partnerName);
+        buf.writeBoolean(r.partnerMayFull);
     }
 
     private static PersonalRow read(ByteBuf buf) {
@@ -99,7 +118,8 @@ public record PersonalRow(UUID guard, int entityId, String name, GuardKind kind,
         String settlement = TEXT.decode(buf);
         boolean mayMoveOut = buf.readBoolean();
         return new PersonalRow(guard, entityId, name, kind, role, place, pos, loaded, distance, stuck, follow, savedFollowing,
-                maySimple, mayFull, settlement, mayMoveOut, GuardAssignment.STREAM_CODEC.decode(buf), buf.readBoolean());
+                maySimple, mayFull, settlement, mayMoveOut, GuardAssignment.STREAM_CODEC.decode(buf), buf.readBoolean(),
+                ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC).decode(buf), TEXT.decode(buf), buf.readBoolean());
     }
 
     private static String cut(String text) {

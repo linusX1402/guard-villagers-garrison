@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.worldgen;
 
 import com.mojang.logging.LogUtils;
 import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.rules.MountKind;
 import io.github.linusx1402.garrison.rules.MountedSpawnSpot;
 import io.github.linusx1402.garrison.rules.Rideable;
 import io.github.linusx1402.garrison.worldgen.HorsePens.PieceRef;
@@ -22,7 +23,8 @@ import org.slf4j.Logger;
  * <p>It runs after all pieces of a chunk are placed, so no later piece can bury the guard. It runs once per chunk of the
  * village: {@link MountedSpawnSpot#ownerChunk} names, from the boxes of the village's open ground
  * ({@link HorsePens#openGround}) alone, the one chunk that searches for a pen's spot, so a pen gets one guard at most. A
- * village without such a piece gets no guard. Runs on worldgen threads: no saved data, no blocks outside the chunk box.
+ * village without such a piece gets no guard. A desert village also gets a camel pair (driver and gunner) at the vanilla
+ * camel piece, after the horse pens and within the same count; the pair of a desert garrison stable counts as one of them. Runs on worldgen threads: no saved data, no blocks outside the chunk box.
  */
 public final class VillageMountedGuards {
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -36,18 +38,22 @@ public final class VillageMountedGuards {
             int radius = GarrisonConfig.MOUNTED_SPAWN_SEARCH_RADIUS.get();
             ChunkPos chunk = new ChunkPos(chunkBB.minX() >> 4, chunkBB.minZ() >> 4);
             List<BoundingBox> ground = HorsePens.openGround(pieces);
-            List<BoundingBox> pens = HorsePens.pens(pieces, GarrisonConfig.MOUNTED_GUARDS_PER_VILLAGE.get());
+            List<HorsePens.MountedPen> pens = HorsePens.mountedPens(pieces, GarrisonConfig.MOUNTED_GUARDS_PER_VILLAGE.get(),
+                    GarrisonConfig.STABLE_GUARD_MOUNTED.get());
             List<BoundingBox> taken = new ArrayList<>();
-            for (BoundingBox pen : pens) {
+            for (HorsePens.MountedPen mountedPen : pens) {
+                BoundingBox pen = mountedPen.box();
+                int headroom = mountedPen.kind().headroom();
                 if (!MountedSpawnSpot.ownerChunk(pen, ground, radius).map(chunk::equals).orElse(false)) continue;
-                var spot = MountedSpawnSpot.find(pen, ground, radius, chunkBB, without(new WorldGenGrid(level, chunkBB), taken));
+                var spot = MountedSpawnSpot.find(pen, ground, radius, chunkBB, without(new WorldGenGrid(level, chunkBB), taken),
+                        headroom);
                 if (spot.isEmpty()) {
-                    LOGGER.debug("No spot for a mounted guard next to the horse pen {}", pen);
+                    LOGGER.debug("No spot for a {} next to the pen {}", mountedPen.kind(), pen);
                     continue;
                 }
-                spawnAt(level, spot.get());
+                spawnAt(level, spot.get(), mountedPen.kind());
                 BlockPos s = spot.get();
-                taken.add(new BoundingBox(s.getX(), s.getY(), s.getZ(), s.getX() + 1, s.getY() + MountedSpawnSpot.MOUNTED_HEADROOM - 1,
+                taken.add(new BoundingBox(s.getX(), s.getY(), s.getZ(), s.getX() + 1, s.getY() + headroom - 1,
                         s.getZ() + 1));
             }
         } catch (RuntimeException e) {
@@ -56,11 +62,13 @@ public final class VillageMountedGuards {
         }
     }
 
-    private static void spawnAt(WorldGenLevel level, BlockPos spot) {
+    private static void spawnAt(WorldGenLevel level, BlockPos spot, MountKind kind) {
         RandomSource random = RandomSource.create(spot.asLong() ^ level.getSeed());
         // the spot is the lowest corner of a 2 x 2 footprint, the horse stands in its middle
         Vec3 pos = new Vec3(spot.getX() + 1, spot.getY(), spot.getZ() + 1);
-        GuardSpawns.spawnMountedGuard(level, pos, random.nextFloat() * 360f, GuardSpawns.MountType.HORSE, random);
+        float yaw = random.nextFloat() * 360f;
+        if (kind == MountKind.CAMEL) GuardSpawns.spawnCamelPair(level, pos, yaw, random);
+        else GuardSpawns.spawnMountedGuard(level, pos, yaw, MountKind.HORSE, random);
     }
 
     /** {@code grid} with the footprints of guards spawned in this call blocked, so two near pens do not share a spot. */

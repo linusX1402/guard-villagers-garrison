@@ -8,7 +8,7 @@ import java.util.Optional;
  * synthetic grids in unit tests; {@link LevelRideGrid} adapts a real level. Common code: no client classes.
  */
 public final class Rideable {
-    /** Free blocks above the feet level a ridden horse needs (rider included). */
+    /** Free blocks above the feet level a ridden horse needs (rider included); other mounts: {@link MountKind#headroom}. */
     public static final int HEADROOM = 3;
     /** A horse cannot jump higher than this many blocks. */
     public static final int MAX_CLIMB = 1;
@@ -62,7 +62,12 @@ public final class Rideable {
 
     /** Whether a horse can stand with a footprint around the node (feet level {@code y}); empty means yes. */
     public static Optional<Reason> check(Grid g, int x, int y, int z) {
-        return checkDetailed(g, x, y, z).map(Failure::reason);
+        return check(g, x, y, z, HEADROOM);
+    }
+
+    /** {@link #check(Grid, int, int, int)} for a mount that needs {@code headroom} free blocks. */
+    public static Optional<Reason> check(Grid g, int x, int y, int z, int headroom) {
+        return checkDetailed(g, x, y, z, headroom).map(Failure::reason);
     }
 
     /**
@@ -71,10 +76,15 @@ public final class Rideable {
      * door, deep water, low ceiling, narrow is reported: the closest the node came to passing.
      */
     public static Optional<Failure> checkDetailed(Grid g, int x, int y, int z) {
+        return checkDetailed(g, x, y, z, HEADROOM);
+    }
+
+    /** {@link #checkDetailed(Grid, int, int, int)} for a mount that needs {@code headroom} free blocks. */
+    public static Optional<Failure> checkDetailed(Grid g, int x, int y, int z, int headroom) {
         Failure best = null;
         for (int cx = x - 1; cx <= x; cx++) {
             for (int cz = z - 1; cz <= z; cz++) {
-                Failure f = footprint(g, cx, y, cz);
+                Failure f = footprint(g, cx, y, cz, headroom);
                 if (f == null) return Optional.empty();
                 if (best == null || rank(f.reason()) > rank(best.reason())) best = f;
             }
@@ -84,7 +94,11 @@ public final class Rideable {
 
     /** Whether the footprint with corner cx, cz (covering cx..cx+1, cz..cz+1) passes for a horse with feet level y. */
     public static boolean footprintPasses(Grid g, int cx, int y, int cz) {
-        return footprint(g, cx, y, cz) == null;
+        return footprintPasses(g, cx, y, cz, HEADROOM);
+    }
+
+    public static boolean footprintPasses(Grid g, int cx, int y, int cz, int headroom) {
+        return footprint(g, cx, y, cz, headroom) == null;
     }
 
     private static final int NO_FLOOR = Integer.MIN_VALUE;
@@ -116,7 +130,7 @@ public final class Rideable {
      * its floor one block higher or lower than the node, but the columns of a footprint differ by at most one block; the
      * headroom is counted from the highest floor.
      */
-    private static Failure footprint(Grid g, int cx, int y, int cz) {
+    private static Failure footprint(Grid g, int cx, int y, int cz, int headroom) {
         Failure worst = null;
         int[] floors = new int[4];
         int max = NO_FLOOR;
@@ -142,17 +156,17 @@ public final class Rideable {
         if (max != NO_FLOOR && max - min > 1 && worst == null) worst = new Failure(Reason.NARROW, maxX, max, maxZ);
         int base = max == NO_FLOOR ? y : max + 1;
         for (int i = 0; i < 4; i++) {
-            Failure f = headroom(g, cx + (i & 1), base, cz + (i >> 1));
+            Failure f = column(g, cx + (i & 1), base, cz + (i >> 1), headroom);
             if (f != null && (worst == null || rank(f.reason()) < rank(worst.reason()))) worst = f;
         }
         return worst;
     }
 
-    /** The most important failure in the HEADROOM cells from the feet level {@code y} up in one column. */
-    private static Failure headroom(Grid g, int x, int y, int z) {
+    /** The most important failure in the {@code headroom} cells from the feet level {@code y} up in one column. */
+    private static Failure column(Grid g, int x, int y, int z, int headroom) {
         Failure worst = null;
         Failure lowerBlock = null;
-        for (int layer = 0; layer < HEADROOM; layer++) {
+        for (int layer = 0; layer < headroom; layer++) {
             Reason r = switch (g.kind(x, y + layer, z)) {
                 case AIR -> null;
                 case UNLOADED -> Reason.UNLOADED;
@@ -160,7 +174,8 @@ public final class Rideable {
                 case DOOR -> Reason.DOOR;
                 // One block of water at the feet is wadeable; deeper makes the horse swim and throw its rider.
                 case WATER -> layer == 0 ? null : Reason.DEEP_WATER;
-                default -> layer == HEADROOM - 1 ? Reason.LOW_CEILING : Reason.NARROW;
+                // From the third cell up it is the rider that does not fit.
+                default -> layer >= HEADROOM - 1 ? Reason.LOW_CEILING : Reason.NARROW;
             };
             if (r == Reason.NARROW && lowerBlock == null) lowerBlock = new Failure(r, x, y + layer, z);
             if (r != null && (worst == null || rank(r) < rank(worst.reason()))) worst = new Failure(r, x, y + layer, z);

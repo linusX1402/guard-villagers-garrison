@@ -1,6 +1,7 @@
 package io.github.linusx1402.garrison.ai;
 
 import io.github.linusx1402.garrison.rules.LevelRideGrid;
+import io.github.linusx1402.garrison.rules.MountKind;
 import io.github.linusx1402.garrison.rules.RideCheck;
 import io.github.linusx1402.garrison.rules.Rideable;
 import java.util.ArrayList;
@@ -31,16 +32,21 @@ public final class RideLegCheck {
     /** @param blockers empty when rideable; at least one entry otherwise (UNLOADED / UNREACHABLE when no cell is to blame) */
     public record LegResult(boolean rideable, List<RideCheck.Blocker> blockers) {}
 
+    /** For a horse. */
     public static LegResult check(ServerLevel level, BlockPos from, BlockPos to, double factor, double slack) {
+        return check(level, from, to, factor, slack, MountKind.HORSE);
+    }
+
+    public static LegResult check(ServerLevel level, BlockPos from, BlockPos to, double factor, double slack, MountKind kind) {
         if (!LevelRideGrid.isReady(level, from) || !LevelRideGrid.isReady(level, to)) {
             return new LegResult(false, List.of(new RideCheck.Blocker(LevelRideGrid.isReady(level, from) ? to : from, Rideable.Reason.UNLOADED)));
         }
-        if (RideProbe.fitsOneSearch(from, to)) return checkOne(level, from, to, factor, slack);
-        return checkLong(level, from, to, factor, slack);
+        if (RideProbe.fitsOneSearch(from, to)) return checkOne(level, from, to, factor, slack, kind);
+        return checkLong(level, from, to, factor, slack, kind);
     }
 
     /** A leg longer than one search: judged piece by piece, refused only on a named blocking cell. */
-    private static LegResult checkLong(ServerLevel level, BlockPos from, BlockPos to, double factor, double slack) {
+    private static LegResult checkLong(ServerLevel level, BlockPos from, BlockPos to, double factor, double slack, MountKind kind) {
         int pieces = (int) Math.ceil(Math.sqrt(from.distSqr(to)) / SPLIT_SPACING);
         List<BlockPos> points = new ArrayList<>();
         points.add(from);
@@ -53,14 +59,14 @@ public final class RideLegCheck {
             if (!LevelRideGrid.isReady(level, line)) {
                 return new LegResult(false, List.of(new RideCheck.Blocker(line, Rideable.Reason.UNLOADED)));
             }
-            points.add(findSpot(level, line)); // null: no spot, the neighbouring sub-legs are not judged
+            points.add(findSpot(level, line, kind.headroom())); // null: no spot, the neighbouring sub-legs are not judged
         }
         points.add(to);
         for (int i = 0; i + 1 < points.size(); i++) {
             BlockPos a = points.get(i);
             BlockPos b = points.get(i + 1);
             if (a == null || b == null || !RideProbe.fitsOneSearch(a, b)) continue;
-            LegResult r = checkOne(level, a, b, factor, slack);
+            LegResult r = checkOne(level, a, b, factor, slack, kind);
             if (r.rideable()) continue;
             boolean named = r.blockers().stream().anyMatch(bl -> bl.reason() != Rideable.Reason.UNREACHABLE);
             if (named) return r;
@@ -69,7 +75,7 @@ public final class RideLegCheck {
     }
 
     /** A rideable spot near {@code line}: within {@link #SPOT_RADIUS} horizontally and {@link #SPOT_HEIGHT} vertically, open sky first. */
-    private static BlockPos findSpot(ServerLevel level, BlockPos line) {
+    private static BlockPos findSpot(ServerLevel level, BlockPos line, int headroom) {
         var grid = new LevelRideGrid(level);
         BlockPos any = null;
         for (int r = 0; r <= SPOT_RADIUS; r++) {
@@ -83,9 +89,9 @@ public final class RideLegCheck {
                         int y = line.getY() + ((k & 1) == 0 ? k / 2 : -(k + 1) / 2);
                         // A real standing spot: the slope tolerance alone would also accept a node inside the ground.
                         if (grid.kind(x, y, z) != Rideable.Kind.AIR || grid.kind(x, y - 1, z) != Rideable.Kind.FLOOR) continue;
-                        if (Rideable.check(grid, x, y, z).isPresent()) continue;
+                        if (Rideable.check(grid, x, y, z, headroom).isPresent()) continue;
                         BlockPos spot = new BlockPos(x, y, z);
-                        if (level.canSeeSky(spot.above(Rideable.HEADROOM))) return spot;
+                        if (level.canSeeSky(spot.above(headroom))) return spot;
                         if (any == null) any = spot;
                     }
                 }
@@ -96,16 +102,16 @@ public final class RideLegCheck {
         return any;
     }
 
-    private static LegResult checkOne(ServerLevel level, BlockPos from, BlockPos to, double factor, double slack) {
+    private static LegResult checkOne(ServerLevel level, BlockPos from, BlockPos to, double factor, double slack, MountKind kind) {
         Optional<RideProbe.Measured> foot = RideProbe.footPath(level, from, to);
         if (foot.isEmpty()) {
             // Not even a guard can walk it, or a chunk in between is not ready.
             return new LegResult(false, List.of(missingChunk(level, from, to).orElseGet(() -> RideCheck.unreachable(from))));
         }
-        OptionalDouble horse = RideProbe.horsePathLength(level, from, to);
+        OptionalDouble horse = RideProbe.mountPathLength(level, from, to, kind);
         if (RideCheck.legRideable(horse, foot.get().length(), factor, slack)) return new LegResult(true, List.of());
         List<RideCheck.Blocker> blockers =
-                RideCheck.findBlockers(new LevelRideGrid(level), foot.get().nodes(), RideCheck.MAX_BLOCKERS);
+                RideCheck.findBlockers(new LevelRideGrid(level), foot.get().nodes(), RideCheck.MAX_BLOCKERS, kind.headroom());
         // No cell to blame: a chunk that is not ready near the leg is the likelier cause than the terrain.
         if (blockers.isEmpty()) blockers = List.of(missingChunk(level, from, to).orElseGet(() -> RideCheck.unreachable(from)));
         return new LegResult(false, blockers);

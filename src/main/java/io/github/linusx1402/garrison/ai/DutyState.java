@@ -88,8 +88,21 @@ public final class DutyState {
     private @Nullable GuardDuty rosterDuty;
     /** Whether the last written roster entry says the guard rides its own mount. */
     private boolean rosterMounted;
+    /** The mount order / mounted flags last pushed to open guard screens; transient. */
+    private boolean shownOrdered, shownMounted;
     /** The horse a Mount order sent the guard to; transient, never saved. Set by the order, cleared by {@link MountGoal}. */
     private MountGoal.@Nullable Target mountTarget;
+    /** The player in front of this guard's seat the last time PlayerRiderEvents looked (transient). */
+    private @Nullable UUID frontPlayer;
+
+    public @Nullable UUID frontPlayer() {
+        return frontPlayer;
+    }
+
+    public void setFrontPlayer(@Nullable UUID player) {
+        this.frontPlayer = player;
+    }
+
 
     /** The retreat of a badly hurt guard; transient, never saved. */
     private final RetreatState retreat = new RetreatState();
@@ -241,7 +254,13 @@ public final class DutyState {
         if (retreat.cornersMe(target)) return true;
         HelpCall call = help(guard);
         if (call != null && target.getUUID().equals(call.threat())) return true;
-        return LeashMath.mayTarget(zone.distance(target.blockPosition()), zone.chaseLimit(), weaponReach(guard), guard.distanceTo(target));
+        double toZone = zone.distance(target.blockPosition());
+        if (LeashMath.mayTarget(toZone, zone.chaseLimit(), weaponReach(guard), guard.distanceTo(target))) return true;
+        // A mounted guard rides away between charges: that is part of the attack, not leaving the post.
+        // Whoever attacks it at close range is fought wherever that is: it must not stand there and take the hits.
+        if (!guard.isPassenger()) return false;
+        return MountTargets.attackedBy(guard, target) || target == guard.getTarget()
+                && LeashMath.mayKeepFighting(toZone, zone.chaseLimit(), weaponReach(guard), GarrisonConfig.MOUNTED_FIGHT_ROOM.get());
     }
 
     static boolean holdsRanged(Guard guard) {
@@ -301,7 +320,7 @@ public final class DutyState {
         // A dropped lead or a dismount (boat, minecart, any vehicle) may have left the guard far away: check the away rule.
         boolean leashed = guard.isLeashed();
         // Riding its own horse is not "passenger": being unseated must not trigger the away check. A boat or cart still does.
-        boolean ownMount = Mounts.ridesOwnMount(guard);
+        boolean ownMount = Mounts.ridesOwnMount(guard) || Seats.isGunner(guard);
         if (ownMount && guard.getVehicle() != null) ownMountVehicleId = guard.getVehicle().getId();
         boolean onFormerMount = guard.getVehicle() != null && guard.getVehicle().getId() == ownMountVehicleId;
         if (!guard.isPassenger()) ownMountVehicleId = -1;
@@ -350,8 +369,22 @@ public final class DutyState {
         underway = follow == Follow.NONE && awaySpot == null && !checkDistance && walksToZone(duty);
         updateReturning(guard);
         GuardDuty current = guard.getData(ModAttachments.GUARD_DUTY);
-        if (!current.equals(rosterDuty) || Mounts.ridesOwnMount(guard) != rosterMounted
+        pushMountChange(guard, level);
+        if (!current.equals(rosterDuty) || Seats.ridesLinkedMount(guard) != rosterMounted
                 || due(guard, GarrisonConfig.ROSTER_UPDATE_TICKS.get())) Rosters.update(guard);
+    }
+
+    /** An open guard or board screen shows "ordered to mount" and "mounted": push a fresh view when either changed. */
+    private void pushMountChange(Guard guard, ServerLevel level) {
+        boolean ordered = Seats.mountOrdered(guard);
+        boolean mounted = Seats.ridesLinkedMount(guard);
+        if (ordered == shownOrdered && mounted == shownMounted) return;
+        shownOrdered = ordered;
+        shownMounted = mounted;
+        var server = level.getServer();
+        io.github.linusx1402.garrison.network.OrdersSync.pushViews(server,
+                io.github.linusx1402.garrison.settlement.Memberships.actingSettlement(GarrisonData.get(server), guard)
+                        .map(io.github.linusx1402.garrison.model.Settlement::id).orElse(null), guard.getId(), null);
     }
 
     /**

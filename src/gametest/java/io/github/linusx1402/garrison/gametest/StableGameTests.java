@@ -80,7 +80,7 @@ import org.slf4j.Logger;
 import tallestegg.guardvillagers.common.entities.Guard;
 
 /**
- * The plains stable as a whole: assembled by jigsaw placement (so its own jigsaws expand), its processors, its loot, the
+ * The plains stable as a whole (and what differs in the desert one): assembled by jigsaw placement (so its own jigsaws expand), its processors, its loot, the
  * way out for the mounted guard, the config weight and the two garrison streets.
  */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
@@ -91,6 +91,9 @@ public final class StableGameTests {
     private static final Block LIME_WOOL = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("lime_wool"));
     private static final String STABLE = GarrisonMod.MOD_ID + ":village/plains/stable";
     private static final String VILLAGERS = "minecraft:village/plains/villagers/";
+    private static final String DESERT_STABLE = GarrisonMod.MOD_ID + ":village/desert/stable";
+    private static final String DESERT_VILLAGERS = "minecraft:village/desert/villagers/";
+    private static final String SPAWN = GarrisonMod.MOD_ID + ":village/common/spawn/";
     private static final String CATS = "minecraft:village/common/animals/cat_";
     /** Jigsaw seeds tried before a wanted outcome (rotation, a cat, a stable on the lot) counts as impossible. */
     private static final int SEEDS = 4000;
@@ -109,8 +112,17 @@ public final class StableGameTests {
         GameTestArena.register(event, "stable_share", 200, StableGameTests::share);
         GameTestArena.register(event, "stable_config_weight", 200, StableGameTests::configWeight);
         for (String street : VillagePieces.STREETS) {
-            GameTestArena.register(event, "stable_on_" + street, 200, a -> onStreet(a, street));
+            GameTestArena.register(event, "stable_on_" + street, 200, a -> {
+                onStreet(a, "plains", street);
+                a.succeed();
+            });
         }
+        GameTestArena.register(event, "desert_stable_places_on_both_streets", 200, a -> {
+            VillagePieces.STREETS.forEach(street -> onStreet(a, "desert", street));
+            a.succeed();
+        });
+        GameTestArena.register(event, "desert_stable_at_max_depth_fills_pools", 200, StableGameTests::desertMaxDepth);
+        GameTestArena.register(event, "desert_stable_chest_tables_by_position", 200, StableGameTests::desertChests);
     }
 
     // ------------------------------------------------------------------ 1: the whole stable, one rotation
@@ -190,7 +202,7 @@ public final class StableGameTests {
             for (PoolElementStructurePiece stable : pieces.stream().filter(p -> STABLE.equals(id(p))).toList()) {
                 BoundingBox box = stable.getBoundingBox();
                 // only a stable on a child street is at the maximum depth
-                if (holdingStreet(pieces, box).isEmpty()) continue;
+                if (holdingStreet(pieces, "plains", box).isEmpty()) continue;
                 List<PoolElementStructurePiece> own = pieces.stream()
                         .filter(p -> p == stable || box.isInside(p.getBoundingBox().getCenter()) && isStableChild(id(p))).toList();
                 LOGGER.info("Stable at max depth with seed {}: {}", seed, ids(own));
@@ -207,9 +219,61 @@ public final class StableGameTests {
         return id.startsWith(GarrisonMod.MOD_ID + ":village/common/spawn/") || id.startsWith(VILLAGERS) || id.startsWith(CATS);
     }
 
+    /** The desert stable at depth 2 of 2: the fallbacks of the camel pools still give it its spawn pieces. */
+    private static void desertMaxDepth(GameTestArena a) {
+        StructurePoolElement start = streetElement(a, "desert", VillagePieces.STREETS.getFirst());
+        for (int seed = 0; seed < SEEDS; seed++) {
+            List<PoolElementStructurePiece> pieces = assemble(a, start, "street", 2, a.at(seed % 20, seed / 20 % 20), seed);
+            for (PoolElementStructurePiece stable : pieces.stream().filter(p -> DESERT_STABLE.equals(id(p))).toList()) {
+                BoundingBox box = stable.getBoundingBox();
+                if (holdingStreet(pieces, "desert", box).isEmpty()) continue;
+                List<PoolElementStructurePiece> own = pieces.stream()
+                        .filter(p -> box.isInside(p.getBoundingBox().getCenter())).toList();
+                LOGGER.info("Desert stable at max depth with seed {}: {}", seed, ids(own));
+                for (String spawn : List.of("camel", "mounted_camel_guard")) {
+                    a.check(count(own, (SPAWN + spawn)::equals) == 1, "one " + spawn + " piece: " + ids(own));
+                }
+                // the vanilla villager pool falls back to nothing here: a stable at the last depth has no villagers (accepted)
+                a.check(count(own, id -> id.startsWith(DESERT_VILLAGERS)) == 0, "villager pieces: " + ids(own));
+                a.succeed();
+                return;
+            }
+        }
+        a.check(false, "no desert stable on a child street in " + SEEDS + " seeds");
+    }
+
+    /** The fletcher room's chest and the grindstone room's chest keep their own table in every rotation. */
+    private static void desertChests(GameTestArena a) {
+        StructurePoolElement element = stableElement(a, "desert");
+        StructureTemplate template = a.level.getStructureTemplateManager().getOrEmpty(Identifier.parse(DESERT_STABLE));
+        Map<BlockPos, String> chests = Map.of(new BlockPos(11, 1, 7), "chests/village/desert/stable_fletcher",
+                new BlockPos(11, 1, 9), "chests/village/desert/stable");
+        for (int n = 0; n < ROTATIONS.size(); n++) {
+            Rotation rotation = ROTATIONS.get(n);
+            BlockPos pos = a.at(n * 2, 0);
+            BoundingBox box = element.getBoundingBox(a.level.getStructureTemplateManager(), pos, rotation);
+            placeElement(a, element, pos, rotation);
+            var settings = new StructurePlaceSettings().setRotation(rotation);
+            a.check(template.filterBlocks(pos, settings, Blocks.CHEST).size() == chests.size(), "chests in the template");
+            chests.forEach((cell, expected) -> {
+                BlockPos at = StructureTemplate.calculateRelativePosition(settings, cell).offset(pos);
+                a.check(a.level.getBlockEntity(at) instanceof RandomizableContainer c && c.getLootTable() != null,
+                        rotation + ": no loot chest at " + cell);
+                var key = ((RandomizableContainer) a.level.getBlockEntity(at)).getLootTable();
+                a.check(key.identifier().toString().equals(GarrisonMod.MOD_ID + ":" + expected),
+                        rotation + ": " + cell + " has " + key.identifier() + ", needs " + expected);
+                a.check(a.level.getServer().reloadableRegistries().getLootTable(key) != LootTable.EMPTY,
+                        expected + " does not resolve");
+            });
+            discard(a, box);
+        }
+        a.succeed();
+    }
+
     /** The garrison street attached to the start piece (not the start itself) whose lot holds {@code box}. */
-    private static Optional<PoolElementStructurePiece> holdingStreet(List<PoolElementStructurePiece> pieces, BoundingBox box) {
-        return pieces.stream().skip(1).filter(p -> id(p).startsWith(GarrisonMod.MOD_ID + ":village/plains/streets/"))
+    private static Optional<PoolElementStructurePiece> holdingStreet(List<PoolElementStructurePiece> pieces, String style,
+            BoundingBox box) {
+        return pieces.stream().skip(1).filter(p -> id(p).startsWith(GarrisonMod.MOD_ID + ":village/" + style + "/streets/"))
                 .filter(p -> {
                     BoundingBox outer = p.getBoundingBox();
                     return box.minX() >= outer.minX() && box.maxX() <= outer.maxX() && box.minZ() >= outer.minZ() && box.maxZ() <= outer.maxZ();
@@ -391,6 +455,8 @@ public final class StableGameTests {
             configure(a, states);
             List<String> plains = garrisonIds(pools, "plains");
             a.check(plains.size() == 3 && !plains.contains(STABLE), "stable weight 0: plains garrison pool is " + plains);
+            List<String> desert = garrisonIds(pools, "desert");
+            a.check(desert.size() == 3 && !desert.contains(DESERT_STABLE), "stable weight 0: desert garrison pool is " + desert);
 
             values.get(0).set(0);
             values.get(1).set(0);
@@ -402,11 +468,15 @@ public final class StableGameTests {
             configure(a, null);
             plains = garrisonIds(pools, "plains");
             a.check(plains.equals(List.of(STABLE)), "only the stable: plains garrison pool is " + plains);
+            desert = garrisonIds(pools, "desert");
+            a.check(desert.equals(List.of(DESERT_STABLE)), "only the stable: desert garrison pool is " + desert);
             for (String style : List.of("plains", "desert", "savanna", "taiga", "snowy")) {
                 List<String> streets = pools.getValue(Identifier.withDefaultNamespace("village/" + style + "/streets")).getTemplates()
                         .stream().map(p -> VillagePieces.templateId(p.getFirst()))
                         .filter(id -> id != null && id.startsWith(GarrisonMod.MOD_ID + ":")).toList();
-                if (style.equals("plains")) a.check(streets.size() == VillagePieces.STREETS.size(), "plains streets are " + streets);
+                if (style.equals("plains") || style.equals("desert")) {
+                    a.check(streets.size() == VillagePieces.STREETS.size(), style + " streets are " + streets);
+                }
                 else a.check(garrisonIds(pools, style).isEmpty() && streets.isEmpty(), style + " got garrison streets " + streets);
             }
         } finally {
@@ -467,17 +537,18 @@ public final class StableGameTests {
      * A jigsaw run that attaches the street to another street, so it gets its lot as in a village. Every stable on it has
      * its entrance on the street.
      */
-    private static void onStreet(GameTestArena a, String street) {
-        String wanted = GarrisonMod.MOD_ID + ":village/plains/streets/" + street;
-        StructurePoolElement start = streetElement(a, VillagePieces.STREETS.getFirst());
+    private static void onStreet(GameTestArena a, String style, String street) {
+        String wanted = GarrisonMod.MOD_ID + ":village/" + style + "/streets/" + street;
+        String stableId = GarrisonMod.MOD_ID + ":village/" + style + "/stable";
+        StructurePoolElement start = streetElement(a, style, VillagePieces.STREETS.getFirst());
         var templates = a.level.getStructureTemplateManager();
         int stables = 0;
         int seed = 0;
         for (; seed < SEEDS && stables < 6; seed++) {
             // the village quota is drawn from the start position, so it moves with the seed
             List<PoolElementStructurePiece> pieces = assemble(a, start, "street", 2, a.at(seed % 20, seed / 20 % 20), seed);
-            for (PoolElementStructurePiece stable : pieces.stream().filter(p -> STABLE.equals(id(p))).toList()) {
-                Optional<PoolElementStructurePiece> holding = holdingStreet(pieces, stable.getBoundingBox())
+            for (PoolElementStructurePiece stable : pieces.stream().filter(p -> stableId.equals(id(p))).toList()) {
+                Optional<PoolElementStructurePiece> holding = holdingStreet(pieces, style, stable.getBoundingBox())
                         .filter(p -> wanted.equals(id(p)));
                 if (holding.isEmpty()) continue;
                 stables++;
@@ -491,9 +562,8 @@ public final class StableGameTests {
                 a.check(onStreet, "seed " + seed + ": the entrance at " + entrance.pos().toShortString() + " is not on the street");
             }
         }
-        LOGGER.info("Stable on {}: {} placements in {} seeds", street, stables, seed);
-        a.check(stables >= 2, "the stable was placed only " + stables + " times on " + street);
-        a.succeed();
+        LOGGER.info("Stable on {} {}: {} placements in {} seeds", style, street, stables, seed);
+        a.check(stables >= 2, "the " + style + " stable was placed only " + stables + " times on " + street);
     }
 
     // ------------------------------------------------------------------ jigsaw placement
@@ -555,12 +625,21 @@ public final class StableGameTests {
 
     /** The stable's element from the plains garrison pool, with its real processors. */
     private static StructurePoolElement stableElement(GameTestArena a) {
-        return element(a, Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "village/plains/garrison"), STABLE);
+        return stableElement(a, "plains");
+    }
+
+    private static StructurePoolElement stableElement(GameTestArena a, String style) {
+        return element(a, Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "village/" + style + "/garrison"),
+                GarrisonMod.MOD_ID + ":village/" + style + "/stable");
     }
 
     private static StructurePoolElement streetElement(GameTestArena a, String street) {
-        return element(a, Identifier.withDefaultNamespace("village/plains/streets"),
-                GarrisonMod.MOD_ID + ":village/plains/streets/" + street);
+        return streetElement(a, "plains", street);
+    }
+
+    private static StructurePoolElement streetElement(GameTestArena a, String style, String street) {
+        return element(a, Identifier.withDefaultNamespace("village/" + style + "/streets"),
+                GarrisonMod.MOD_ID + ":village/" + style + "/streets/" + street);
     }
 
     private static StructurePoolElement element(GameTestArena a, Identifier pool, String templateId) {

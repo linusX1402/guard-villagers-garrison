@@ -44,7 +44,8 @@ public final class StructureShotDriver {
 
     private static final List<Piece> PIECES = List.of(
             new Piece("barracks", 10, 9, 13, BIOMES), new Piece("guard_tower", 9, 19, 9, BIOMES),
-            new Piece("armoury", 11, 10, 10, BIOMES), new Piece("stable", 14, 13, 13, List.of("plains")));
+            new Piece("armoury", 11, 10, 10, BIOMES), new Piece("stable", 14, 13, 13, List.of("plains")),
+            new Piece("stable", 16, 13, 14, List.of("desert")));
     private static final List<String> GROUND = List.of("grass_block", "sandstone", "grass_block", "podzol", "snow_block");
 
     private static final Deque<Step> steps = new ArrayDeque<>();

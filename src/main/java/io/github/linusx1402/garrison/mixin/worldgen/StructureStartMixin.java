@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.Mixin;
  * Why: a mounted guard needs the whole piece list of a village (to choose a horse pen) and all pieces of the chunk in
  * place (so that none buries it). Pieces are placed one by one without seeing each other, so this runs after them.
  *
- * <p>Cheap for every other structure: the list is only converted if it holds a vanilla horse piece.
+ * <p>Cheap for every other structure: the list is only converted if it holds a vanilla horse or camel piece.
  */
 @Mixin(StructureStart.class)
 public abstract class StructureStartMixin {
@@ -28,6 +28,6 @@ public abstract class StructureStartMixin {
             RandomSource random, BoundingBox chunkBB, ChunkPos chunkPos, Operation<Void> original) {
         original.call(level, structureManager, generator, random, chunkBB, chunkPos);
         List<StructurePiece> pieces = ((StructureStart) (Object) this).getPieces();
-        if (HorsePens.hasHorsePiece(pieces)) VillageMountedGuards.afterStructure(() -> HorsePens.refs(pieces), level, chunkBB);
+        if (HorsePens.hasMountPiece(pieces)) VillageMountedGuards.afterStructure(() -> HorsePens.refs(pieces), level, chunkBB);
     }
 }

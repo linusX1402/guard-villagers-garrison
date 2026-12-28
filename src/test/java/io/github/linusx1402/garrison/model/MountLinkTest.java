@@ -54,6 +54,23 @@ class MountLinkTest {
     }
 
     @Test
+    void old_save_without_gunner_loads_false() {
+        CompoundTag tag = new CompoundTag();
+        tag.putBoolean("wants_mount", true);
+        tag.putLong("unseated_at", 3L);
+        assertFalse(MountLink.CODEC.parse(NbtOps.INSTANCE, tag).getOrThrow().gunner());
+    }
+
+    @Test
+    void gunner_round_trips() {
+        MountLink link = new MountLink(Optional.of(HORSE), true, 5L).withGunner(true);
+        assertTrue(link.gunner());
+        roundTrip(MountLink.CODEC, link);
+        assertTrue(link.withHorse(Optional.empty()).withWants(false).withUnseatedAt(1L).gunner(), "withers keep the seat");
+        assertFalse(link.withGunner(false).gunner());
+    }
+
+    @Test
     void withersChangeOneField() {
         MountLink base = new MountLink(Optional.of(HORSE), true, 5L);
         assertEquals(new MountLink(Optional.empty(), true, 5L), base.withHorse(Optional.empty()));

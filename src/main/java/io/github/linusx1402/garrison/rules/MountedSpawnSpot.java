@@ -38,13 +38,19 @@ public final class MountedSpawnSpot {
      */
     public static Optional<BlockPos> find(BoundingBox penBox, Collection<BoundingBox> villageBoxes, int radius,
             BoundingBox chunkBox, Rideable.Grid grid) {
+        return find(penBox, villageBoxes, radius, chunkBox, grid, MOUNTED_HEADROOM);
+    }
+
+    /** The same search for a mount that needs {@code headroom} free blocks above the floor. */
+    public static Optional<BlockPos> find(BoundingBox penBox, Collection<BoundingBox> villageBoxes, int radius,
+            BoundingBox chunkBox, Rideable.Grid grid, int headroom) {
         int baseY = penBox.minY() + 1;
         for (BlockPos corner : footprints(penBox, villageBoxes, radius)) {
             int x = corner.getX();
             int z = corner.getZ();
             if (!inColumn(chunkBox, x, z) || !inColumn(chunkBox, x + 1, z + 1)) continue;
             for (int offset : Y_OFFSETS) {
-                if (fits(grid, x, baseY + offset, z)) return Optional.of(new BlockPos(x, baseY + offset, z));
+                if (fits(grid, x, baseY + offset, z, headroom)) return Optional.of(new BlockPos(x, baseY + offset, z));
             }
         }
         return Optional.empty();
@@ -106,12 +112,12 @@ public final class MountedSpawnSpot {
         return x >= box.minX() && x <= box.maxX() && z >= box.minZ() && z <= box.maxZ();
     }
 
-    private static boolean fits(Rideable.Grid grid, int x, int y, int z) {
+    private static boolean fits(Rideable.Grid grid, int x, int y, int z, int headroom) {
         for (int i = 0; i < 4; i++) {
             int cx = x + (i & 1);
             int cz = z + (i >> 1);
             if (grid.kind(cx, y - 1, cz) != Rideable.Kind.FLOOR) return false;
-            for (int layer = 0; layer < MOUNTED_HEADROOM; layer++) {
+            for (int layer = 0; layer < headroom; layer++) {
                 if (grid.kind(cx, y + layer, cz) != Rideable.Kind.AIR) return false;
             }
         }
