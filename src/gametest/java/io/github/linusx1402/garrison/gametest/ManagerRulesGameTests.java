@@ -13,6 +13,7 @@ import io.github.linusx1402.garrison.model.RosterEntry;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.SettlementKind;
 import io.github.linusx1402.garrison.model.Territory;
+import io.github.linusx1402.garrison.network.GarrisonNetwork;
 import io.github.linusx1402.garrison.network.GuardScreens;
 import io.github.linusx1402.garrison.network.OrdersTerritoryPayload;
 import io.github.linusx1402.garrison.network.ServerHandlers;
@@ -168,6 +169,8 @@ public final class ManagerRulesGameTests {
 
         for (int round = 0; round < 2; round++) {
             ServerPlayer viewer = round == 0 ? manager : other;
+            // Without a listener a mock player never gets the menu (GuardScreens.open).
+            GarrisonNetwork.intercept(viewer.getUUID(), payload -> {});
             GuardScreens.open(viewer, guard);
             a.check(viewer.containerMenu instanceof GuardMenu, "the gear menu opens for the whitelisted player (round " + round + ")");
             if (!(viewer.containerMenu instanceof GuardMenu menu)) break;
