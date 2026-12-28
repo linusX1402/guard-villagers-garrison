@@ -130,7 +130,8 @@ public final class CasterFocusGameTests {
         a.later(50, () -> {
             Guard focuser = g1.getTarget() == witch ? g1 : g2;
             a.check(focuser.getTarget() == witch, "one guard focuses before the hit");
-            Mob hitter = mob(a, EntityTypes.PILLAGER, (int) (focuser.getX() - a.corner.getX()), 2);
+            Mob hitter = mob(a, EntityTypes.PILLAGER, 0, 2);
+            hitter.setPos(focuser.getX(), focuser.getY(), focuser.getZ() + 1.5); // bow guards move about: next to where it is now
             focuser.setLastHurtByMob(hitter);
             focuser.setTarget(hitter);
             a.later(10, () -> {
