@@ -28,4 +28,12 @@ class MoveRulesTest {
         assertEquals(MoveRules.Convert.NO_REPUTATION, MoveRules.convert(10, 200, 8, 8), "reputation is checked first");
         assertEquals(MoveRules.Convert.NO_SLOT, MoveRules.convert(500, 200, 8, 8));
     }
+
+    @Test void ownedSettlementTakesGuardsFromManagersOnly() {
+        assertEquals(MoveRules.Reason.NOT_MANAGER, MoveRules.moveIn(false, true, 0, 8), "checked before nearness and room");
+        assertEquals(MoveRules.Reason.NOT_MANAGER, MoveRules.moveIn(false, false, 8, 8));
+        assertEquals(MoveRules.Reason.OK, MoveRules.moveIn(true, true, 0, 8));
+        assertEquals(MoveRules.Reason.TOO_FAR, MoveRules.moveIn(true, false, 0, 8));
+        assertEquals(MoveRules.Reason.FULL, MoveRules.moveIn(true, true, 8, 8));
+    }
 }

@@ -83,7 +83,6 @@ class CampTest {
         Camp camp = sample();
         Territory view = camp.view(OWNER);
         assertEquals(camp.id(), view.id());
-        assertEquals(OWNER, view.ownerId());
         // Territory gives unnamed areas a default name; only the id and the shape matter here.
         assertEquals(List.of(camp.areaId()), view.areas().stream().map(AreaEntry::id).toList());
         assertEquals(List.of(camp.area()), view.areas().stream().map(AreaEntry::area).toList());

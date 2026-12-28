@@ -44,7 +44,7 @@ public final class RosterPruneGameTests {
         a.onRelease(() -> a.data().removeSettlement(s.id()));
         UUID owner = UUID.randomUUID();
         Post post = new Post(UUID.randomUUID(), a.ground(2, 2));
-        Territory territory = Territory.create(UUID.randomUUID(), "T", s.id(), owner).withPosts(List.of(post));
+        Territory territory = Territory.create(UUID.randomUUID(), "T", s.id()).withPosts(List.of(post));
         a.data().putTerritory(territory);
         a.onRelease(() -> a.data().removeTerritory(territory.id()));
 

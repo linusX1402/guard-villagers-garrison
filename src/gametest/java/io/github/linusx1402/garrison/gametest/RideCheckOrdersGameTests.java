@@ -137,7 +137,7 @@ public final class RideCheckOrdersGameTests {
 
     private static Territory territory(GameTestHelper helper, Settlement s, ServerPlayer owner, List<AreaEntry> areas,
                                        List<Post> posts, List<PatrolRoute> routes) {
-        Territory t = new Territory(UUID.randomUUID(), "T", s.id(), owner.getUUID(), areas, posts, routes);
+        Territory t = new Territory(UUID.randomUUID(), "T", s.id(), areas, posts, routes);
         data(helper).putTerritory(t);
         return t;
     }

@@ -51,7 +51,10 @@ public final class TerritoryService {
     public record Created(GuardOrders.Result result, @Nullable UUID id) {}
 
     public static Created create(ServerPlayer player, Settlement settlement, String rawName) {
-        if (!Authority.mayCreateTerritory(player)) return new Created(refuse("no_rank"), null);
+        if (!Authority.manages(player, settlement.id())) {
+            boolean owned = GarrisonData.get(player.level().getServer()).access(settlement.id()).owner().isPresent();
+            return new Created(refuse(owned ? "denied" : "no_rank"), null);
+        }
         if (!sameDimension(player, settlement)) return new Created(refuse("wrong_dimension"), null);
         String name = cleanName(rawName);
         if (name == null) return new Created(refuse("bad_name"), null);
@@ -59,7 +62,7 @@ public final class TerritoryService {
         if (data.territoriesOf(settlement.id()).size() >= Limits.TERRITORIES_PER_SETTLEMENT) {
             return new Created(refuse("limit_territories"), null);
         }
-        Territory territory = Territory.create(UUID.randomUUID(), name, settlement.id(), player.getUUID());
+        Territory territory = Territory.create(UUID.randomUUID(), name, settlement.id());
         data.putTerritory(territory);
         return new Created(GuardOrders.Result.OK, territory.id());
     }

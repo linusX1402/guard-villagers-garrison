@@ -89,7 +89,8 @@ public final class Recruiting {
         double needed = target == RecruitRules.Target.STRAY ? 0 : GarrisonConfig.RECRUIT_MIN_REPUTATION.get();
         int personal = Caps.personal(data, player.getUUID());
         int cap = SettlementCaps.personalCap();
-        Reason reason = RecruitRules.check(target, reputation, needed, personal, cap, emeralds, cost, creative);
+        boolean mayHere = from.isEmpty() || Authority.mayUseGuardSlots(player, from.get().id());
+        Reason reason = RecruitRules.check(target, mayHere, reputation, needed, personal, cap, emeralds, cost, creative);
         return new Check(reason, target, cost, emeralds, reputation, needed, personal, cap, from);
     }
 
@@ -119,6 +120,7 @@ public final class Recruiting {
             case OK -> null;
             case NONE, NOT_RECRUITABLE -> GuardOrders.Result.refuse("recruit_not_recruitable");
             case NO_REPUTATION -> GuardOrders.Result.refuse("recruit_reputation", (int) Math.ceil(c.needed()));
+            case NOT_MANAGER -> GuardOrders.Result.refuse("recruit_not_manager", c.from().map(s -> GarrisonData.get(player.level().getServer()).name(s.id())).orElse(""));
             case NO_SLOT -> GuardOrders.Result.refuse("recruit_slot", c.personal(), c.cap());
             case NO_EMERALDS -> GuardOrders.Result.refuse("recruit_emeralds", c.cost(), c.emeralds());
         };

@@ -133,7 +133,7 @@ public final class ScrollOrdersGameTests {
     /** A territory with an area, two posts and one route near the centre. */
     private static Territory territory(M3aArena a, Settlement s, ServerPlayer owner) {
         BlockPos c = s.center();
-        Territory t = new Territory(UUID.randomUUID(), "Gate", s.id(), owner.getUUID(),
+        Territory t = new Territory(UUID.randomUUID(), "Gate", s.id(),
                 List.of(new AreaEntry(UUID.randomUUID(), RectArea.of(c.getX() - 4, c.getY() - 3, c.getZ() - 4, c.getX() + 4, c.getY() + 5, c.getZ() + 4))),
                 List.of(new Post(UUID.randomUUID(), a.ground(3, 0), "East"), new Post(UUID.randomUUID(), a.ground(-3, 0), "West")),
                 List.of(new PatrolRoute(UUID.randomUUID(), "Walk", List.of(a.ground(2, 2), a.ground(-2, 2)))));

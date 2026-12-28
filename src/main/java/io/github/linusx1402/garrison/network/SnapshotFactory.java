@@ -1,7 +1,12 @@
 package io.github.linusx1402.garrison.network;
 
 import io.github.linusx1402.garrison.ai.DutyState;
+import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.command.Authority;
+import io.github.linusx1402.garrison.command.OwnershipService;
+import io.github.linusx1402.garrison.command.SettlementService;
+import io.github.linusx1402.garrison.model.SettlementAccess;
+import io.github.linusx1402.garrison.rules.SettlementRule;
 import io.github.linusx1402.garrison.command.Moving;
 import io.github.linusx1402.garrison.command.PostHolders;
 import net.minecraft.core.BlockPos;
@@ -69,7 +74,7 @@ public final class SnapshotFactory {
                 territories(player, data, settlement, stuckMarks(listed)), !orders.isEmpty(), active,
                 guards, trusted(server, data, player.getUUID()),
                 data.recentActivity(player.getUUID(), settlement.id()), new SettlementInfo(ShapeReach.of(settlement),
-                data.name(settlement.id()), data.names(settlement.id()).source()), members);
+                data.name(settlement.id()), data.names(settlement.id()).source()), members, access(player, server, data, settlement.id()));
     }
 
     /**
@@ -93,7 +98,9 @@ public final class SnapshotFactory {
 
     public static GuardOrdersSnapshot orders(ServerPlayer player, Guard guard) {
         GarrisonData data = GarrisonData.get(guard.level().getServer());
+        boolean mayAssign = CommandPolicy.Order.ASSIGN.in(Authority.allowed(player, guard));
         List<TerritoryEntry> territories = Memberships.actingSettlement(data, guard)
+                .filter(s -> mayAssign)
                 .map(s -> territories(player, data, s, stuckMarks(settlementGuards(guard.level().getServer(), data, s))))
                 .orElse(List.of());
         return new GuardOrdersSnapshot(entry(player, guard, data), territories);
@@ -113,7 +120,7 @@ public final class SnapshotFactory {
         List<Assigned> assigned = new ArrayList<>(camp.camp().map(c -> assigned(level.getServer(), data.ownedGuards(player.getUUID()),
                 List.of(c.view(player.getUUID())), c.id())).orElse(List.of()));
         OrdersTerritoryPayload campOnly = camp.camp().isEmpty() ? OrdersTerritoryPayload.EMPTY : OrdersTerritoryPayload.campOnly(camp, assigned);
-        if (camp.drawsCamp() || !data.standing(player.getUUID()).commander()) return campOnly;
+        if (camp.drawsCamp()) return campOnly;
 
         UUID activeId = stack.get(ModDataComponents.ACTIVE_TERRITORY.get());
         Optional<Settlement> settlement;
@@ -124,7 +131,7 @@ public final class SnapshotFactory {
                     .filter(s -> s.dimension().equals(level.dimension()));
             if (settlement.isEmpty()) return campOnly;
         }
-        if (settlement.isEmpty()) return campOnly;
+        if (settlement.isEmpty() || !Authority.manages(player, settlement.get().id())) return campOnly;
         List<Territory> territories = List.copyOf(data.territoriesOf(settlement.get().id()));
         assigned.addAll(assigned(level.getServer(), data.members(settlement.get().id()), territories, null));
         return new OrdersTerritoryPayload(Optional.ofNullable(activeId), territories,
@@ -204,7 +211,7 @@ public final class SnapshotFactory {
                     io.github.linusx1402.garrison.model.Coverage.missing(t),
                     data.settlement(t.settlementId()).map(s -> ShapeReach.beyond(t, s.center(), ShapeReach.of(s))).orElse(List.of()),
                     assigned.stream().filter(a -> shapes.contains(a.shape())).toList());
-            out.add(new TerritoryEntry(t, nameOf(player.level().getServer(), data, t.ownerId()), Authority.mayEditTerritory(player, t), status));
+            out.add(new TerritoryEntry(t, ownerNameOf(player.level().getServer(), data, t.settlementId()), Authority.mayEditTerritory(player, t), status));
         }
         return out;
     }
@@ -283,6 +290,8 @@ public final class SnapshotFactory {
                 : owner.get().equals(player.getUUID()) ? GuardEntry.Relation.OWN : GuardEntry.Relation.OTHER;
         String name = guard.hasCustomName() ? cut(guard.getCustomName().getString()) : "";
         int orders = Authority.allowed(player, guard);
+        // Away from the desk the guard screen still offers Take out, to whoever the server rule allows.
+        if (!move.shown()) move = Moving.takeOutOffer(player, guard, data);
         return new GuardEntry(guard.getId(), name, duty.role(), duty.territoryId(),
                 owner.map(c -> nameOf(player.level().getServer(), data, c)).orElse(""),
                 guard.getHealth(), guard.getMaxHealth(), relation,
@@ -307,11 +316,52 @@ public final class SnapshotFactory {
                 Memberships.settlementOf(data, duty).map(s -> s.id()));
     }
 
+    /**
+     * Owner, lists and what {@code viewer} may do about them. The lists go only to the owner and whitelisted players (other
+     * players' names stay private); the addable and transfer lists only to the owner.
+     */
+    static AccessView access(ServerPlayer viewer, MinecraftServer server, GarrisonData data, UUID settlementId) {
+        SettlementAccess access = data.access(settlementId);
+        UUID id = viewer.getUUID();
+        boolean owner = SettlementRule.ownerOnly(access, id);
+        boolean manages = Authority.manages(viewer, settlementId);
+        boolean operator = SettlementService.isOperator(viewer);
+        List<TrustEntry> white = List.of();
+        List<TrustEntry> black = List.of();
+        List<String> addable = List.of();
+        List<TrustEntry> targets = List.of();
+        if (manages && access.owner().isPresent()) {
+            white = entries(server, data, access.whitelist());
+            black = entries(server, data, access.blacklist());
+        }
+        if (owner) {
+            addable = server.getPlayerList().getPlayers().stream()
+                    .filter(p -> !p.getUUID().equals(id) && !access.whitelist().contains(p.getUUID()) && !access.blacklist().contains(p.getUUID()))
+                    .map(p -> cut(p.getGameProfile().name())).sorted(String.CASE_INSENSITIVE_ORDER).limit(NetLimits.TRUSTED_PLAYERS).toList();
+            int limit = GarrisonConfig.OWNED_SETTLEMENT_LIMIT.get();
+            targets = white.stream().filter(e -> data.standing(e.player()).commander() && data.ownedCount(e.player()) < limit).toList();
+        }
+        return new AccessView(ownerNameOf(server, data, settlementId), owner, manages,
+                SettlementRule.mayRenameOrDissolve(access, id, operator), OwnershipService.claimState(viewer, settlementId),
+                OwnershipService.price(viewer), white, black, addable, targets);
+    }
+
+    private static List<TrustEntry> entries(MinecraftServer server, GarrisonData data, java.util.Collection<UUID> players) {
+        return players.stream().map(p -> new TrustEntry(p, nameOf(server, data, p)))
+                .sorted(Comparator.comparing(TrustEntry::name, String.CASE_INSENSITIVE_ORDER).thenComparing(TrustEntry::player))
+                .limit(NetLimits.TRUSTED_PLAYERS).toList();
+    }
+
     private static List<TrustEntry> trusted(MinecraftServer server, GarrisonData data, UUID owner) {
         PlayerStanding standing = data.standing(owner);
         return standing.trusted().stream().map(id -> new TrustEntry(id, nameOf(server, data, id)))
                 .sorted(Comparator.comparing(TrustEntry::name, String.CASE_INSENSITIVE_ORDER).thenComparing(TrustEntry::player))
                 .limit(NetLimits.TRUSTED_PLAYERS).toList();
+    }
+
+    /** The settlement owner's name, or empty when the settlement has no owner. */
+    public static String ownerNameOf(MinecraftServer server, GarrisonData data, UUID settlementId) {
+        return data.access(settlementId).owner().map(o -> nameOf(server, data, o)).orElse("");
     }
 
     /** Online name, else the last name the mod saw, else empty. Never asks for a profile. */

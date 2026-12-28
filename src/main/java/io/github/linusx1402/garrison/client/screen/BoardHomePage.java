@@ -36,7 +36,7 @@ final class BoardHomePage {
             case STANDING -> Items.BANNER.blue();
             case GUARDS -> Items.IRON_HELMET;
             case TERRITORIES -> Items.FILLED_MAP;
-            case TRUST -> Items.EMERALD;
+            case PLAYERS -> Items.EMERALD;
             case SETTLEMENT -> Items.BELL;
             case HELP -> Items.BOOK;
             case HOME -> Items.AIR;

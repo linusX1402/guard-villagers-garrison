@@ -167,6 +167,21 @@ public record HelpContext(@Nullable RankProgress rank) {
         return LiveConfig.minutes(GarrisonConfig.GUARD_REPAIR_COOLDOWN_TICKS);
     }
 
+    /** Most settlements one player can own. */
+    public String ownedLimit() {
+        return LiveConfig.number(GarrisonConfig.OWNED_SETTLEMENT_LIMIT);
+    }
+
+    /** Emeralds claiming an unowned settlement costs. */
+    public String claimPrice() {
+        return LiveConfig.number(GarrisonConfig.CLAIM_PRICE);
+    }
+
+    /** Whether managers may take out or release guards another player moved into the settlement. */
+    public boolean managersMayRemoveGuards() {
+        return LiveConfig.get(GarrisonConfig.MANAGERS_MAY_REMOVE_GUARDS);
+    }
+
     /** Extra emeralds for recruiting a mounted guard. */
     public String recruitMountedSurcharge() {
         return LiveConfig.number(GarrisonConfig.RECRUIT_MOUNTED_SURCHARGE);

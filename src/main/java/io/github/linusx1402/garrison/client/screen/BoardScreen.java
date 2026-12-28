@@ -20,7 +20,7 @@ public final class BoardScreen extends GarrisonScreen {
     private static final int REFRESH_TICKS = 100;
 
     enum Page {
-        HOME, STANDING, GUARDS, TERRITORIES, TRUST, SETTLEMENT, HELP;
+        HOME, STANDING, GUARDS, TERRITORIES, PLAYERS, SETTLEMENT, HELP;
 
         /** Lang key part of this page ({@code board.menu.<key>}). */
         String key() {
@@ -132,7 +132,7 @@ public final class BoardScreen extends GarrisonScreen {
             case STANDING -> BoardStandingPage.build(ctx);
             case GUARDS -> BoardGuardsPage.build(ctx);
             case TERRITORIES -> BoardTerritoriesPage.build(ctx);
-            case TRUST -> BoardTrustPage.build(ctx);
+            case PLAYERS -> BoardPlayersPage.build(ctx);
             case SETTLEMENT -> BoardSettlementPage.build(ctx);
             case HELP -> io.github.linusx1402.garrison.client.screen.help.HelpBook.build(this, ctx.helpState,
                     new io.github.linusx1402.garrison.client.screen.help.HelpContext(ctx.snap().rank()), ctx.x(), ctx.top(), ctx.w());

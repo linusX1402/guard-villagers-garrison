@@ -146,6 +146,12 @@ class RecruitRulesTest {
         assertEquals(Integer.MAX_VALUE, RecruitRules.costWithGear(Integer.MAX_VALUE - 1, iron(4, true), 100, 100, 100) , "no overflow");
     }
 
+    @Test void villageGuardOfAnOwnedSettlementNeedsAManager() {
+        assertEquals(Reason.NOT_MANAGER, RecruitRules.check(RecruitRules.Target.VILLAGE, false, 500, 100, 0, 8, 100, 8, false));
+        assertEquals(Reason.OK, RecruitRules.check(RecruitRules.Target.VILLAGE, true, 500, 100, 0, 8, 100, 8, false));
+        assertEquals(Reason.OK, RecruitRules.check(RecruitRules.Target.STRAY, false, 0, 0, 0, 8, 100, 8, false), "strays have no settlement");
+    }
+
     @Test
     void mountSurchargeOnlyForPaidMountedRecruits() {
         assertEquals(14, RecruitRules.withMountSurcharge(8, true, 6), "mounted pays on top");

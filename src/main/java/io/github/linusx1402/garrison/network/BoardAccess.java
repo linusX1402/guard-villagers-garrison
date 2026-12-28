@@ -2,7 +2,9 @@ package io.github.linusx1402.garrison.network;
 
 import io.github.linusx1402.garrison.block.BoardResolution;
 import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
+import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Settlement;
+import io.github.linusx1402.garrison.rules.SettlementRule;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -27,7 +29,8 @@ record BoardAccess(@Nullable ServerLevel level, @Nullable Settlement settlement,
         if (problem != null) return refused(problem);
         ServerLevel level = (ServerLevel) player.level();
         return switch (GarrisonBoardBlock.resolve(level, pos, mayFound)) {
-            case BoardResolution.Bound b -> new BoardAccess(level, b.settlement(), null, null);
+            case BoardResolution.Bound b -> SettlementRule.blacklisted(GarrisonData.get(level.getServer()).access(b.settlement().id()), player.getUUID())
+                    ? refused("blacklisted") : new BoardAccess(level, b.settlement(), null, null);
             case BoardResolution.Prompt p -> new BoardAccess(level, null, ServerHandlers.reason("board_unbound"), p);
             case BoardResolution.Unbound u -> refused("board_unbound");
         };

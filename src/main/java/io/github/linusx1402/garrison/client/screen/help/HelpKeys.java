@@ -8,6 +8,7 @@ public final class HelpKeys {
     public static final String LANG_PREFIX = "screen.guardvillagersgarrison.board.help.";
     public static final String RANK = "rank";
     public static final String SETTLEMENTS = "settlements";
+    public static final String OWNERSHIP = "ownership";
     public static final String GUARDS = "guards";
     public static final String GETTING = "getting";
     public static final String PERSONAL = "personal";
@@ -21,7 +22,7 @@ public final class HelpKeys {
     public static final String ABOUT = "about";
 
     /** Every section, in the order both screens show them. */
-    public static final List<String> ORDER = List.of(RANK, SETTLEMENTS, GUARDS, GETTING, PERSONAL, ORDERS, SENDING, MOUNTED, ROLES, STATES, TRUST, ENCHANTMENTS, ABOUT);
+    public static final List<String> ORDER = List.of(RANK, SETTLEMENTS, OWNERSHIP, GUARDS, GETTING, PERSONAL, ORDERS, SENDING, MOUNTED, ROLES, STATES, TRUST, ENCHANTMENTS, ABOUT);
 
     /**
      * Help paragraphs that quote a config value, with the default numbers each must not contain literally: the lang text
@@ -36,6 +37,7 @@ public final class HelpKeys {
             Map.entry("settlements.reach", List.of("128", "192")),
             Map.entry("settlements.place", List.of("96", "192")),
             Map.entry("settlements.break", List.of("96")),
+            Map.entry("ownership.get", List.of("3", "64")),
             Map.entry("guards.list", List.of("30")),
             Map.entry("guards.kinds", List.of("512")),
             Map.entry("guards.who", List.of("6")),

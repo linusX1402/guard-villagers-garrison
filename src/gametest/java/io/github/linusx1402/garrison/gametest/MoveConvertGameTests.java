@@ -99,7 +99,7 @@ public final class MoveConvertGameTests {
     }
 
     private static Territory territoryWithArea(M3aArena a, Settlement s, UUID owner) {
-        Territory t = Territory.create(UUID.randomUUID(), "Gate", s.id(), owner).withAreas(List.of(new AreaEntry(UUID.randomUUID(),
+        Territory t = Territory.create(UUID.randomUUID(), "Gate", s.id()).withAreas(List.of(new AreaEntry(UUID.randomUUID(),
                 CircleArea.of(s.center().getX(), s.center().getZ(), 5, s.center().getY() - 2, s.center().getY() + 8))));
         a.data().putTerritory(t);
         return t;

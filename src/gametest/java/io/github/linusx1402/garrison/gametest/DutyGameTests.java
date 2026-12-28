@@ -129,6 +129,7 @@ public final class DutyGameTests {
         GameTestArena.register(event, "settlement_bell", 200, DutyGameTests::bellSettlement);
         GameTestArena.register(event, "settlement_dissolved_village_stays_gone", 200, DutyGameTests::dissolvedVillageStaysGone);
         GameTestArena.register(event, "settlement_board_ignores_no_village_cache", 200, DutyGameTests::boardIgnoresNoVillageCache);
+        GameTestArena.register(event, "settlement_place_registers_no_village", 200, DutyGameTests::placeDoesNotRegisterVillage);
         GameTestArena.register(event, "settlement_without_bell", 200, DutyGameTests::settlementWithoutBell);
     }
 
@@ -1355,8 +1356,8 @@ public final class DutyGameTests {
     private static void zoneFallbacks(GameTestArena a) {
         GarrisonData data = new GarrisonData();
         Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, a.centre);
-        Territory empty = Territory.create(UUID.randomUUID(), "Empty", s.id(), UUID.randomUUID());
-        Territory onePoint = Territory.create(UUID.randomUUID(), "One", s.id(), UUID.randomUUID())
+        Territory empty = Territory.create(UUID.randomUUID(), "Empty", s.id());
+        Territory onePoint = Territory.create(UUID.randomUUID(), "One", s.id())
                 .withAreas(List.of(new AreaEntry(UUID.randomUUID(), a.rect(0, 0, 4, 4)))).withRoutes(TestRoutes.of(List.of(a.centre)));
         Territory route = empty.withRoutes(TestRoutes.of(List.of(a.centre, a.at(40, 0))));
         data.putTerritory(empty);
@@ -1438,6 +1439,29 @@ public final class DutyGameTests {
         a.check(SettlementDetector.findOrRegister(a.level, a.centre).isEmpty(), "the cache still answers no village");
         Settlement joined = io.github.linusx1402.garrison.block.GarrisonBoardBlock.resolveSettlement(a.level, a.at(5, 0));
         a.check(joined.kind() == SettlementKind.VILLAGE && joined.center().equals(bell), "the board joined the village: " + joined);
+        a.level.removeBlock(bell, false);
+        a.succeed();
+    }
+
+    /** Placing a desk in an unregistered village registers nothing and sends nothing; the right-click registers the village. */
+    private static void placeDoesNotRegisterVillage(GameTestArena a) {
+        BlockPos bell = a.at(30, 0);
+        a.level.setBlockAndUpdate(bell, Blocks.BELL.defaultBlockState());
+        occupyPoi(a, bell);
+        int settlements = a.data().settlements().size();
+        BlockPos board = a.at(5, 0);
+        a.level.setBlockAndUpdate(board, io.github.linusx1402.garrison.registry.ModBlocks.GARRISON_BOARD.get().defaultBlockState());
+        net.minecraft.server.level.ServerPlayer player = a.helper.makeMockServerPlayerInLevel();
+        player.setPos(board.getX() + 2.5, board.getY(), board.getZ() + 0.5);
+        List<net.minecraft.network.protocol.common.custom.CustomPacketPayload> inbox = new java.util.ArrayList<>();
+        io.github.linusx1402.garrison.network.GarrisonNetwork.intercept(player.getUUID(), inbox::add);
+        io.github.linusx1402.garrison.registry.ModBlocks.GARRISON_BOARD.get().setPlacedBy(a.level, board,
+                a.level.getBlockState(board), player, new net.minecraft.world.item.ItemStack(io.github.linusx1402.garrison.registry.ModItems.GARRISON_BOARD.get()));
+        a.check(a.data().settlements().size() == settlements, "placing registered no village");
+        a.check(a.data().binding(a.level.dimension(), board).isEmpty() && inbox.isEmpty(), "no binding and no packet");
+        io.github.linusx1402.garrison.network.ServerHandlers.openBoard(player, board);
+        a.check(a.data().settlements().size() == settlements + 1, "the right-click registers the village");
+        a.check(!inbox.isEmpty(), "and answers with the board");
         a.level.removeBlock(bell, false);
         a.succeed();
     }

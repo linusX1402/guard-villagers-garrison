@@ -1,5 +1,10 @@
 package io.github.linusx1402.garrison.gametest;
 
+import java.util.List;
+import io.github.linusx1402.garrison.data.GarrisonData;
+import net.minecraft.gametest.framework.GameTestListener;
+import net.minecraft.gametest.framework.GameTestInfo;
+import net.minecraft.gametest.framework.GameTestRunner;
 import com.mojang.serialization.MapCodec;
 import io.github.linusx1402.garrison.GarrisonMod;
 import java.util.function.Consumer;
@@ -50,6 +55,8 @@ public final class GarrisonGameTests {
      * The codec is only used to serialise the instance, which the GameTest server never does.
      */
     static final class LambdaTest extends GameTestInstance {
+        /** Tests that are running now; more than one only with --repeatCount. Server thread only. */
+        private static int running;
         private final Consumer<GameTestHelper> body;
 
         LambdaTest(TestData<Holder<TestEnvironmentDefinition<?>>> data, Consumer<GameTestHelper> body) {
@@ -59,7 +66,34 @@ public final class GarrisonGameTests {
 
         @Override
         public void run(GameTestHelper helper) {
+            isolate(helper);
             body.accept(helper);
+        }
+
+        /** The tests share one world: settlements an earlier test left behind must not cover the spot of this one. */
+        private static void isolate(GameTestHelper helper) {
+            if (running == 0) {
+                GarrisonData data = GarrisonData.get(helper.getLevel().getServer());
+                List.copyOf(data.settlements()).forEach(s -> data.removeSettlement(s.id()));
+            }
+            running++;
+            helper.testInfo.addListener(new GameTestListener() {
+                @Override
+                public void testStructureLoaded(GameTestInfo info) {}
+
+                @Override
+                public void testPassed(GameTestInfo info, GameTestRunner runner) {
+                    running--;
+                }
+
+                @Override
+                public void testFailed(GameTestInfo info, GameTestRunner runner) {
+                    running--;
+                }
+
+                @Override
+                public void testAddedForRerun(GameTestInfo original, GameTestInfo copy, GameTestRunner runner) {}
+            });
         }
 
         @Override
