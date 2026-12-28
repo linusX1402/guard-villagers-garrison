@@ -1,6 +1,8 @@
 package io.github.linusx1402.garrison.ai;
 
 import io.github.linusx1402.garrison.rules.MountKind;
+import io.github.linusx1402.garrison.GarrisonConfig;
+import java.util.OptionalDouble;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -10,6 +12,10 @@ import tallestegg.guardvillagers.common.entities.Guard;
 
 /** What a camel under a guard does differently from a horse: its Brain is stopped and its speeds are its own. */
 public final class Camels {
+    /** Camel modifiers that match a foot guard's duty stroll (0.5) and travel (0.6) pace, see {@link #dutyModifier}. */
+    private static final double CAMEL_STROLL_MODIFIER = 0.58;
+    private static final double CAMEL_TRAVEL_MODIFIER = 0.85;
+
     private Camels() {}
 
     /** A camel proper; camel husks are no mounts. */
@@ -34,5 +40,26 @@ public final class Camels {
         brain.eraseMemory(MemoryModuleType.PATH);
         if (brainWalking) camel.getNavigation().stop();
         if (camel.isCamelSitting() && camel.canCamelChangePose()) camel.standUp();
+    }
+
+    /**
+     * The goal speed modifier of a guard that drives a camel in a spear fight or catches up: 1.0 is full travel pace, and
+     * ground speed grows with the square of the modifier, so a pace {@code camelChargeFactor} times the travel pace needs its
+     * square root. Empty when the guard does not drive a camel (a horse keeps 1.0).
+     */
+    public static OptionalDouble chargeModifier(Guard guard) {
+        if (!isCamel(guard.getVehicle()) || !Mounts.ridesOwnMount(guard)) return OptionalDouble.empty();
+        return OptionalDouble.of(Math.sqrt(GarrisonConfig.CAMEL_CHARGE_FACTOR.get()));
+    }
+
+    /**
+     * Duty walking (stroll, travel) is asked at modifiers made for horses and guards on foot. A camel at full pace goes about
+     * as fast as a guard on foot, but at the low duty modifiers a guard on foot is much faster than a camel (a camel's speed
+     * grows with the square of the modifier), so a driven camel gets its own modifiers for the same ground speed (measured
+     * against a foot guard at {@code horseModifier} 0.5 and 0.6). Others unchanged.
+     */
+    public static double dutyModifier(Guard guard, boolean stroll, double horseModifier) {
+        if (!isCamel(guard.getVehicle()) || !Mounts.ridesOwnMount(guard)) return horseModifier;
+        return stroll ? CAMEL_STROLL_MODIFIER : CAMEL_TRAVEL_MODIFIER;
     }
 }

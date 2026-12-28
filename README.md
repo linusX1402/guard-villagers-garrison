@@ -179,7 +179,7 @@ Guards can ride horses and camels and fight with a spear. The defaults below are
 
 ### Desert stable
 
-Desert villages can have a stable too, with the same weight as the plains one (`villageBuildings.stable`). It holds a camel pair (driver and gunner), a loose camel, two villagers and a cat, and has its own loot. With `mounted.stableGuardMounted` off, it gets two guards on foot instead of the pair and still has the loose camel. Camel speed can be tuned with `camelSpeedFactor`.
+Desert villages can have a stable too, with the same weight as the plains one (`villageBuildings.stable`). It holds a camel pair (driver and gunner), a loose camel, two villagers and a cat, and has its own loot. With `mounted.stableGuardMounted` off, it gets two guards on foot instead of the pair and still has the loose camel. Camel speed can be tuned with `camelSpeedFactor` (travel, about a guard on foot) and `camelChargeFactor` (spear fights and catching up, 1.6 times the travel speed).
 
 ### Plains stable
 

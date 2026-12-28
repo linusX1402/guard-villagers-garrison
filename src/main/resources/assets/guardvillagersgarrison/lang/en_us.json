@@ -155,6 +155,8 @@
   "guardvillagersgarrison.configuration.mounted.remountRadius": "Remount radius",
   "guardvillagersgarrison.configuration.mounted.remountTimeoutTicks": "Remount timeout",
   "guardvillagersgarrison.configuration.mounted.mountedSpeedFactor": "Mounted speed factor",
+  "guardvillagersgarrison.configuration.mounted.camelChargeFactor": "Camel charge factor",
+  "guardvillagersgarrison.configuration.mounted.camelChargeFactor.tooltip": "How much faster a guard driving a camel is in a spear fight and when catching up with the one it follows, as a multiple of its travel speed on that camel.",
   "guardvillagersgarrison.configuration.mounted.camelSpeedFactor": "Camel speed factor",
   "guardvillagersgarrison.configuration.mounted.camelSpeedFactor.tooltip": "Speed of a mounted guard on a camel, as a multiple of what a player gets riding it. The default travels about as fast as a guard on foot.",
   "guardvillagersgarrison.configuration.mounted.mountedRangedDistance": "Mounted archer distance",

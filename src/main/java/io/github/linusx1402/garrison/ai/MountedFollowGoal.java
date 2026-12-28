@@ -117,7 +117,8 @@ public final class MountedFollowGoal extends Goal {
             // Close to the end of a path that does not lead to the leader (a low ceiling, a cliff): slow, a fast horse coasts on.
             if (!path.canReach() && path.getEndNode() != null
                     && path.getEndNode().asBlockPos().closerToCenterThan(guard.position(), DEAD_END_SLOW_ZONE)) speed = MountedFollowRules.SLOW_SPEED;
-            guard.getNavigation().moveTo(path, speed);
+            // A camel catches up at its charge pace, otherwise it travels at its full pace.
+            guard.getNavigation().moveTo(path, speed >= MountedFollowRules.CATCH_UP_SPEED ? Camels.chargeModifier(guard).orElse(speed) : speed);
         }
     }
 

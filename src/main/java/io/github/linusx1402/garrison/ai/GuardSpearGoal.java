@@ -202,7 +202,7 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
         if (mounted.engageTime < 0) {
             double approach = approachDistance(target);
             if (targetDistSqr > approach * approach) {
-                guard.getNavigation().moveTo(target, MOUNTED_SPEED);
+                guard.getNavigation().moveTo(target, mountedSpeed());
                 return;
             }
             KineticWeapon weapon = weapon();
@@ -226,23 +226,28 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
             }
         }
         if (mounted.awayPos != null) {
-            guard.getNavigation().moveTo(mounted.awayPos.x, mounted.awayPos.y, mounted.awayPos.z, MOUNTED_SPEED);
+            guard.getNavigation().moveTo(mounted.awayPos.x, mounted.awayPos.y, mounted.awayPos.z, mountedSpeed());
             if (guard.getNavigation().isDone()) {
                 mounted.awayPos = mounted.fleeingTime > 0 ? awayPos(target) : null;
                 if (mounted.fleeingTime > 0 && mounted.awayPos == null) mounted.done = true;
             }
         } else {
-            guard.getNavigation().moveTo(target, MOUNTED_SPEED);
+            guard.getNavigation().moveTo(target, mountedSpeed());
             if (targetDistSqr < inRangeSq || guard.getNavigation().isDone()) {
                 mounted.awayPos = awayPos(target);
             }
         }
     }
 
+    /** The one modifier of the whole mounted charge: 1.0, on a driven camel the charge pace (see {@link Camels#chargeModifier}). */
+    private double mountedSpeed() {
+        return Camels.chargeModifier(guard).orElse(MOUNTED_SPEED);
+    }
+
     /** Blocks per second of the horse at full pace, as far as a mob can move that fast. */
     private double rideSpeed() {
         double value = guard.getRootVehicle() instanceof LivingEntity mount ? mount.getAttributeValue(Attributes.MOVEMENT_SPEED) : 0.0;
-        return Math.min(MountedSpeedRules.TOP_SPEED, MountedSpeedRules.groundSpeed(value, MOUNTED_SPEED));
+        return Math.min(MountedSpeedRules.TOP_SPEED, MountedSpeedRules.groundSpeed(value, mountedSpeed()));
     }
 
     private static double enemySpeed(LivingEntity target) {

@@ -34,7 +34,9 @@ public final class CamelRidingGameTests {
         GameTestArena.register(event, "ridden_camel_walks_where_guard_goes", 600, CamelRidingGameTests::walks);
         GameTestArena.register(event, "sitting_camel_stands_when_guard_mounts", 300, CamelRidingGameTests::standsUp);
         GameTestArena.register(event, "camel_travel_speed_near_foot_guard", 300, a -> speeds(a, false));
+        GameTestArena.register(event, "camel_stroll_speed_near_foot_guard", 300, a -> speeds(a, 0.5));
         GameTestArena.register(event, "camel_full_pace_speed_like_foot_guard", 300, a -> speeds(a, true));
+        GameTestArena.register(event, "camel_charge_faster_than_travel", 400, CamelRidingGameTests::chargeAgainstTravel);
         GameTestArena.register(event, "second_rider_keeps_one_compensator", 100, CamelRidingGameTests::secondRider);
     }
 
@@ -102,7 +104,16 @@ public final class CamelRidingGameTests {
     }
 
     /** A camel with a guard and a guard on foot walk side by side; their distances over the same ticks are compared. */
+    private static void speeds(GameTestArena a, double duty) {
+        speeds(a, false, duty);
+    }
+
     private static void speeds(GameTestArena a, boolean charge) {
+        speeds(a, charge, 0.6);
+    }
+
+    /** {@code duty}: the foot guard's duty modifier; the camel gets it through Camels.dutyModifier. */
+    private static void speeds(GameTestArena a, boolean charge, double duty) {
         Camel camel = camel(a, -30, 0);
         Guard rider = guard(a, -30, 0);
         board(a, rider, camel);
@@ -112,11 +123,11 @@ public final class CamelRidingGameTests {
         a.helper.onEachTick(() -> {
             if (++tick[0] > 70) return;
             // Repeated, so no stroll of the base mod takes over.
-            double modifier = charge ? 1.0 : 0.6;
+            double modifier = charge ? 1.0 : Camels.dutyModifier(rider, duty < 0.55, duty);
             if (tick[0] % 5 == 1) {
                 walkEast(a, rider, 0, modifier);
                 // The pace of the same goal on foot.
-                walkEast(a, walker, 8, charge ? 1.0 : 0.6);
+                walkEast(a, walker, 8, charge ? 1.0 : duty);
             }
         });
         a.helper.startSequence().thenIdle(25)
@@ -130,9 +141,41 @@ public final class CamelRidingGameTests {
                     double foot = walker.position().distanceTo(from[1]);
                     double ratio = mounted / foot;
                     com.mojang.logging.LogUtils.getLogger().info("Camel {} blocks, foot guard {} blocks in 40 ticks (charge: {})", mounted, foot, charge);
-                    a.check(foot > 4, "setup: the foot guard should walk, went " + foot);
+                    a.check(foot > 3, "setup: the foot guard should walk, went " + foot);
                     a.check(ratio > 0.8 && ratio < 1.25,
                             "camel " + mounted + " against foot " + foot + " blocks, ratio " + ratio);
+                    a.succeed();
+                });
+    }
+
+    /** The same camel, first at full travel pace, then at the modifier a spear charge uses (Camels.chargeModifier). */
+    private static void chargeAgainstTravel(GameTestArena a) {
+        Camel camel = camel(a, -30, 0);
+        Guard rider = guard(a, -30, 0);
+        board(a, rider, camel);
+        double chargeModifier = Camels.chargeModifier(rider).orElseThrow();
+        boolean[] charging = new boolean[1];
+        int[] tick = new int[1];
+        a.helper.onEachTick(() -> {
+            if (++tick[0] % 5 == 1 && tick[0] < 130) walkEast(a, rider, 0, charging[0] ? chargeModifier : 1.0);
+        });
+        Vec3[] from = new Vec3[1];
+        double[] travel = new double[1];
+        a.helper.startSequence().thenIdle(25)
+                .thenExecute(() -> from[0] = camel.position())
+                .thenIdle(40)
+                .thenExecute(() -> {
+                    travel[0] = camel.position().distanceTo(from[0]) * 30 / 40;
+                    charging[0] = true;
+                })
+                .thenIdle(20)
+                .thenExecute(() -> from[0] = camel.position())
+                .thenIdle(30)
+                .thenExecute(() -> {
+                    double charge = camel.position().distanceTo(from[0]);
+                    com.mojang.logging.LogUtils.getLogger().info("Camel travel {} blocks, charge {} blocks in 30 ticks (ratio {}, modifier {})", travel[0], charge, charge / travel[0], chargeModifier);
+                    a.check(travel[0] > 3, "setup: the camel should walk, went " + travel[0]);
+                    a.check(charge >= travel[0] * 1.3, "charge " + charge + " against travel " + travel[0] + " blocks");
                     a.succeed();
                 });
     }

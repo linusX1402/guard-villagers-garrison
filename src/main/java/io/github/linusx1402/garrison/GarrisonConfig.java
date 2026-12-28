@@ -147,6 +147,7 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue REMOUNT_TIMEOUT_TICKS;
     public static final ModConfigSpec.DoubleValue MOUNTED_SPEED_FACTOR;
     public static final ModConfigSpec.DoubleValue CAMEL_SPEED_FACTOR;
+    public static final ModConfigSpec.DoubleValue CAMEL_CHARGE_FACTOR;
     public static final ModConfigSpec.IntValue MOUNTED_RANGED_DISTANCE;
     public static final ModConfigSpec.IntValue MOUNTED_FOLLOW_START_DISTANCE;
     public static final ModConfigSpec.IntValue MOUNTED_FOLLOW_STOP_DISTANCE;
@@ -434,6 +435,9 @@ public final class GarrisonConfig {
         CAMEL_SPEED_FACTOR = key(b, "camelSpeedFactor").comment("Speed of a mounted guard on a camel at full pace, as a multiple of what a player gets riding the same camel (1.0 = as fast as a player rides it).",
                         "The default makes a camel about as fast as a guard on foot.")
                 .defineInRange("camelSpeedFactor", 1.4, 0.1, 3.0);
+        CAMEL_CHARGE_FACTOR = key(b, "camelChargeFactor").comment("Speed of a guard that drives a camel in a spear fight (approach, charge, ride away) and when it catches up with the one it follows,",
+                        "as a multiple of its travel speed on that camel.")
+                .defineInRange("camelChargeFactor", 1.6, 1.0, 3.0);
         MOUNTED_RANGED_DISTANCE = key(b, "mountedRangedDistance").comment("Distance in blocks a mounted guard with a bow or crossbow tries to keep from all enemies around it.",
                         "Never more than its shooting range.")
                 .defineInRange("mountedRangedDistance", 12, 3, 32);
