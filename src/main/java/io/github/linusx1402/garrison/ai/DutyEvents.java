@@ -57,6 +57,7 @@ public final class DutyEvents {
         // No flags, once a second each: food from the store for a hurt guard, a spare shield for a melee guard.
         guard.goalSelector.addGoal(5, new SpareShieldGoal(guard));
         guard.goalSelector.addGoal(5, new StoreEatGoal(guard));
+        GuardMeals.replaceOffhandGoal(guard);
         // Above duty (3), like repair and food, so a posted guard gets to it: loose armour and shields for empty slots,
         // only when idle and for items inside the duty zone.
         guard.goalSelector.addGoal(2, new GearPickupGoal(guard));

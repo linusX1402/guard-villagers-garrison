@@ -53,7 +53,8 @@ public final class MainHandMealGameTests {
                 "bowl_goes_to_pouch", "full_pouch_leftover_drops", "saved_mid_meal_and_reloaded", "death_mid_meal_one_weapon",
                 "zombie_conversion_mid_meal_one_weapon", "lightning_mid_meal", "dimension_change_mid_meal",
                 "menu_main_hand_locked_while_eating", "unarmed_guard_eats", "bow_guard_shoots_after_meal",
-                "shift_click_never_adds_to_the_meal", "target_ends_meal", "recruit_price_keeps_meal", "eats_slowly"};
+                "shift_click_never_adds_to_the_meal", "target_ends_meal", "recruit_price_keeps_meal", "eats_slowly",
+                "one_golden_apple_then_bread", "only_golden_apples_waits", "offhand_golden_apples_one_at_a_time"};
         java.util.function.Consumer<M3aArena>[] bodies = bodies();
         for (int i = 0; i < names.length; i++) {
             M3aArena.register(event, "store_meal_" + names[i], 300, -320_000 - 2_000 * i, Z, bodies[i]);
@@ -79,7 +80,75 @@ public final class MainHandMealGameTests {
                 (java.util.function.Consumer<M3aArena>) MainHandMealGameTests::shiftClick,
                 (java.util.function.Consumer<M3aArena>) MainHandMealGameTests::target,
                 (java.util.function.Consumer<M3aArena>) MainHandMealGameTests::recruitPrice,
-                (java.util.function.Consumer<M3aArena>) MainHandMealGameTests::slow};
+                (java.util.function.Consumer<M3aArena>) MainHandMealGameTests::slow,
+                (java.util.function.Consumer<M3aArena>) MainHandMealGameTests::appleThenBread,
+                (java.util.function.Consumer<M3aArena>) MainHandMealGameTests::onlyApples,
+                (java.util.function.Consumer<M3aArena>) MainHandMealGameTests::offhandApples};
+    }
+
+    /** So badly hurt that no meal in the test heals it: only the food rule stops it from eating. */
+    private static Guard starving(M3aArena a, ItemStack off, ItemStack pouch) {
+        Guard guard = hurt(a, new ItemStack(Items.IRON_SWORD), off, pouch);
+        guard.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(400);
+        guard.setHealth(40);
+        return guard;
+    }
+
+    /** Runs {@code then} once the guard has its first regeneration, i.e. right after the first apple. */
+    private static void afterFirstApple(M3aArena a, Guard guard, Runnable then) {
+        boolean[] done = {false};
+        for (int t = 1; t <= 120; t++) {
+            boolean last = t == 120;
+            a.later(t, () -> {
+                if (done[0]) return;
+                if (guard.hasEffect(net.minecraft.world.effect.MobEffects.REGENERATION)) {
+                    done[0] = true;
+                    then.run();
+                } else if (last) a.check(false, "it eats a golden apple");
+            });
+        }
+    }
+
+    private static void appleThenBread(M3aArena a) {
+        Guard guard = starving(a, ItemStack.EMPTY, new ItemStack(Items.GOLDEN_APPLE, 8));
+        GuardStore store = GuardStore.of(guard);
+        store.setItem(0, new ItemStack(Items.BREAD, 16)); // first in the pouch, still eaten second
+        afterFirstApple(a, guard, () -> {
+            a.check(store.getItem(0).getCount() == 16, "the apple came first");
+            a.later(85, () -> {
+                a.check(store.getItem(1).getCount() == 7, "one apple while it works, left " + store.getItem(1).getCount());
+                a.check(store.getItem(0).getCount() < 16, "bread in the meantime");
+            });
+            a.later(175, () -> {
+                a.check(store.getItem(1).getCount() < 7, "the next apple when the regeneration ran out");
+                a.finish();
+            });
+        });
+    }
+
+    private static void onlyApples(M3aArena a) {
+        Guard guard = starving(a, ItemStack.EMPTY, new ItemStack(Items.ENCHANTED_GOLDEN_APPLE, 8));
+        GuardStore store = GuardStore.of(guard);
+        afterFirstApple(a, guard, () -> {
+            a.later(85, () -> {
+                a.check(store.getItem(1).getCount() == 7, "it waits, left " + store.getItem(1).getCount());
+                guard.setAbsorptionAmount(0);
+            });
+            a.later(165, () -> {
+                a.check(store.getItem(1).getCount() == 6, "the next one when the absorption is used up, left " + store.getItem(1).getCount());
+                a.finish();
+            });
+        });
+    }
+
+    /** The base mod's own goal eats from the off hand; it follows the same rule and bread from the pouch fills the gap. */
+    private static void offhandApples(M3aArena a) {
+        Guard guard = starving(a, new ItemStack(Items.GOLDEN_APPLE, 8), new ItemStack(Items.BREAD, 16));
+        afterFirstApple(a, guard, () -> a.later(85, () -> {
+            a.check(guard.getOffhandItem().getCount() == 7, "one apple while it works, left " + guard.getOffhandItem().getCount());
+            a.check(GuardStore.of(guard).getItem(1).getCount() < 16, "bread in the meantime");
+            a.finish();
+        }));
     }
 
     private static ItemStack fancySword(M3aArena a) {
