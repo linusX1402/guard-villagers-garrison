@@ -69,7 +69,7 @@ modest: these are village buildings, not dungeons.
 |---|---|
 | `barrels/village/plains/stable` | 1 to 2 rolls, no food: iron nuggets, coal, charcoal, raw iron, flint, sticks, iron ingot, iron chain, nothing |
 | `barrels/village/plains/stable_loft` | one roll, equal weights: the plains `barracks_loft`, `guard_tower` or `armoury` barrel |
-| `chests/village/plains/stable` (hand-written) | 2 to 4 rolls of stable goods; 25% a saddle; 30% horse armour (leather 4, copper 3, gold 2, iron 2), 10% of those with Galloping, Leaping or War Barding I |
+| `chests/village/plains/stable` (hand-written) | 2 to 4 rolls of stable goods; 25% a saddle; 30% horse armour (leather 4, copper 3, gold 2, iron 2), 10% of those with Galloping, Leaping, Fording or War Barding I |
 | `pots/village/decorated_pot` (one stack per pot) | enchanted book 3%, splash potion of strength or swiftness 5%, emeralds 5%, clutter 42%, nothing 45% |
 
 The shelves of a stable stay empty (`BuildingDecor.hasShelfLoot`). Armoury barrels and barracks and armoury chests of

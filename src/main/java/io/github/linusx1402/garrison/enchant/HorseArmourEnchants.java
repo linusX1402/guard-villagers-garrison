@@ -17,12 +17,12 @@ import net.minecraft.world.item.enchantment.Enchantment;
  */
 public final class HorseArmourEnchants {
     private static final List<ResourceKey<Enchantment>> CANDIDATES =
-            List.of(ModEnchantments.GALLOPING, ModEnchantments.LEAPING, ModEnchantments.WAR_BARDING);
+            List.of(ModEnchantments.GALLOPING, ModEnchantments.LEAPING, ModEnchantments.FORDING, ModEnchantments.WAR_BARDING);
 
     private HorseArmourEnchants() {}
 
     /**
-     * With probability {@code chance}, adds one random enchantment of the three at level 1. Does nothing for a stack
+     * With probability {@code chance}, adds one random enchantment of {@link #CANDIDATES} at level 1. Does nothing for a stack
      * the enchantments do not support (so not for anything but horse armour) or when {@code chance <= 0}.
      */
     public static void maybeEnchant(ItemStack armour, RegistryAccess access, RandomSource random, double chance) {

@@ -34,7 +34,7 @@ this add-on. We wait for a fix there. Guard Villagers and this add-on must be in
 
 ## Enchantments
 
-Nine new enchantments. They work for every wielder: players, guards and other mobs.
+Ten new enchantments. They work for every wielder: players, guards and other mobs.
 
 - Brace (spear): extra damage when the target runs at you.
 - Impaling Charge (spear): makes the Brace bonus stronger.
@@ -44,6 +44,7 @@ Nine new enchantments. They work for every wielder: players, guards and other mo
 - Concussive Guard (shield): a blocked melee hit stuns the attacker for a moment.
 - Galloping (horse armour): faster horse. Not with Leaping.
 - Leaping (horse armour): higher jumps. Not with Galloping.
+- Fording (horse armour): the horse swims faster.
 - War Barding (horse armour): less knockback, and less damage while charging.
 
 Find them in the enchanting table, from villagers and in loot. Garrison buildings and their guards carry them more often.

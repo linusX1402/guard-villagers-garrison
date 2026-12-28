@@ -47,7 +47,7 @@ public final class MountedLootGameTests {
     private static final List<Item> HORSE_ARMOURS =
             List.of(Items.LEATHER_HORSE_ARMOR, Items.COPPER_HORSE_ARMOR, Items.GOLDEN_HORSE_ARMOR, Items.IRON_HORSE_ARMOR);
     private static final List<ResourceKey<Enchantment>> HORSE_ENCHANTS =
-            List.of(ModEnchantments.GALLOPING, ModEnchantments.LEAPING, ModEnchantments.WAR_BARDING);
+            List.of(ModEnchantments.GALLOPING, ModEnchantments.LEAPING, ModEnchantments.FORDING, ModEnchantments.WAR_BARDING);
     private static final int ROLLS = 200;
 
     private MountedLootGameTests() {}

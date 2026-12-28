@@ -59,7 +59,7 @@ public final class HelpKeys {
 
     /** The custom enchantments, one help entry each (lang: {@code ...help.ench.<key>}); a test checks them against the data files. */
     public static final List<String> ENCHANTMENT_ENTRIES = List.of("brace", "impaling_charge", "forceful", "heavy_draw", "armour_piercing",
-            "concussive_guard", "galloping", "leaping", "war_barding");
+            "concussive_guard", "galloping", "leaping", "fording", "war_barding");
 
     private HelpKeys() {}
 }
