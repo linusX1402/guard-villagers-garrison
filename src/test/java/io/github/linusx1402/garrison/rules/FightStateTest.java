@@ -10,7 +10,7 @@ class FightStateTest {
     void startsOutsideAFight() {
         FightState f = new FightState();
         assertFalse(f.inFight());
-        assertFalse(f.drankThisFight());
+        assertFalse(f.paused());
     }
 
     @Test
@@ -24,39 +24,72 @@ class FightStateTest {
     }
 
     @Test
-    void oneDrinkPerFightEvenWhenTheEffectRunsOut() {
+    void pauseRunsOutAfterTheGivenTicksEvenInAnEndlessFight() {
         FightState f = new FightState();
         f.tick(10, true, false, false);
-        f.drinkFinished();
-        for (int i = 0; i < 100; i++) {
+        f.drinkFinished(400);
+        for (int i = 0; i < 39; i++) {
             f.tick(10, true, false, false);
         }
-        assertTrue(f.drankThisFight());
+        assertTrue(f.paused());
+        f.tick(10, true, false, false);
+        assertFalse(f.paused());
+    }
+
+    @Test
+    void pauseSurvivesTheEndOfTheFight() {
+        FightState f = new FightState();
+        f.drinkFinished(600);
+        for (int i = 0; i < 25; i++) {
+            f.tick(10, false, false, false);
+        }
+        assertFalse(f.inFight());
+        assertTrue(f.paused());
+    }
+
+    @Test
+    void interruptedDrinkPausesForOneHundredTicks() {
+        FightState f = new FightState();
+        f.drinkInterrupted();
+        assertTrue(f.paused());
+        for (int i = 0; i < 9; i++) {
+            f.tick(10, true, false, false);
+        }
+        assertTrue(f.paused());
+        f.tick(10, true, false, false);
+        assertFalse(f.paused());
+    }
+
+    @Test
+    void interruptionDoesNotShortenALongerPause() {
+        FightState f = new FightState();
+        f.drinkFinished(300);
+        f.drinkInterrupted();
+        for (int i = 0; i < 29; i++) {
+            f.tick(10, true, false, false);
+        }
+        assertTrue(f.paused());
     }
 
     @Test
     void fightEndsAfterPauseWithoutTargetOrHit() {
         FightState f = new FightState();
         f.tick(10, true, false, false);
-        f.drinkFinished();
         for (int i = 0; i < 19; i++) {
             f.tick(10, false, false, false);
         }
-        assertTrue(f.drankThisFight());
         assertTrue(f.inFight());
         f.tick(10, false, false, false);
-        assertFalse(f.drankThisFight());
         assertFalse(f.inFight());
     }
 
     @Test
     void aHitKeepsTheFightAlive() {
         FightState f = new FightState();
-        f.drinkFinished();
         for (int i = 0; i < 50; i++) {
             f.tick(10, false, i % 10 == 0, false);
         }
-        assertTrue(f.drankThisFight());
+        assertTrue(f.inFight());
     }
 
     @Test
@@ -70,20 +103,12 @@ class FightStateTest {
     }
 
     @Test
-    void interruptedDrinkLeavesTheFlagOff() {
-        FightState f = new FightState();
-        f.tick(10, true, false, false);
-        f.tick(10, false, false, true);
-        assertFalse(f.drankThisFight());
-    }
-
-    @Test
     void resetClears() {
         FightState f = new FightState();
         f.tick(10, true, false, false);
-        f.drinkFinished();
+        f.drinkFinished(600);
         f.reset();
-        assertFalse(f.drankThisFight());
+        assertFalse(f.paused());
         assertFalse(f.inFight());
     }
 }

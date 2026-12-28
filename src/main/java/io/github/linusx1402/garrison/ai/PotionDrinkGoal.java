@@ -9,6 +9,7 @@ import io.github.linusx1402.garrison.rules.PotionRules;
 import io.github.linusx1402.garrison.store.GuardStore;
 import io.github.linusx1402.garrison.store.PotionKinds;
 import java.util.EnumSet;
+import java.util.Set;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
@@ -17,8 +18,10 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.raid.Raid;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
@@ -87,7 +90,8 @@ final class PotionDrinkGoal extends Goal {
     }
 
     private void afterDrink(@Nullable LivingEntity cleared, boolean finished) {
-        if (finished) fight.drinkFinished();
+        if (finished) fight.drinkFinished(PotionRules.pauseTicks(currentLevel()));
+        else fight.drinkInterrupted();
         restore.set(guard, cleared);
     }
 
@@ -99,36 +103,55 @@ final class PotionDrinkGoal extends Goal {
         boolean fighting = guard.isUsingItem() && (using.is(Items.BOW) || using.is(Items.CROSSBOW) || using.is(Items.SHIELD));
         boolean busy = guard.isUsingItem() && !fighting || MainHandMeal.isEating(guard);
         boolean retreating = RetreatState.isRetreating(guard);
-        if (busy || retreating || fight.drankThisFight()) return;
-        boolean effectActive = guard.hasEffect(MobEffects.STRENGTH) || guard.hasEffect(MobEffects.SPEED)
-                || guard.hasEffect(MobEffects.RESISTANCE);
-        if (effectActive) return;
+        if (busy || retreating || fight.paused()) return;
+        int lvl = raidLevel(level);
+        Set<PotionKind> active = EnumSet.noneOf(PotionKind.class);
+        if (guard.hasEffect(MobEffects.STRENGTH)) active.add(PotionKind.STRENGTH);
+        if (guard.hasEffect(MobEffects.SPEED)) active.add(PotionKind.SWIFTNESS);
+        if (guard.hasEffect(MobEffects.RESISTANCE) && guard.hasEffect(MobEffects.SLOWNESS)) active.add(PotionKind.TURTLE_MASTER);
+        if (active.size() >= PotionRules.maxEffects(lvl)) return;
 
-        double nearest = Double.MAX_VALUE;
+        double nearestTargeting = Double.POSITIVE_INFINITY;
+        double nearestOther = Double.POSITIVE_INFINITY;
         int near = 0;
         boolean strong = false;
-        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, guard.getBoundingBox().inflate(PotionRules.WATCH),
+        double countRadius = PotionRules.countRadius(lvl);
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, guard.getBoundingBox().inflate(PotionRules.watch(lvl)),
                 e -> e instanceof Enemy && e.isAlive() && guard.canAttack(e))) {
             double d = guard.distanceTo(e);
-            nearest = Math.min(nearest, d);
-            if (d > 16 || e.is(LOW_PRIORITY)) continue;
+            boolean targetsGuard = e instanceof Mob m && m.getTarget() == guard;
+            boolean vex = e.getType() == EntityTypes.VEX;
+            if (targetsGuard && !vex) nearestTargeting = Math.min(nearestTargeting, d);
+            if (!vex || targetsGuard && d < PotionRules.BLOCK_NEAR) {
+                if (!targetsGuard || vex) nearestOther = Math.min(nearestOther, d);
+            }
+            if (vex || d > countRadius || e.is(LOW_PRIORITY)) continue;
             near++;
             if (e.is(PRIORITY) || e.getType() == EntityTypes.RAVAGER) strong = true;
         }
-        if (nearest == Double.MAX_VALUE) return;
-        boolean raid = level.isRaided(guard.blockPosition());
-        if (!PotionRules.canStart(PotionRules.serious(raid, near, strong), nearest, false, false, false, false)) return;
+        if (!PotionRules.canStart(lvl, near, strong, nearestTargeting, nearestOther, active.size(), false, false, false)) return;
 
         int guardsNear = level.getEntitiesOfClass(Guard.class, guard.getBoundingBox().inflate(16), g -> g != guard && g.isAlive()).size();
         ItemStack hand = MainHandMeal.effectiveMainHand(guard);
         boolean ranged = hand.is(Items.BOW) || hand.is(Items.CROSSBOW);
         GuardStore store = GuardStore.of(guard);
-        java.util.Set<PotionKind> available = java.util.EnumSet.noneOf(PotionKind.class);
-        for (PotionKind k : PotionKind.values()) if (k != PotionKind.FIRE_RESISTANCE && PotionKinds.findKind(store, k) >= 0) available.add(k);
-        PotionKind kind = PotionRules.pick(ranged, onPost(), PotionRules.outnumbered(near, guardsNear), available);
+        Set<PotionKind> stored = EnumSet.noneOf(PotionKind.class);
+        for (PotionKind k : PotionKind.values()) if (k != PotionKind.FIRE_RESISTANCE && PotionKinds.findKind(store, k) >= 0) stored.add(k);
+        boolean onPost = onPost();
+        PotionKind kind = PotionRules.pick(ranged, onPost, PotionRules.outnumbered(near, guardsNear),
+                PotionRules.availableKinds(stored, active, onPost));
         if (kind != null) PotionDrinks.startTwoPhase(guard, kind, true, true);
     }
 
+    private int currentLevel() {
+        return guard.level() instanceof ServerLevel level ? raidLevel(level) : 0;
+    }
+
+    private int raidLevel(ServerLevel level) {
+        Raid raid = level.getRaidAt(guard.blockPosition());
+        boolean ongoing = raid != null && raid.isActive() && !raid.isOver();
+        return PotionRules.level(ongoing, ongoing ? raid.getGroupsSpawned() : 0);
+    }
     private boolean onPost() {
         var zone = DutyState.of(guard).activeZone(guard);
         return zone != null && (zone.role() == GuardRole.POST || zone.role() == GuardRole.CAMP_POST);
