@@ -26,7 +26,7 @@ class BuildingPlantsTest {
     @Test
     void grassesAndBushesArePlants() {
         for (var block : new net.minecraft.world.level.block.Block[] {Blocks.SHORT_GRASS, Blocks.TALL_GRASS, Blocks.FERN, Blocks.LARGE_FERN,
-                Blocks.DEAD_BUSH, Blocks.BUSH, Blocks.SWEET_BERRY_BUSH, Blocks.BROWN_MUSHROOM, Blocks.RED_MUSHROOM}) {
+                Blocks.DEAD_BUSH, Blocks.BUSH, Blocks.SWEET_BERRY_BUSH, Blocks.SHORT_DRY_GRASS, Blocks.TALL_DRY_GRASS, Blocks.LEAF_LITTER, Blocks.FIREFLY_BUSH, Blocks.BROWN_MUSHROOM, Blocks.RED_MUSHROOM}) {
             assertTrue(BuildingPlants.isPlant(block.defaultBlockState()), block.toString());
         }
     }

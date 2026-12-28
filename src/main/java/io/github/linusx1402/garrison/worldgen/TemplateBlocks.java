@@ -17,14 +17,14 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlac
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 
 /** Reads the blocks of a template (first palette, air included) and moves them to world positions for one placement. */
-final class TemplateBlocks {
+public final class TemplateBlocks {
     /** Template-local blocks of each template (first palette), keyed by the template instance. */
     private static final Map<StructureTemplate, Map<BlockPos, BlockState>> BLOCKS = Collections.synchronizedMap(new WeakHashMap<>());
 
     private TemplateBlocks() {}
 
     /** The template's blocks moved to their world positions for this placement. */
-    static Map<BlockPos, BlockState> world(StructureTemplate template, BlockPos position, Rotation rotation) {
+    public static Map<BlockPos, BlockState> world(StructureTemplate template, BlockPos position, Rotation rotation) {
         StructurePlaceSettings settings = new StructurePlaceSettings().setRotation(rotation);
         Map<BlockPos, BlockState> local = BLOCKS.computeIfAbsent(template, TemplateBlocks::localBlocks);
         Map<BlockPos, BlockState> world = new HashMap<>(local.size() * 2);
