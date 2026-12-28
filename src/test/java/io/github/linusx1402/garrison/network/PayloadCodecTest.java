@@ -306,6 +306,16 @@ class PayloadCodecTest {
             assertEquals(mounted, roundTrip(GuardStatus.STREAM_CODEC, status).mounted());
         }
     }
+    @Test
+    void partnerNameRoundTrip() {
+        assertEquals(java.util.Optional.empty(), new GuardStatus(false, GuardKind.PERSONAL, 3).partnerName(), "old constructors have no partner");
+        for (java.util.Optional<String> partner : java.util.List.of(java.util.Optional.<String>empty(), java.util.Optional.of(""), java.util.Optional.of("Astrid"))) {
+            GuardStatus status = new GuardStatus(false, GuardKind.PERSONAL, 0b11, GuardStatus.RecruitOffer.NONE, GuardStatus.MoveOffer.NONE,
+                    GuardStatus.Ownership.NONE, GuardStatus.Follow.NONE, GuardStatus.NO_GUARD, GuardAssignment.NONE, true, true, false, partner);
+            assertEquals(partner, roundTrip(GuardStatus.STREAM_CODEC, status).partnerName());
+        }
+    }
+
 
     @Test
     void mountOrderedRoundTrip() {

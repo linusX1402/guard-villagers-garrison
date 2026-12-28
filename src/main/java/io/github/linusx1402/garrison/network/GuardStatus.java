@@ -24,7 +24,7 @@ import net.minecraft.network.codec.StreamCodec;
  */
 public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffer recruit, MoveOffer move,
                           Ownership ownership, Follow follow, UUID guard, GuardAssignment assignment, boolean mounted, boolean canSwap,
-                          boolean mountOrdered) {
+                          boolean mountOrdered, Optional<String> partnerName) {
     /** Stands for "not known" (old callers and tests). */
     public static final UUID NO_GUARD = new UUID(0L, 0L);
 
@@ -84,7 +84,14 @@ public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffe
         this(stuck, kind, orders, recruit, move, ownership, follow, guard, assignment, mounted, canSwap, false);
     }
 
+    /** No camel partner. */
+    public GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffer recruit, MoveOffer move, Ownership ownership, Follow follow,
+                       UUID guard, GuardAssignment assignment, boolean mounted, boolean canSwap, boolean mountOrdered) {
+        this(stuck, kind, orders, recruit, move, ownership, follow, guard, assignment, mounted, canSwap, mountOrdered, Optional.empty());
+    }
+
     public GuardStatus {
+        if (partnerName == null) partnerName = Optional.empty();
         if (recruit == null) recruit = RecruitOffer.NONE;
         if (move == null) move = MoveOffer.NONE;
         if (ownership == null) ownership = Ownership.NONE;
@@ -209,5 +216,6 @@ public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffe
             ByteBufCodecs.BOOL, GuardStatus::mounted,
             ByteBufCodecs.BOOL, GuardStatus::canSwap,
             ByteBufCodecs.BOOL, GuardStatus::mountOrdered,
+            ByteBufCodecs.optional(ByteBufCodecs.stringUtf8(NetLimits.TEXT)), GuardStatus::partnerName,
             GuardStatus::new);
 }

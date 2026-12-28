@@ -1013,6 +1013,10 @@ final class GuardPanel {
 
     private static int release(Host host, int x, int y, int w, GuardEntry guard, Optional<BlockPos> boardPos, State state) {
         y = pageHeading(host, x, y, w, "release", Theme.TEXT);
+        if (guard.status().partnerName().isPresent()) {
+            y = Ui.text(host, x, y + 2, w, Component.translatable(K + "release_pair", label(guard.name(), guard.status().assignment().number()),
+                    label(guard.status().partnerName().get(), 0)), Theme.TEXT);
+        }
         y = Ui.text(host, x, y + 2, w, Component.translatable(K + "release_warning"), Theme.NEGATIVE);
         // Release and Cancel stay pinned below the scrolling text, so a short panel never hides them.
         host.footer(fy -> withCancel(host, x, fy + 2, w, state, new Ui.Btn(Component.translatable(K + "release_confirm"), b -> {
