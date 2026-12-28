@@ -1,6 +1,7 @@
 package io.github.linusx1402.garrison.client.screen;
 
 import io.github.linusx1402.garrison.client.screen.widget.EffectRow;
+import io.github.linusx1402.garrison.client.screen.widget.HeartRow;
 import io.github.linusx1402.garrison.client.screen.widget.IconButton;
 import io.github.linusx1402.garrison.client.screen.widget.InkText;
 import io.github.linusx1402.garrison.client.screen.widget.LineClipped;
@@ -18,7 +19,6 @@ import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.events.GuiEventListener;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -50,7 +50,6 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
     /** Panel width: 360, or less in a narrow window; set in {@link #init()} (imageWidth is final). */
     private int pw = FULL_W;
     private boolean shownEditable;
-    private boolean childOpen;
     private GuardOrdersSnapshot snapshot;
     private final GuardPanel.State state = new GuardPanel.State();
     private Component status = Component.empty();
@@ -122,7 +121,7 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
         // label for the inventory.
         addRenderableWidget(new InkText(font, px + GuardMenu.INV_X, py + GuardMenu.INV_Y - 11, 120,
                 Component.translatable("container.inventory"), Theme.TEXT).maxLines(1));
-        InkText storeLabel = new InkText(font, px + GuardMenu.INV_X, py + GuardMenu.STORE_Y - 11, 120,
+        InkText storeLabel = new InkText(font, px + GuardMenu.INV_X, py + GuardMenu.STORE_Y - 11, PREVIEW_X - GuardMenu.INV_X - 2,
                 Component.translatable("screen.guardvillagersgarrison.guard.store"), Theme.TEXT).maxLines(1);
         storeLabel.setTooltip(Tooltip.create(Component.translatable("screen.guardvillagersgarrison.guard.store.tooltip")));
         addRenderableWidget(storeLabel);
@@ -247,7 +246,9 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
     @Override
     protected void containerTick() {
         super.containerTick();
-        if (editable() != shownEditable || io.github.linusx1402.garrison.client.RideBlockersState.buttonNow() != rideShown) rebuild();
+        if (editable() != shownEditable || io.github.linusx1402.garrison.client.RideBlockersState.buttonNow() != rideShown
+                || content.stream().anyMatch(w -> w instanceof HeartRow hearts && hearts.outgrown())
+                || fixedWidgets.stream().anyMatch(w -> w instanceof HeartRow hearts && hearts.outgrown())) rebuild();
     }
 
     @Override
@@ -255,17 +256,10 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
         return false; // this screen draws the 3D guard itself, in the left part
     }
 
-    /** Open a screen on top of this one that comes back here; the live vitals survive the round trip. */
-    void openChild(Screen child) {
-        childOpen = true;
-        minecraft.gui.setScreen(child);
-    }
-
     @Override
     public void removed() {
-        // The server resends the vitals only on change, so keep them while a child screen is on top (it returns here).
-        if (childOpen) childOpen = false;
-        else ClientCache.dropVitals();
+        // Another screen on top (a recipe viewer) leaves the menu open and returns here, so keep the vitals for that.
+        if (minecraft.player == null || minecraft.player.containerMenu != menu) ClientCache.dropVitals();
         GuardPreviewWidget.clearCache();
         super.removed();
     }
