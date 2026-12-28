@@ -372,7 +372,7 @@ public final class DutyGoal extends Goal {
         boolean exact = current.kind() == Kind.SPOT || current.kind() == Kind.PATROL && Mounts.ridesOwnMount(guard);
         Path path = navigation.createPath(step, exact ? 0 : 1);
         boolean slow = current.kind() == Kind.STROLL || current.kind() == Kind.PATROL;
-        return path != null && navigation.moveTo(path, slow ? STROLL_SPEED : TRAVEL_SPEED);
+        return path != null && navigation.moveTo(path, Camels.dutyModifier(guard, slow, slow ? STROLL_SPEED : TRAVEL_SPEED));
     }
 
     private static BlockPos towards(BlockPos from, BlockPos to, double part) {
