@@ -202,10 +202,9 @@ public final class CombatPotionGameTests {
         Guard g = guard(a, sword(), potion(Potions.STRENGTH));
         g.setHealth(2.0F);
         zombies(a, g, 5, 15);
-        a.later(40, () -> {
-            a.check(!drinking(g, PotionKind.STRENGTH), "a badly hurt guard drinks no combat potion");
-            a.finish();
-        });
+        // Every tick: whether the potion check or the start of the retreat comes first depends on the entity id.
+        for (int t = 1; t <= 40; t++) a.later(t, () -> a.check(!drinking(g, PotionKind.STRENGTH), "a badly hurt guard drinks no combat potion"));
+        a.later(41, a::finish);
     }
 
     private static void fiveZombies(M3aArena a) {

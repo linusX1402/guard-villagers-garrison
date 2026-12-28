@@ -167,6 +167,13 @@ public final class RetreatState {
         return s.seated || s.active && !s.cornersMe(target);
     }
 
+    /** True for a guard hurt badly enough to retreat as soon as it is in a fight: it must not start a combat drink before. */
+    static boolean wouldRetreat(Guard guard) {
+        return RetreatRules.shouldStart(GarrisonConfig.RETREAT_ENABLED.get(), guard.getHealth(), guard.getMaxHealth(),
+                GarrisonConfig.RETREAT_BELOW_PERCENT.get(), true, false, guard.level().getGameTime(), DutyState.of(guard).retreat().noStartUntil)
+                && !excluded(guard);
+    }
+
     /** What keeps a guard off the retreat: a vehicle that is not its own mount, a fixed post. Followers and riders retreat. */
     private static boolean excluded(Guard guard) {
         return guard.isPassenger() && !Mounts.ridesOwnMount(guard) || onPost(guard);

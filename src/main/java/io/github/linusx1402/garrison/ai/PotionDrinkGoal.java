@@ -102,7 +102,7 @@ final class PotionDrinkGoal extends Goal {
         ItemStack using = guard.getUseItem();
         boolean fighting = guard.isUsingItem() && (using.is(Items.BOW) || using.is(Items.CROSSBOW) || using.is(Items.SHIELD));
         boolean busy = guard.isUsingItem() && !fighting || MainHandMeal.isEating(guard);
-        boolean retreating = RetreatState.isRetreating(guard);
+        boolean retreating = RetreatState.isRetreating(guard) || RetreatState.isSeatedHealing(guard) || RetreatState.wouldRetreat(guard);
         if (busy || retreating || fight.paused()) return;
         int lvl = raidLevel(level);
         Set<PotionKind> active = EnumSet.noneOf(PotionKind.class);
