@@ -31,7 +31,8 @@ public final class StorePickupGameTests {
         M3aArena.register(event, "store_pickup_two_guards_conserved", 300, -286_000, Z, StorePickupGameTests::twoGuards);
         M3aArena.register(event, "store_pickup_gear_has_priority", 300, -288_000, Z, StorePickupGameTests::gearFirst);
         M3aArena.register(event, "store_pickup_ignores_rotten_flesh", 250, -292_000, Z, StorePickupGameTests::rottenFlesh);
-        M3aArena.register(event, "store_pickup_full_store_and_stone_ignored", 250, -290_000, Z, StorePickupGameTests::ignored);
+        M3aArena.register(event, "store_pickup_full_store_ignores_food", 250, -290_000, Z, StorePickupGameTests::fullStore);
+        M3aArena.register(event, "store_pickup_ignores_stone", 250, -294_000, Z, StorePickupGameTests::stone);
     }
 
     private static Guard bareGuard(M3aArena a, int dx) {
@@ -127,15 +128,22 @@ public final class StorePickupGameTests {
         });
     }
 
-    private static void ignored(M3aArena a) {
+    /** One guard only: a second one with room could stroll over and take the bread. */
+    private static void fullStore(M3aArena a) {
         Guard guard = bareGuard(a, 0);
         fill(GuardStore.of(guard), 4);
         ItemEntity bread = drop(a, new ItemStack(Items.BREAD, 5), 4);
-        Guard other = bareGuard(a, 20);
-        ItemEntity stone = drop(a, new ItemStack(Items.STONE, 5), 24);
         a.later(200, () -> {
             a.check(bread.isAlive() && bread.getItem().getCount() == 5, "a full store ignores food");
-            a.check(stone.isAlive() && GuardStore.of(other).isEmpty(), "stone is ignored");
+            a.finish();
+        });
+    }
+
+    private static void stone(M3aArena a) {
+        Guard guard = bareGuard(a, 0);
+        ItemEntity stone = drop(a, new ItemStack(Items.STONE, 5), 4);
+        a.later(200, () -> {
+            a.check(stone.isAlive() && GuardStore.of(guard).isEmpty(), "stone is ignored");
             a.finish();
         });
     }
