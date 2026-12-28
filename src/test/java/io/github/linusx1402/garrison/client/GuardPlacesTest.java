@@ -30,7 +30,7 @@ class GuardPlacesTest {
     private static final PatrolRoute SHORT = new PatrolRoute(UUID.randomUUID(), "Stub", List.of(new BlockPos(0, 64, 0)), Optional.empty());
     private static final PatrolRoute WALL = new PatrolRoute(UUID.randomUUID(), "Wall walk",
             List.of(new BlockPos(0, 64, 0), new BlockPos(9, 64, 0)), Optional.empty());
-    private static final Territory TERRITORY = new Territory(UUID.randomUUID(), "Eastwatch", UUID.randomUUID(), UUID.randomUUID(),
+    private static final Territory TERRITORY = new Territory(UUID.randomUUID(), "Eastwatch", UUID.randomUUID(),
             List.of(), List.of(GATE, UNNAMED), List.of(SHORT, WALL));
 
     private static DutyLabel.Label duty(GuardRole role, Optional<UUID> post, Optional<UUID> route) {

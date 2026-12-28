@@ -177,7 +177,7 @@ public final class NetworkGameTests {
         }
 
         Territory territory(Settlement in, ServerPlayer owner, String name) {
-            Territory t = Territory.create(UUID.randomUUID(), name, in.id(), owner.getUUID());
+            Territory t = Territory.create(UUID.randomUUID(), name, in.id());
             data().putTerritory(t);
             return t;
         }
@@ -332,12 +332,13 @@ public final class NetworkGameTests {
         GuardEntry freeEntry = s.guards().stream().filter(g -> g.entityId() == free.getId()).findFirst().orElseThrow();
         a.check(ownEntry.relation() == GuardEntry.Relation.OWN && ownEntry.maySimple() && ownEntry.mayFull()
                 && ownEntry.role() == GuardRole.HOME, "own guard entry");
-        a.check(theirEntry.relation() == GuardEntry.Relation.OTHER && !theirEntry.maySimple() && !theirEntry.mayFull(), "other player's guard: no orders");
+        // Unowned settlement: a commander manages it, so orders on a member another player moved in are expected; no rank gets none (strangerView below).
+        a.check(theirEntry.relation() == GuardEntry.Relation.OTHER && theirEntry.maySimple() && theirEntry.mayFull(), "other player's member in an unowned settlement: a commander manages it");
         a.check(freeEntry.relation() == GuardEntry.Relation.UNCLAIMED && freeEntry.mayFull() && freeEntry.commanderName().isEmpty(), "unclaimed guard");
-        a.check(s.territories().size() == 2
-                        && s.territories().stream().filter(t -> t.territory().id().equals(mine.id())).allMatch(TerritoryEntry::mayEdit)
-                        && s.territories().stream().filter(t -> t.territory().id().equals(friends.id())).noneMatch(TerritoryEntry::mayEdit),
-                "territories of the settlement only, with edit flags");
+        // Unowned settlement: every commander manages all its territories, whoever made them; without the rank none (below).
+        a.check(s.territories().stream().map(t -> t.territory().id()).collect(Collectors.toSet()).equals(Set.of(mine.id(), friends.id()))
+                        && s.territories().stream().allMatch(TerritoryEntry::mayEdit),
+                "territories of the settlement only, all editable for a commander");
         a.check(s.trusted().size() == 1 && s.trusted().get(0).player().equals(friend.getUUID()), "own trust list only");
         a.check(s.activeTerritory().isEmpty() && !s.hasOrders(), "no orders, no active territory");
 
@@ -348,6 +349,9 @@ public final class NetworkGameTests {
         a.check(ss.trusted().isEmpty() && ss.rank().reputation() == 0 && !ss.rank().commander(), "stranger sees only their own standing");
         GuardEntry strangerView = ss.guards().stream().filter(g -> g.entityId() == own.getId()).findFirst().orElseThrow();
         a.check(strangerView.relation() == GuardEntry.Relation.OTHER && !strangerView.maySimple(), "stranger may not order that guard");
+        a.check(ss.territories().size() == 2 && ss.territories().stream().noneMatch(TerritoryEntry::mayEdit), "a player without rank edits no territory");
+        GuardEntry strangerOnTheirs = ss.guards().stream().filter(g -> g.entityId() == theirs.getId()).findFirst().orElseThrow();
+        a.check(!strangerOnTheirs.maySimple() && !strangerOnTheirs.mayFull(), "a player without rank gets no orders on another player's member either");
         a.check(ss.guards().stream().noneMatch(g -> g.entityId() == ownFaraway.getId()), "own far guard of another player is not listed");
 
         // Orders view.
@@ -417,8 +421,8 @@ public final class NetworkGameTests {
 
         accepted(a, inbox, "create", () -> board(owner, board, new BoardAction.CreateTerritory("  North wall  ")));
         Territory created = a.data().territoriesOf(a.settlement.id()).stream().findFirst().orElseThrow();
-        a.check(created.name().equals("North wall") && created.ownerId().equals(owner.getUUID())
-                && created.settlementId().equals(a.settlement.id()), "created territory: trimmed name, sender as owner, board's settlement");
+        a.check(created.name().equals("North wall")
+                && created.settlementId().equals(a.settlement.id()), "created territory: trimmed name, board's settlement");
         a.check(inbox.last(BoardViewPayload.class) != null && !inbox.last(BoardViewPayload.class).open(), "an update view follows an action");
 
         accepted(a, inbox, "rename", () -> board(owner, board, new BoardAction.RenameTerritory(created.id(), "Gate")));
@@ -507,6 +511,7 @@ public final class NetworkGameTests {
         hold(rival);
 
         refused(a, ranklessBox, TERRITORY + "no_rank", "create without rank", () -> board(rankless, board, new BoardAction.CreateTerritory("X")));
+        a.data().setAccess(a.settlement.id(), io.github.linusx1402.garrison.model.SettlementAccess.NONE.withOwner(java.util.Optional.of(owner.getUUID())));
         refused(a, ownerBox, TERRITORY + "bad_name", "overlong name", () -> board(owner, board, new BoardAction.CreateTerritory("x".repeat(33))));
         refused(a, ownerBox, TERRITORY + "bad_name", "blank name", () -> board(owner, board, new BoardAction.CreateTerritory("   ")));
         refused(a, ownerBox, TERRITORY + "bad_name", "control character", () -> board(owner, board, new BoardAction.CreateTerritory("a\nb")));
@@ -528,12 +533,14 @@ public final class NetworkGameTests {
         refused(a, rivalBox, TERRITORY + "denied", "wrong owner (select)", () -> board(rival, board, new BoardAction.SelectTerritory(mine.id())));
         refused(a, ranklessBox, TERRITORY + "denied", "no rank (rename)", () -> board(rankless, board, new BoardAction.RenameTerritory(mine.id(), "Q")));
         ServerPlayer noOrders = a.player(true);
+        a.data().setAccess(a.settlement.id(), a.data().access(a.settlement.id()).withWhitelisted(noOrders.getUUID()));
         Inbox noOrdersBox = listen(noOrders);
         UUID ownTerritory = a.territory(a.settlement, noOrders, "NoOrders").id();
         refused(a, noOrdersBox, TERRITORY + "no_scroll", "select without an orders scroll", () -> board(noOrders, board, new BoardAction.SelectTerritory(ownTerritory)));
 
         // Full list: the 33rd territory is refused.
         ServerPlayer filler = a.player(true);
+        a.data().setAccess(a.settlement.id(), a.data().access(a.settlement.id()).withWhitelisted(filler.getUUID()));
         Inbox fillerBox = listen(filler);
         int have = a.data().territoriesOf(a.settlement.id()).size();
         for (int i = have; i < Limits.TERRITORIES_PER_SETTLEMENT; i++) a.territory(a.settlement, filler, "F" + i);
@@ -596,12 +603,13 @@ public final class NetworkGameTests {
         a.check(a.data().members(a.settlement.id()).stream().anyMatch(e -> e.guard().equals(near.getUUID()) && e.owner().isEmpty()),
                 "the roster keeps it as an unowned member");
 
-        // Refusals leave the guard as it was.
+        // Refusals leave the guard as it was. The settlement is owned now: a ranked player who is not whitelisted manages nothing here.
+        a.data().setAccess(a.settlement.id(), io.github.linusx1402.garrison.model.SettlementAccess.NONE.withOwner(Optional.of(owner.getUUID())));
         Guard mine = a.guard(a.at(4, -2), memberOf(a.settlement).withCommander(Optional.of(owner.getUUID())).withRole(GuardRole.HOME)
                 .withHome(Optional.of(net.minecraft.core.GlobalPos.of(a.level.dimension(), a.at(4, -2)))));
         GuardDuty before = duty(mine);
         refused(a, ranklessBox, ORDER + "denied", "no rank, someone else's guard", () -> guardAction(rankless, mine, noBoard, new GuardAction.Stay()));
-        refused(a, rivalBox, ORDER + "denied", "ranked but not trusted", () -> guardAction(rival, mine, noBoard, new GuardAction.Stay()));
+        refused(a, rivalBox, ORDER + "denied", "ranked but not whitelisted", () -> guardAction(rival, mine, noBoard, new GuardAction.Stay()));
         refused(a, ranklessBox, ORDER + "denied", "no rank, full order", () -> guardAction(rankless, mine, noBoard, new GuardAction.Release()));
         refused(a, box, NET + "foreign_territory", "territory of another settlement", () -> guardAction(owner, mine, noBoard, new GuardAction.Assign(foreign.id(), GuardRole.AREA, Optional.empty(), Optional.empty())));
         refused(a, box, NET + "unknown_territory", "unknown territory", () -> guardAction(owner, mine, noBoard, new GuardAction.Assign(UUID.randomUUID(), GuardRole.AREA, Optional.empty(), Optional.empty())));
@@ -689,6 +697,7 @@ public final class NetworkGameTests {
         ServerPlayer rival = a.player(true);
         Inbox rivalBox = listen(rival);
         hold(rival);
+        a.data().setAccess(a.settlement.id(), io.github.linusx1402.garrison.model.SettlementAccess.NONE.withOwner(java.util.Optional.of(owner.getUUID())));
         refused(a, rivalBox, TERRITORY + "denied", "rival renames an area", () -> orders(rival, id, new OrdersAction.RenameArea(second, "Mine")));
         a.succeed();
     }
@@ -794,12 +803,12 @@ public final class NetworkGameTests {
         a.check(a.data().territory(id).orElseThrow().posts().isEmpty() && duty(postGuard).role() == GuardRole.AREA && duty(postGuard).postId().isEmpty(),
                 "post removed, guard back on the area");
 
-        // A trusted ranked player may edit too.
+        // A whitelisted player may edit too (trust gives nothing over a settlement).
         ServerPlayer helper2 = a.player(true);
         Inbox helperBox = listen(helper2);
         hold(helper2);
-        a.data().updateStanding(owner.getUUID(), s -> s.withTrusted(helper2.getUUID(), true));
-        accepted(a, helperBox, "trusted editor", () -> orders(helper2, id, new OrdersAction.AddPost(spot, "")));
+        a.data().setAccess(a.settlement.id(), io.github.linusx1402.garrison.model.SettlementAccess.NONE.withOwner(java.util.Optional.of(owner.getUUID())).withWhitelisted(helper2.getUUID()));
+        accepted(a, helperBox, "whitelisted editor", () -> orders(helper2, id, new OrdersAction.AddPost(spot, "")));
         a.succeed();
     }
 
@@ -814,6 +823,7 @@ public final class NetworkGameTests {
         Inbox emptyBox = listen(empty);
         hold(owner);
         hold(rival);
+        a.data().setAccess(a.settlement.id(), io.github.linusx1402.garrison.model.SettlementAccess.NONE.withOwner(java.util.Optional.of(owner.getUUID())));
         hold(rankless);
         Territory t = a.territory(a.settlement, owner, "T");
         UUID id = t.id();
@@ -847,6 +857,7 @@ public final class NetworkGameTests {
         a.level.setBlock(a.at(7, 7).above(), Blocks.STONE.defaultBlockState(), 3);
         refused(a, box, TERRITORY + "no_headroom", "post under a low ceiling", () -> orders(owner, id, new OrdersAction.StartRoute("", a.at(7, 7))));
         ServerPlayer owner2 = a.player(true);
+        a.data().setAccess(a.settlement.id(), a.data().access(a.settlement.id()).withWhitelisted(owner2.getUUID()));
         Inbox box2 = listen(owner2);
         hold(owner2);
         UUID id2 = a.territory(a.settlement, owner2, "Routes").id();
@@ -906,6 +917,7 @@ public final class NetworkGameTests {
         ServerPlayer edge = a.player(true, a.at(0, 62));
         Inbox edgeBox = listen(edge);
         hold(edge);
+        a.data().setAccess(a.settlement.id(), a.data().access(a.settlement.id()).withWhitelisted(edge.getUUID()));
         UUID edgeTerritory = a.territory(a.settlement, edge, "Edge").id();
         BlockPos beyond = a.at(0, 100);
         a.check(!a.level.isLoaded(beyond), "the test spot lies in an unloaded chunk");

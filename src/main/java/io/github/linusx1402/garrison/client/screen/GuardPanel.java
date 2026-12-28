@@ -221,6 +221,9 @@ final class GuardPanel {
     }
 
     static Component territoryName(GuardEntry guard, List<TerritoryEntry> territories) {
+        if (territories.isEmpty() && guard.territoryId().isPresent() && !guard.status().assignment().place().isEmpty()) {
+            return Component.literal(guard.status().assignment().place());
+        }
         return territoryName(guard.territoryId(), territories);
     }
 
@@ -662,6 +665,7 @@ final class GuardPanel {
     static Component recruitText(GuardStatus.RecruitOffer offer) {
         return switch (offer.reason()) {
             case NO_REPUTATION -> Component.translatable(K + "recruit.no_reputation", offer.needed(), offer.reputation());
+            case NOT_MANAGER -> Component.translatable(K + "recruit.not_manager");
             case NO_SLOT -> Component.translatable(K + (offer.pair() ? "recruit.no_slot_pair" : "recruit.no_slot"), offer.slots());
             case NO_EMERALDS -> Component.translatable(K + "recruit.no_emeralds", offer.cost(), offer.emeralds());
             default -> Component.translatable(K + (offer.pair() ? "card.recruit.desc_pair" : "card.recruit.desc"), offer.cost());
@@ -674,6 +678,7 @@ final class GuardPanel {
             case FULL -> Component.translatable(K + "move.full", offer.count(), offer.cap());
             case NO_SLOT -> Component.translatable(K + "move.no_slot", offer.cap());
             case TOO_FAR -> Component.translatable(K + "move.too_far");
+            case NOT_MANAGER -> Component.translatable(K + "move.not_manager");
             case OK -> Component.translatable(offer.kind() == MoveRules.Kind.OUT ? K + "card.move_out.desc" : K + "card.move_in.desc");
         };
     }
@@ -690,12 +695,15 @@ final class GuardPanel {
                     recruitText(offer), offer.reason() == RecruitRules.Reason.OK, true));
         }
         GuardStatus.MoveOffer move = guard.status().move();
-        if (boardPos.isPresent() && move.shown()) {
-            // Moving happens at the board only; only the owner sees it. Greyed out with the reason.
-            BlockPos board = boardPos.get();
+        if (move.shown() && (move.kind() != MoveRules.Kind.IN || boardPos.isPresent())) {
+            // Moving in happens at the board only, for the owner. Taking out is also offered at the guard itself, to
+            // whoever the server allows (also without the rank). Greyed out with the reason.
             boolean in = move.kind() == MoveRules.Kind.IN;
             cards.add(new CardSpec(new ItemStack(in ? Items.BELL : Items.OAK_DOOR), in ? "move_in" : "move_out",
-                    b -> host.send(new BoardActionPayload(board, in ? new BoardAction.MoveIn(guard.entityId()) : new BoardAction.MoveOut(guard.entityId()))),
+                    b -> {
+                        if (in) host.send(new BoardActionPayload(boardPos.get(), new BoardAction.MoveIn(guard.entityId())));
+                        else act(host, guard, boardPos, new GuardAction.MoveOut());
+                    },
                     moveText(move), move.reason() == MoveRules.Reason.OK, true));
         }
         if (Order.FOLLOW.in(orders)) {

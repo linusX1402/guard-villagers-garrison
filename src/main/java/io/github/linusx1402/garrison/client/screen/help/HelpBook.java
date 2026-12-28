@@ -34,6 +34,7 @@ public final class HelpBook {
     static final List<HelpSection> SECTIONS = List.of(
             new HelpSection(HelpKeys.RANK, () -> new ItemStack(Items.BANNER.blue()), HelpBook::rank),
             new HelpSection(HelpKeys.SETTLEMENTS, () -> new ItemStack(Items.BELL), HelpBook::settlements),
+            new HelpSection(HelpKeys.OWNERSHIP, () -> new ItemStack(Items.WRITABLE_BOOK), HelpBook::ownership),
             new HelpSection(HelpKeys.GUARDS, () -> new ItemStack(Items.SHIELD), HelpBook::guards),
             new HelpSection(HelpKeys.GETTING, () -> new ItemStack(Items.EMERALD), HelpBook::getting),
             new HelpSection(HelpKeys.PERSONAL, () -> new ItemStack(Items.CAMPFIRE), HelpBook::personal),
@@ -196,6 +197,14 @@ public final class HelpBook {
         y = Ui.text(host, x, y, w, Component.translatable(K + "states.hold", c.holdMinutes()));
         y = Ui.text(host, x, y, w, Component.translatable(K + "states.pulled", c.returnDistance()));
         return Ui.text(host, x, y, w, Component.translatable(K + "states.unloaded"));
+    }
+
+    private static int ownership(Host host, HelpContext c, int x, int y, int w) {
+        y = Ui.text(host, x, y, w, Component.translatable(K + "ownership.what"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "ownership.get", c.ownedLimit(), c.claimPrice()));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "ownership.owner"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "ownership.lists"));
+        return Ui.text(host, x, y, w, Component.translatable(K + (c.managersMayRemoveGuards() ? "ownership.takeout_on" : "ownership.takeout_off")));
     }
 
     private static int trust(Host host, HelpContext c, int x, int y, int w) {

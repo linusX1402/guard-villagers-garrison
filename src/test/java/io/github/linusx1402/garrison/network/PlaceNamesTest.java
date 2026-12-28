@@ -21,7 +21,7 @@ class PlaceNamesTest {
     private static final PatrolRoute SHORT = new PatrolRoute(new UUID(2, 1), "Stub", List.of(P0), Optional.empty());
     private static final PatrolRoute WALL = new PatrolRoute(new UUID(2, 2), "Wall", List.of(P0, P1), Optional.empty());
     private static final PatrolRoute RING = new PatrolRoute(new UUID(2, 3), "", List.of(P0, P1), Optional.empty());
-    private static final Territory T = new Territory(new UUID(3, 1), "Eastwatch", new UUID(3, 2), new UUID(3, 3),
+    private static final Territory T = new Territory(new UUID(3, 1), "Eastwatch", new UUID(3, 2),
             List.of(), List.of(GATE, BLANK), List.of(SHORT, WALL, RING));
     private static final PatrolRoute CAMP_ROUTE_NAMED = new PatrolRoute(new UUID(4, 1), "Fence", List.of(P0, P1), Optional.empty());
     private static final PatrolRoute CAMP_ROUTE_LEGACY = new PatrolRoute(new UUID(4, 2), "Camp route", List.of(P0, P1), Optional.empty());

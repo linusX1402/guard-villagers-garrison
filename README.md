@@ -12,7 +12,7 @@ territory, and players who prove themselves to the villages earn the rank of com
 CurseForge page: coming soon.
 
 **Singleplayer and LAN only for now.** Guard Villagers 6.0.0 crashes dedicated servers at startup, with or without
-this add-on. We wait for a fix there. Guard Villagers and this add-on must be installed by everyone who joins.
+this add-on. We wait for a fix there. Guard Villagers and this add-on must be installed by everyone who joins, and the host and every player need the same version of this add-on (network protocol 9).
 
 ## Features
 
@@ -21,11 +21,11 @@ this add-on. We wait for a fix there. Guard Villagers and this add-on must be in
 - Badly hurt guards fall back from a fight, heal and come back.
 - Lost guards of barracks, guard towers and armouries are replaced over time.
 - Earn reputation in villages, then the rank of commander.
-- Scribe's Desk block: standing, guards, territories, trust, the settlement and an in-game guide.
+- Scribe's Desk block: standing, guards, territories, players (whitelist, blacklist, your trusted players), the settlement and an in-game guide.
 - Guard ownership: personal guards (yours, with a cap), settlement guards and strays. Recruit strays and village guards for emeralds; strays drift toward villages by themselves.
 - Personal Guards screen (key J): all your guards on one screen, even far away ones, with a map and a Recall all button.
 - Your own camp: set it up anywhere, in any dimension, and draw its area and posts with the Garrison Orders scroll.
-- Every settlement has a name: the name of a Waystones waystone in it (when that mod is installed), else a generated name that fits its biome; commanders can rename it.
+- Every settlement has a name: the name of a Waystones waystone in it (when that mod is installed), else a generated name that fits its biome; its owner can rename it.
 - Guards get generated names that fit the biome of their village, building guards also an epithet.
 - Garrison Orders scroll to draw areas, posts and patrol routes.
 - Mounted guards: horse, camel and spear guards, a Mount order, and a plains and a desert village stable.
@@ -74,7 +74,7 @@ The desk's Standing page shows this as a ladder with a check for each step (repu
 Once everything is checked, a Confirm rank button appears there.
 
 To get a guard of your own, sneak and right-click a villager while holding a sword or crossbow. This needs 200 reputation (`convertMinReputation`) and a free personal guard slot (`personalGuardCap`, 8), creative mode included; otherwise the villager stays a villager and you keep the sword. A guard converted this way is your personal guard, and you can open its inventory right away. Recruiting village guards is covered in Guards, caps and recruiting below.
-Without the rank you can still tell your own guards to follow (the same card unfollows), stay or make a place their home. Commanders can also tell a village's own guards to stay, go home or guard one of that village's territories, but village guards never follow anyone. Strays take no orders, but anyone can recruit one.
+Without the rank you can still tell your own guards to follow (the same card unfollows), stay or make a place their home. If you manage a settlement (owner or whitelisted, or any commander if nobody owns it) you can also tell its own village guards to stay, go home or guard one of that village's territories, but village guards never follow anyone. Strays take no orders, but anyone can recruit one.
 Guards ignore village bells: ringing one never makes a guard follow or stop following (use the Follow card on the guard's screen).
 A rung bell also gives guards within 48 blocks Resistance I for 15 seconds, but only during a raid or with a hostile mob within 32 blocks of the bell. The same bell does this at most once a minute (`bellBuffSeconds`, `bellBuffLevel`, `bellBuffRadius`, `bellBuffHostileRadius`, `bellBuffCooldownSeconds`).
 Guards without orders stay around the village they belong to. Guards that belong to no village and no player wander like Guard Villagers guards.
@@ -112,7 +112,7 @@ The defaults below are configurable (section `guards` of the synced config); the
 - **Converting a villager:** sneak + right-click it with a sword or crossbow; needs 200 reputation (`convertMinReputation`) and a free personal slot. The guard is your personal guard.
 - **Move in and out:** at a settlement's desk its owner moves a personal guard in (the settlement needs room; the guard stays yours) and out again (needs a free personal slot). No rank is needed.
 - **Release:** needs the rank (operators: `/garrison release`). The guard goes back to the settlement it was recruited from if that still exists, is in the same world and has room; otherwise it becomes a stray. No emeralds are refunded.
-- **Who can order which guard:** village guards take orders from commanders, only inside their settlement, and never follow. Your own guards take simple orders from you without the rank, all orders with it; trusted players with the rank can order them too. Strays take no orders; they can only be recruited.
+- **Who can order which guard:** village guards take orders from the owner and whitelisted players of an owned settlement (from commanders if nobody owns it), only inside their settlement, and never follow. Your own guards take simple orders from you without the rank, all orders with it; trusted players with the rank can order your personal guards too. Strays take no orders; they can only be recruited.
 - **What a guard card shows:** its settlement, its owner ("you" for yours) and, when it differs, the settlement it was recruited from.
 - **Names:** every guard gets a generated first name shortly after it appears; guards from garrison buildings also get an epithet, such as "Hendrik the Grim". The names fit the biome of the guard's village, or of the place where it stands if it has none: Central European in plains and taiga, Northern in snowy biomes, Arabic in deserts, African in savannas and jungles. Guards that already have a name keep it. A name you give (a name tag, or Rename, which needs the rank) or one from a villager-names mod always wins. If you clear a name, a generated one is given about 2 seconds later.
 
@@ -138,8 +138,8 @@ A camp is a scaled-down settlement of your own: one per player, in any dimension
 
 Craft it from a book and quill, red carpet and a book on top, a bookshelf, crafting table and bookshelf in the middle, and 3 planks along the bottom. Right-click it to open an overview with six cards:
 Standing (reputation, rank and the next step), Guards (the list, orders and assignments), Territories (areas, named posts and routes),
-Trust (players who may command your guards), Settlement (its name, centre, shape reach and garrison) and Help. The overview's title is "<settlement> – Scribe's Desk". Each page has a back button. The Help page is an in-game guide: how to earn the rank, settlements and desks, the guard kinds and membership, getting and keeping guards (caps, recruiting, moving, release), the Garrison Orders scroll, guard roles and orders, what stuck or blocked guards mean, and trust. Place it in a village to manage that village, or anywhere else, such as a castle,
-to found a settlement of its own. A desk placed outside every settlement but within twice the settlement radius (192 blocks by default, see `settlementRadius`) of one asks first: join that settlement (the desk works as that settlement's desk, the settlement does not grow) or found a new one here. Closing the question decides nothing; the desk asks again the next time it is used. Breaking a desk never deletes its settlement, territories or name, and a desk placed again inside the settlement reconnects to it.
+Players (settlement whitelist and blacklist, and the trust list of your personal guards), Settlement (its name, centre, shape reach and garrison) and Help. The overview's title is "<settlement> – Scribe's Desk". Each page has a back button. The Help page is an in-game guide: how to earn the rank, settlements and desks, the guard kinds and membership, getting and keeping guards (caps, recruiting, moving, release), the Garrison Orders scroll, guard roles and orders, what stuck or blocked guards mean, and trust. Place it in a village to manage that village, or anywhere else, such as a castle,
+to found a settlement of its own. Placing a desk does nothing: everything happens on the first right-click. A desk outside every settlement but within twice the settlement radius (192 blocks by default, see `settlementRadius`) of one asks first (founding needs the commander rank and a name you pick): join that settlement (the settlement does not grow) or found a new one here. Closing the question decides nothing; the desk asks again on the next use. Breaking a desk never deletes its settlement, territories or name, and a desk placed again inside the settlement reconnects to it.
 
 Every settlement gets a name when it is registered, made from original word parts and not repeated in a world. Its style follows the biome at the centre: Central European in plains and taiga ("Hohenbrück", "Ober-Lindenau"), Northern in snowy biomes ("Stormhaug"), Arabic in deserts ("Bir Nur"), African in savannas and jungles ("Kijiji Baraka"). Settlements that already have a name keep it. With the [Waystones](https://www.curseforge.com/minecraft/mc-mods/waystones) mod installed (checked with Waystones 26.4.0.1), the name of the waystone nearest to the centre (within the settlement radius) is used instead; it is read again when a desk of the settlement opens. Only ordinary waystones count, and only once a player has named them: a freshly placed waystone has no name, and the generated one stays until it gets one. Colour codes are stripped. A name a commander gave always wins; clearing it brings the waystone's name back. Commanders can rename the settlement on the Settlement page; such a name always wins over a waystone, and an empty name goes back to the automatic one. Generated names and names a commander types are never taken by two settlements; a waystone's name is used as it is, so two settlements can show the same waystone name. The Settlement page also has a Dissolve button (commanders only, with a confirmation): the settlement and its territories are deleted and its guards are sorted out (see Settlements, Dissolving); the desks stay but no longer belong to anything, and the next use of such a desk asks again or founds a new settlement.
 
@@ -155,7 +155,19 @@ The Territories page lists each territory's marked places in three folding group
 
 The Territories page also shows a map of the selected territory (all territories when none is selected): areas, guard posts, every patrol route with its closing line, the settlement centre and you, with tooltips and a legend. It is read-only; use the Garrison Orders scroll to change a territory. Scroll down to see it; it appears once it fits fully on screen.
 
-Players you trust may command all your guards and edit all your territories. They need the rank too.
+Players you trust (the My guards tab of the Players page) may command all your personal guards. They need the rank too. Trust gives no rights in a settlement; the settlement whitelist does (see Ownership).
+
+## Ownership
+
+A settlement can have an owner. Existing settlements, villages and desk settlements from before this update, start **unowned** and are claimed at the desk. Old trust lists stay: they are now the trust lists of your personal guards.
+
+- **Founding:** a desk used away from every settlement asks you to found one (name or Random name). It needs the commander rank, makes you the owner and counts toward `ownedSettlementLimit` (3). Registered villages get no owner.
+- **Claiming:** on the Settlement page any commander can claim an unowned settlement for `claimPrice` emeralds (64; creative players pay nothing) while below the limit. Two players claiming at once: the second is refused and pays nothing.
+- **Who manages it:** in an owned settlement the owner and whitelisted players, no rank needed: they command its guards, edit its territories, use the gear of its village guards, move guards in and recruit its village guards. In an unowned one commanders manage it, and only an operator renames or dissolves it.
+- **Only the owner:** changing the lists, renaming, dissolving and transferring. The Players page of the desk has the tabs Whitelist, Blacklist and My guards (your trusted players). The lists are visible to the owner and whitelisted players only. The owner adds a player by clicking a name among those online or by typing the name of anyone who has joined this world. A player is on one list at most; the owner is on neither.
+- **Blacklist:** a blacklisted player cannot use the settlement's desk (an open desk closes) and cannot join it.
+- **Transfer:** the owner hands the settlement to a whitelisted player who has the rank and is below the limit. It takes effect at once after a confirm click; the old owner becomes whitelisted.
+- **Guards another player moved in:** they stay under their own player, who can always take them out (the Take out card on the guard screen, no desk needed), release them and change their gear, also when blacklisted and without the rank. The owner and whitelisted players can do this too only when `managersMayRemoveGuards` is on; the guard then goes back to its own player and needs a free personal slot of theirs.
 
 ## Mounted guards
 
@@ -221,9 +233,9 @@ Guards of barracks, guard towers and armouries that die or are recruited come ba
 A settlement is a village or a place founded with a Scribe's Desk. It has a name (see Scribe's Desk), territories and guards. The numbers below are the defaults; the in-game help shows the values of the current world.
 
 - **Shape reach:** areas, posts and patrol points must lie within 128 blocks of a village centre (`settlementRadius` 96 plus `villageShapeMargin` 32) or 192 blocks of the centre of a desk settlement (`boardShapeReach`). Shapes that are already beyond the reach, from an older version or a changed config, keep working and are marked on the desk, but a route with such a point cannot be extended.
-- **Placing a desk:** inside a settlement (within `settlementRadius`, 96) it joins that settlement. In a village that is not registered yet it registers the village at its bell. Between 96 and 192 blocks (twice `settlementRadius`) from a settlement centre it asks whether to join that settlement or found a new one; farther away it founds a new one. A closed question founds nothing.
+- **Using a desk (right-click):** inside a settlement (within `settlementRadius`, 96) it joins that settlement. In a village that is not registered yet it registers the village at its bell. Between 96 and 192 blocks (twice `settlementRadius`) from a centre it asks whether to join that settlement or found a new one; farther away it asks whether to found one. Founding needs the commander rank (see Ownership). Placing a desk does nothing, and a closed question founds nothing.
 - **Breaking and placing again:** breaking a desk keeps the settlement, its territories and names. A desk placed again within 96 blocks of the centre reconnects.
-- **Dissolving:** commanders can dissolve a settlement on its Settlement page; operators use `/garrison settlement list` and `dissolve`. All its territories are deleted and its guards leave the settlement:
+- **Dissolving:** the owner can dissolve a settlement on its Settlement page (an operator, if nobody owns it); operators use `/garrison settlement list` and `dissolve`. All its territories are deleted and its guards leave the settlement:
   - village guards (no owner) become strays;
   - guards with an owner go back to that owner as personal guards, longest-serving first, while the owner has a free personal slot (`personalGuardCap`), and wait at the old centre;
   - the rest lose their owner and become strays (they wander and may drift into a village);
@@ -345,6 +357,9 @@ Values added since the first version, with their defaults:
 | `campMaxRadius` | `camp` | 24 | Camp reach in blocks (4 to 64) |
 | `campMaxPosts` | `camp` | 2 | Posts per camp (0 to 8) |
 | `scrollOrderRange` | `distances` | 32 | How far (in blocks, 4 to 64) a guard may be for scroll orders |
+| `ownedSettlementLimit` | `settlements` | 3 | Settlements one player can own: founded, claimed or received (0 to 1000; operators setting an owner ignore it) |
+| `claimPrice` | `settlements` | 64 | Emeralds to claim an unowned settlement (0 to 2304; creative players pay nothing) |
+| `managersMayRemoveGuards` | `settlements` | false | Whether the owner and whitelisted players may take out or release guards other players moved in |
 | `rewardRaidFirst` / `rewardRaidPerLevel` | `reputation` | 40 / 15 | Reputation for a won raid of Bad Omen level I, and for each further level |
 | `guardHealth` / `guardHealthHardBonus` | `guards` | 30 / 5 | Maximum guard health, and the extra on Hard |
 | `regenDelaySeconds` / `regenIntervalSeconds` | `guards` | 30 / 2 | Seconds without fighting before regeneration, and seconds per regenerated health point (0 = off) |
@@ -369,7 +384,7 @@ Values from the old `config/guardvillagersgarrison-local.toml` are moved over on
 - A village without a bell can be noticed up to 5 minutes late, because the search is cached (`noVillageCacheTicks`).
 - The territory map only shows terrain from chunks your client has loaded, within 96 blocks of the settlement centre in each direction (the map is 192 blocks wide). Shapes farther out, up to the shape reach of 128 or 192 blocks, are not on the map. Unloaded parts stay blank paper.
 - Guards never teleport home. One led away or dismounted more than 160 blocks from its assignment waits there until you fetch it or give it new orders.
-- Trust covers all your guards and territories; it cannot be limited to some.
+- Trust covers all your personal guards; it cannot be limited to some. It gives no rights in a settlement.
 - Waystones names are read through reflection (no dependency) and were checked with Waystones 26.4.0.1 and Balm 26.4.0.3; if the mod's API differs in another version, the generated name stays.
 - A camp's reach is capped (`campMaxRadius`). Lowering the value keeps existing camps; the next edit is checked against the new value.
 - Guards can climb down ladders as well as up, so towers with a ladder are reachable.

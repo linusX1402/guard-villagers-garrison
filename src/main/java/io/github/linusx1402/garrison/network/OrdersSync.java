@@ -124,6 +124,20 @@ public final class OrdersSync {
     }
 
     /**
+     * One player was blacklisted in {@code settlement}: their open desk of it closes at once and their lease is dropped, so
+     * nothing more is pushed to them. A player online who has no such desk open is not told. Returns whether a desk was closed.
+     */
+    public static boolean closeBoardFor(MinecraftServer server, UUID settlement, UUID player, net.minecraft.network.chat.Component message) {
+        ServerPlayer viewer = server.getPlayerList().getPlayer(player);
+        BoardView view = BOARDS.get(player);
+        if (viewer == null || view == null || !view.settlement().equals(settlement)) return false;
+        BOARDS.remove(player);
+        GarrisonNetwork.send(viewer, new BoardClosedPayload(view.pos()));
+        viewer.sendSystemMessage(message, true);
+        return true;
+    }
+
+    /**
      * The settlement was dissolved: everyone who has one of its boards open gets the screen closed and {@code message}
      * on the action bar. Their lease is dropped, so nothing is pushed to them afterwards. Returns how many viewers were told.
      */

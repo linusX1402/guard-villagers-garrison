@@ -33,7 +33,7 @@ class GuardClicksTest {
     private static final Post WEST = new Post(UUID.randomUUID(), new BlockPos(-3, 64, 0), "");
     private static final PatrolRoute WALK = new PatrolRoute(UUID.randomUUID(), "", List.of(new BlockPos(2, 64, 2), new BlockPos(-2, 64, 2)));
     private static final PatrolRoute SHORT = new PatrolRoute(UUID.randomUUID(), "Stub", List.of(new BlockPos(0, 64, -3)));
-    private static final Territory GATE = new Territory(UUID.randomUUID(), "Gate", UUID.randomUUID(), UUID.randomUUID(),
+    private static final Territory GATE = new Territory(UUID.randomUUID(), "Gate", UUID.randomUUID(),
             List.of(new AreaEntry(UUID.randomUUID(), RectArea.of(-5, 60, -5, 5, 70, 5))), List.of(EAST, WEST), List.of(WALK, SHORT));
 
     private static GuardFocus guard(Optional<UUID> post) {

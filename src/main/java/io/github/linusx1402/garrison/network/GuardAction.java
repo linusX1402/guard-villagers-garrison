@@ -49,6 +49,13 @@ public sealed interface GuardAction {
      */
     record MountHorse(UUID horse) implements GuardAction {}
 
+    /**
+     * Takes a settlement member out at the guard itself, no desk needed: it goes back to its own player as a personal
+     * guard, waiting where it stands. The server checks who may do it (the guard's own player, or a manager when the
+     * config allows).
+     */
+    record MoveOut() implements GuardAction {}
+
     /** The two guards on one camel change seats; sent for either of them. */
     record SwapSeats() implements GuardAction {}
 
@@ -67,7 +74,8 @@ public sealed interface GuardAction {
                 case Mount x -> 10;
                 case Dismount x -> 11;
                 case MountHorse x -> 12;
-                case SwapSeats x -> 13;
+                case MoveOut x -> 13;
+                case SwapSeats x -> 14;
             },
             StreamCodec.<ByteBuf, Follow>unit(new Follow()),
             StreamCodec.<ByteBuf, StopFollowing>unit(new StopFollowing()),
@@ -83,5 +91,6 @@ public sealed interface GuardAction {
             StreamCodec.<ByteBuf, Mount>unit(new Mount()),
             StreamCodec.<ByteBuf, Dismount>unit(new Dismount()),
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, MountHorse::horse, MountHorse::new),
+            StreamCodec.<ByteBuf, MoveOut>unit(new MoveOut()),
             StreamCodec.<ByteBuf, SwapSeats>unit(new SwapSeats()));
 }

@@ -96,7 +96,7 @@ public final class TerritoryCommandGameTests {
     }
 
     private static Territory territory(GameTestHelper helper, Settlement settlement, String name, UUID owner) {
-        Territory t = Territory.create(UUID.randomUUID(), name, settlement.id(), owner);
+        Territory t = Territory.create(UUID.randomUUID(), name, settlement.id());
         data(helper).putTerritory(t);
         return t;
     }
@@ -336,6 +336,8 @@ public final class TerritoryCommandGameTests {
         expect(helper, !TerritoryService.rename(op, created.id(), "\u00a7kx").success() && !TerritoryService.rename(op, created.id(), "\u200b").success(),
                 "a section sign or nothing visible is refused");
         data(helper).removeTerritory(created.id());
+        // The owner shown in the list is now the settlement's owner; its name is the text a hostile territory name tries to imitate.
+        data(helper).setAccess(settlement.id(), io.github.linusx1402.garrison.model.SettlementAccess.NONE.withOwner(Optional.of(steve)));
 
         // Names saved before that rule.
         Territory gate = territory(helper, settlement, "Gate", steve);
@@ -409,7 +411,12 @@ public final class TerritoryCommandGameTests {
         same(helper, run(helper, console, "garrison territory list " + farPos), 1, "the console lists by position");
         same(helper, output.size(), 2, "a header and one line per territory");
         String line = output.getLast().getString();
-        expect(helper, line.contains("/garrison territory delete Gate " + farPos) && line.contains("owner: unknown"), "the line shows how to delete: " + line);
+        expect(helper, line.contains("/garrison territory delete Gate " + farPos) && line.contains("owner: nobody"), "the line shows how to delete, and that nobody owns the settlement: " + line);
+        UUID farOwner = UUID.randomUUID();
+        data(helper).updateStanding(farOwner, s -> s.withLastKnownName("ConsoleOwner"));
+        data(helper).setAccess(far.id(), io.github.linusx1402.garrison.model.SettlementAccess.NONE.withOwner(Optional.of(farOwner)));
+        same(helper, run(helper, console, "garrison territory list " + farPos), 1, "the owned settlement is listed again");
+        expect(helper, output.getLast().getString().contains("owner: ConsoleOwner"), "an owned settlement shows its owner's name: " + output.getLast().getString());
         same(helper, run(helper, console, "garrison territory delete Gate " + farPos), 1, "and deletes by position");
         expect(helper, !exists(helper, farGate) && exists(helper, nearGate), "only in the addressed settlement");
         same(helper, run(helper, console, "garrison territory list " + farPos), 0, "an empty settlement lists nothing");

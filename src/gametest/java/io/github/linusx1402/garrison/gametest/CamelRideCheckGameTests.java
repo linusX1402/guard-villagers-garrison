@@ -121,7 +121,7 @@ public final class CamelRideCheckGameTests {
                 helper.absolutePos(new BlockPos(0, 1, 0)), 1);
         Post roofed = new Post(UUID.randomUUID(), helper.absolutePos(ROOFED));
         Post open = new Post(UUID.randomUUID(), helper.absolutePos(OPEN));
-        Territory territory = new Territory(UUID.randomUUID(), "T", settlement.id(), owner.getUUID(), List.of(),
+        Territory territory = new Territory(UUID.randomUUID(), "T", settlement.id(), List.of(),
                 List.of(roofed, open), List.of());
         data.putTerritory(territory);
         return new Setup(owner, settlement, territory, roofed.id(), open.id());

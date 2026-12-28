@@ -183,7 +183,7 @@ public final class SettlementDissolveGameTests {
         }
 
         Territory territory(Settlement settlement, String name, UUID owner, BlockPos post, BlockPos routeStart) {
-            Territory t = Territory.create(UUID.randomUUID(), name, settlement.id(), owner);
+            Territory t = Territory.create(UUID.randomUUID(), name, settlement.id());
             t = t.withAreas(List.of(new AreaEntry(UUID.randomUUID(), new CircleArea(settlement.center().getX(), settlement.center().getZ(), 10, 60, 80))));
             t = t.withPosts(List.of(new Post(UUID.randomUUID(), post, "Gate")));
             t = t.withRoutes(List.of(new PatrolRoute(UUID.randomUUID(), "Loop", List.of(routeStart, routeStart.offset(4, 0, 0)), Optional.empty())));
@@ -340,10 +340,13 @@ public final class SettlementDissolveGameTests {
         viewerInbox.clear();
         strangerInbox.clear();
 
-        // Without the rank.
+        // Unowned: not even a commander dissolves it, only an operator.
         ServerHandlers.onBoardAction(actor, new BoardActionPayload(board, new BoardAction.DissolveSettlement(home.id())));
-        a.check("message.guardvillagersgarrison.settlement.no_rank".equals(lastResult(inbox)), "no rank: " + lastResult(inbox));
+        a.check("message.guardvillagersgarrison.settlement.only_operators".equals(lastResult(inbox)), "no owner: " + lastResult(inbox));
         a.data().updateStanding(actor.getUUID(), s -> s.withCommander(true));
+        ServerHandlers.onBoardAction(actor, new BoardActionPayload(board, new BoardAction.DissolveSettlement(home.id())));
+        a.check("message.guardvillagersgarrison.settlement.only_operators".equals(lastResult(inbox)), "a commander is no operator: " + lastResult(inbox));
+        a.data().setAccess(home.id(), io.github.linusx1402.garrison.model.SettlementAccess.NONE.withOwner(java.util.Optional.of(actor.getUUID())));
         // A foreign id (another settlement) and a made-up one.
         ServerHandlers.onBoardAction(actor, new BoardActionPayload(board, new BoardAction.DissolveSettlement(other.id())));
         a.check("message.guardvillagersgarrison.settlement.foreign_settlement".equals(lastResult(inbox)), "foreign id: " + lastResult(inbox));
@@ -380,6 +383,7 @@ public final class SettlementDissolveGameTests {
         List<CustomPacketPayload> inbox = new ArrayList<>();
         ServerPlayer player = a.player(desk, inbox);
         a.data().updateStanding(player.getUUID(), s -> s.withCommander(true));
+        a.data().setAccess(home.id(), io.github.linusx1402.garrison.model.SettlementAccess.NONE.withOwner(java.util.Optional.of(player.getUUID())));
         ServerHandlers.openBoard(player, desk);
         a.check(lastView(inbox) != null && lastView(inbox).snapshot().settlementId().equals(home.id()), "the desk shows the settlement");
 
@@ -390,8 +394,11 @@ public final class SettlementDissolveGameTests {
 
         inbox.clear();
         ServerHandlers.openBoard(player, desk);
+        a.check(lastView(inbox) == null && inbox.stream().anyMatch(p -> p instanceof io.github.linusx1402.garrison.network.BoardPromptPayload bp && bp.candidate().isEmpty()),
+                "the desk no longer founds by itself: it asks");
+        ServerHandlers.onPromptAnswer(player, new io.github.linusx1402.garrison.network.BoardPromptAnswerPayload(desk, java.util.Optional.empty(), false, "Second Home"));
         BoardViewPayload view = lastView(inbox);
-        a.check(view != null && view.open() && !view.snapshot().settlementId().equals(home.id()), "the desk founds a new settlement and opens");
+        a.check(view != null && view.open() && !view.snapshot().settlementId().equals(home.id()), "the answer founds a new settlement and opens");
         a.check(lastResult(inbox).equals("none"), "no error: " + lastResult(inbox));
         a.check(a.data().settlement(view.snapshot().settlementId()).filter(s -> s.center().equals(desk)).isPresent(), "centred on the desk");
         UUID newId = view.snapshot().settlementId();
@@ -401,7 +408,7 @@ public final class SettlementDissolveGameTests {
         ServerHandlers.openBoard(player, joined);
         view = lastView(inbox);
         // 147 blocks from the desk's new settlement: the normal resolver asks (prompt), it does not fail.
-        a.check(view == null && inbox.stream().anyMatch(p -> p instanceof io.github.linusx1402.garrison.network.BoardPromptPayload bp && bp.candidate().equals(newId)),
+        a.check(view == null && inbox.stream().anyMatch(p -> p instanceof io.github.linusx1402.garrison.network.BoardPromptPayload bp && bp.candidate().equals(java.util.Optional.of(newId))),
                 "the formerly joined board gets the normal prompt: " + lastResult(inbox));
         a.finish();
     }

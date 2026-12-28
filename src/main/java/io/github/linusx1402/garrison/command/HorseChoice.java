@@ -119,7 +119,7 @@ public final class HorseChoice {
     public static @Nullable Exclusion exclusion(Guard guard, AbstractHorse horse, @Nullable ServerPlayer player) {
         Exclusion visible = visibleExclusion(guard, horse, player);
         if (visible != null) return visible;
-        if (player != null && !usableBy(horse, player)) return Exclusion.NOT_USABLE;
+        if (player != null && !usableBy(guard, horse, player)) return Exclusion.NOT_USABLE;
         // Only a guard the player may command shares its camel; anyone else's stays ridden.
         if (backSeatFree(guard, horse, player) && horse.getFirstPassenger() instanceof Guard front
                 && player != null && !Authority.mayOrder(player, front, Order.MOUNT)) return Exclusion.RIDDEN;
@@ -148,12 +148,13 @@ public final class HorseChoice {
         return null;
     }
 
-    /** No owner, the player is the owner, or the owner trusts the player. */
-    private static boolean usableBy(AbstractHorse horse, ServerPlayer player) {
+    /** No owner, the player is the owner, or (for a personal guard only) the owner trusts the player. */
+    private static boolean usableBy(Guard guard, AbstractHorse horse, ServerPlayer player) {
         var ref = horse.getOwnerReference();
         if (ref == null) return true;
         UUID owner = ref.getUUID();
         if (owner.equals(player.getUUID())) return true;
+        if (Authority.kindOf(guard) != io.github.linusx1402.garrison.model.GuardKind.PERSONAL) return false; // trust covers personal guards only
         return GarrisonData.get(player.level().getServer()).standing(owner).trusts(player.getUUID());
     }
 

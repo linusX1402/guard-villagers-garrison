@@ -189,7 +189,7 @@ public final class AuthReviewGameTests {
     }
 
     private static Settlement settlementHere(GameTestHelper helper) {
-        return data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(BlockPos.ZERO));
+        return data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(BlockPos.ZERO), 1);
     }
 
     // ---- M1 -------------------------------------------------------------------------------------------------
@@ -385,7 +385,7 @@ public final class AuthReviewGameTests {
     private static void l1(GameTestHelper helper) {
         ServerPlayer owner = player(helper, true);
         ServerPlayer stranger = player(helper, false);
-        data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)));
+        data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)), 1);
         Guard guard = guard(helper, commandedBy(owner));
         List<CustomPacketPayload> ownerGot = new ArrayList<>();
         List<CustomPacketPayload> strangerGot = new ArrayList<>();
@@ -470,8 +470,8 @@ public final class AuthReviewGameTests {
                 case 0 -> GuardOrders.stay(deputy, led);
                 case 1 -> GuardOrders.setHome(deputy, led);
                 default -> {
-                    Settlement s = data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(BlockPos.ZERO));
-                    Territory t = withArea(Territory.create(UUID.randomUUID(), "T", s.id(), deputy.getUUID()));
+                    Settlement s = data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(BlockPos.ZERO), 1);
+                    Territory t = withArea(Territory.create(UUID.randomUUID(), "T", s.id()));
                     data(helper).putTerritory(t);
                     yield GuardOrders.assign(deputy, led, t.id(), GuardRole.AREA, Optional.empty());
                 }
@@ -536,7 +536,7 @@ public final class AuthReviewGameTests {
             ServerPlayer p = spectator ? mock(helper, GameType.SPECTATOR, true) : player(helper, true);
             Guard own = guard(helper, commandedBy(p));
             Guard free = guard(helper, GuardDuty.UNASSIGNED);
-            Territory t = Territory.create(UUID.randomUUID(), "T", settlement.id(), p.getUUID());
+            Territory t = Territory.create(UUID.randomUUID(), "T", settlement.id());
             data(helper).putTerritory(t);
             if (!spectator) p.setHealth(0);
             String who = spectator ? "spectator" : "dead player";
@@ -589,8 +589,9 @@ public final class AuthReviewGameTests {
 
     private static void l8Reach(GameTestHelper helper) {
         ServerPlayer p = player(helper, true);
-        Settlement settlement = data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)));
-        Territory t = withArea(Territory.create(UUID.randomUUID(), "T", settlement.id(), p.getUUID()));
+        Settlement settlement = data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)), 1);
+        expect(helper, data(helper).access(settlement.id()).owner().isEmpty(), "the settlement is this test's own, without an owner");
+        Territory t = withArea(Territory.create(UUID.randomUUID(), "T", settlement.id()));
         data(helper).putTerritory(t);
         p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.ORDERS_SCROLL.get()));
         p.getMainHandItem().set(ModDataComponents.ACTIVE_TERRITORY.get(), t.id());
@@ -620,7 +621,7 @@ public final class AuthReviewGameTests {
     private static void l8Operators(GameTestHelper helper) {
         Settlement settlement = settlementHere(helper);
         ServerPlayer owner = player(helper, true);
-        Territory t = Territory.create(UUID.randomUUID(), "T", settlement.id(), owner.getUUID());
+        Territory t = Territory.create(UUID.randomUUID(), "T", settlement.id());
         data(helper).putTerritory(t);
         ServerPlayer op = player(helper, false);
         var list = helper.getLevel().getServer().getPlayerList();

@@ -73,7 +73,7 @@ class GarrisonDataTest {
         GarrisonData data = new GarrisonData();
         Settlement s = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
         data.setDirty(false);
-        Territory t = Territory.create(UUID.randomUUID(), "Gate", s.id(), UUID.randomUUID());
+        Territory t = Territory.create(UUID.randomUUID(), "Gate", s.id());
         data.putTerritory(t);
         assertTrue(data.isDirty());
         assertEquals(List.of(t), List.copyOf(data.territoriesOf(s.id())));
@@ -89,7 +89,7 @@ class GarrisonDataTest {
         GarrisonData data = new GarrisonData();
         Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(5, 64, -5), RADIUS);
         UUID owner = UUID.randomUUID();
-        data.putTerritory(Territory.create(UUID.randomUUID(), "Gate", s.id(), owner)
+        data.putTerritory(Territory.create(UUID.randomUUID(), "Gate", s.id())
                 .withAreas(List.of(new AreaEntry(UUID.randomUUID(), RectArea.of(0, 0, 0, 3, 3, 3)))));
         data.updateStanding(owner, p -> p.withCommander(true).withReputation(42));
 
@@ -106,7 +106,7 @@ class GarrisonDataTest {
         Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
         Post post = new Post(UUID.randomUUID(), new BlockPos(3, 64, 3), "Gate");
         PatrolRoute route = new PatrolRoute(UUID.randomUUID(), "Wall", List.of(new BlockPos(0, 64, 0), new BlockPos(9, 64, 0)));
-        Territory t = Territory.create(UUID.randomUUID(), "Gate", s.id(), UUID.randomUUID())
+        Territory t = Territory.create(UUID.randomUUID(), "Gate", s.id())
                 .withPosts(List.of(post)).withRoutes(List.of(route));
         data.putTerritory(t);
 
@@ -324,7 +324,7 @@ class GarrisonDataTest {
         data.updateStanding(player, s -> s.withCommander(true));
         UUID gone = UUID.randomUUID();
         data.addTombstone(gone, a.id(), GlobalPos.of(Level.OVERWORLD, BlockPos.ZERO), 5);
-        Territory left = Territory.create(UUID.randomUUID(), "Gate", a.id(), player);
+        Territory left = Territory.create(UUID.randomUUID(), "Gate", a.id());
         data.putTerritory(left);
 
         assertTrue(data.removeSettlement(a.id()));
@@ -629,5 +629,101 @@ class GarrisonDataTest {
         var broken = json.deepCopy();
         broken.addProperty("camps", 42);
         assertTrue(GarrisonData.CODEC.parse(JsonOps.INSTANCE, broken).getOrThrow().camps().isEmpty(), "a malformed field falls back to none");
+    }
+
+    @Test
+    void settlementAccessRoundTripAndOwnedCount() {
+        GarrisonData data = new GarrisonData();
+        Settlement a = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(500, 64, 0), RADIUS);
+        UUID owner = UUID.randomUUID();
+        UUID friend = UUID.randomUUID();
+        assertEquals(SettlementAccess.NONE, data.access(a.id()));
+        data.setAccess(UUID.randomUUID(), SettlementAccess.NONE.withOwner(Optional.of(owner)));
+        assertEquals(0, data.ownedCount(owner), "unknown settlement is ignored");
+        data.setAccess(a.id(), SettlementAccess.NONE.withOwner(Optional.of(owner)).withWhitelisted(friend));
+        data.setAccess(b.id(), SettlementAccess.NONE.withOwner(Optional.of(owner)));
+        assertEquals(2, data.ownedCount(owner));
+        assertEquals(0, data.ownedCount(friend));
+
+        var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow();
+        GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(data.access(a.id()), back.access(a.id()));
+        assertEquals(2, back.ownedCount(owner));
+
+        data.setAccess(b.id(), SettlementAccess.NONE);
+        assertEquals(1, data.ownedCount(owner));
+    }
+
+    @Test
+    void oldSaveWithoutAccessKeyLoadsUnowned() {
+        GarrisonData data = new GarrisonData();
+        Settlement a = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        var old = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow().getAsJsonObject();
+        old.remove("settlement_access");
+        GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, old).getOrThrow();
+        assertEquals(1, back.settlements().size());
+        assertEquals(SettlementAccess.NONE, back.access(a.id()));
+    }
+
+    @Test
+    void badAccessEntryKeepsTheOthersAndUnknownSettlementsAreDropped() {
+        GarrisonData data = new GarrisonData();
+        Settlement a = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(500, 64, 0), RADIUS);
+        UUID owner = UUID.randomUUID();
+        data.setAccess(a.id(), SettlementAccess.NONE.withOwner(Optional.of(owner)));
+        data.setAccess(b.id(), SettlementAccess.NONE.withOwner(Optional.of(owner)));
+        var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow().getAsJsonObject();
+        var list = json.getAsJsonArray("settlement_access");
+        assertEquals(2, list.size());
+        var bad = new com.google.gson.JsonObject();
+        bad.addProperty("settlement", "not a uuid");
+        list.add(bad);
+        list.add(new com.google.gson.JsonPrimitive(7));
+        var ghost = list.get(0).getAsJsonObject().deepCopy();
+        ghost.addProperty("settlement", UUID.randomUUID().toString());
+        list.add(ghost);
+
+        GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(2, back.ownedCount(owner));
+        assertEquals(Optional.of(owner), back.access(a.id()).owner());
+        assertEquals(Optional.of(owner), back.access(b.id()).owner());
+    }
+
+    @Test
+    void dissolvingDropsTheAccessEntry() {
+        GarrisonData data = new GarrisonData();
+        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        UUID owner = UUID.randomUUID();
+        data.setAccess(a.id(), SettlementAccess.NONE.withOwner(Optional.of(owner)));
+        assertTrue(data.removeSettlement(a.id()));
+        assertEquals(0, data.ownedCount(owner));
+        assertEquals(SettlementAccess.NONE, data.access(a.id()));
+        var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow().getAsJsonObject();
+        assertTrue(!json.has("settlement_access") || json.getAsJsonArray("settlement_access").isEmpty());
+    }
+
+    /** Missing test 9: a save from before settlement ownership (territories with owner_id, trust lists, no settlement_access) loads whole. */
+    @Test
+    void oldSaveWithTerritoriesOwnerIdAndTrustListsLoadsUnowned() {
+        GarrisonData data = new GarrisonData();
+        Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(5, 64, -5), RADIUS);
+        UUID player = UUID.randomUUID();
+        UUID friend = UUID.randomUUID();
+        Territory t = Territory.create(UUID.randomUUID(), "Gate", s.id());
+        data.putTerritory(t);
+        data.updateStanding(player, p -> p.withCommander(true).withTrusted(friend, true));
+
+        var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow().getAsJsonObject();
+        json.remove("settlement_access");
+        json.getAsJsonArray("territories").forEach(e -> e.getAsJsonObject().addProperty("owner_id", player.toString()));
+
+        GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(data.settlements(), back.settlements());
+        assertEquals(List.of(t), List.copyOf(back.territoriesOf(s.id())));
+        assertTrue(back.standing(player).commander());
+        assertTrue(back.standing(player).trusts(friend));
+        assertTrue(back.access(s.id()).owner().isEmpty(), "the settlement starts unowned");
     }
 }
