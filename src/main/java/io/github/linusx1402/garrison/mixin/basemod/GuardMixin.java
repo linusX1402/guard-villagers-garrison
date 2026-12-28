@@ -1,9 +1,11 @@
 package io.github.linusx1402.garrison.mixin.basemod;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import io.github.linusx1402.garrison.ai.BlacklistTargets;
 import io.github.linusx1402.garrison.ai.GuardNavigation;
+import io.github.linusx1402.garrison.ai.ManagerPeace;
 import io.github.linusx1402.garrison.ai.Mounts;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.registry.ModAttachments;
@@ -84,6 +86,12 @@ public abstract class GuardMixin {
     @WrapOperation(method = "setTarget", at = @At(value = "INVOKE", target = "Ltallestegg/guardvillagers/common/entities/Guard;isOwner(Lnet/minecraft/world/entity/LivingEntity;)Z"))
     private boolean garrison$setTargetOwner(Guard self, LivingEntity target, Operation<Boolean> original) {
         return original.call(self, target) && !garrison$blacklisted(target);
+    }
+
+    /** Why: a guard never targets a player who may command it and manage its gear, so a target ends once they get the rights. */
+    @ModifyReturnValue(method = "canAttack", at = @At("RETURN"))
+    private boolean garrison$managerPeace(boolean result, LivingEntity target) {
+        return result && !ManagerPeace.protects((Guard) (Object) this, target);
     }
 
     @Unique

@@ -92,7 +92,7 @@ public final class DutyEvents {
     static void onChangeTarget(LivingChangeTargetEvent event) {
         LivingEntity target = event.getNewAboutToBeSetTarget();
         if (target == null || !(event.getEntity() instanceof Guard guard)) return;
-        if (RetreatState.vetoes(guard, target)) {
+        if (RetreatState.vetoes(guard, target) || ManagerPeace.protects(guard, target)) {
             event.setCanceled(true);
             return;
         }
