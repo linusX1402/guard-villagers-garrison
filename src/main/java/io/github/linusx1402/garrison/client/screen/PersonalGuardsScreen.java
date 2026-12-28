@@ -709,7 +709,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
                 y = Ui.text(this, x, y, w, Component.translatable(K + "multi_dismiss_partners", withPartner.size()), Theme.NEGATIVE, 2);
             } else {
                 for (PersonalRow r : withPartner) {
-                    y = Ui.text(this, x, y, w, Component.translatable(K + "multi_dismiss_partner", displayName(r), partnerName(r)), Theme.NEGATIVE, 2);
+                    y = Ui.text(this, x, y, w, Component.translatable(K + "multi_dismiss_partner", partnerName(r), displayName(r)), Theme.NEGATIVE, 2);
                 }
             }
             return Ui.buttons(this, x, y, w, List.of(
