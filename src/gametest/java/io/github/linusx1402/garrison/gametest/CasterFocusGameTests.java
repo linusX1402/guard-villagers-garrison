@@ -125,6 +125,10 @@ public final class CasterFocusGameTests {
         Guard g2 = guard(a, s, 2, 0, true);
         Mob witch = mob(a, EntityTypes.WITCH, 10, 0);
         Mob pillager = mob(a, EntityTypes.PILLAGER, 8, 3);
+        for (Mob m : new Mob[] {witch, pillager}) { // neither may be shot dead before the test is over
+            m.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(1000.0);
+            m.setHealth(1000.0F);
+        }
         g1.setTarget(pillager);
         g2.setTarget(pillager);
         a.later(50, () -> {
@@ -138,7 +142,9 @@ public final class CasterFocusGameTests {
                 a.check(focuser.getTarget() == hitter, "a close hitter pauses the focus");
                 hitter.discard();
                 a.later(120, () -> {
-                    a.check(focuser.getTarget() == witch, "the guard returns to the witch afterwards");
+                    a.check(focuser.getTarget() == witch, "the guard returns to the witch afterwards, target " + focuser.getTarget()
+                            + ", witch alive " + witch.isAlive() + ", sees it " + focuser.hasLineOfSight(witch) + ", at " + focuser.position().subtract(witch.position())
+                            + ", other guard " + (focuser == g1 ? g2 : g1).getTarget());
                     a.finish();
                 });
             });

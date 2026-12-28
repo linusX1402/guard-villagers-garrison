@@ -147,11 +147,13 @@ public final class FireDrinkGameTests {
         Guard g = guard(a, fire());
         g.setHealth(g.getMaxHealth() * health);
         if (water) {
-            // Walled in: neither its own steps nor the current may carry it out of the water, where it would burn on.
+            // Walled in under water: neither its steps, the current nor bobbing up may take it out, where it would burn on.
             for (net.minecraft.core.Direction d : net.minecraft.core.Direction.Plane.HORIZONTAL) {
                 block(a, g.blockPosition().relative(d), Blocks.GLASS);
                 block(a, g.blockPosition().relative(d).above(), Blocks.GLASS);
             }
+            block(a, g.blockPosition().above(2), Blocks.GLASS);
+            block(a, g.blockPosition().above(), Blocks.WATER);
             block(a, g.blockPosition(), Blocks.WATER);
             keepBurning(a, g, fireTicks, 45);
         } else {
