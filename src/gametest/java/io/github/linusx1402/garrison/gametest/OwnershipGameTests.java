@@ -23,10 +23,14 @@ import io.github.linusx1402.garrison.network.ServerHandlers;
 import io.github.linusx1402.garrison.network.SnapshotFactory;
 import io.github.linusx1402.garrison.registry.ModBlocks;
 import io.github.linusx1402.garrison.rules.ClaimState;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import net.minecraft.commands.CommandSource;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.ParseContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -62,6 +66,8 @@ public final class OwnershipGameTests {
         M3aArena.register(event, "ownership_list_edits_owner_only", 100, -98_000, Z, OwnershipGameTests::listEditsOwnerOnly);
         M3aArena.register(event, "ownership_blacklisted_desk", 100, -100_000, Z, OwnershipGameTests::blacklistedDesk);
         M3aArena.register(event, "ownership_access_view", 100, -102_000, Z, OwnershipGameTests::accessView);
+        M3aArena.register(event, "ownership_list_owner_column", 100, -104_000, Z, OwnershipGameTests::listOwnerColumn);
+        M3aArena.register(event, "ownership_players_card_hidden", 100, -106_000, Z, OwnershipGameTests::playersCardHidden);
     }
 
     // ---- helpers --------------------------------------------------------------------------------------------
@@ -406,6 +412,85 @@ public final class OwnershipGameTests {
         // Removing a manager from the whitelist changes what their next view says.
         a.check(OwnershipService.removeFromList(owner, s, manager.getUUID(), false).success(), "whitelist removal");
         a.check(!SnapshotFactory.board(manager, a.level, s).access().viewerManages(), "their views no longer say they manage");
+        a.finish();
+    }
+
+    /** The owner column of `/garrison settlement list`: the owner's last known name, the UUID text without one, "nobody" without an owner. */
+    private static void listOwnerColumn(M3aArena a) {
+        Settlement owned = settlement(a, a.ground(0, 0));
+        Settlement unowned = settlement(a, a.ground(40, 0));
+        a.data().setCustomName(owned.id(), "OwnedColumnTown");
+        a.data().setCustomName(unowned.id(), "OpenColumnTown");
+        own(a, owned, known(a, "ColumnBoss", true));
+
+        List<Component> output = new ArrayList<>();
+        CommandSourceStack console = a.level.getServer().createCommandSourceStack().withSource(new CommandSource() {
+            @Override
+            public void sendSystemMessage(Component message) {
+                output.add(message);
+            }
+
+            @Override
+            public boolean acceptsSuccess() {
+                return true;
+            }
+
+            @Override
+            public boolean acceptsFailure() {
+                return true;
+            }
+
+            @Override
+            public boolean shouldInformAdmins() {
+                return false;
+            }
+        }).withLevel(a.level);
+
+        runList(a, console);
+        Component ownedOwner = ownerArgOf(output, "OwnedColumnTown");
+        Component unownedOwner = ownerArgOf(output, "OpenColumnTown");
+        a.check(ownedOwner != null && "ColumnBoss".equals(ownedOwner.getString()), "owned entry names its owner: " + ownedOwner);
+        a.check(unownedOwner != null && "commands.guardvillagersgarrison.settlement.owner.none".equals(key(unownedOwner)), "unowned entry says nobody: " + unownedOwner);
+
+        UUID nameless = UUID.randomUUID();
+        own(a, unowned, nameless);
+        output.clear();
+        runList(a, console);
+        Component fallback = ownerArgOf(output, "OpenColumnTown");
+        a.check(fallback != null && nameless.toString().equals(fallback.getString()), "an owner without a known name shows the UUID: " + fallback);
+        a.finish();
+    }
+
+    private static void runList(M3aArena a, CommandSourceStack console) {
+        try {
+            a.level.getServer().getCommands().parseBox().parse("garrison settlement list", ParseContext.of(console)).unpack()
+                    .executeAll(console, (context, success, result) -> {});
+        } catch (CommandSyntaxException e) {
+            a.check(false, "list command failed: " + e.getMessage());
+        }
+    }
+
+    /** The owner argument (index 8) of the list entry whose name argument (index 0) contains the given text. */
+    private static Component ownerArgOf(List<Component> output, String name) {
+        for (Component line : output) {
+            if (!(line.getContents() instanceof TranslatableContents t) || !t.getKey().endsWith("settlement.list.entry") || t.getArgs().length <= 8) continue;
+            Object first = t.getArgs()[0];
+            if (!(first instanceof Component c ? c.getString() : String.valueOf(first)).contains(name)) continue;
+            return t.getArgs()[8] instanceof Component c ? c : Component.literal(String.valueOf(t.getArgs()[8]));
+        }
+        return null;
+    }
+
+    /** The Players card is hidden for an unowned settlement: the snapshot the server sends decides it, the client rule reads it. */
+    private static void playersCardHidden(M3aArena a) {
+        Settlement s = settlement(a, a.ground(0, 0));
+        ServerPlayer viewer = player(a, a.ground(1, 1), true, GameType.SURVIVAL, null);
+        ClaimState open = SnapshotFactory.board(viewer, a.level, s).access().claim();
+        a.check(open != ClaimState.OWNED && !ClaimState.hasPlayersPage(open), "unowned: no Players page, claim " + open);
+
+        own(a, s, viewer.getUUID());
+        ClaimState mine = SnapshotFactory.board(viewer, a.level, s).access().claim();
+        a.check(mine == ClaimState.OWNED && ClaimState.hasPlayersPage(mine), "owned: Players page, claim " + mine);
         a.finish();
     }
 }

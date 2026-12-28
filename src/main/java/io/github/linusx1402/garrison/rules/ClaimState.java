@@ -17,4 +17,9 @@ public enum ClaimState {
         if (!creative && emeralds < price) return NO_EMERALDS;
         return OK;
     }
+
+    /** Only an owned settlement has a Players page (its lists); the board hides the card and the page otherwise. */
+    public static boolean hasPlayersPage(ClaimState claim) {
+        return claim == OWNED;
+    }
 }
