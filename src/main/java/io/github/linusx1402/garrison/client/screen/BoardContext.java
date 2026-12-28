@@ -62,7 +62,7 @@ final class BoardContext {
 
     /** Only an owned settlement has a Players page (its lists); the board hides the card and the page otherwise. */
     boolean hasPlayersPage() {
-        return snap().access().claim() == io.github.linusx1402.garrison.rules.ClaimState.OWNED;
+        return io.github.linusx1402.garrison.rules.ClaimState.hasPlayersPage(snap().access().claim());
     }
 
     BoardSnapshot snap() {
