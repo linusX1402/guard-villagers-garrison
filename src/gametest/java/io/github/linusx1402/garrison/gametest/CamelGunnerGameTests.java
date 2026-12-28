@@ -147,7 +147,9 @@ public final class CamelGunnerGameTests {
             c.setTamed(true);
             c.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(Items.SADDLE));
         });
-        ServerPlayer player = (ServerPlayer) a.helper.makeMockServerPlayer(GameType.SURVIVAL);
+        ServerPlayer player = a.helper.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        player.tickCount = 1; // 0 means the login is still running
         player.setPos(camel.getX(), camel.getY(), camel.getZ());
         a.check(player.startRiding(camel, true, true), "setup: the player boards the front seat");
         Guard gunner = a.guard(a.at(0, 0), io.github.linusx1402.garrison.model.GuardDuty.UNASSIGNED);

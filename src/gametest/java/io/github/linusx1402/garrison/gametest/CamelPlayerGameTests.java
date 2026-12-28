@@ -48,6 +48,7 @@ public final class CamelPlayerGameTests {
     @SuppressWarnings("deprecation")
     private static ServerPlayer player(GameTestArena a) {
         ServerPlayer player = a.helper.makeMockServerPlayerInLevel();
+        player.tickCount = 1; // 0 means the login is still running
         player.setPos(a.centre.getX() + 4.5, a.centre.getY(), a.centre.getZ() + 2.5);
         return player;
     }
