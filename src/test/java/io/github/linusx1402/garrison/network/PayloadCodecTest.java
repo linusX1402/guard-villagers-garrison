@@ -148,15 +148,15 @@ class PayloadCodecTest {
 
     @Test
     void mountActionsHaveTheirFixedTags() {
-        for (var e : java.util.Map.<GuardAction, Integer>of(new GuardAction.Mount(), 10, new GuardAction.Dismount(), 11, new GuardAction.MoveOut(), 13).entrySet()) {
+        for (var e : java.util.Map.<GuardAction, Integer>of(new GuardAction.Mount(), 10, new GuardAction.Dismount(), 11, new GuardAction.MoveOut(), 13, new GuardAction.SwapSeats(), 14).entrySet()) {
             ByteBuf buf = Unpooled.buffer();
             GuardAction.STREAM_CODEC.encode(buf, e.getKey());
             assertEquals(e.getValue(), buf.readUnsignedByte(), "tag of " + e.getKey());
             assertEquals(0, buf.readableBytes(), "a unit action has no body");
         }
         ByteBuf unknown = Unpooled.buffer();
-        unknown.writeByte(14);
-        assertThrows(DecoderException.class, () -> GuardAction.STREAM_CODEC.decode(unknown), "tag 14 is free, not defined");
+        unknown.writeByte(15);
+        assertThrows(DecoderException.class, () -> GuardAction.STREAM_CODEC.decode(unknown), "tag 15 is free, not defined");
     }
 
     @Test
