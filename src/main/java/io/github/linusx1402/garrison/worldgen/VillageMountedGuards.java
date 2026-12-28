@@ -38,7 +38,8 @@ public final class VillageMountedGuards {
             int radius = GarrisonConfig.MOUNTED_SPAWN_SEARCH_RADIUS.get();
             ChunkPos chunk = new ChunkPos(chunkBB.minX() >> 4, chunkBB.minZ() >> 4);
             List<BoundingBox> ground = HorsePens.openGround(pieces);
-            List<HorsePens.MountedPen> pens = HorsePens.mountedPens(pieces, GarrisonConfig.MOUNTED_GUARDS_PER_VILLAGE.get());
+            List<HorsePens.MountedPen> pens = HorsePens.mountedPens(pieces, GarrisonConfig.MOUNTED_GUARDS_PER_VILLAGE.get(),
+                    GarrisonConfig.STABLE_GUARD_MOUNTED.get());
             List<BoundingBox> taken = new ArrayList<>();
             for (HorsePens.MountedPen mountedPen : pens) {
                 BoundingBox pen = mountedPen.box();

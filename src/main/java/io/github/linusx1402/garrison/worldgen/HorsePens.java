@@ -102,12 +102,13 @@ public final class HorsePens {
     /**
      * Every spawn of a village, at most {@code count} in all, a camel pair counting as one: the horse pens first (as
      * {@link #pens}), then the pens of the camel pieces in list order. The camel pair of every desert garrison stable (spawned from
-     * its own data markers, not listed here) counts once against {@code count}, after the horse pens. A pen is listed once.
+     * its own data markers, not listed here) counts once against {@code count}, after the horse pens, if
+     * {@code stablePairs} (false when stable guards stand on foot). A pen is listed once.
      */
-    public static List<MountedPen> mountedPens(List<PieceRef> pieces, int count) {
+    public static List<MountedPen> mountedPens(List<PieceRef> pieces, int count, boolean stablePairs) {
         List<MountedPen> result = new ArrayList<>();
         for (BoundingBox pen : pens(pieces, count)) result.add(new MountedPen(MountKind.HORSE, pen));
-        int limit = Math.max(0, count) - desertStables(pieces);
+        int limit = Math.max(0, count) - (stablePairs ? desertStables(pieces) : 0);
         for (PieceRef piece : pieces) {
             if (result.size() >= limit) break;
             if (!isCamelPiece(piece.templateId())) continue;

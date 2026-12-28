@@ -130,11 +130,11 @@ class HorsePensTest {
     void camelPieceIsPickedWithItsYard() {
         BoundingBox yard = box(0, 0, 9, 9);
         List<PieceRef> pieces = List.of(new PieceRef(HOUSE, box(-9, -9, 30, 30)), new PieceRef(YARD, yard), new PieceRef(CAMEL, box(3, 3, 5, 5)));
-        assertEquals(List.of(new MountedPen(MountKind.CAMEL, yard)), HorsePens.mountedPens(pieces, 1));
+        assertEquals(List.of(new MountedPen(MountKind.CAMEL, yard)), HorsePens.mountedPens(pieces, 1, true));
         // a piece without a yard stands for itself
         BoundingBox free = box(3, 3, 5, 5);
-        assertEquals(List.of(new MountedPen(MountKind.CAMEL, free)), HorsePens.mountedPens(List.of(new PieceRef(CAMEL, free)), 1));
-        assertEquals(HorsePens.mountedPens(pieces, 1), HorsePens.mountedPens(pieces, 1));
+        assertEquals(List.of(new MountedPen(MountKind.CAMEL, free)), HorsePens.mountedPens(List.of(new PieceRef(CAMEL, free)), 1, true));
+        assertEquals(HorsePens.mountedPens(pieces, 1, true), HorsePens.mountedPens(pieces, 1, true));
     }
 
     @Test
@@ -143,12 +143,12 @@ class HorsePensTest {
         BoundingBox yard = box(20, 20, 29, 29);
         List<PieceRef> pieces = List.of(new PieceRef(CAMEL, box(22, 22, 24, 24)), new PieceRef(YARD, yard), new PieceRef(PEN, horsePen),
                 new PieceRef(H1, box(1, 1, 3, 3)));
-        assertEquals(List.of(new MountedPen(MountKind.HORSE, horsePen)), HorsePens.mountedPens(pieces, 1));
-        assertEquals(List.of(new MountedPen(MountKind.HORSE, horsePen), new MountedPen(MountKind.CAMEL, yard)), HorsePens.mountedPens(pieces, 2));
-        assertEquals(2, HorsePens.mountedPens(pieces, 16).size());
-        assertTrue(HorsePens.mountedPens(pieces, 0).isEmpty());
+        assertEquals(List.of(new MountedPen(MountKind.HORSE, horsePen)), HorsePens.mountedPens(pieces, 1, true));
+        assertEquals(List.of(new MountedPen(MountKind.HORSE, horsePen), new MountedPen(MountKind.CAMEL, yard)), HorsePens.mountedPens(pieces, 2, true));
+        assertEquals(2, HorsePens.mountedPens(pieces, 16, true).size());
+        assertTrue(HorsePens.mountedPens(pieces, 0, true).isEmpty());
         // without a horse pen the camel yard is the first spawn
-        assertEquals(List.of(new MountedPen(MountKind.CAMEL, yard)), HorsePens.mountedPens(pieces.subList(0, 2), 1));
+        assertEquals(List.of(new MountedPen(MountKind.CAMEL, yard)), HorsePens.mountedPens(pieces.subList(0, 2), 1, true));
     }
 
     @Test
@@ -159,17 +159,19 @@ class HorsePensTest {
         assertTrue(HorsePens.hasGarrisonStable(pieces));
         assertEquals(1, HorsePens.desertStables(pieces));
         // the pair of the stable counts as one: limit 2 leaves room for the yard pair
-        assertEquals(List.of(new MountedPen(MountKind.CAMEL, yard)), HorsePens.mountedPens(pieces, 2));
-        assertEquals(List.of(new MountedPen(MountKind.CAMEL, yard)), HorsePens.mountedPens(pieces, 16));
+        assertEquals(List.of(new MountedPen(MountKind.CAMEL, yard)), HorsePens.mountedPens(pieces, 2, true));
+        assertEquals(List.of(new MountedPen(MountKind.CAMEL, yard)), HorsePens.mountedPens(pieces, 16, true));
+        // guards of the stable on foot (stableGuardMounted off): no pair to count
+        assertEquals(1, HorsePens.mountedPens(pieces, 1, false).size());
         // limit used up by the stable: no yard pair
-        assertTrue(HorsePens.mountedPens(pieces, 1).isEmpty());
-        assertTrue(HorsePens.mountedPens(pieces, 0).isEmpty());
+        assertTrue(HorsePens.mountedPens(pieces, 1, true).isEmpty());
+        assertTrue(HorsePens.mountedPens(pieces, 0, true).isEmpty());
         // a horse pen is served before the camel yard, and the stable still counts
         BoundingBox pen = box(40, 40, 49, 49);
         List<PieceRef> withHorse = List.of(new PieceRef(PEN, pen), new PieceRef(H1, box(41, 41, 43, 43)), new PieceRef(YARD, yard),
                 new PieceRef(CAMEL, box(3, 3, 5, 5)), new PieceRef(desertStable, box(60, 60, 74, 74)));
-        assertEquals(List.of(new MountedPen(MountKind.HORSE, pen)), HorsePens.mountedPens(withHorse, 2));
-        assertEquals(List.of(new MountedPen(MountKind.HORSE, pen), new MountedPen(MountKind.CAMEL, yard)), HorsePens.mountedPens(withHorse, 3));
+        assertEquals(List.of(new MountedPen(MountKind.HORSE, pen)), HorsePens.mountedPens(withHorse, 2, true));
+        assertEquals(List.of(new MountedPen(MountKind.HORSE, pen), new MountedPen(MountKind.CAMEL, yard)), HorsePens.mountedPens(withHorse, 3, true));
         assertFalse(HorsePens.hasGarrisonStable(List.of(new PieceRef(CAMEL, box(3, 3, 5, 5)), new PieceRef("guardvillagersgarrison:village/desert/barracks", box(9, 9, 12, 12)))));
     }
 
@@ -177,6 +179,6 @@ class HorsePensTest {
     void severalCamelPiecesInOneYardGiveOnePair() {
         BoundingBox yard = box(0, 0, 9, 9);
         List<PieceRef> pieces = List.of(new PieceRef(YARD, yard), new PieceRef(CAMEL, box(1, 1, 2, 2)), new PieceRef(CAMEL, box(5, 5, 6, 6)));
-        assertEquals(List.of(new MountedPen(MountKind.CAMEL, yard)), HorsePens.mountedPens(pieces, 5));
+        assertEquals(List.of(new MountedPen(MountKind.CAMEL, yard)), HorsePens.mountedPens(pieces, 5, true));
     }
 }
