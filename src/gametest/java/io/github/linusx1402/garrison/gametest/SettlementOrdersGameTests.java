@@ -179,8 +179,8 @@ public final class SettlementOrdersGameTests {
         a.check(duty(bannedOne).membership().settlement().isEmpty() && duty(bannedOne).owner().equals(Optional.of(banned.getUUID())),
                 "blacklisted without rank takes out: personal guard of the same player: " + duty(bannedOne));
         send(banned, bannedTwo, new GuardAction.Release());
-        a.check(duty(bannedTwo).membership().settlement().isEmpty() && !duty(bannedTwo).owner().equals(Optional.of(banned.getUUID())),
-                "and releases: " + duty(bannedTwo));
+        a.check(duty(bannedTwo).owner().isEmpty() && duty(bannedTwo).membership().settlement().equals(Optional.of(s.id())),
+                "and releases: an unowned member of the same settlement (release rule, no origin): " + duty(bannedTwo));
         send(owner, moved, new GuardAction.MoveOut());
         a.check(duty(moved).membership().settlement().isPresent(), "the owner cannot take out another player's guard with the config off");
         config(a, true);

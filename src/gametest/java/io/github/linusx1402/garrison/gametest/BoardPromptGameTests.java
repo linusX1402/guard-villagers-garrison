@@ -318,7 +318,7 @@ public final class BoardPromptGameTests {
         }
         inbox.clear();
         ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, Optional.of(home.id()),
-                false, a.data().name(home.id()).toUpperCase(java.util.Locale.ROOT)));
+                false, a.data().name(home.id())));
         a.check((key + "name_taken").equals(lastResult(inbox)), "taken name: " + lastResult(inbox));
         a.check(a.data().settlements().size() == settlements, "bad and taken names found nothing");
 

@@ -305,6 +305,10 @@ public final class GarrisonData extends SavedData {
         for (Map.Entry<UUID, SettlementName> e : names.entrySet()) {
             if (!e.getKey().equals(except) && Names.key(e.getValue().name()).equals(key)) return true;
         }
+        // A settlement without a stored name shows its generated one, which counts as taken too.
+        for (Settlement s : settlements()) {
+            if (!s.id().equals(except) && !names.containsKey(s.id()) && Names.key(name(s.id())).equals(key)) return true;
+        }
         return false;
     }
 
