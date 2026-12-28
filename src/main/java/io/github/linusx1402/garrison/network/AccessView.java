@@ -19,10 +19,17 @@ import net.minecraft.network.codec.StreamCodec;
  * @param blacklist          sorted by name; only filled for the owner and whitelisted players
  * @param addable            names of players online who could be added (owner only)
  * @param transferTargets    whitelisted players the owner may hand the settlement to now (rank, below the limit), owner only
+ * @param personalAddable    names of players online the viewer may add to their personal trust list now (needs the rank; not the viewer, not already trusted)
  */
 public record AccessView(String ownerName, boolean viewerIsOwner, boolean viewerManages, boolean mayRenameOrDissolve,
                          ClaimState claim, int price, List<TrustEntry> whitelist, List<TrustEntry> blacklist,
-                         List<String> addable, List<TrustEntry> transferTargets) {
+                         List<String> addable, List<TrustEntry> transferTargets, List<String> personalAddable) {
+    /** Without the personal names (they come from {@link SnapshotFactory}). */
+    public AccessView(String ownerName, boolean viewerIsOwner, boolean viewerManages, boolean mayRenameOrDissolve, ClaimState claim, int price,
+                      List<TrustEntry> whitelist, List<TrustEntry> blacklist, List<String> addable, List<TrustEntry> transferTargets) {
+        this(ownerName, viewerIsOwner, viewerManages, mayRenameOrDissolve, claim, price, whitelist, blacklist, addable, transferTargets, List.of());
+    }
+
     /** Nothing known: unowned, nothing allowed. */
     public static final AccessView NONE = new AccessView("", false, false, false, ClaimState.OWNED, 0,
             List.of(), List.of(), List.of(), List.of());
@@ -32,9 +39,12 @@ public record AccessView(String ownerName, boolean viewerIsOwner, boolean viewer
         blacklist = List.copyOf(blacklist);
         addable = List.copyOf(addable);
         transferTargets = List.copyOf(transferTargets);
+        personalAddable = List.copyOf(personalAddable);
     }
 
     private static final StreamCodec<ByteBuf, List<TrustEntry>> ENTRIES = TrustEntry.STREAM_CODEC.apply(ByteBufCodecs.list(NetLimits.TRUSTED_PLAYERS));
+
+    private static final StreamCodec<ByteBuf, List<String>> NAMES = ByteBufCodecs.stringUtf8(NetLimits.TEXT).apply(ByteBufCodecs.list(NetLimits.TRUSTED_PLAYERS));
 
     public static final StreamCodec<ByteBuf, AccessView> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.stringUtf8(NetLimits.TEXT), AccessView::ownerName,
@@ -45,7 +55,8 @@ public record AccessView(String ownerName, boolean viewerIsOwner, boolean viewer
             ByteBufCodecs.VAR_INT, AccessView::price,
             ENTRIES, AccessView::whitelist,
             ENTRIES, AccessView::blacklist,
-            ByteBufCodecs.stringUtf8(NetLimits.TEXT).apply(ByteBufCodecs.list(NetLimits.TRUSTED_PLAYERS)), AccessView::addable,
+            NAMES, AccessView::addable,
             ENTRIES, AccessView::transferTargets,
+            NAMES, AccessView::personalAddable,
             AccessView::new);
 }

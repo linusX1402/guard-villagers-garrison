@@ -29,6 +29,9 @@ public interface ClientListener {
     /** Other guards follow the viewer now. */
     default void onFollowers(FollowersPayload followers) {}
 
+    /** The player walked into a settlement. */
+    default void onSettlementBanner(SettlementBannerPayload banner) {}
+
     /** The cells that keep a horse from a duty (an empty list clears the highlight of that shape). */
     default void onRideBlockers(RideBlockersPayload payload) {}
 

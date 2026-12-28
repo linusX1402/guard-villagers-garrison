@@ -1,5 +1,7 @@
 package io.github.linusx1402.garrison.client.orders;
 
+import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.config.LiveConfig;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
@@ -420,7 +422,7 @@ public final class OrdersClient implements ClientListener {
         boolean flashing = flash != null && tick < flashUntil;
         if (!flashing && tick < quietUntil) return;
         Component guard = flashing ? null : guards.status();
-        Component text = flashing ? flash : guard != null ? guard : status(held, eval);
+        Component text = flashing ? flash : guard != null ? guard : withZone(status(held, eval), held);
         if (!text.equals(lastStatus) || tick - lastStatusTick >= STATUS_REFRESH_TICKS) {
             // Held back while a foreign overlay message is on the bar; then we simply try again next tick.
             if (io.github.linusx1402.garrison.client.WrappedOverlay.showStatus(text, !text.equals(lastStatus))) {
@@ -458,6 +460,17 @@ public final class OrdersClient implements ClientListener {
     /** The shape the aimed-at click would make, as of the last tick; the scan cache scans it first. */
     @Nullable Area candidateArea() {
         return tickArea;
+    }
+
+    /** The status line led by the zone the player stands in ("Name" inside, "Outskirts of Name" beyond the settlement radius). */
+    private Component withZone(Component status, Held held) {
+        net.minecraft.client.player.LocalPlayer player = Minecraft.getInstance().player;
+        if (held.drawsCamp() || player == null) return status;
+        Optional<OrdersFrame> frame = ClientCache.orders().frame();
+        if (frame.isEmpty()) return status;
+        String key = PreviewScenes.zoneKey(frame.get().centre(), LiveConfig.get(GarrisonConfig.SETTLEMENT_RADIUS), player.getX(), player.getZ());
+        return Component.translatable("message.guardvillagersgarrison.orders.zone_line",
+                Component.translatable("message.guardvillagersgarrison.orders.zone." + key, frame.get().name()), status);
     }
 
     private Component status(Held held, @Nullable Eval eval) {

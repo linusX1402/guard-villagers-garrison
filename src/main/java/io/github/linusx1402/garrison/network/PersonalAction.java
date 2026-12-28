@@ -12,7 +12,7 @@ import net.minecraft.network.codec.StreamCodec;
 /**
  * An action of the Personal Guards screen (M4-S4). Guards are addressed by UUID, because the target may be far away or
  * unloaded: the server resolves the UUID against the sender's own roster only, then finds the loaded guard through the
- * roster lookup. Tags 0-12; an unknown tag fails to decode.
+ * roster lookup. Tags 0-14; an unknown tag fails to decode.
  */
 public sealed interface PersonalAction {
     /** Asks for a fresh {@link PersonalView} (tag 0). Rate limited separately and dropped silently when too frequent. */
@@ -62,6 +62,12 @@ public sealed interface PersonalAction {
         }
     }
 
+    /** Adds a player to the sender's personal trust list, by name (tag 13). The server resolves the name and checks rank and limit. */
+    record AddTrusted(String name) implements PersonalAction {}
+
+    /** Removes a player from the sender's personal trust list (tag 14). */
+    record RemoveTrusted(UUID player) implements PersonalAction {}
+
     /** Takes the guard off the camp; it goes home and stays the sender's (tag 10). */
     record Unassign(UUID guard) implements PersonalAction {}
 
@@ -80,6 +86,8 @@ public sealed interface PersonalAction {
                 case Unassign x -> 10;
                 case FollowAll x -> 11;
                 case Multi x -> 12;
+                case AddTrusted x -> 13;
+                case RemoveTrusted x -> 14;
             },
             StreamCodec.unit(new Refresh()),
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, Follow::guard, Follow::new),
@@ -94,5 +102,7 @@ public sealed interface PersonalAction {
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, Unassign::guard, Unassign::new),
             StreamCodec.composite(ByteBufCodecs.BOOL, FollowAll::follow, FollowAll::new),
             StreamCodec.composite(UUIDUtil.STREAM_CODEC.apply(ByteBufCodecs.list(NetLimits.MULTI_GUARDS)), Multi::guards,
-                    MultiOrder.STREAM_CODEC, Multi::order, ByteBufCodecs.optional(BlockPos.STREAM_CODEC), Multi::board, Multi::new));
+                    MultiOrder.STREAM_CODEC, Multi::order, ByteBufCodecs.optional(BlockPos.STREAM_CODEC), Multi::board, Multi::new),
+            StreamCodec.composite(ActionCodecs.NAME, AddTrusted::name, AddTrusted::new),
+            StreamCodec.composite(UUIDUtil.STREAM_CODEC, RemoveTrusted::player, RemoveTrusted::new));
 }

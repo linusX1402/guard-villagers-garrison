@@ -33,6 +33,8 @@ public final class DutyEvents {
         Mounts.ensureModifiers(guard);
         if (guard.goalSelector.getAvailableGoals().stream().anyMatch(g -> g.getGoal() instanceof DutyGoal)) return;
         guard.goalSelector.addGoal(0, new LeashGoal(guard));
+        // No flags: sets a target only while the guard has none, so the base target goals (retaliation) are never blocked.
+        guard.targetSelector.addGoal(0, new BlacklistTargetGoal(guard));
         // Above duty, repair, food and combat: a hurt guard in a fight runs instead; only runs while a retreat is active.
         guard.goalSelector.addGoal(1, new RetreatGoal(guard));
         // Above duty (3), repair (2) and drift (4); it only runs without a target, so combat is never held back.
@@ -102,7 +104,7 @@ public final class DutyEvents {
             event.setCanceled(true);
             return;
         }
-        if (RetreatState.vetoes(guard, target)) {
+        if (RetreatState.vetoes(guard, target) || ManagerPeace.protects(guard, target)) {
             event.setCanceled(true);
             return;
         }

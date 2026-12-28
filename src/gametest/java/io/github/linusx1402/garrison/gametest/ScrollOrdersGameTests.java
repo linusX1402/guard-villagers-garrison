@@ -234,7 +234,7 @@ public final class ScrollOrdersGameTests {
         a.check(Assigned.at(assigned, post.get()).equals(Optional.of(new Assigned(post.get(), 1, "Ulf")))
                 && Assigned.at(assigned, camp.id()).equals(Optional.of(new Assigned(camp.id(), 1, "Rex"))), "both in the scroll view: " + assigned);
 
-        // Another player's guard: refused, also for someone it takes orders from (that needs the owner's trust and the rank).
+        // Another player's guard: refused, also for someone it takes orders from (the owner's trust, no rank needed).
         ServerPlayer other = holder(a, a.ground(2, 0), false);
         expect(a, "ok", key(CampService.setUp(other)), "set up");
         List<CustomPacketPayload> otherBox = box(other);
@@ -242,7 +242,7 @@ public final class ScrollOrdersGameTests {
         Runnable toOwnCamp = () -> camp(other, new CampAction.AssignGuard(rex.getUUID(), Optional.empty()));
         expect(a, "order.denied", answer(otherBox, toOwnCamp), "a foreign guard");
         a.data().updateStanding(owner.getUUID(), st -> st.withTrusted(other.getUUID(), true));
-        expect(a, "order.denied", answer(otherBox, toOwnCamp), "trusted without the rank");
+        expect(a, "camp.other_owner", answer(otherBox, toOwnCamp), "trusted without the rank");
         a.data().updateStanding(other.getUUID(), st -> st.withCommander(true));
         expect(a, "camp.other_owner", answer(otherBox, toOwnCamp), "trusted with the rank");
         a.check(M3aArena.duty(rex).equals(kept), "refusals changed nothing");

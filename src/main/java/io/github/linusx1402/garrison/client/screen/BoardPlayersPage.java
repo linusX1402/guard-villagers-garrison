@@ -1,28 +1,20 @@
 package io.github.linusx1402.garrison.client.screen;
 
-import io.github.linusx1402.garrison.client.screen.widget.FocusEditBox;
-import io.github.linusx1402.garrison.client.screen.widget.IconButton;
-import io.github.linusx1402.garrison.client.screen.widget.PlayerRow;
-import io.github.linusx1402.garrison.client.screen.widget.SpriteButton;
-import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.network.AccessView;
 import io.github.linusx1402.garrison.network.BoardAction;
 import io.github.linusx1402.garrison.network.BoardSnapshot;
 import io.github.linusx1402.garrison.network.NetLimits;
 import io.github.linusx1402.garrison.network.TrustEntry;
-import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 
 /**
  * The Players page: the settlement's whitelist and blacklist (owner edits, whitelisted players read) and "My guards", the
- * viewer's personal trust list. An unowned settlement has no lists, so it shows only "My guards" and a hint to claim.
+ * viewer's personal trust list. An unowned settlement has no Players page.
  */
 final class BoardPlayersPage {
     private static final String K = BoardContext.K;
-    private static final int TRASH = 14;
 
     enum Tab {
         WHITELIST, BLACKLIST, MINE;
@@ -44,8 +36,6 @@ final class BoardPlayersPage {
         int y = c.top();
         if (!owned) {
             c.playersTab = Tab.MINE;
-            y = Ui.text(host, x, y, w, Component.translatable(K + "players.unowned"), Theme.MUTED);
-            y += 2;
             myGuards(c, y);
             return;
         }
@@ -105,73 +95,10 @@ final class BoardPlayersPage {
             y = Ui.text(host, cx, y, cw, Component.translatable(K + (a.viewerManages() ? "players.read_only" : "players.no_view")), Theme.MUTED);
         }
         y += 2;
-        if (owner) y = addRow(c, y, black, a);
-        if (entries.isEmpty()) {
-            if (a.viewerManages()) Ui.text(host, cx, y, cw, Component.translatable(K + "players." + k + ".none"), Theme.MUTED);
-            return;
-        }
-        for (TrustEntry t : entries) {
-            Component name = t.name().isEmpty() ? Component.translatable(K + "unknown") : Component.literal(t.name());
-            PlayerRow row = new PlayerRow(host.font(), cx, y, cw, name, owner ? TRASH + 6 : 0);
-            row.setTooltip(Tooltip.create(name));
-            host.add(row);
-            if (owner) {
-                IconButton trash = new IconButton(IconButton.Kind.TRASH, cx + cw - TRASH - 3, y + (PlayerRow.HEIGHT - TRASH) / 2, TRASH,
-                        Component.translatable(K + "players.remove", name), b -> c.act(new BoardAction.ListRemove(t.player(), black)));
-                trash.setTooltip(Tooltip.create(Component.translatable(K + "players.remove", name)));
-                host.add(trash);
-            }
-            y += PlayerRow.HEIGHT + 2;
-        }
-    }
-
-    /** Owner only: clickable names of players online, then a typed name and Add. Returns the y below. */
-    private static int addRow(BoardContext c, int y, boolean black, AccessView a) {
-        Host host = c.host();
-        int cx = c.x();
-        int cw = c.w();
-        int addW = Math.max(40, host.font().width(Component.translatable(K + "trust_add")) + 14);
-        FocusEditBox box = new FocusEditBox(host.font(), cx, y, cw - addW - 3, Ui.BUTTON_H, Component.translatable(K + "trust_field"));
-        box.setMaxLength(Limits.NAME_LENGTH);
-        box.setHint(Component.translatable(K + "players.name_hint"));
-        box.setValue(c.listName);
-        host.add(box);
-        SpriteButton add = new SpriteButton(host.font(), cx + cw - addW, y, addW, Ui.BUTTON_H, Component.translatable(K + "trust_add"),
-                SpriteButton.Variant.GREEN, b -> {
-                    c.act(new BoardAction.ListAdd(Limits.clampName(c.listName), black));
-                    c.listName = "";
-                });
-        add.active = !c.listName.isBlank();
-        add.whyNot(add.active ? null : Component.translatable(K + "players.type_name"));
-        box.setResponder(v -> {
-            c.listName = v;
-            add.active = !v.isBlank();
-            add.whyNot(add.active ? null : Component.translatable(K + "players.type_name"));
-        });
-        host.add(add);
-        host.keepTogether(box, add);
-        y += Ui.ROW_PITCH;
-        List<String> online = new ArrayList<>();
-        for (String n : a.addable()) {
-            boolean listed = (black ? a.blacklist() : a.whitelist()).stream().anyMatch(t -> t.name().equalsIgnoreCase(n));
-            if (!listed) online.add(n);
-        }
-        if (online.isEmpty()) return Ui.text(host, cx, y, cw, Component.translatable(K + "players.online_none"), Theme.MUTED) + 2;
-        y = Ui.text(host, cx, y, cw, Component.translatable(K + "players.online"), Theme.MUTED);
-        int bx = cx;
-        for (String n : online) {
-            int bw = Math.min(cw, Ui.widthFor(host.font(), Component.literal(n)));
-            if (bx > cx && bx + bw > cx + cw) {
-                bx = cx;
-                y += Ui.ROW_PITCH;
-            }
-            SpriteButton b = new SpriteButton(host.font(), bx, y, bw, Ui.BUTTON_H, Component.literal(n),
-                    SpriteButton.Variant.NORMAL, x -> c.act(new BoardAction.ListAdd(n, black)));
-            if (bw < Ui.widthFor(host.font(), Component.literal(n))) b.setTooltip(Tooltip.create(Component.literal(n)));
-            host.add(b);
-            bx += bw + 2;
-        }
-        return y + Ui.ROW_PITCH + 2;
+        TrustListPanel.Spec spec = new TrustListPanel.Spec(entries, a.addable(), owner, false, null,
+                Component.translatable(K + "players.name_hint"), c.listName, v -> c.listName = v,
+                n -> c.act(new BoardAction.ListAdd(n, black)), id -> c.act(new BoardAction.ListRemove(id, black)), K + "players.remove");
+        TrustListPanel.build(host, cx, y, cw, spec, a.viewerManages() ? Component.translatable(K + "players." + k + ".none") : null, null);
     }
 
     /** The viewer's personal trust list: trusted players may command all of the viewer's personal guards. */
@@ -185,42 +112,10 @@ final class BoardPlayersPage {
                 .withStyle(ChatFormatting.BOLD));
         y = Ui.text(host, cx, y, cw, Component.translatable(K + "trust_what", NetLimits.TRUSTED_PLAYERS));
         y += 2;
-        int addW = Math.max(40, host.font().width(Component.translatable(K + "trust_add")) + 14);
-        FocusEditBox box = new FocusEditBox(host.font(), cx, y, cw - addW - 3, Ui.BUTTON_H, Component.translatable(K + "trust_field"));
-        box.setMaxLength(Limits.NAME_LENGTH);
-        box.setHint(Component.translatable(K + "trust_hint"));
-        box.setValue(c.trustName);
-        box.setEditable(commander);
-        host.add(box);
-        SpriteButton add = new SpriteButton(host.font(), cx + cw - addW, y, addW, Ui.BUTTON_H, Component.translatable(K + "trust_add"),
-                SpriteButton.Variant.GREEN, b -> {
-                    c.act(new BoardAction.AddTrust(Limits.clampName(c.trustName)));
-                    c.trustName = "";
-                });
-        // Nothing to add while the field is empty; typing wakes the button up without a rebuild.
-        add.active = commander && !c.trustName.isBlank();
-        box.setResponder(v -> {
-            c.trustName = v;
-            add.active = commander && !v.isBlank();
-        });
-        if (!commander) add.whyNot(Component.translatable(K + "trust_need_rank"));
-        host.add(add);
-        y += Ui.ROW_PITCH + 4;
-        if (s.trusted().isEmpty()) {
-            y = Ui.text(host, cx, y, cw, Component.translatable(K + "trust_none").withStyle(ChatFormatting.BOLD));
-            Ui.text(host, cx, y, cw, Component.translatable(commander ? K + "trust_none_how" : K + "trust_none_rank"), Theme.MUTED);
-            return;
-        }
-        for (TrustEntry t : s.trusted()) {
-            Component name = t.name().isEmpty() ? Component.translatable(K + "unknown") : Component.literal(t.name());
-            PlayerRow row = new PlayerRow(host.font(), cx, y, cw, name, TRASH + 6);
-            row.setTooltip(Tooltip.create(name));
-            host.add(row);
-            IconButton trash = new IconButton(IconButton.Kind.TRASH, cx + cw - TRASH - 3, y + (PlayerRow.HEIGHT - TRASH) / 2, TRASH,
-                    Component.translatable(K + "trust_remove", name), b -> c.act(new BoardAction.RemoveTrust(t.player())));
-            trash.setTooltip(Tooltip.create(Component.translatable(K + "trust_remove", name)));
-            host.add(trash);
-            y += PlayerRow.HEIGHT + 2;
-        }
+        TrustListPanel.Spec spec = new TrustListPanel.Spec(s.trusted(), s.access().personalAddable(), commander, true,
+                Component.translatable(K + "trust_need_rank"), Component.translatable(K + "trust_hint"), c.trustName, v -> c.trustName = v,
+                n -> c.act(new BoardAction.AddTrust(n)), id -> c.act(new BoardAction.RemoveTrust(id)), K + "trust_remove");
+        TrustListPanel.build(host, cx, y, cw, spec, Component.translatable(K + "trust_none"),
+                Component.translatable(commander ? K + "trust_none_how" : K + "trust_none_rank"));
     }
 }

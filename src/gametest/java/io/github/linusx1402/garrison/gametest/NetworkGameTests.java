@@ -80,6 +80,7 @@ public final class NetworkGameTests {
         register(event, "net_live_views_per_settlement", NetworkGameTests::liveViews);
         register(event, "net_board_lists_guards_by_box", NetworkGameTests::boxScan);
         register(event, "net_trust_removal_boxes", NetworkGameTests::trustRemovalBoxes);
+        register(event, "net_personal_trust", NetworkGameTests::personalTrust);
         register(event, "net_classes_load_on_server", NetworkGameTests::classesLoad);
     }
 
@@ -1248,6 +1249,58 @@ public final class NetworkGameTests {
             a.forceChunks(far, false);
             a.succeed();
         });
+    }
+
+    /** The trust list from the personal guards screen: add by name, remove, no rank, self, full, and the names offered. */
+    private static void personalTrust(Arena a) {
+        ServerPlayer owner = a.player(true);
+        ServerPlayer rankless = a.player(false);
+        Inbox box = listen(owner);
+        Inbox ranklessBox = listen(rankless);
+        UUID offline = UUID.randomUUID();
+        a.data().updateStanding(offline, s -> s.withLastKnownName("Pers_Offline"));
+
+        accepted(a, box, "add by name", () -> personal(owner, new PersonalAction.AddTrusted("pers_offline")));
+        a.check(a.data().standing(owner.getUUID()).trusts(offline), "the known player is trusted");
+        PersonalView view = box.last(PersonalViewPayload.class).view();
+        a.check(view.trusted().size() == 1 && view.trusted().get(0).name().equals("Pers_Offline"), "the refreshed view lists them");
+        refused(a, box, TRUST + "already", "adding twice", () -> personal(owner, new PersonalAction.AddTrusted("Pers_Offline")));
+        refused(a, box, TRUST + "unknown_player", "unknown name", () -> personal(owner, new PersonalAction.AddTrusted("Nobody_Here")));
+        refused(a, ranklessBox, TRUST + "no_rank", "add without the rank", () -> personal(rankless, new PersonalAction.AddTrusted("Pers_Offline")));
+        refused(a, ranklessBox, TRUST + "no_rank", "remove without the rank", () -> personal(rankless, new PersonalAction.RemoveTrusted(offline)));
+        refused(a, box, TRUST + "not_trusted", "remove someone not trusted", () -> personal(owner, new PersonalAction.RemoveTrusted(UUID.randomUUID())));
+        // Mock players share one name: the name resolves to the first of them, which is the sender only sometimes.
+        var named = a.level.getServer().getPlayerList().getPlayerByName(owner.getGameProfile().name());
+        if (named != null && named.getUUID().equals(owner.getUUID())) {
+            refused(a, box, TRUST + "self", "trusting oneself", () -> personal(owner, new PersonalAction.AddTrusted(owner.getGameProfile().name())));
+        }
+
+        // Names offered: online players except the viewer and the trusted; none without the rank.
+        a.check(PersonalSnapshots.of(rankless).addable().isEmpty(), "no names without the rank");
+        List<ServerPlayer> online = a.level.getServer().getPlayerList().getPlayers();
+        long others = online.stream().filter(p -> !p.getUUID().equals(owner.getUUID())).count();
+        a.check(PersonalSnapshots.of(owner).addable().size() == Math.min(others, NetLimits.TRUSTED_PLAYERS),
+                "every other online player is offered, up to the cap (mock players of other tests stay online): " + others);
+        ServerPlayer friend = online.stream().filter(p -> !p.getUUID().equals(owner.getUUID())).findFirst().orElse(null);
+        a.check(friend != null, "another player is online");
+        if (friend != null) {
+            a.data().updateStanding(owner.getUUID(), s -> s.withTrusted(friend.getUUID(), true));
+            a.check(PersonalSnapshots.of(owner).addable().size() == Math.min(others - 1, NetLimits.TRUSTED_PLAYERS), "a trusted player is no longer offered");
+        }
+
+        accepted(a, box, "remove", () -> personal(owner, new PersonalAction.RemoveTrusted(offline)));
+        a.check(!a.data().standing(owner.getUUID()).trusts(offline), "trust removed");
+
+        a.data().updateStanding(owner.getUUID(), s -> {
+            for (int i = 0; i < NetLimits.TRUSTED_PLAYERS; i++) s = s.withTrusted(UUID.randomUUID(), true);
+            return s;
+        });
+        refused(a, box, TRUST + "full", "full list", () -> personal(owner, new PersonalAction.AddTrusted("Pers_Offline")));
+        a.succeed();
+    }
+
+    private static void personal(ServerPlayer player, PersonalAction action) {
+        ServerHandlers.onPersonalAction(player, new PersonalActionPayload(action));
     }
 
     /**

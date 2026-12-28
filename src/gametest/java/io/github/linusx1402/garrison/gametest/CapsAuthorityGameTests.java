@@ -215,14 +215,17 @@ public final class CapsAuthorityGameTests {
         a.finish();
     }
 
-    /** A trusted, ranked player orders another player's personal guard; an untrusted one is denied. */
+    private static final int EVERY_TRUSTED_ORDER = (io.github.linusx1402.garrison.rules.CommandPolicy.SIMPLE_ORDERS
+            | io.github.linusx1402.garrison.rules.CommandPolicy.FULL_ORDERS) & ~io.github.linusx1402.garrison.rules.CommandPolicy.Order.RELEASE.bit();
+
+    /** A trusted player without the rank orders another player's personal guard; an untrusted one is denied even with it. */
     private static void trustedPlayerOrders(M3aArena a) {
         ServerPlayer owner = a.player(a.ground(1, 1), true);
-        ServerPlayer friend = a.player(a.ground(1, 2), true);
+        ServerPlayer friend = a.player(a.ground(1, 2), false);
         ServerPlayer stranger = a.player(a.ground(1, 3), true);
         a.data().updateStanding(owner.getUUID(), st -> st.withTrusted(friend.getUUID(), true));
         Guard guard = guard(a, a.ground(3, 2), ownedBy(owner));
-        a.check(Authority.allowed(friend, guard) == (io.github.linusx1402.garrison.rules.CommandPolicy.SIMPLE_ORDERS | io.github.linusx1402.garrison.rules.CommandPolicy.FULL_ORDERS), "the trusted player may give every order (M4-S2: camp included)");
+        a.check(Authority.allowed(friend, guard) == EVERY_TRUSTED_ORDER, "the trusted player may give every order except dismissing");
         a.check(key(GuardOrders.stay(friend, guard)).equals("ok") && key(GuardOrders.follow(friend, guard)).equals("ok"), "and does");
         a.check(duty(guard).owner().equals(Optional.of(owner.getUUID())), "the owner stays the owner");
         GuardDuty before = duty(guard);
@@ -335,8 +338,8 @@ public final class CapsAuthorityGameTests {
         a.check(!listed(forFriend, otherOwnedMember) && !SnapshotFactory.listedOnBoard(friend, s, otherOwnedMember),
                 "not even the viewer's own member of another settlement");
         GuardEntry entry = forFriend.guards().stream().filter(g -> g.entityId() == personal.getId()).findFirst().orElseThrow();
-        a.check(entry.relation() == GuardEntry.Relation.OTHER && entry.status().orders() == (io.github.linusx1402.garrison.rules.CommandPolicy.SIMPLE_ORDERS | io.github.linusx1402.garrison.rules.CommandPolicy.FULL_ORDERS) && entry.maySimple() && entry.mayFull(),
-                "the row: another player's guard with every order: " + entry);
+        a.check(entry.relation() == GuardEntry.Relation.OTHER && entry.status().orders() == EVERY_TRUSTED_ORDER && entry.maySimple() && entry.mayFull(),
+                "the row: another player's guard with every order but dismissing: " + entry);
         a.finish();
     }
 }

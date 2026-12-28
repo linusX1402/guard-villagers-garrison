@@ -16,7 +16,8 @@ final class TargetRestore {
     private int until;
 
     void set(Guard guard, @Nullable LivingEntity target) {
-        pending = target;
+        // A player on the blacklist is picked again by BlacklistTargetGoal, which also lets go of them; restored here nobody would.
+        pending = target instanceof net.minecraft.world.entity.player.Player p && BlacklistTargets.applies(guard, p, true) ? null : target;
         until = guard.tickCount + RESTORE_TICKS;
     }
 

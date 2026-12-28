@@ -1,15 +1,23 @@
 package io.github.linusx1402.garrison.mixin.basemod;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import io.github.linusx1402.garrison.ai.BlacklistTargets;
 import io.github.linusx1402.garrison.ai.GuardNavigation;
+import io.github.linusx1402.garrison.ai.ManagerPeace;
 import io.github.linusx1402.garrison.ai.Mounts;
 import io.github.linusx1402.garrison.ai.Seats;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.registry.ModAttachments;
+import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -56,5 +64,40 @@ public abstract class GuardMixin {
     private void garrison$noRiderOnlyTeleport(CallbackInfo ci) {
         Guard self = (Guard) (Object) this;
         if (Mounts.ridesOwnMount(self) || Seats.isGunner(self)) ci.cancel();
+    }
+
+    /**
+     * Why: the base mod never targets a Hero of the Village or its owner. For a player on this guard's settlement blacklist
+     * (rule holds: radius, PvP, survival) both refusals are skipped, in {@code canAttack} and in {@code setTarget}.
+     */
+    @WrapOperation(method = "canAttack", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;hasEffect(Lnet/minecraft/core/Holder;)Z"))
+    private boolean garrison$canAttackHero(LivingEntity target, Holder<MobEffect> effect, Operation<Boolean> original) {
+        return original.call(target, effect) && !garrison$blacklisted(target);
+    }
+
+    @WrapOperation(method = "canAttack", at = @At(value = "INVOKE", target = "Ltallestegg/guardvillagers/common/entities/Guard;isOwner(Lnet/minecraft/world/entity/LivingEntity;)Z"))
+    private boolean garrison$canAttackOwner(Guard self, LivingEntity target, Operation<Boolean> original) {
+        return original.call(self, target) && !garrison$blacklisted(target);
+    }
+
+    @WrapOperation(method = "setTarget", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;hasEffect(Lnet/minecraft/core/Holder;)Z"))
+    private boolean garrison$setTargetHero(LivingEntity target, Holder<MobEffect> effect, Operation<Boolean> original) {
+        return original.call(target, effect) && !garrison$blacklisted(target);
+    }
+
+    @WrapOperation(method = "setTarget", at = @At(value = "INVOKE", target = "Ltallestegg/guardvillagers/common/entities/Guard;isOwner(Lnet/minecraft/world/entity/LivingEntity;)Z"))
+    private boolean garrison$setTargetOwner(Guard self, LivingEntity target, Operation<Boolean> original) {
+        return original.call(self, target) && !garrison$blacklisted(target);
+    }
+
+    /** Why: a guard never targets a player who may command it and manage its gear, so a target ends once they get the rights. */
+    @ModifyReturnValue(method = "canAttack", at = @At("RETURN"))
+    private boolean garrison$managerPeace(boolean result, LivingEntity target) {
+        return result && !ManagerPeace.protects((Guard) (Object) this, target);
+    }
+
+    @Unique
+    private boolean garrison$blacklisted(LivingEntity target) {
+        return target instanceof ServerPlayer player && BlacklistTargets.applies((Guard) (Object) this, player, false);
     }
 }
