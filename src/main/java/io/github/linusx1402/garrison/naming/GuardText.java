@@ -12,7 +12,11 @@ import net.minecraft.network.chat.Component;
 public final class GuardText {
     /** Every base key that has a {@code .male} and a {@code .female} variant in the lang file. */
     public static final Set<String> VARIANTS = Set.of(
-            "screen.guardvillagersgarrison.personal.dismiss_confirm");
+            "screen.guardvillagersgarrison.personal.dismiss_confirm",
+            "screen.guardvillagersgarrison.guard.page.assign.intro",
+            "screen.guardvillagersgarrison.guard.release_warning",
+            "screen.guardvillagersgarrison.guard.stray_hint",
+            "screen.guardvillagersgarrison.guard.assign_move_in_first");
 
     private GuardText() {}
 

@@ -10,6 +10,9 @@ import io.github.linusx1402.garrison.client.screen.widget.Swatch;
 import io.github.linusx1402.garrison.model.GuardKind;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.rules.CommandPolicy.Order;
+import io.github.linusx1402.garrison.naming.GuardGender;
+import io.github.linusx1402.garrison.naming.GuardNames;
+import io.github.linusx1402.garrison.naming.GuardText;
 import io.github.linusx1402.garrison.network.RosterRow;
 import io.github.linusx1402.garrison.client.orders.DisplayNames;
 import io.github.linusx1402.garrison.model.GuardNumber;
@@ -742,7 +745,7 @@ final class GuardPanel {
         int hintH = simpleOnly ? host.font().split(Component.translatable(K + hintKey), w).size() * 9 + 4 : 0;
         y = cards(host, x, y, w, cards, hintH);
         // A stray only has the Recruit card: say what it is instead of the general "no orders".
-        if (orders == 0 && guard.status().kind() == GuardKind.STRAY) return Ui.text(host, x, y + 2, w, Component.translatable(K + "stray_hint"), Theme.MUTED);
+        if (orders == 0 && guard.status().kind() == GuardKind.STRAY) return Ui.text(host, x, y + 2, w, GuardText.of(K + "stray_hint", guard.name()), Theme.MUTED);
         if (orders == 0) return Ui.text(host, x, y + 2, w, Component.translatable(K + "no_orders"), Theme.MUTED);
         // An owner without the rank: assigning needs it; for a settlement guard rename and release too.
         if (simpleOnly) {
@@ -820,13 +823,13 @@ final class GuardPanel {
 
     // ---- sub-pages ------------------------------------------------------------------------------------------
 
-    private static int pageHeading(Host host, int x, int y, int w, String key) {
-        return pageHeading(host, x, y, w, key, Theme.MUTED);
+    private static int pageHeading(Host host, GuardEntry guard, int x, int y, int w, String key) {
+        return pageHeading(host, guard, x, y, w, key, Theme.MUTED);
     }
 
-    private static int pageHeading(Host host, int x, int y, int w, String key, int introColour) {
+    private static int pageHeading(Host host, GuardEntry guard, int x, int y, int w, String key, int introColour) {
         y = Ui.text(host, x, y, w, Component.translatable(K + "card." + key).withStyle(ChatFormatting.BOLD));
-        return Ui.text(host, x, y, w, Component.translatable(K + "page." + key + ".intro"), introColour);
+        return Ui.text(host, x, y, w, GuardText.of(K + "page." + key + ".intro", guard.name()), introColour);
     }
 
     /** The primary button followed by a grey Cancel that returns to the command cards. */
@@ -837,11 +840,11 @@ final class GuardPanel {
 
     private static int assign(Host host, int x, int y, int w, GuardEntry guard, List<TerritoryEntry> territories,
                               Optional<BlockPos> boardPos, State state) {
-        y = pageHeading(host, x, y, w, "assign");
+        y = pageHeading(host, guard, x, y, w, "assign");
         // A non-member has no settlement to serve yet: say how it gets one (the server refuses with not_member).
         // Nothing else on the page then: no Territory heading, no Duty row, no Apply.
         if (guard.status().kind() == GuardKind.PERSONAL) {
-            y = Ui.text(host, x, y + 2, w, Component.translatable(K + "assign_move_in_first"), Theme.MUTED);
+            y = Ui.text(host, x, y + 2, w, GuardText.of(K + "assign_move_in_first", guard.name()), Theme.MUTED);
             return Ui.buttons(host, x, y, w, List.of(new Ui.Btn(Component.translatable(K + "back"), b -> go(host, state, Page.MAIN))
                     .variant(SpriteButton.Variant.GREY)));
         }
@@ -997,7 +1000,7 @@ final class GuardPanel {
     }
 
     private static int rename(Host host, int x, int y, int w, GuardEntry guard, Optional<BlockPos> boardPos, State state) {
-        y = pageHeading(host, x, y, w, "rename") + 2;
+        y = pageHeading(host, guard, x, y, w, "rename") + 2;
         FocusEditBox box = new FocusEditBox(host.font(), x, y, w, Ui.BUTTON_H, Component.translatable(K + "name_field"));
         box.setMaxLength(Limits.NAME_LENGTH);
         box.setHint(Component.translatable(K + "name_hint"));
@@ -1012,12 +1015,13 @@ final class GuardPanel {
     }
 
     private static int release(Host host, int x, int y, int w, GuardEntry guard, Optional<BlockPos> boardPos, State state) {
-        y = pageHeading(host, x, y, w, "release", Theme.TEXT);
-        if (guard.status().partnerName().isPresent()) {
+        y = pageHeading(host, guard, x, y, w, "release", Theme.TEXT);
+        boolean pair = guard.status().partnerName().isPresent();
+        if (pair) {
             y = Ui.text(host, x, y + 2, w, Component.translatable(K + "release_pair", label(guard.name(), guard.status().assignment().number()),
                     label(guard.status().partnerName().get(), 0)), Theme.TEXT);
         }
-        y = Ui.text(host, x, y + 2, w, Component.translatable(K + "release_warning"), Theme.NEGATIVE);
+        y = Ui.text(host, x, y + 2, w, GuardText.of(K + "release_warning", pair ? GuardGender.NEUTRAL : GuardNames.genderOf(guard.name())), Theme.NEGATIVE);
         // Release and Cancel stay pinned below the scrolling text, so a short panel never hides them.
         host.footer(fy -> withCancel(host, x, fy + 2, w, state, new Ui.Btn(Component.translatable(K + "release_confirm"), b -> {
             state.page = Page.MAIN;
