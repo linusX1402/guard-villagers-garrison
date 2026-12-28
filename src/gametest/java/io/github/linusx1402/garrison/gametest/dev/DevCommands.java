@@ -42,6 +42,7 @@ import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.raid.Raid;
 import net.minecraft.world.entity.raid.Raider;
 import net.minecraft.world.item.ItemStack;
@@ -235,16 +236,18 @@ public final class DevCommands {
             LOG.info(P + "grid {} {}: {} guards, {} structure blocks left {}", style, type, guards.size(), markers, good ? "OK" : "PROBLEM");
             for (Guard g : guards) LOG.info(P + "  guard at {}: {}", g.blockPosition().toShortString(), gear(g));
         }
+        clearItems(level, all);
         LOG.info(P + "grid done: {} buildings OK, {} with problems", ok, problems);
         int okF = ok, problemsF = problems;
         source.sendSuccess(() -> Component.literal("Garrison grid rebuilt: " + okF + " OK, " + problemsF + " problems (see log)"), true);
         return ok;
     }
 
-    private static void clear(ServerLevel level, BoundingBox box) {
-        for (Entity e : level.getEntities((Entity) null, AABB.of(box).inflate(8),
-                e -> e instanceof Guard || e instanceof ArmorStand || e instanceof ItemEntity || e instanceof AbstractHorse
-                        || BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath().equals("cushion"))) e.discard();
+    /**
+     * Resets the grid box: blocks first (setBlock never drops items, and nothing is left to pop off afterwards), then the
+     * entities. Villagers (the armoury ones included) go only from inside the box itself, so none outside it is touched.
+     */
+    public static void clear(ServerLevel level, BoundingBox box) {
         int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         for (int x = box.minX(); x <= box.maxX(); x++) for (int z = box.minZ(); z <= box.maxZ(); z++) {
@@ -255,6 +258,20 @@ public final class DevCommands {
             p.set(x, box.minY(), z);
             if (!level.getBlockState(p).is(Blocks.GRASS_BLOCK)) level.setBlock(p, Blocks.GRASS_BLOCK.defaultBlockState(), flags);
         }
+        clearEntities(level, box);
+    }
+
+    /** Discards what a build leaves behind: guards, stands, items, horses, cushions (box + 8) and villagers (box only). */
+    static void clearEntities(ServerLevel level, BoundingBox box) {
+        for (Entity e : level.getEntities((Entity) null, AABB.of(box).inflate(8),
+                e -> e instanceof Guard || e instanceof ArmorStand || e instanceof ItemEntity || e instanceof AbstractHorse
+                        || BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath().equals("cushion"))) e.discard();
+        for (Entity e : level.getEntities((Entity) null, AABB.of(box), e -> e instanceof Villager)) e.discard();
+    }
+
+    /** Items popped off by blocks placed next to earlier ones (torches, plants) once everything stands. */
+    static void clearItems(ServerLevel level, BoundingBox box) {
+        for (Entity e : level.getEntities((Entity) null, AABB.of(box).inflate(8), e -> e instanceof ItemEntity)) e.discard();
     }
 
     private static void sign(ServerLevel level, BlockPos pos, String style, String type, String mode) {
