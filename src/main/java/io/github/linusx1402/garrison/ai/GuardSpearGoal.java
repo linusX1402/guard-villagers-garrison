@@ -36,7 +36,7 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
     private static final int LANE_CHECK_INTERVAL = 2;
     /** The one speed modifier of a mounted charge: approach, charge and ride away (1.0 = what a player gets riding the horse). */
     private static final double MOUNTED_SPEED = 1.0;
-    private static final int AWAY_CANDIDATES = 12;
+    private static final int AWAY_CANDIDATES = 24;
     /** A spot to ride to is at least this far (blocks) from the enemy. */
     private static final double CHARGE_ROOM = 9.0;
     private static final double TURN_ROOM = 3.0;

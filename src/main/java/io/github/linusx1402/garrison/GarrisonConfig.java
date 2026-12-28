@@ -149,6 +149,7 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.DoubleValue CAMEL_SPEED_FACTOR;
     public static final ModConfigSpec.DoubleValue CAMEL_CHARGE_FACTOR;
     public static final ModConfigSpec.IntValue MOUNTED_RANGED_DISTANCE;
+    public static final ModConfigSpec.IntValue MOUNTED_FIGHT_ROOM;
     public static final ModConfigSpec.IntValue MOUNTED_FOLLOW_START_DISTANCE;
     public static final ModConfigSpec.IntValue MOUNTED_FOLLOW_STOP_DISTANCE;
     public static final ModConfigSpec.IntValue MOUNTED_CATCH_UP_DISTANCE;
@@ -441,6 +442,9 @@ public final class GarrisonConfig {
         MOUNTED_RANGED_DISTANCE = key(b, "mountedRangedDistance").comment("Distance in blocks a mounted guard with a bow or crossbow tries to keep from all enemies around it.",
                         "Never more than its shooting range.")
                 .defineInRange("mountedRangedDistance", 12, 3, 32);
+        MOUNTED_FIGHT_ROOM = key(b, "mountedFightRoom").comment("Blocks beyond its chase limit that a mounted guard on Stay or a post keeps fighting the enemy that attacks it or its mount or partner.",
+                        "A charge rides away from the enemy; this much room keeps that from counting as leaving the post. An enemy that lures it further is given up.")
+                .defineInRange("mountedFightRoom", 16, 0, 64);
         MOUNTED_FOLLOW_START_DISTANCE = key(b, "mountedFollowStartDistance").comment("A mounted guard starts following at this distance (blocks).")
                 .defineInRange("mountedFollowStartDistance", 10, 1, 128);
         MOUNTED_FOLLOW_STOP_DISTANCE = key(b, "mountedFollowStopDistance").comment("A mounted guard stops following at this distance (blocks).")
