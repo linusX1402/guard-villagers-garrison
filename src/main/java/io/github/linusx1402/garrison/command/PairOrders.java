@@ -36,7 +36,7 @@ public final class PairOrders {
         from.setFollowing(false);
         from.setPatrolling(false);
         GuardDuties.set(from, HandOver.cleared(fromDuty));
-        // Only for guards that may share a camel (same owner and settlement); else the receiver stays where it is.
+        // Only a duty the receiver may hold itself; else it stays where it is.
         boolean fits = HandOver.passes(fromDuty, toDuty, leaderMayCommand(fromDuty, to));
         to.setFollowing(fits && following);
         to.setPatrolling(fits && patrolling);

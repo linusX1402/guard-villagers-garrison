@@ -31,17 +31,14 @@ public final class HandOver {
     }
 
     /**
-     * Whether the driver's duty may pass to the receiver (rule B2). Settlement duties (post, route, area) need the same
-     * settlement; a camp duty the same owner; following a player only if that player may command the receiver; anything
-     * else (stay, home) the seat rule. Otherwise the receiver stays at its spot and the old duty ends.
+     * Whether the driver's duty may pass to the receiver (rule B2): a camp duty needs the same owner; following a player only
+     * passes if that player may command the receiver; anything else (post, route, area, stay, home) follows the seat rule,
+     * so the receiver never holds a duty of a settlement it does not belong to. Otherwise it stays at its spot and the old
+     * duty ends.
      */
     public static boolean passes(GuardDuty from, GuardDuty to, boolean leaderMayCommandReceiver) {
         if (from.leader().isPresent() && !leaderMayCommandReceiver) return false;
-        boolean sameSettlement = from.membership().settlement().isPresent()
-                && from.membership().settlement().equals(to.membership().settlement());
-        boolean sameOwner = from.owner().isPresent() && from.owner().equals(to.owner());
-        if (from.role().isCamp()) return sameOwner;
-        if (from.territoryId().isPresent() || from.postId().isPresent() || from.routeId().isPresent()) return sameSettlement;
+        if (from.role().isCamp()) return from.owner().isPresent() && from.owner().equals(to.owner());
         return compatible(from, to);
     }
 
