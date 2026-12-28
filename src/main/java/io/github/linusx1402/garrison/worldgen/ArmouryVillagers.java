@@ -55,8 +55,6 @@ public final class ArmouryVillagers {
     private static final int RING = 2;
     private static final long SALT = 0x41524D4F5552594CL;
     private static final Pattern ARMOURY = Pattern.compile("village/(plains|desert|savanna|taiga|snowy)/armoury");
-    /** Template-local blocks of each armoury template (first palette), keyed by the template instance. */
-    private static final Map<StructureTemplate, Map<BlockPos, BlockState>> BLOCKS = Collections.synchronizedMap(new WeakHashMap<>());
 
     private ArmouryVillagers() {}
 
@@ -72,7 +70,7 @@ public final class ArmouryVillagers {
                 LOGGER.warn("Armoury {} at {} has no {} marker, no villagers", template, position, GuardSpawns.MARKER);
                 return;
             }
-            Map<BlockPos, BlockState> blocks = worldBlocks(templates.getOrEmpty(template), position, rotation);
+            Map<BlockPos, BlockState> blocks = TemplateBlocks.world(templates.getOrEmpty(template), position, rotation);
             RandomSource random = RandomSource.create(mix(position.asLong(), level.getSeed()));
             int count = MIN + random.nextInt(MAX - MIN + 1);
             Set<BlockPos> used = new HashSet<>(markers); // the guards stand on the markers
@@ -127,33 +125,6 @@ public final class ArmouryVillagers {
         if (state == null || state.is(Blocks.JIGSAW)) return false;
         if (state.is(Blocks.STRUCTURE_BLOCK)) return true; // data markers become air
         return state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).isEmpty() && state.getFluidState().isEmpty();
-    }
-
-    /** The template's blocks moved to their world positions for this placement. */
-    private static Map<BlockPos, BlockState> worldBlocks(StructureTemplate template, BlockPos position, Rotation rotation) {
-        StructurePlaceSettings settings = new StructurePlaceSettings().setRotation(rotation);
-        Map<BlockPos, BlockState> local = BLOCKS.computeIfAbsent(template, ArmouryVillagers::localBlocks);
-        Map<BlockPos, BlockState> world = new HashMap<>(local.size() * 2);
-        local.forEach((pos, state) -> world.put(StructureTemplate.calculateRelativePosition(settings, pos).offset(position), state.rotate(rotation)));
-        return world;
-    }
-
-    private static Map<BlockPos, BlockState> localBlocks(StructureTemplate template) {
-        CompoundTag tag = template.save(new CompoundTag());
-        ListTag palette = tag.getList("palettes").map(p -> p.getListOrEmpty(0)).orElseGet(() -> tag.getListOrEmpty("palette"));
-        List<BlockState> states = new ArrayList<>(palette.size());
-        for (int i = 0; i < palette.size(); i++) {
-            states.add(NbtUtils.readBlockState(BuiltInRegistries.BLOCK, palette.getCompoundOrEmpty(i)));
-        }
-        Map<BlockPos, BlockState> blocks = new HashMap<>();
-        tag.getListOrEmpty("blocks").compoundStream().forEach(block -> {
-            ListTag pos = block.getListOrEmpty("pos");
-            int id = block.getIntOr("state", -1);
-            if (id >= 0 && id < states.size()) {
-                blocks.put(new BlockPos(pos.getIntOr(0, 0), pos.getIntOr(1, 0), pos.getIntOr(2, 0)), states.get(id));
-            }
-        });
-        return blocks;
     }
 
     /** Creates an adult, unemployed, persistent villager standing on {@code pos} and adds it to the level. */
