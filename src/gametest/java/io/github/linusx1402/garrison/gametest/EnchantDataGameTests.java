@@ -6,6 +6,7 @@ import io.github.linusx1402.garrison.enchant.WarBardingEvents;
 import io.github.linusx1402.garrison.registry.ModEnchantments;
 import io.github.linusx1402.garrison.worldgen.GuardSpawns;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -40,19 +41,21 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.NeoForgeMod;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import tallestegg.guardvillagers.GuardEntityType;
 import tallestegg.guardvillagers.common.entities.Guard;
 import tallestegg.guardvillagers.loot_tables.GuardLootTables;
 
-/** The nine custom enchantments: registry data, tags, compatibility, table enchantability, horse armour, loot and raids. */
+/** The custom enchantments: registry data, tags, compatibility, table enchantability, horse armour, loot and raids. */
 // Dedicated-server dist only: the integrated server of runClient would otherwise sync these tests to the client and fail the join.
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
 public final class EnchantDataGameTests {
     private static final List<ResourceKey<Enchantment>> ALL = List.of(ModEnchantments.BRACE, ModEnchantments.IMPALING_CHARGE,
             ModEnchantments.FORCEFUL, ModEnchantments.HEAVY_DRAW, ModEnchantments.ARMOUR_PIERCING, ModEnchantments.CONCUSSIVE_GUARD,
-            ModEnchantments.GALLOPING, ModEnchantments.LEAPING, ModEnchantments.WAR_BARDING);
+            ModEnchantments.GALLOPING, ModEnchantments.LEAPING, ModEnchantments.FORDING, ModEnchantments.WAR_BARDING);
     private static final List<ResourceKey<Enchantment>> WEAPONS = ALL.subList(0, 5);
     private static final List<Item> HORSE_ARMOURS = List.of(Items.LEATHER_HORSE_ARMOR, Items.COPPER_HORSE_ARMOR,
             Items.IRON_HORSE_ARMOR, Items.GOLDEN_HORSE_ARMOR, Items.DIAMOND_HORSE_ARMOR, Items.NETHERITE_HORSE_ARMOR);
@@ -66,6 +69,7 @@ public final class EnchantDataGameTests {
         register(event, "enchant_compatibility", EnchantDataGameTests::compatibility);
         register(event, "enchant_table_enchantable", EnchantDataGameTests::tableEnchantable);
         register(event, "enchant_horse_attributes", 7000, helper -> EnchantCombatGameTests.inArena(helper, area -> horseAttributes(helper, area)));
+        register(event, "enchant_infuser_price", EnchantDataGameTests::infuserPrice);
         register(event, "enchant_war_barding", EnchantDataGameTests::warBarding);
         register(event, "enchant_garrison_loot", EnchantDataGameTests::garrisonLoot);
         register(event, "enchant_building_guard_gear", EnchantDataGameTests::buildingGuardGear);
@@ -186,6 +190,8 @@ public final class EnchantDataGameTests {
         expect(problems, "brace+impaling_charge", ench(level, ModEnchantments.BRACE), ench(level, ModEnchantments.IMPALING_CHARGE), true);
         expect(problems, "war_barding+galloping", ench(level, ModEnchantments.WAR_BARDING), gallop, true);
         expect(problems, "war_barding+leaping", ench(level, ModEnchantments.WAR_BARDING), leap, true);
+        for (var other : List.of(ModEnchantments.GALLOPING, ModEnchantments.LEAPING, ModEnchantments.WAR_BARDING))
+            expect(problems, "fording+" + other.identifier().getPath(), ench(level, ModEnchantments.FORDING), ench(level, other), true);
         helper.assertTrue(problems.isEmpty(), "compatibility: " + String.join("; ", problems));
         helper.succeed();
     }
@@ -234,6 +240,9 @@ public final class EnchantDataGameTests {
         var jump = horse.getAttribute(Attributes.JUMP_STRENGTH);
         helper.assertTrue(speed != null && jump != null, "horse lacks movement speed or jump strength");
         double baseSpeed = speed.getBaseValue(), baseJump = jump.getBaseValue();
+        var swim = horse.getAttribute(NeoForgeMod.SWIM_SPEED);
+        helper.assertTrue(swim != null, "horse lacks swim speed");
+        double baseSwim = swim.getBaseValue();
 
         ItemStack galloping = new ItemStack(Items.IRON_HORSE_ARMOR);
         galloping.enchant(ench(level, ModEnchantments.GALLOPING), 3);
@@ -242,18 +251,52 @@ public final class EnchantDataGameTests {
             helper.assertTrue(Math.abs(speed.getValue() - baseSpeed * 1.3) < 1e-3,
                     "Galloping III speed " + speed.getValue() + ", expected " + baseSpeed * 1.3);
             helper.assertTrue(Math.abs(jump.getValue() - baseJump) < 1e-3, "Galloping changed the jump strength to " + jump.getValue());
+            helper.assertTrue(Math.abs(swim.getValue() - baseSwim) < 1e-3, "Galloping changed the swim speed to " + swim.getValue());
             ItemStack leaping = new ItemStack(Items.IRON_HORSE_ARMOR);
             leaping.enchant(ench(level, ModEnchantments.LEAPING), 3);
+            leaping.enchant(ench(level, ModEnchantments.FORDING), 3);
             horse.setItemSlot(EquipmentSlot.BODY, leaping);
             EnchantCombatGameTests.afterTicks(helper, 2, () -> {
                 helper.assertTrue(Math.abs(jump.getValue() - baseJump * 1.45) < 1e-3,
                         "Leaping III jump " + jump.getValue() + ", expected " + baseJump * 1.45);
                 helper.assertTrue(Math.abs(speed.getValue() - baseSpeed) < 1e-3,
                         "speed after swapping to Leaping is " + speed.getValue() + ", expected the base " + baseSpeed);
+                helper.assertTrue(Math.abs(swim.getValue() - baseSwim * 2.5) < 1e-3,
+                        "Fording III swim speed " + swim.getValue() + ", expected " + baseSwim * 2.5);
                 area.release();
                 helper.succeed();
             }, horse);
         }, horse);
+    }
+
+    // ------------------------------------------------------------------ Enchanting Infuser
+
+    /** Needs the Enchanting Infuser jar in the run's mods folder; without that mod there is nothing to check. */
+    private static void infuserPrice(GameTestHelper helper) {
+        if (!ModList.get().isLoaded("enchantinginfuser")) {
+            helper.succeed();
+            return;
+        }
+        ServerLevel level = helper.getLevel();
+        List<Holder<Enchantment>> horse = new ArrayList<>();
+        for (var key : List.of(ModEnchantments.GALLOPING, ModEnchantments.LEAPING, ModEnchantments.FORDING, ModEnchantments.WAR_BARDING))
+            horse.add(ench(level, key));
+        // Anvil cost times max level: Galloping or Leaping 6, Fording 6, War Barding 12.
+        helper.assertValueEqual(infuserScale(horse), 24, "scaling cost of horse armour");
+        List<Holder<Enchantment>> crossbow = List.of(ench(level, ModEnchantments.FORCEFUL), ench(level, Enchantments.QUICK_CHARGE));
+        int vanilla = ench(level, Enchantments.QUICK_CHARGE).value().getAnvilCost() * 3;
+        helper.assertValueEqual(infuserScale(crossbow), vanilla, "scaling cost of an item with vanilla enchantments");
+        helper.succeed();
+    }
+
+    private static int infuserScale(List<Holder<Enchantment>> enchantments) {
+        try {
+            return (int) Class.forName("fuzs.enchantinginfuser.common.util.EnchantmentCostHelper")
+                    .getMethod("getScalingEnchantmentCosts", Collection.class, Collection.class)
+                    .invoke(null, enchantments, List.of("minecraft"));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Enchanting Infuser has changed, check InfuserCostMixin", e);
+        }
     }
 
     // ------------------------------------------------------------------ 5. war barding

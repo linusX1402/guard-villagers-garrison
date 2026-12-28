@@ -1,0 +1,10 @@
+{
+  "required": false,
+  "package": "io.github.linusx1402.garrison.mixin.compat",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": ["InfuserCostMixin"],
+  "injectors": {
+    "defaultRequire": 0
+  },
+  "minVersion": "0.8"
+}

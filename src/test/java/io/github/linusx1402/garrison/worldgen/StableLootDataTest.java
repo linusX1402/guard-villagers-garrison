@@ -85,8 +85,8 @@ class StableLootDataTest {
         assertEquals(Map.of("saddle", 1), weights(saddle));
         JsonObject armour = pools.get(2).getAsJsonObject();
         assertEquals(0.3, chance(armour));
-        assertEquals(Map.of("leather_horse_armor", 120, "copper_horse_armor", 90, "golden_horse_armor", 60,
-                "iron_horse_armor", 60), weights(armour));
+        assertEquals(Map.of("leather_horse_armor", 160, "copper_horse_armor", 120, "golden_horse_armor", 80,
+                "iron_horse_armor", 80), weights(armour));
         int total = 0, enchanted = 0;
         for (JsonElement element : armour.getAsJsonArray("entries")) {
             JsonObject entry = element.getAsJsonObject();
@@ -98,7 +98,7 @@ class StableLootDataTest {
             assertEquals(1, enchantments.size());
             enchantments.forEach((id, level) -> {
                 assertEquals(1, level.getAsInt(), id);
-                org.junit.jupiter.api.Assertions.assertTrue(java.util.Set.of(NS + "galloping", NS + "leaping", NS + "war_barding").contains(id), id);
+                org.junit.jupiter.api.Assertions.assertTrue(java.util.Set.of(NS + "galloping", NS + "leaping", NS + "fording", NS + "war_barding").contains(id), id);
             });
         }
         assertEquals(total, enchanted * 10);
