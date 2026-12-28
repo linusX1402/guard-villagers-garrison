@@ -4,6 +4,7 @@ import io.github.linusx1402.garrison.GarrisonConfig;
 import com.mojang.logging.LogUtils;
 import io.github.linusx1402.garrison.command.BackSeat;
 import io.github.linusx1402.garrison.command.HorseChoice;
+import io.github.linusx1402.garrison.command.PairOrders;
 import io.github.linusx1402.garrison.model.MountLink;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import java.util.EnumSet;
@@ -86,10 +87,21 @@ public final class MountGoal extends Goal {
             // Before riding: afterwards getNavigation() is the horse's, and the guard's own path would stay alive.
             guard.getNavigation().stop();
             Entity front = horse.getFirstPassenger();
+            // Asked before sitting down: both answers change once the guard is on.
+            boolean steering = front instanceof Guard f && Seats.steersForDriver(f);
+            boolean returning = steering && Seats.expectedBack(guard, horse);
             if (guard.startRiding(horse)) {
-                boolean back = front != null && guard.getVehicle() == horse && horse.getFirstPassenger() != guard;
-                guard.setData(ModAttachments.MOUNT, new MountLink(Optional.of(horse.getUUID()), true, 0L).withGunner(back));
-                if (back) BackSeat.boarded(guard, front);
+                if (returning) {
+                    // The driver of a camel its gunner steers, inside the window: exactly like a remount.
+                    guard.setData(ModAttachments.MOUNT, Mounts.link(guard).withWants(true).withUnseatedAt(0L));
+                    PairOrders.driverReturned(guard);
+                } else {
+                    boolean back = front != null && guard.getVehicle() == horse && horse.getFirstPassenger() != guard;
+                    guard.setData(ModAttachments.MOUNT, new MountLink(Optional.of(horse.getUUID()), true, 0L).withGunner(back));
+                    // Somebody else behind a steering gunner: the gunner drives for good, the unseated driver is not coming back to it.
+                    if (steering && back) PairOrders.promote((Guard) front);
+                    if (back) BackSeat.boarded(guard, front);
+                }
                 Mounts.ensureModifiers(guard);
                 state.setMountTarget(null);
             } else if (!(horse.getFirstPassenger() instanceof Guard)) {
@@ -118,6 +130,7 @@ public final class MountGoal extends Goal {
         }
         if (why == null) return;
         state.setMountTarget(null);
+        PairOrders.driverGone(guard);
         guard.setData(ModAttachments.MOUNT, Mounts.link(guard).withWants(false));
         LOGGER.debug("Guard {} gave up on mounting: {}", guard.getUUID(), why);
     }
@@ -130,6 +143,7 @@ public final class MountGoal extends Goal {
 
     private void giveUp(DutyState state, String why) {
         state.setMountTarget(null);
+        PairOrders.driverGone(guard);
         guard.setData(ModAttachments.MOUNT, Mounts.link(guard).withWants(false));
         guard.getNavigation().stop();
         LOGGER.debug("Guard {} gave up on mounting: {}", guard.getUUID(), why);

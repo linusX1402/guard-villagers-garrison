@@ -1,11 +1,16 @@
 package io.github.linusx1402.garrison.ai;
 
 import com.mojang.logging.LogUtils;
-import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.command.Authority;
 import io.github.linusx1402.garrison.command.BackSeat;
 import io.github.linusx1402.garrison.model.MountLink;
+import io.github.linusx1402.garrison.rules.CommandPolicy.Order;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -33,7 +38,44 @@ public final class PlayerRiderEvents {
     /** How often a guard alone in front with the gunner flag looks for its driver, in ticks. */
     private static final int ORPHAN_CHECK_TICKS = 20;
 
+    /** Players that were put back on a mount by the login itself; checked on their first tick (see {@link #onPlayerTick}). */
+    private static final Set<UUID> LOGIN_BOARDED = ConcurrentHashMap.newKeySet();
+
     private PlayerRiderEvents() {}
+
+    /**
+     * A player on a mount that carries a guard gets off before the save: camel and guard then stay in the world (the
+     * guard drives on its own) and the camel is not lost if the player may no longer command the guard at the next login.
+     */
+    @SubscribeEvent
+    static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        LOGIN_BOARDED.remove(event.getEntity().getUUID());
+        if (!(event.getEntity() instanceof ServerPlayer player) || !(player.getVehicle() instanceof AbstractHorse mount)) return;
+        for (Entity passenger : mount.getPassengers()) {
+            if (passenger instanceof Guard) {
+                player.stopRiding();
+                return;
+            }
+        }
+    }
+
+    /** A player saved on a mount with a guard before this rule: put off on his first tick if he may not command the guard. */
+    @SubscribeEvent
+    static void onPlayerTick(PlayerTickEvent.Post event) {
+        if (LOGIN_BOARDED.isEmpty() || !(event.getEntity() instanceof ServerPlayer player) || !LOGIN_BOARDED.remove(player.getUUID())) return;
+        if (player.getVehicle() instanceof AbstractHorse mount && !mayRideWith(player, mount)) {
+            player.stopRiding();
+            player.sendSystemMessage(Component.translatable(DENIED), true);
+        }
+    }
+
+    /** N3: the right to give the Mount order to every guard seated on it. */
+    private static boolean mayRideWith(ServerPlayer player, AbstractHorse mount) {
+        for (Entity passenger : mount.getPassengers()) {
+            if (passenger instanceof Guard guard && !Authority.mayOrder(player, guard, Order.MOUNT)) return false;
+        }
+        return true;
+    }
 
     /** A player may sit on a guard's mount only if he may command every guard on it. */
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -41,12 +83,14 @@ public final class PlayerRiderEvents {
         if (!event.isMounting() || event.isCanceled() || event.getLevel().isClientSide()
                 || !(event.getEntityMounting() instanceof ServerPlayer player)
                 || !(event.getEntityBeingMounted() instanceof AbstractHorse mount)) return;
-        for (Entity passenger : mount.getPassengers()) {
-            if (passenger instanceof Guard guard && Authority.allowed(player, guard) == 0) {
-                event.setCanceled(true);
-                player.sendSystemMessage(Component.translatable(DENIED), true);
-                return;
-            }
+        if (player.tickCount == 0) {
+            // Vanilla puts a player back on his mount while the login is still running: judge him on his first tick.
+            if (mount.getPassengers().stream().anyMatch(Guard.class::isInstance)) LOGIN_BOARDED.add(player.getUUID());
+            return;
+        }
+        if (!mayRideWith(player, mount)) {
+            event.setCanceled(true);
+            player.sendSystemMessage(Component.translatable(DENIED), true);
         }
     }
 
@@ -56,14 +100,20 @@ public final class PlayerRiderEvents {
                 || !(guard.getVehicle() instanceof AbstractHorse mount) || !Seats.ridesLinkedMount(guard)) return;
         MountLink link = Mounts.link(guard);
         Entity first = mount.getFirstPassenger();
+        DutyState state = DutyState.of(guard);
         if (first instanceof Player player) {
-            // A player took the front seat: the guard that sat there is behind him now.
-            if (!link.gunner()) {
-                guard.setData(ModAttachments.MOUNT, link.withGunner(true));
+            // A player took the front seat: the guard behind him follows him, once per player (whatever its flag, also
+            // after a steering stand-in), so a later Stop following order is not undone.
+            if (!link.gunner()) guard.setData(ModAttachments.MOUNT, link.withGunner(true));
+            if (!player.getUUID().equals(state.frontPlayer())) {
+                state.setFrontPlayer(player.getUUID());
                 BackSeat.boarded(guard, player);
                 LOGGER.debug("Guard {} is the gunner of player {}", guard.getUUID(), player.getUUID());
             }
-        } else if (first == guard && link.gunner() && guard.tickCount % ORPHAN_CHECK_TICKS == 0 && isOrphan(guard, mount, level)) {
+            return;
+        }
+        if (state.frontPlayer() != null) state.setFrontPlayer(null);
+        if (first == guard && link.gunner() && guard.tickCount % ORPHAN_CHECK_TICKS == 0 && isOrphan(guard, mount, level)) {
             // Nobody in front of it any more and nobody coming back: it drives, with the follow state it has.
             guard.setData(ModAttachments.MOUNT, link.withGunner(false).withWants(true).withUnseatedAt(0L));
             Mounts.ensureModifiers(guard);
@@ -79,10 +129,6 @@ public final class PlayerRiderEvents {
      */
     private static boolean isOrphan(Guard guard, AbstractHorse mount, ServerLevel level) {
         if (guard.isFollowing() && guard.getData(ModAttachments.GUARD_DUTY).leader().isPresent()) return true;
-        double radius = Math.max(64.0, 2.0 * GarrisonConfig.MOUNT_SEARCH_RADIUS.get());
-        for (Guard other : level.getEntitiesOfClass(Guard.class, mount.getBoundingBox().inflate(radius))) {
-            if (other != guard && other.isAlive() && Mounts.link(other).wantsMount() && Mounts.link(other).horse().filter(mount.getUUID()::equals).isPresent()) return false;
-        }
-        return true;
+        return Seats.absentDriver(mount).filter(other -> other != guard).isEmpty();
     }
 }

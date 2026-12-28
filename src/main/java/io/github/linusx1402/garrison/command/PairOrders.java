@@ -36,14 +36,25 @@ public final class PairOrders {
         from.setFollowing(false);
         from.setPatrolling(false);
         GuardDuties.set(from, HandOver.cleared(fromDuty));
-        to.setFollowing(following);
-        to.setPatrolling(patrolling);
-        GuardDuties.set(to, HandOver.received(fromDuty, toDuty));
+        // Only for guards that may share a camel (same owner and settlement); else the receiver stays where it is.
+        boolean fits = HandOver.passes(fromDuty, toDuty, leaderMayCommand(fromDuty, to));
+        to.setFollowing(fits && following);
+        to.setPatrolling(fits && patrolling);
+        GuardDuties.set(to, fits ? HandOver.received(fromDuty, toDuty)
+                : HandOver.staying(toDuty, net.minecraft.core.GlobalPos.of(to.level().dimension(), to.blockPosition())));
         DutyState.of(from).orderGiven();
         DutyState.of(to).orderGiven();
         stopMount(from);
         stopMount(to);
         Mounts.ensureModifiers(to);
+    }
+
+    /** Whether the player the giver follows is online and may command the receiver (true when it follows nobody). */
+    private static boolean leaderMayCommand(GuardDuty from, Guard to) {
+        if (from.leader().isEmpty()) return true;
+        var server = to.level().getServer();
+        var player = server == null ? null : server.getPlayerList().getPlayer(from.leader().get());
+        return player != null && Authority.allowed(player, to) != 0;
     }
 
     /**
@@ -97,6 +108,13 @@ public final class PairOrders {
         if (link.isEmpty() || !(driver.level() instanceof ServerLevel level)) return Optional.empty();
         if (!(level.getEntity(link.get()) instanceof AbstractHorse mount) || !(mount.getFirstPassenger() instanceof Guard front)) return Optional.empty();
         return front != driver && Seats.steersForDriver(front) ? Optional.of(front) : Optional.empty();
+    }
+
+    /** A gunner in front that nobody is expected back for drives for good: no flag, no duty of its own. */
+    public static void promote(Guard gunner) {
+        gunner.setData(ModAttachments.MOUNT, Mounts.link(gunner).withGunner(false).withWants(true).withUnseatedAt(0L));
+        Mounts.ensureModifiers(gunner);
+        Rosters.update(gunner);
     }
 
     /** A driver back from its unseat inside the window takes the front seat; its gunner, the one steering, goes behind. */

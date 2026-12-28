@@ -90,6 +90,17 @@ public final class DutyState {
     private boolean rosterMounted;
     /** The horse a Mount order sent the guard to; transient, never saved. Set by the order, cleared by {@link MountGoal}. */
     private MountGoal.@Nullable Target mountTarget;
+    /** The player in front of this guard's seat the last time PlayerRiderEvents looked (transient). */
+    private @Nullable UUID frontPlayer;
+
+    public @Nullable UUID frontPlayer() {
+        return frontPlayer;
+    }
+
+    public void setFrontPlayer(@Nullable UUID player) {
+        this.frontPlayer = player;
+    }
+
 
     public MountGoal.@Nullable Target mountTarget() {
         return mountTarget;

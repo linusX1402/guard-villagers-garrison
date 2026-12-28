@@ -139,6 +139,7 @@
   "message.guardvillagersgarrison.order.horse_player_denied": "You may not command the guard riding this animal.",
   "message.guardvillagersgarrison.order.horse_leashed": "This animal is on a lead.",
   "message.guardvillagersgarrison.order.horse_not_yours": "This animal belongs to another player.",
+  "message.guardvillagersgarrison.order.horse_other_rider": "This guard may only ride behind a guard of its own settlement (or, outside settlements, of the same owner).",
   "message.guardvillagersgarrison.order.horse_taken": "This animal belongs to another guard.",
   "message.guardvillagersgarrison.order.horse_too_far": "The mount must be within %s blocks of you.",
   "message.guardvillagersgarrison.order.duty_not_rideable": "A mounted guard cannot do this duty: %s at %s.",

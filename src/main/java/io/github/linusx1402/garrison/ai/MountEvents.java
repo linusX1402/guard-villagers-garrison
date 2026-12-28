@@ -33,7 +33,7 @@ public final class MountEvents {
                 && Mounts.link(guard).horse().filter(horse.getUUID()::equals).isPresent()) {
             // Before the dismount: still on its own mount. Our own dismount (the Dismount order) cleared wantsMount first.
             MountLink link = Mounts.link(guard);
-            if (link.wantsMount() && guard.isAlive() && horse.isAlive() && !horse.isRemoved() && Mounts.ridesOwnMount(guard)) {
+            if (link.wantsMount() && guard.isAlive() && horse.isAlive() && !horse.isRemoved() && Seats.ridesLinkedMount(guard)) {
                 guard.setData(ModAttachments.MOUNT, link.withUnseatedAt(guard.level().getGameTime()));
                 LOGGER.debug("Guard {} was unseated from its horse", guard.getUUID());
             }
