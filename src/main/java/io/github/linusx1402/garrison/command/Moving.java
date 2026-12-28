@@ -61,11 +61,14 @@ public final class Moving {
         if (kind == GuardKind.PERSONAL) {
             int members = Caps.members(data, settlement);
             int cap = SettlementCaps.capFor(settlement);
+            // A pair moves together, so the card counts a place for the other rider too.
+            if (Seats.partner(guard).isPresent()) members++;
             return new MoveOffer(MoveRules.Kind.IN, MoveRules.moveIn(near(data, viewer, guard, level, board), members, cap), members, cap);
         }
         if (kind == GuardKind.SETTLEMENT_OWNED && Memberships.isMemberOf(duty, settlement.id())) {
             int personal = Caps.personal(data, viewer.getUUID());
             int cap = SettlementCaps.personalCap();
+            if (Seats.partner(guard).isPresent()) personal++;
             return new MoveOffer(MoveRules.Kind.OUT, MoveRules.moveOut(personal, cap), personal, cap);
         }
         return MoveOffer.NONE;

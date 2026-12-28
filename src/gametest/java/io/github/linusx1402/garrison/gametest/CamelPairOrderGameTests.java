@@ -40,6 +40,7 @@ public final class CamelPairOrderGameTests {
         GameTestArena.register(event, "release_takes_both", 100, CamelPairOrderGameTests::release);
         GameTestArena.register(event, "move_needs_two_places", 100, CamelPairOrderGameTests::move);
         GameTestArena.register(event, "pair_recruit_with_one_free_slot_refused", 100, CamelPairOrderGameTests::oneSlot);
+        GameTestArena.register(event, "pair_recruit_mixed_origin", 100, CamelPairOrderGameTests::mixedOrigin);
         GameTestArena.register(event, "pair_recruit_price_has_one_surcharge", 100, CamelPairOrderGameTests::price);
         GameTestArena.register(event, "dismount_only_affects_the_ordered_guard", 100, CamelPairOrderGameTests::dismount);
     }
@@ -151,6 +152,33 @@ public final class CamelPairOrderGameTests {
             a.check(player.getInventory().countItem(Items.EMERALD) == 60, "no emeralds taken");
         } finally {
             GarrisonConfig.PERSONAL_GUARD_CAP.set(before);
+        }
+        a.succeed();
+    }
+
+    /** One rider belongs to a village, the other is a stray: recruiting from either never throws. */
+    private static void mixedOrigin(GameTestArena a) {
+        ServerPlayer player = player(a, 60);
+        int cap = GarrisonConfig.PERSONAL_GUARD_CAP.get();
+        double reputation = GarrisonConfig.RECRUIT_MIN_REPUTATION.get();
+        Settlement s = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), a.at(0, 0), 1);
+        try {
+            GarrisonConfig.PERSONAL_GUARD_CAP.set(5);
+            GarrisonConfig.RECRUIT_MIN_REPUTATION.set(0.0);
+            Guard[] g = pair(a, camel(a), GuardDuty.UNASSIGNED);
+            g[0].setData(ModAttachments.GUARD_DUTY, Memberships.joined(GuardDuty.UNASSIGNED, s.id(), Rosters.now(a.level.getServer())));
+            Recruiting.Outcome out = Recruiting.recruit(player, g[1]);
+            a.check(out.success() || out.result().refusal() != null, "recruited or refused with a message: " + out);
+            if (out.success()) {
+                a.check(duty(g[0]).owner().equals(Optional.of(player.getUUID())) && duty(g[1]).owner().equals(Optional.of(player.getUUID())),
+                        "the player owns both");
+            } else {
+                a.check(duty(g[0]).owner().isEmpty() && duty(g[1]).owner().isEmpty(), "a refusal changes nothing");
+            }
+        } finally {
+            GarrisonConfig.PERSONAL_GUARD_CAP.set(cap);
+            GarrisonConfig.RECRUIT_MIN_REPUTATION.set(reputation);
+            a.data().removeSettlement(s.id());
         }
         a.succeed();
     }

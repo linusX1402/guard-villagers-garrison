@@ -147,7 +147,7 @@ public final class Recruiting {
             case NO_EMERALDS -> GuardOrders.Result.refuse("recruit_emeralds", c.cost(), c.emeralds());
         };
         if (refusal != null) return new Outcome(refusal, 0);
-        Optional<UUID> origin = c.target() == RecruitRules.Target.VILLAGE ? Optional.of(c.from().orElseThrow().id()) : Optional.empty();
+        Optional<UUID> origin = c.target() == RecruitRules.Target.VILLAGE ? c.from().map(Settlement::id) : Optional.empty();
         if (c.cost() > 0 && !take(player, c.cost())) {
             // Cannot happen after the count above in the same tick; refuse rather than give the guard away.
             return new Outcome(GuardOrders.Result.refuse("recruit_emeralds", c.cost(), emeralds(player)), 0);
