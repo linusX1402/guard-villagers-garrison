@@ -1,6 +1,7 @@
 package io.github.linusx1402.garrison.gametest;
 
 import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.worldgen.TemplateBlocks;
 import io.github.linusx1402.garrison.worldgen.VillagePieces;
 import java.util.HashSet;
 import java.util.List;
@@ -16,6 +17,7 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
@@ -90,10 +92,17 @@ public final class BuildingPlantGameTests {
         for (int x = -1; x <= CHUNKS; x++) for (int z = -1; z <= CHUNKS; z++) level.setChunkForced(cx + x, cz + z, forced);
     }
 
+    private static boolean isPlant(BlockState s) {
+        return (s.is(BlockTags.FLOWERS) && !s.is(BlockTags.LEAVES)) || s.is(Blocks.SHORT_GRASS) || s.is(Blocks.TALL_GRASS) || s.is(Blocks.FERN)
+                || s.is(Blocks.LARGE_FERN) || s.is(Blocks.BUSH) || s.is(Blocks.DEAD_BUSH) || s.is(Blocks.SWEET_BERRY_BUSH)
+                || s.is(Blocks.SHORT_DRY_GRASS) || s.is(Blocks.TALL_DRY_GRASS);
+    }
+
     private static void check(GameTestHelper helper, ServerLevel level, Case c, int cx, int cz) {
         int ground = level.getHeight(Heightmap.Types.MOTION_BLOCKING, cx * 16 + 8, cz * 16 + 8);
-        // not chunk aligned, so the building spans several chunks
-        BlockPos pos = new BlockPos(cx * 16 + 17, ground, cz * 16 + 17);
+        // not chunk aligned, so the building spans several chunks; one lower than the ground, so the template floor replaces the
+        // surface as in a village and the cells above it (template y1 and up) are air cells with ground level plants in them
+        BlockPos pos = new BlockPos(cx * 16 + 17, ground - 1, cz * 16 + 17);
         var templates = level.getStructureTemplateManager();
         var processors = level.registryAccess().lookupOrThrow(Registries.PROCESSOR_LIST)
                 .getOrThrow(ResourceKey.create(Registries.PROCESSOR_LIST, Identifier.parse(VillagePieces.processorsFor(c.style(), c.type()))));
@@ -107,57 +116,70 @@ public final class BuildingPlantGameTests {
         flatSite(level, site, ground);
         placeByChunk(level, element, pos, c.rotation(), box);
         Set<BlockPos> ownPlants = new HashSet<>();
-        BlockPos airCell = null;
+        Set<BlockPos> airCells = new HashSet<>();
+        // only cells the template itself lists as air count: a cell of the box that the template does not list is not part of the building
+        var templateCells = TemplateBlocks.world(templates.getOrEmpty(Identifier.parse(GarrisonMod.MOD_ID + ":village/" + c.style() + "/" + c.type())), pos, c.rotation());
+        BlockPos stoneCell = null, leavesCell = null;
         for (BlockPos p : BlockPos.betweenClosed(box.minX(), ground, box.minZ(), box.maxX(), box.maxY(), box.maxZ())) {
             BlockState s = level.getBlockState(p);
-            if (s.is(BlockTags.FLOWERS) || s.is(Blocks.SHORT_GRASS) || s.is(Blocks.TALL_GRASS) || s.is(Blocks.FERN) || s.is(Blocks.LARGE_FERN)
-                    || s.is(Blocks.BUSH) || s.is(Blocks.DEAD_BUSH) || s.is(Blocks.SWEET_BERRY_BUSH)) ownPlants.add(p.immutable());
-            if (airCell == null && s.isAir() && level.getBlockState(p.above()).isAir() && level.getBlockState(p.below()).isAir()
-                    && p.getY() > ground + 1) airCell = p.immutable();
-        }
-        discardAll(level, site);
-        helper.assertTrue(airCell != null, what + ": template has no free air cell to use as the non-plant probe");
-
-        // 2. the same site full of plants in every cell of the footprint, a stone block in one air cell, plants outside
-        flatSite(level, site, ground);
-        int planted = 0;
-        for (BlockPos p : BlockPos.betweenClosed(box.minX(), ground, box.minZ(), box.maxX(), box.maxY(), box.maxZ())) {
-            if (level.getBlockState(p).isAir()) {
-                level.setBlock(p, plantFor(p, ground), 2);
-                planted++;
+            if (isPlant(s)) ownPlants.add(p.immutable());
+            BlockState listed = templateCells.get(p);
+            if (!s.isAir() || listed == null || !listed.isAir()) continue;
+            airCells.add(p.immutable());
+            if (level.getBlockState(p.above()).isAir() && level.getBlockState(p.below()).isAir() && p.getY() > ground + 1) {
+                if (stoneCell == null) stoneCell = p.immutable();
+                else if (leavesCell == null && p.distSqr(stoneCell) > 4) leavesCell = p.immutable();
             }
         }
-        level.setBlock(airCell, Blocks.STONE.defaultBlockState(), 2);
+        discardAll(level, site);
+        helper.assertTrue(stoneCell != null && leavesCell != null, what + ": template has no two free air cells to use as probes");
+
+        // 2. the same site with plants in the air cells of the footprint, a stone block and a leaves block in two air cells, plants outside
+        flatSite(level, site, ground);
+        // UPDATE_KNOWN_SHAPE: no shape update, so plants without soil below do not pop off while the others are set
+        int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        for (BlockPos p : airCells) level.setBlock(p, plantFor(p, ground), flags);
+        level.setBlock(stoneCell, Blocks.STONE.defaultBlockState(), flags);
+        level.setBlock(leavesCell, Blocks.FLOWERING_AZALEA_LEAVES.defaultBlockState(), flags);
         // outside the footprint, inside the margin: a plant on the ground, and the ground itself
         BlockPos outside = new BlockPos(box.minX() - 2, ground, box.minZ() - 2);
-        level.setBlock(outside, Blocks.POPPY.defaultBlockState(), 2);
+        level.setBlock(outside, Blocks.POPPY.defaultBlockState(), flags);
+        // the plants that really stand in the air cells right before placing, by kind
+        int grass = 0, dry = 0, flower = 0;
+        for (BlockPos p : airCells) {
+            BlockState s = level.getBlockState(p);
+            if (s.is(Blocks.SHORT_GRASS)) grass++;
+            else if (s.is(Blocks.SHORT_DRY_GRASS)) dry++;
+            else if (s.is(Blocks.POPPY)) flower++;
+        }
+        helper.assertTrue(grass > 0 && dry > 0 && flower > 0, what + ": one-block plants standing in air cells before placing: short grass " + grass
+                + ", dry grass " + dry + ", poppy " + flower + " (each must be above 0)");
         placeByChunk(level, element, pos, c.rotation(), box);
-        helper.assertTrue(planted > 0, what + ": nothing planted");
 
         for (BlockPos p : BlockPos.betweenClosed(box.minX(), ground, box.minZ(), box.maxX(), box.maxY(), box.maxZ())) {
             BlockState s = level.getBlockState(p);
-            boolean plant = s.is(BlockTags.FLOWERS) || s.is(Blocks.SHORT_GRASS) || s.is(Blocks.TALL_GRASS);
-            helper.assertTrue(!plant || ownPlants.contains(p), what + ": plant left at " + p.immutable() + " (" + s.getBlock() + ")");
+            helper.assertTrue(!isPlant(s) || ownPlants.contains(p), what + ": plant left at " + p.immutable() + " (" + s.getBlock() + ")");
         }
-        helper.assertTrue(level.getBlockState(airCell).is(Blocks.STONE), what + ": the stone block in an air cell at " + airCell + " was changed");
+        helper.assertTrue(level.getBlockState(stoneCell).is(Blocks.STONE), what + ": the stone block in an air cell at " + stoneCell + " was changed");
+        helper.assertTrue(level.getBlockState(leavesCell).is(Blocks.FLOWERING_AZALEA_LEAVES),
+                what + ": the flowering azalea leaves in an air cell at " + leavesCell + " were removed");
         helper.assertTrue(level.getBlockState(outside).is(Blocks.POPPY), what + ": the plant outside the footprint at " + outside + " was removed");
         helper.assertTrue(level.getBlockState(outside.below()).is(Blocks.DIRT), what + ": the ground next to the building was changed");
         helper.assertTrue(level.getBlockState(new BlockPos(box.minX() - 3, ground - 1, box.minZ() - 3)).is(Blocks.DIRT),
                 what + ": the ground around the building was changed");
-        // non-air cells are the template's, exactly as in the clean placement is checked by the plant scan above; spot check a floor
-        helper.assertTrue(!level.getBlockState(new BlockPos(box.minX() + 1, ground - 1, box.minZ() + 1)).isAir(), what + ": hole below the building");
         discardAll(level, site);
     }
 
-    /** The plants of the test, by column: short grass, a flower, tall grass (two halves), a tall flower (two halves). */
+    /** The plants of the test, by column: short grass, a flower, tall grass (two halves), a tall flower (two halves), dry grass. */
     private static BlockState plantFor(BlockPos p, int ground) {
         boolean lower = ((p.getY() - ground) & 1) == 0;
         DoubleBlockHalf half = lower ? DoubleBlockHalf.LOWER : DoubleBlockHalf.UPPER;
-        return switch (Math.floorMod(p.getX() + p.getZ(), 4)) {
+        return switch (Math.floorMod(p.getX() + p.getZ(), 5)) {
             case 0 -> Blocks.SHORT_GRASS.defaultBlockState();
             case 1 -> Blocks.POPPY.defaultBlockState();
             case 2 -> Blocks.TALL_GRASS.defaultBlockState().setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, half);
-            default -> Blocks.PEONY.defaultBlockState().setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, half);
+            case 3 -> Blocks.PEONY.defaultBlockState().setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, half);
+            default -> Blocks.SHORT_DRY_GRASS.defaultBlockState();
         };
     }
 

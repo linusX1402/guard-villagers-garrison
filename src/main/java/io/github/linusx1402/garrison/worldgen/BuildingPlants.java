@@ -26,8 +26,8 @@ import org.slf4j.Logger;
  */
 public final class BuildingPlants {
     private static final Logger LOGGER = LogUtils.getLogger();
-    /** No drops, no neighbour updates cascading out of the chunk being generated. */
-    private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_SUPPRESS_DROPS;
+    /** No drops. UPDATE_KNOWN_SHAPE: on a live ServerLevel (/place, tests) a shape update would otherwise destroy the other half of a tall plant with a drop. */
+    private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS;
 
     private BuildingPlants() {}
 
@@ -62,7 +62,8 @@ public final class BuildingPlants {
         return state.is(Blocks.SHORT_GRASS) || state.is(Blocks.TALL_GRASS) || state.is(Blocks.FERN) || state.is(Blocks.LARGE_FERN)
                 || state.is(Blocks.DEAD_BUSH) || state.is(Blocks.BUSH) || state.is(Blocks.SWEET_BERRY_BUSH)
                 || state.is(Blocks.BROWN_MUSHROOM) || state.is(Blocks.RED_MUSHROOM)
-                || state.is(BlockTags.FLOWERS) || state.is(BlockTags.SAPLINGS);
+                || state.is(Blocks.SHORT_DRY_GRASS) || state.is(Blocks.TALL_DRY_GRASS) || state.is(Blocks.LEAF_LITTER) || state.is(Blocks.FIREFLY_BUSH)
+                || ((state.is(BlockTags.FLOWERS) || state.is(BlockTags.SAPLINGS)) && !state.is(BlockTags.LEAVES));
     }
 
     /** The position of the other half of a two-block-tall plant, or null if the state is not one. */
