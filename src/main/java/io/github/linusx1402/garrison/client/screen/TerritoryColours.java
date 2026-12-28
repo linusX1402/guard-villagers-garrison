@@ -40,6 +40,17 @@ public final class TerritoryColours {
     }
 
     /** The same colour with the given alpha (0-255), for translucent map areas. */
+    /** Mixes the colour towards white by {@code amount} (0..1), keeping its alpha. */
+    public static int lighten(int argb, float amount) {
+        int r = (argb >> 16) & 0xFF;
+        int g = (argb >> 8) & 0xFF;
+        int b = argb & 0xFF;
+        r += Math.round((255 - r) * amount);
+        g += Math.round((255 - g) * amount);
+        b += Math.round((255 - b) * amount);
+        return (argb & 0xFF000000) | (r << 16) | (g << 8) | b;
+    }
+
     public static int withAlpha(int argb, int alpha) {
         return (alpha << 24) | (argb & 0xFFFFFF);
     }
