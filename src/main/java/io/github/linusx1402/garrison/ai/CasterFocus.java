@@ -56,7 +56,6 @@ public final class CasterFocus {
     }
 
     public static void install(Guard guard) {
-        if (!enabled()) return;
         // On the target selector, flagless: it ticks after HurtByTargetGoal's takeover of the same selector tick and before the
         // goal selector, so the attack goals never see the target the takeover cleared.
         guard.targetSelector.addGoal(0, new CasterFocusGoal(guard));

@@ -13,7 +13,6 @@ public final class TargetingGoals {
     private TargetingGoals() {}
 
     public static void install(Guard guard) {
-        if (!GarrisonConfig.TARGET_SWITCHING.get()) return;
         TargetingGoal goal = new TargetingGoal(guard);
         GOALS.put(guard, goal);
         // On the target selector, last in order: after HurtByTargetGoal took the target over, in the same selector tick.
