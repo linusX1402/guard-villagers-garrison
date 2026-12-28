@@ -1,22 +1,29 @@
 package io.github.linusx1402.garrison.client.screen.help.sections;
 
 import io.github.linusx1402.garrison.client.screen.Host;
-import io.github.linusx1402.garrison.client.screen.Ui;
 import io.github.linusx1402.garrison.client.screen.help.HelpContext;
-import io.github.linusx1402.garrison.client.screen.help.HelpKeys;
+import io.github.linusx1402.garrison.client.screen.help.HelpWidgets;
+import static io.github.linusx1402.garrison.client.screen.help.sections.SectionParts.t;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
-/** Help section "ownership". */
+/** Help section "ownership": who manages an owned settlement, getting one, and the player lists. */
 public final class OwnershipSection {
-    private static final String K = HelpKeys.LANG_PREFIX;
-
     private OwnershipSection() {}
 
     public static int build(Host host, HelpContext c, int x, int y, int w) {
-        y = Ui.text(host, x, y, w, Component.translatable(K + "ownership.what"));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "ownership.get", c.ownedLimit(), c.claimPrice()));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "ownership.owner"));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "ownership.lists"));
-        return Ui.text(host, x, y, w, Component.translatable(K + (c.managersMayRemoveGuards() ? "ownership.takeout_on" : "ownership.takeout_off")));
+        y = HelpWidgets.lead(host, x, y, w, t("ownership.lead"));
+        y = HelpWidgets.iconRow(host, x, y, w, new ItemStack(Items.WRITABLE_BOOK), t("ownership.what.label"), t("ownership.what"));
+        y = HelpWidgets.iconRow(host, x, y, w, new ItemStack(Items.EMERALD), t("ownership.get.label"), t("ownership.get", c.ownedLimit(), c.claimPrice()));
+        y = HelpWidgets.iconRow(host, x, y, w, new ItemStack(Items.GOLDEN_HELMET), t("ownership.owner.label"), t("ownership.owner"));
+        y = HelpWidgets.iconRow(host, x, y, w, new ItemStack(Items.PAPER), t("ownership.lists.label"), t("ownership.lists"));
+        y = HelpWidgets.iconRow(host, x, y, w, new ItemStack(Items.BARRIER), t("ownership.blacklist.label"), t("ownership.blacklist"));
+        List<Component> bullets = new ArrayList<>();
+        bullets.add(t("ownership.moved"));
+        bullets.add(t(c.managersMayRemoveGuards() ? "ownership.takeout_on" : "ownership.takeout_off"));
+        return HelpWidgets.inset(host, x, y, w, t("good"), bullets);
     }
 }
