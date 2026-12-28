@@ -44,7 +44,7 @@ floor and style; the coordinates do not matter). "Upper floor" means template `y
 A container is filled the vanilla way when a player first opens it.
 
 **Wrappers, bases and addons.** The 35 per-style tables above are thin wrappers written by
-`tools/loot/GenLootTables.java` (`java tools/loot/GenLootTables.java` in the repository root; idempotent). Each wrapper
+`tools/loot/GenLootTables.java` (`java tools/loot/GenLootTables.java [output root]` in the repository root; idempotent: it rewrites the committed files unchanged). Each wrapper
 has up to three pools:
 
 1. `loot_table` → the base table of the container kind: `chests/village/{barracks,guard_tower,armoury}.json`
