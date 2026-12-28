@@ -62,7 +62,15 @@ public final class Mounts {
      * (stunned) our modifier stays as it is.
      */
     public static void ensureModifiers(Guard guard) {
-        if (!ridesOwnMount(guard)) return;
+        if (!ridesOwnMount(guard)) {
+            // The base mod puts its compensator on for every guard that boards, also behind somebody: the front rider decides.
+            if (guard.getVehicle() instanceof AbstractHorse mount && link(guard).horse().filter(mount.getUUID()::equals).isPresent()) {
+                Entity front = mount.getFirstPassenger();
+                if (front instanceof Guard driver && driver != guard) ensureModifiers(driver);
+                else if (front instanceof net.minecraft.world.entity.player.Player) removeModifiers(mount);
+            }
+            return;
+        }
         AttributeInstance speed = ((AbstractHorse) guard.getVehicle()).getAttribute(Attributes.MOVEMENT_SPEED);
         if (speed == null) return;
         AttributeModifier comp = speed.getModifier(COMPENSATOR_ID);

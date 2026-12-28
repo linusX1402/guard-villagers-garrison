@@ -189,8 +189,11 @@ public final class CamelWindowGameTests {
         Settlement s = settlement(a, player);
         // Two members with different owners in one settlement: allowed.
         Camel c1 = camel(a, 6, 2, player);
-        seat(a, guard(a, 2, 4, member(s, UUID.randomUUID()), false), c1, false);
-        Guard other = guard(a, 2, 2, member(s, UUID.randomUUID()), false);
+        // The player may command both: one is his own, the other one's owner trusts him.
+        UUID friend = UUID.randomUUID();
+        a.data().updateStanding(friend, st -> st.withTrusted(player.getUUID(), true));
+        seat(a, guard(a, 2, 4, member(s, friend), false), c1, false);
+        Guard other = guard(a, 2, 2, member(s, player.getUUID()), false);
         a.check(GuardOrders.mountHorse(player, other, c1.getUUID()).success(), "a member of the same settlement may sit behind, whoever owns it");
         a.check(DutyState.of(other).mountTarget() != null, "and walks to the camel");
         // A member and a personal guard of the player: refused.
@@ -213,7 +216,7 @@ public final class CamelWindowGameTests {
         ServerPlayer player = player(a);
         Settlement s = settlement(a, player);
         Camel camel = camel(a, 6, 2, player);
-        UUID ownerA = UUID.randomUUID();
+        UUID ownerA = player.getUUID();
         UUID ownerB = UUID.randomUUID();
         Guard driver = guard(a, 2, 3, member(s, ownerA).withRole(GuardRole.STAY)
                 .withHome(Optional.of(GlobalPos.of(a.level.dimension(), a.at(6, 2)))), false);

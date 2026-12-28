@@ -198,8 +198,8 @@ public final class CamelRidingGameTests {
         a.check(camel.getPassengers().size() == 2 && camel.getFirstPassenger() == driver, "setup: driver in front, gunner behind");
         a.check(speed.getValue() == ridden, "a second rider changes nothing, " + ridden + " became " + speed.getValue());
         gunner.stopRiding();
-        a.check(speed.getModifier(Mounts.COMPENSATOR_ID) != null && speed.getModifier(Mounts.SPEED_ID) != null,
-                "the back rider leaving should remove neither modifier");
+        a.check(speed.getModifier(Mounts.COMPENSATOR_ID) == null && speed.getModifier(Mounts.SPEED_ID) != null,
+                "only our own modifier stays when the back rider leaves");
         a.check(speed.getValue() == ridden, "speed after the back rider left: " + speed.getValue());
         driver.stopRiding();
         a.check(speed.getValue() == base, "nobody on it: base speed " + base + ", got " + speed.getValue());
