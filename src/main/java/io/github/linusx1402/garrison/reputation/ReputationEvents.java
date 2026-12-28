@@ -115,7 +115,8 @@ public final class ReputationEvents {
         if (!(event.getSource().getEntity() instanceof ServerPlayer player)) return;
         LivingEntity dead = event.getEntity();
         try {
-            if (dead instanceof Guard) {
+            if (dead instanceof Guard guard) {
+                if (blacklistedFighter(level, player, guard)) return;
                 crime(player, "guard_killed", GarrisonConfig.PENALTY_KILL.get(), LogKind.KILL_GUARD, dead);
             } else if (isEarnedHostileKill(level, dead)) {
                 Optional<UUID> settlement = settlementAt(level, dead.blockPosition());
@@ -172,11 +173,25 @@ public final class ReputationEvents {
         if (isUnearned(event.getParent())) event.getChildren().forEach(ReputationEvents::markUnearned);
     }
 
+    /**
+     * True when PvP is on and the player is blacklisted in the settlement the guard is a member of: that player is an
+     * enemy there, so hurting or killing its guard costs no reputation. Other victims are not affected.
+     */
+    static boolean blacklistedFighter(ServerLevel level, ServerPlayer player, Guard guard) {
+        if (!level.isPvpAllowed()) return false;
+        GarrisonData data = GarrisonData.get(level.getServer());
+        return io.github.linusx1402.garrison.settlement.Memberships.actingSettlement(data, guard)
+                .filter(s -> data.access(s.id()).blacklist().contains(player.getUUID())).isPresent();
+    }
+
     @SubscribeEvent
     static void onGuardHurt(LivingDamageEvent.Post event) {
-        if (!(event.getEntity() instanceof Guard)) return;
+        if (!(event.getEntity() instanceof Guard guard)) return;
         if (!(event.getSource().getEntity() instanceof ServerPlayer player)) return;
-        crime(player, "guard_hurt", GarrisonConfig.PENALTY_HURT.get(), null, null);
+        if (!(guard.level() instanceof ServerLevel level) || !blacklistedFighter(level, player, guard)) {
+            crime(player, "guard_hurt", GarrisonConfig.PENALTY_HURT.get(), null, null);
+        }
+        io.github.linusx1402.garrison.ai.Outlaws.onGuardHurt(player, guard);
     }
 
     /**

@@ -58,7 +58,8 @@ public final class PersonalSnapshots {
         List<PersonalRow> memberRows = rows(server, data, player, here, members, camp, personalSlots, personalCap, NetLimits.OWNED_ROWS);
         Optional<CampSummary> summary = camp.map(c -> CampSummary.of(c, GarrisonConfig.CAMP_MAX_RADIUS.get(), GarrisonConfig.CAMP_MAX_POSTS.get()));
         return new PersonalView(personalRows, memberRows, summary, nearBoard(player, data), here, Authority.hasRank(server, owner),
-                personalCap, personal.size(), members.size(), ReputationService.progress(player));
+                personalCap, personal.size(), members.size(), ReputationService.progress(player),
+                SnapshotFactory.trusted(server, data, owner), io.github.linusx1402.garrison.command.TrustService.addable(player));
     }
 
     private static List<PersonalRow> rows(MinecraftServer server, GarrisonData data, ServerPlayer player, GlobalPos here,

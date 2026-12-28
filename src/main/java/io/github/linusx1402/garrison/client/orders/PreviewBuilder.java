@@ -123,6 +123,12 @@ public final class PreviewBuilder {
      */
     public static void limitRing(Scene scene, int cx, int cz, int radius, Ground ground, double fallback, int argb,
                                  double px, double pz) {
+        limitRing(scene, cx, cz, radius, ground, fallback, argb, false, px, pz);
+    }
+
+    /** As above; {@code dashed} draws every other pair of unit pieces only. */
+    public static void limitRing(Scene scene, int cx, int cz, int radius, Ground ground, double fallback, int argb, boolean dashed,
+                                 double px, double pz) {
         if (radius <= 0) return;
         for (int dz = -radius; dz <= radius + 1; dz++) {
             // Horizontal edges on the z line between row dz-1 and row dz, and the vertical sides of row dz.
@@ -133,28 +139,29 @@ public final class PreviewBuilder {
             int z = cz + dz;
             if (hi >= 0) {
                 if (lo < 0) {
-                    fence(scene, cx, cz, radius, ground, fallback, cx - hi, z, cx + hi + 1, z, argb, px, pz);
+                    fence(scene, cx, cz, radius, ground, fallback, cx - hi, z, cx + hi + 1, z, argb, dashed, px, pz);
                 } else if (hi > lo) {
-                    fence(scene, cx, cz, radius, ground, fallback, cx + lo + 1, z, cx + hi + 1, z, argb, px, pz);
-                    fence(scene, cx, cz, radius, ground, fallback, cx - hi, z, cx - lo, z, argb, px, pz);
+                    fence(scene, cx, cz, radius, ground, fallback, cx + lo + 1, z, cx + hi + 1, z, argb, dashed, px, pz);
+                    fence(scene, cx, cz, radius, ground, fallback, cx - hi, z, cx - lo, z, argb, dashed, px, pz);
                 }
             }
             if (b >= 0 && dz <= radius) {
-                fence(scene, cx, cz, radius, ground, fallback, cx - b, z, cx - b, z + 1, argb, px, pz);
-                fence(scene, cx, cz, radius, ground, fallback, cx + b + 1, z, cx + b + 1, z + 1, argb, px, pz);
+                fence(scene, cx, cz, radius, ground, fallback, cx - b, z, cx - b, z + 1, argb, dashed, px, pz);
+                fence(scene, cx, cz, radius, ground, fallback, cx + b + 1, z, cx + b + 1, z + 1, argb, dashed, px, pz);
             }
         }
     }
 
     /** One straight boundary run, cut into unit pieces so each follows the terrain. */
     private static void fence(Scene scene, int cx, int cz, int radius, Ground ground, double fallback, int x1, int z1, int x2,
-                              int z2, int argb, double px, double pz) {
+                              int z2, int argb, boolean dashed, double px, double pz) {
         int dx = Integer.compare(x2, x1);
         int dz = Integer.compare(z2, z1);
         for (int x = x1, z = z1; x != x2 || z != z2; x += dx, z += dz) {
             double mx = x + dx / 2.0 - px;
             double mz = z + dz / 2.0 - pz;
             if (mx * mx + mz * mz > DRAW_DISTANCE * DRAW_DISTANCE) continue;
+            if (dashed && Math.floorMod(x + z, 4) >= 2) continue;
             double h1 = vertex(cx, cz, radius, ground, fallback, x, z) + FENCE_LIFT;
             double h2 = vertex(cx, cz, radius, ground, fallback, x + dx, z + dz) + FENCE_LIFT;
             scene.line(x, h1, z, x + dx, h2, z + dz, argb);

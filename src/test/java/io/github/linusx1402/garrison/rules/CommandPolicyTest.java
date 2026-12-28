@@ -32,8 +32,8 @@ class CommandPolicyTest {
             boolean ownNoRank = simple || o == Order.RENAME || o == Order.RELEASE;
             assertEquals(ownNoRank, personal(o, false, MINE, false), "own, no rank " + o);
             assertTrue(personal(o, true, MINE, false), "own, rank " + o);
-            assertTrue(personal(o, true, THEIRS, true), "trusted with rank " + o);
-            assertFalse(personal(o, false, THEIRS, true), "trusted without rank " + o);
+            assertEquals(o != Order.RELEASE, personal(o, true, THEIRS, true), "trusted with rank: all but dismissing " + o);
+            assertEquals(o != Order.RELEASE, personal(o, false, THEIRS, true), "trusted without rank: the same " + o);
             assertFalse(personal(o, true, THEIRS, false), "not trusted " + o);
             assertFalse(personal(o, true, Optional.empty(), false), "no owner " + o);
         }
@@ -132,7 +132,7 @@ class CommandPolicyTest {
         assertFalse(village(Order.MOUNT, true), "village guard");
         assertTrue(personal(Order.MOUNT, false, MINE, false), "owner without rank");
         assertTrue(member(Order.MOUNT, false, THEIRS, false, true, true, false), "manager of an owned settlement");
-        assertFalse(personal(Order.MOUNT, false, THEIRS, true), "trusted without rank");
+        assertTrue(personal(Order.MOUNT, false, THEIRS, true), "trusted without rank");
     }
 
     @Test void orderBitsAndKinds() {
@@ -146,7 +146,7 @@ class CommandPolicyTest {
     @Test void campOrder() {
         assertTrue(personal(Order.CAMP, false, MINE, false), "owner without rank");
         assertTrue(personal(Order.CAMP, true, THEIRS, true), "trusted with rank");
-        assertFalse(personal(Order.CAMP, false, THEIRS, true), "trusted without rank");
+        assertTrue(personal(Order.CAMP, false, THEIRS, true), "trusted without rank");
         assertFalse(personal(Order.CAMP, true, THEIRS, false), "not trusted");
         assertFalse(village(Order.CAMP, true), "village guard");
         assertFalse(member(Order.CAMP, true, MINE, false, true, true, true), "settlement member");

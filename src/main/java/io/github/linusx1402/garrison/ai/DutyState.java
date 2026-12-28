@@ -406,7 +406,7 @@ public final class DutyState {
             return;
         }
         if (duty.commander().isEmpty() || duty.commander().equals(duty.leader())) return;
-        if (!data.standing(duty.commander().get()).trusts(leader) || !data.standing(leader).commander()) {
+        if (!data.standing(duty.commander().get()).trusts(leader)) {
             GuardOrders.endUntrustedFollow(guard);
         }
     }

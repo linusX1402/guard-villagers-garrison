@@ -51,6 +51,10 @@ public final class BoardScreen extends GarrisonScreen {
             ctx.selectedTerritory = null;
             ctx.confirmDelete = false;
         }
+        if (page == Page.PLAYERS && !ctx.hasPlayersPage()) {
+            open(Page.HOME);
+            return;
+        }
         rebuild();
     }
 

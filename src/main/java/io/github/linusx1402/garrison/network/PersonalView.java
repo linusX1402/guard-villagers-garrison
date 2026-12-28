@@ -22,10 +22,19 @@ import net.minecraft.network.codec.StreamCodec;
  * @param personalCount       how many personal guards the viewer has (may exceed the cap)
  * @param settlementOwnedCount how many owned settlement guards the viewer has
  * @param rank                the viewer's standing and rank progress, for the Standing page of the screen (no activity log)
+ * @param trusted             the viewer's personal trust list, sorted by name
+ * @param addable             names of players online the viewer may add to it now (empty without the rank)
  */
 public record PersonalView(List<PersonalRow> personal, List<PersonalRow> settlementOwned, Optional<CampSummary> camp,
                            Optional<NearBoard> nearBoard, GlobalPos playerPos, boolean hasRank, int personalCap, int personalCount,
-                           int settlementOwnedCount, RankProgress rank) {
+                           int settlementOwnedCount, RankProgress rank, List<TrustEntry> trusted, List<String> addable) {
+    /** Without a trust list (tests, the empty view). */
+    public PersonalView(List<PersonalRow> personal, List<PersonalRow> settlementOwned, Optional<CampSummary> camp,
+                        Optional<NearBoard> nearBoard, GlobalPos playerPos, boolean hasRank, int personalCap, int personalCount,
+                        int settlementOwnedCount, RankProgress rank) {
+        this(personal, settlementOwned, camp, nearBoard, playerPos, hasRank, personalCap, personalCount, settlementOwnedCount, rank, List.of(), List.of());
+    }
+
     /**
      * A bound board in reach: where it stands, the shown name of its settlement and how full the settlement is (for the
      * greyed-out reason of Move to settlement).
@@ -45,6 +54,8 @@ public record PersonalView(List<PersonalRow> personal, List<PersonalRow> settlem
     }
 
     public PersonalView {
+        trusted = List.copyOf(trusted);
+        addable = List.copyOf(addable);
         personal = personal.size() > NetLimits.PERSONAL_ROWS ? List.copyOf(personal.subList(0, NetLimits.PERSONAL_ROWS)) : List.copyOf(personal);
         settlementOwned = settlementOwned.size() > NetLimits.OWNED_ROWS ? List.copyOf(settlementOwned.subList(0, NetLimits.OWNED_ROWS))
                 : List.copyOf(settlementOwned);
@@ -61,6 +72,8 @@ public record PersonalView(List<PersonalRow> personal, List<PersonalRow> settlem
             ByteBufCodecs.VAR_INT, PersonalView::personalCount,
             ByteBufCodecs.VAR_INT, PersonalView::settlementOwnedCount,
             BoardSnapshot.RANK_CODEC, PersonalView::rank,
+            TrustEntry.STREAM_CODEC.apply(ByteBufCodecs.list(NetLimits.TRUSTED_PLAYERS)), PersonalView::trusted,
+            ByteBufCodecs.stringUtf8(NetLimits.TEXT).apply(ByteBufCodecs.list(NetLimits.TRUSTED_PLAYERS)), PersonalView::addable,
             PersonalView::new);
 
     /** Zero standing: the placeholder of {@link #empty} (the 150 and 200 breakpoints are the defaults). */

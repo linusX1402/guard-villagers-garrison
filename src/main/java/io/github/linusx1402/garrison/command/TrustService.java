@@ -45,6 +45,20 @@ public final class TrustService {
         return GuardOrders.Result.OK;
     }
 
+    /**
+     * Names of players online whom {@code viewer} may add to their personal trust list now: nobody without the commander rank,
+     * never the viewer or an already trusted player. Sorted, capped like the list.
+     */
+    public static List<String> addable(ServerPlayer viewer) {
+        if (!Authority.mayCreateTerritory(viewer)) return List.of();
+        MinecraftServer server = viewer.level().getServer();
+        var own = GarrisonData.get(server).standing(viewer.getUUID());
+        return server.getPlayerList().getPlayers().stream()
+                .filter(p -> !p.getUUID().equals(viewer.getUUID()) && !own.trusts(p.getUUID()))
+                .map(p -> p.getGameProfile().name()).map(n -> n.length() <= NetLimits.TEXT ? n : n.substring(0, NetLimits.TEXT))
+                .sorted(String.CASE_INSENSITIVE_ORDER).limit(NetLimits.TRUSTED_PLAYERS).toList();
+    }
+
     /** A resolved player, or the refusal key ({@code unknown_player}, {@code ambiguous}). */
     public record Resolved(@org.jetbrains.annotations.Nullable UUID player, String display, @org.jetbrains.annotations.Nullable String refusal) {}
 

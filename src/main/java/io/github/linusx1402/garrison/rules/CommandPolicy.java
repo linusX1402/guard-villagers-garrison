@@ -16,7 +16,7 @@ import java.util.UUID;
  *   <li>Camp (Phase 4): only personal guards guard a camp; it is a simple order. Village guards and settlement-owned
  *       members never get it.</li>
  *   <li>Personal guard: the owner gives the simple orders, rename and release without the rank and every order with
- *       it (assign needs it); a player the owner trusts gives every order with the rank and nothing without it.</li>
+ *       it (assign needs it); a player the owner trusts gives every order except release, without the rank.</li>
  *   <li>Settlement-owned guard (a member of a settlement that was moved in by its player): in an owned settlement its
  *       managers (owner, whitelist; no rank) give every order except release, which needs the config
  *       {@code managersMayRemoveGuards}; the guard's own player always releases and gives other orders only as a
@@ -82,7 +82,8 @@ public final class CommandPolicy {
                     boolean ownPersonal = order == Order.RENAME || order == Order.RELEASE;
                     yield hasRank || order.kind() == CommandKind.SIMPLE || ownPersonal;
                 }
-                yield hasRank && trustedByOwner;
+                // Trust works like a whitelist: no rank needed. Dismissing would take the guard from its owner for good.
+                yield trustedByOwner && order != Order.RELEASE;
             }
             case SETTLEMENT_OWNED -> {
                 if (owner.isEmpty()) yield false;

@@ -168,7 +168,7 @@ public final class OrdersGameTests {
             case OWN_MEMBER_OWNED -> kind == CommandKind.FULL;
             case UNCLAIMED -> false;
             case OTHER -> false;
-            case OTHER_TRUSTS -> rank;
+            case OTHER_TRUSTS -> true; // trust needs no rank
         };
     }
 

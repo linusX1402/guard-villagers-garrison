@@ -112,7 +112,7 @@ The defaults below are configurable (section `guards` of the synced config); the
 - **Converting a villager:** sneak + right-click it with a sword or crossbow; needs 200 reputation (`convertMinReputation`) and a free personal slot. The guard is your personal guard.
 - **Move in and out:** at a settlement's desk its owner moves a personal guard in (the settlement needs room; the guard stays yours) and out again (needs a free personal slot). No rank is needed.
 - **Release:** needs the rank (operators: `/garrison release`). The guard goes back to the settlement it was recruited from if that still exists, is in the same world and has room; otherwise it becomes a stray. No emeralds are refunded.
-- **Who can order which guard:** village guards take orders from the owner and whitelisted players of an owned settlement (from commanders if nobody owns it), only inside their settlement, and never follow. Your own guards take simple orders from you without the rank, all orders with it; trusted players with the rank can order your personal guards too. Strays take no orders; they can only be recruited.
+- **Who can order which guard:** village guards take orders from the owner and whitelisted players of an owned settlement (from commanders if nobody owns it), only inside their settlement, and never follow. Your own guards take simple orders from you without the rank, all orders with it; players you trust can order your personal guards and change their gear, without the rank. Strays take no orders; they can only be recruited.
 - **What a guard card shows:** its settlement, its owner ("you" for yours) and, when it differs, the settlement it was recruited from.
 - **Names:** every guard gets a generated first name shortly after it appears; guards from garrison buildings also get an epithet, such as "Hendrik the Grim". The names fit the biome of the guard's village, or of the place where it stands if it has none: Central European in plains and taiga, Northern in snowy biomes, Arabic in deserts, African in savannas and jungles. Guards that already have a name keep it. A name you give (a name tag, or Rename, which needs the rank) or one from a villager-names mod always wins. If you clear a name, a generated one is given about 2 seconds later.
 
@@ -155,7 +155,7 @@ The Territories page lists each territory's marked places in three folding group
 
 The Territories page also shows a map of the selected territory (all territories when none is selected): areas, guard posts, every patrol route with its closing line, the settlement centre and you, with tooltips and a legend. It is read-only; use the Garrison Orders scroll to change a territory. Scroll down to see it; it appears once it fits fully on screen.
 
-Players you trust (the My guards tab of the Players page) may command all your personal guards. They need the rank too. Trust gives no rights in a settlement; the settlement whitelist does (see Ownership).
+Players you trust (the Trusted players button of the guards screen, or the My guards tab of the Players page) may command all your personal guards and change their gear, without the rank. Only you can dismiss them. Trust gives no rights in a settlement; the settlement whitelist does (see Ownership).
 
 ## Ownership
 
@@ -165,7 +165,8 @@ A settlement can have an owner. Existing settlements, villages and desk settleme
 - **Claiming:** on the Settlement page any commander can claim an unowned settlement for `claimPrice` emeralds (64; creative players pay nothing) while below the limit. Two players claiming at once: the second is refused and pays nothing.
 - **Who manages it:** in an owned settlement the owner and whitelisted players, no rank needed: they command its guards, edit its territories, use the gear of its village guards, move guards in and recruit its village guards. In an unowned one commanders manage it, and only an operator renames or dissolves it.
 - **Only the owner:** changing the lists, renaming, dissolving and transferring. The Players page of the desk has the tabs Whitelist, Blacklist and My guards (your trusted players). The lists are visible to the owner and whitelisted players only. The owner adds a player by clicking a name among those online or by typing the name of anyone who has joined this world. A player is on one list at most; the owner is on neither.
-- **Blacklist:** a blacklisted player cannot use the settlement's desk (an open desk closes) and cannot join it.
+- **Settlement banner:** walking into a settlement shows its name at the top of the screen (once a minute per settlement at most). It can be switched off in the display settings of the mod config.
+- **Blacklist:** a blacklisted player cannot use the settlement's desk (an open desk closes) and cannot join it. With PvP on (game rule `pvp`), every guard of the settlement, also ones other players moved in, attacks them on sight inside the settlement radius and gives up after 10 seconds without seeing them. In the outskirts (beyond the radius, up to the shape reach) they only get a red warning on the action bar, every 10 seconds. Fighting them costs no reputation. On Peaceful they deal no damage. They stop when the player leaves the radius, dies or switches to creative or spectator. Personal guards ignore the list. Guards never fight back against players who command them (their own player, trusted players, the owner and whitelist), unless that player is blacklisted and inside, or has a very bad reputation: at -50 or less (`hostileReputation`), hitting a settlement's guard makes all its guards nearby attack for 30 seconds after the last hit, the owner and whitelist included. Personal guards never turn on their own player or players they trust.
 - **Transfer:** the owner hands the settlement to a whitelisted player who has the rank and is below the limit. It takes effect at once after a confirm click; the old owner becomes whitelisted.
 - **Guards another player moved in:** they stay under their own player, who can always take them out (the Take out card on the guard screen, no desk needed), release them and change their gear, also when blacklisted and without the rank. The owner and whitelisted players can do this too only when `managersMayRemoveGuards` is on; the guard then goes back to its own player and needs a free personal slot of theirs.
 
@@ -246,7 +247,7 @@ A settlement is a village or a place founded with a Scribe's Desk. It has a name
 
 ## Garrison Orders
 
-Craft the scroll shapeless from 2 paper, 1 string and 1 ink sac. Choose a territory on the desk first. Areas, posts and patrol points must lie within 128 blocks of a village centre (192 for a settlement founded with a desk; see `villageShapeMargin` and `boardShapeReach`). Shapes already beyond that keep working but a route with such a point cannot be extended; the desk marks them in amber. While you hold the scroll, the territory's areas, posts and routes are drawn in the world, with the name of each post and route above it.
+Craft the scroll shapeless from 2 paper, 1 string and 1 ink sac. Choose a territory on the desk first. Areas, posts and patrol points must lie within 128 blocks of a village centre (192 for a settlement founded with a desk; see `villageShapeMargin` and `boardShapeReach`). Shapes already beyond that keep working but a route with such a point cannot be extended; the desk marks them in amber. While you hold the scroll, the territory's areas, posts and routes are drawn in the world, with the name of each post and route above it. Near the settlement the scroll also draws its edge (solid) and the outer limit for shapes (dim, dashed), and its status line names the settlement, or "Outskirts of" it.
 
 | Input | Effect |
 |---|---|
@@ -331,6 +332,7 @@ All need operator permission (cheats in singleplayer).
   Behind `/execute in <dimension> run`, names are not suggested, because the game only tells us where you stand.
 - `/garrison settlement list`: every settlement with name, kind, dimension, centre and number of territories. Click a command in the list to put it in the chat box.
 - `/garrison settlement dissolve [<position>]`: shows what dissolving that settlement does and a command ending in `confirm`; only that command dissolves it (territories deleted, guards leave the settlement by the rule under Settlements, Dissolving; names and desk bindings gone, standings and trust kept). This cannot be undone.
+- `/garrison settlement owner set <player> [<position>]` / `owner clear [<position>]`: set or remove a settlement's owner (the new owner leaves both lists; clearing empties both).
 - `/garrison reputation get|set|add <player> ...`, `/garrison commander grant <player>`
 - `/garrison release <guards>`: free guards from their owner, by the same rule as the Release card: a guard goes back to the village it was recruited from if that village still exists and has room, otherwise it becomes a stray. No emeralds are refunded
 
