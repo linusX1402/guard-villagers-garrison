@@ -562,6 +562,8 @@ public final class ServerHandlers {
                         : PersonalService.multiMoveIn(player, a.guards(), access.level(), a.board().get(), access.settlement());
             }
             case PersonalAction.Unassign a -> PersonalService.unassign(player, a.guard());
+            case PersonalAction.AddTrusted a -> new PersonalService.Done(TrustService.add(player, a.name()), null);
+            case PersonalAction.RemoveTrusted a -> new PersonalService.Done(TrustService.remove(player, a.player()), null);
         };
         if (done.success()) send(player, true, done.message());
         else send(player, done.result());

@@ -343,7 +343,8 @@ public final class SnapshotFactory {
         }
         return new AccessView(ownerNameOf(server, data, settlementId), owner, manages,
                 SettlementRule.mayRenameOrDissolve(access, id, operator), OwnershipService.claimState(viewer, settlementId),
-                OwnershipService.price(viewer), white, black, addable, targets);
+                OwnershipService.price(viewer), white, black, addable, targets,
+                io.github.linusx1402.garrison.command.TrustService.addable(viewer));
     }
 
     private static List<TrustEntry> entries(MinecraftServer server, GarrisonData data, java.util.Collection<UUID> players) {
@@ -352,7 +353,7 @@ public final class SnapshotFactory {
                 .limit(NetLimits.TRUSTED_PLAYERS).toList();
     }
 
-    private static List<TrustEntry> trusted(MinecraftServer server, GarrisonData data, UUID owner) {
+    static List<TrustEntry> trusted(MinecraftServer server, GarrisonData data, UUID owner) {
         PlayerStanding standing = data.standing(owner);
         return standing.trusted().stream().map(id -> new TrustEntry(id, nameOf(server, data, id)))
                 .sorted(Comparator.comparing(TrustEntry::name, String.CASE_INSENSITIVE_ORDER).thenComparing(TrustEntry::player))

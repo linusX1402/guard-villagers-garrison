@@ -109,7 +109,7 @@ final class BoardHomePage {
         Host host = c.host();
         Font font = host.font();
         for (BoardScreen.Page page : BoardScreen.Page.values()) {
-            if (page == BoardScreen.Page.HOME) continue;
+            if (page == BoardScreen.Page.HOME || (page == BoardScreen.Page.PLAYERS && !c.hasPlayersPage())) continue;
             Component desc = Component.translatable(K + "menu." + page.key() + ".desc");
             MenuCard card = new MenuCard(font, x, y, w, icon(page), Component.translatable(K + "menu." + page.key()), desc, b -> c.open(page));
             host.add(card);

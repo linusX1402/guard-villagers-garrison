@@ -451,7 +451,7 @@ class PayloadCodecTest {
         assertEquals(plain, roundTripReg(BoardSnapshot.STREAM_CODEC, plain));
         for (io.github.linusx1402.garrison.rules.ClaimState claim : io.github.linusx1402.garrison.rules.ClaimState.values()) {
             io.github.linusx1402.garrison.network.AccessView view = new io.github.linusx1402.garrison.network.AccessView("Alex", true, true, true, claim, 64,
-                    List.of(new TrustEntry(A, "Bob")), List.of(new TrustEntry(B, "")), List.of("Steve", "Zed"), List.of(new TrustEntry(A, "Bob")));
+                    List.of(new TrustEntry(A, "Bob")), List.of(new TrustEntry(B, "")), List.of("Steve", "Zed"), List.of(new TrustEntry(A, "Bob")), List.of("Alma", "Zora"));
             BoardSnapshot with = new BoardSnapshot(plain.rank(), A, SettlementKind.BOARD, BlockPos.ZERO, List.of(), true, Optional.of(B),
                     List.of(), List.of(), List.of(), new SettlementInfo(192), MembersInfo.NONE, view);
             assertEquals(with, roundTripReg(BoardSnapshot.STREAM_CODEC, with));
@@ -699,7 +699,8 @@ class PayloadCodecTest {
                 new PersonalAction.Stay(A), new PersonalAction.GuardCamp(A, Optional.of(B)), new PersonalAction.MoveIn(B, new BlockPos(3, 64, -9)),
                 new PersonalAction.MoveOut(A), new PersonalAction.Dismiss(B), new PersonalAction.Rename(A, "Rex"), new PersonalAction.RecallAll(),
                 new PersonalAction.Unassign(B), new PersonalAction.FollowAll(true),
-                new PersonalAction.Multi(List.of(A, B), PersonalAction.MultiOrder.STAY, Optional.empty()));
+                new PersonalAction.Multi(List.of(A, B), PersonalAction.MultiOrder.STAY, Optional.empty()),
+                new PersonalAction.AddTrusted("Steve"), new PersonalAction.RemoveTrusted(B));
         for (int tag = 0; tag < actions.size(); tag++) {
             PersonalActionPayload p = new PersonalActionPayload(actions.get(tag));
             assertEquals(p, roundTrip(PersonalActionPayload.STREAM_CODEC, p));
@@ -712,7 +713,7 @@ class PayloadCodecTest {
         PersonalActionPayload noPost = new PersonalActionPayload(new PersonalAction.GuardCamp(A, Optional.empty()));
         assertEquals(noPost, roundTrip(PersonalActionPayload.STREAM_CODEC, noPost));
         ByteBuf unknown = Unpooled.buffer();
-        unknown.writeByte(14);
+        unknown.writeByte(15);
         assertThrows(DecoderException.class, () -> PersonalAction.STREAM_CODEC.decode(unknown));
         ByteBuf longName = Unpooled.buffer();
         longName.writeByte(8);
@@ -732,7 +733,7 @@ class PayloadCodecTest {
         for (int i = 0; i < 12; i++) rows.add(personalRow(i, i % 2 == 0));
         PersonalView full = new PersonalView(rows, List.of(personalRow(40, true)), Optional.of(CampSummary.of(camp, 24, 2)),
                 Optional.of(new PersonalView.NearBoard(new BlockPos(0, 64, 0), "Oakridge", 3, 8)), here, true, 8, 12, 1,
-                new RankProgress(120.5, 100, 7, 25, false, false, true, 150, 200));
+                new RankProgress(120.5, 100, 7, 25, false, false, true, 150, 200), List.of(new TrustEntry(A, "Bob"), new TrustEntry(B, "")), List.of("Alma", "Zora"));
         assertEquals(full, roundTrip(PersonalViewPayload.STREAM_CODEC, new PersonalViewPayload(full)).view());
         CampSummary routed = CampSummary.of(camp.withRoutes(List.of(new io.github.linusx1402.garrison.model.PatrolRoute(B, "Fence", List.of(new BlockPos(11, 70, -4)), Optional.of(0)))), 24, 2);
         assertEquals(routed, roundTrip(CampSummary.STREAM_CODEC, routed));

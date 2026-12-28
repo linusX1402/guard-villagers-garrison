@@ -26,6 +26,7 @@ import io.github.linusx1402.garrison.network.PersonalAction;
 import io.github.linusx1402.garrison.network.PersonalActionPayload;
 import io.github.linusx1402.garrison.network.PersonalRow;
 import io.github.linusx1402.garrison.network.PersonalRows;
+import io.github.linusx1402.garrison.network.NetLimits;
 import io.github.linusx1402.garrison.network.PersonalView;
 import java.util.ArrayList;
 import java.util.List;
@@ -54,7 +55,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     private static final int ROW_H_COMPACT = 23;
     private int rowH = ROW_H;
 
-    enum Page { MAIN, RENAME, DISMISS, CAMP, BREAK, STANDING, MULTI_DISMISS }
+    enum Page { MAIN, RENAME, DISMISS, CAMP, BREAK, STANDING, TRUSTED, MULTI_DISMISS }
     private static final int MAP_SIZE = 64;
     /** The map shrinks to this before it makes way for the list; below it the map block is left out. */
     private static final int MIN_MAP_SIZE = 40;
@@ -67,6 +68,8 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     private final MultiSelection selection = new MultiSelection();
     private Page page = Page.MAIN;
     private String name = "";
+    /** The name typed in the Trusted players page. */
+    private String trustName = "";
     /** Optimistic Follow/Unfollow swap: the row object that was showing when the card was clicked. */
     private PersonalRow followFor;
     private FollowState followExpected = FollowState.NONE;
@@ -261,7 +264,11 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     @Override
     protected void buildContent() {
         PersonalRow sel = selectedRow();
-        if (sel == null && page != Page.BREAK && page != Page.STANDING) page = Page.MAIN;
+        if (sel == null && page != Page.BREAK && page != Page.STANDING && page != Page.TRUSTED) page = Page.MAIN;
+        if (page == Page.TRUSTED) {
+            trusted();
+            return;
+        }
         if (page == Page.STANDING) {
             standing();
             return;
@@ -320,10 +327,28 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
                 ? new Ui.Btn(Component.translatable(K + "stop_following_all"), b -> act(new PersonalAction.FollowAll(false)))
                 : new Ui.Btn(Component.translatable(K + "follow_all"), any, Component.translatable(K + "recall_none"),
                         b -> act(new PersonalAction.FollowAll(true)));
-        return Ui.buttons(this, x, y, w, List.of(toggle, new Ui.Btn(Component.translatable(K + "standing"), b -> {
+        return Ui.buttons(this, x, y, w, List.of(toggle, new Ui.Btn(Component.translatable(K + "trusted"), b -> {
+            page = Page.TRUSTED;
+            rebuildFromTop();
+        }), new Ui.Btn(Component.translatable(K + "standing"), b -> {
             page = Page.STANDING;
             rebuildFromTop();
         })));
+    }
+
+    /** The Trusted players page: the same list as on the board (add by click or name, remove). The server checks rank and limit. */
+    private void trusted() {
+        footer(fy -> Ui.buttons(this, cx, fy + 2, cw, List.of(new Ui.Btn(Component.translatable("screen.guardvillagersgarrison.back"), b -> back()))));
+        String B = "screen.guardvillagersgarrison.board.";
+        boolean commander = view.hasRank();
+        int y = Ui.text(this, cx, contentTop, cw, Component.translatable(B + "trust_header", view.trusted().size(), NetLimits.TRUSTED_PLAYERS)
+                .withStyle(ChatFormatting.BOLD));
+        y = Ui.text(this, cx, y, cw, Component.translatable(B + "trust_what", NetLimits.TRUSTED_PLAYERS)) + 2;
+        TrustListPanel.Spec spec = new TrustListPanel.Spec(view.trusted(), view.addable(), commander, true,
+                Component.translatable(B + "trust_need_rank"), Component.translatable(B + "trust_hint"), trustName, v -> trustName = v,
+                n -> act(new PersonalAction.AddTrusted(n)), id -> act(new PersonalAction.RemoveTrusted(id)), B + "trust_remove");
+        TrustListPanel.build(this, cx, y, cw, spec, Component.translatable(B + "trust_none"),
+                Component.translatable(commander ? B + "trust_none_how" : B + "trust_none_rank"));
     }
 
     private int personalColour() {
@@ -445,7 +470,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
             case DISMISS -> dismiss(x, y, w, sel);
             case CAMP -> camp(x, y, w, sel);
             case BREAK -> breakConfirm(x, y, w);
-            case STANDING -> y; // drawn by buildContent without a selected guard
+            case STANDING, TRUSTED -> y; // drawn by buildContent without a selected guard
             case MULTI_DISMISS -> y; // drawn by multiControls
         };
     }

@@ -155,7 +155,7 @@ The Territories page lists each territory's marked places in three folding group
 
 The Territories page also shows a map of the selected territory (all territories when none is selected): areas, guard posts, every patrol route with its closing line, the settlement centre and you, with tooltips and a legend. It is read-only; use the Garrison Orders scroll to change a territory. Scroll down to see it; it appears once it fits fully on screen.
 
-Players you trust (the My guards tab of the Players page) may command all your personal guards. They need the rank too. Trust gives no rights in a settlement; the settlement whitelist does (see Ownership).
+Players you trust (the Trusted players button of the guards screen, or the My guards tab of the Players page) may command all your personal guards. They need the rank too. Trust gives no rights in a settlement; the settlement whitelist does (see Ownership).
 
 ## Ownership
 
