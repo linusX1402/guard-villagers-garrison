@@ -191,7 +191,7 @@ class PayloadCodecTest {
 
     @Test
     void snapshotsRoundTrip() {
-        GuardEntry guard = new GuardEntry(5, "Bob", GuardRole.AREA, Optional.of(A), "Alex", 18.5F, 20F,
+        GuardEntry guard = new GuardEntry(5, "Bob", GuardRole.AREA, Optional.of(A), "Alex", new io.github.linusx1402.garrison.network.GuardVitals(18.5F, 20F, 4F, 1),
                 GuardEntry.Relation.OTHER, true, false, true, armed(), Optional.of(B), new GuardStatus(true));
         BoardSnapshot snapshot = new BoardSnapshot(new RankProgress(120.5, 100, 7, 25, false, false, true, 150, 200), A,
                 SettlementKind.BOARD, new BlockPos(9, 64, -9), List.of(new TerritoryEntry(territory(1), "Alex", true, status()), new TerritoryEntry(territory(2), "Ann", false)),
@@ -273,7 +273,7 @@ class PayloadCodecTest {
                     ? io.github.linusx1402.garrison.rules.RecruitRules.Reason.NONE : reason, back.recruit().reason(),
                     "not recruitable shows no card, like NONE");
         }
-        GuardEntry entry = new GuardEntry(7, "Wächter", GuardRole.HOME, Optional.empty(), "", 10, 20,
+        GuardEntry entry = new GuardEntry(7, "Wächter", GuardRole.HOME, Optional.empty(), "", new io.github.linusx1402.garrison.network.GuardVitals(10, 20, 0, 0),
                 GuardEntry.Relation.UNCLAIMED, false, false, false, GuardEquipment.EMPTY, Optional.empty(),
                 new GuardStatus(false, GuardKind.VILLAGE, 0, new GuardStatus.RecruitOffer(
                         io.github.linusx1402.garrison.rules.RecruitRules.Reason.NO_EMERALDS, 8, 3, 200, 150, 8)));
@@ -292,7 +292,7 @@ class PayloadCodecTest {
                 assertEquals(status, roundTrip(GuardStatus.STREAM_CODEC, status));
             }
         }
-        GuardEntry entry = new GuardEntry(9, "", GuardRole.STAY, Optional.empty(), "Alex", 10, 20,
+        GuardEntry entry = new GuardEntry(9, "", GuardRole.STAY, Optional.empty(), "Alex", new io.github.linusx1402.garrison.network.GuardVitals(10, 20, 0, 2),
                 GuardEntry.Relation.OWN, true, true, false, GuardEquipment.EMPTY, Optional.empty(),
                 new GuardStatus(false, GuardKind.SETTLEMENT_OWNED, 0b111111, GuardStatus.RecruitOffer.NONE,
                         new GuardStatus.MoveOffer(io.github.linusx1402.garrison.rules.MoveRules.Kind.OUT,
@@ -349,7 +349,7 @@ class PayloadCodecTest {
             GuardStatus status = new GuardStatus(false, GuardKind.SETTLEMENT_OWNED, orders);
             assertEquals(status, roundTrip(GuardStatus.STREAM_CODEC, status));
         }
-        GuardEntry entry = new GuardEntry(7, "Wächter", GuardRole.AREA, Optional.of(A), "Alex", 10, 20,
+        GuardEntry entry = new GuardEntry(7, "Wächter", GuardRole.AREA, Optional.of(A), "Alex", new io.github.linusx1402.garrison.network.GuardVitals(10, 20, 0, 2),
                 GuardEntry.Relation.OTHER, true, true, false, GuardEquipment.EMPTY, Optional.empty(),
                 new GuardStatus(false, GuardKind.PERSONAL, 0b111111));
         assertEquals(entry, roundTripReg(GuardEntry.STREAM_CODEC, entry));
@@ -494,7 +494,7 @@ class PayloadCodecTest {
 
         List<GuardEntry> guards = new ArrayList<>();
         for (int i = 0; i <= NetLimits.LISTED_GUARDS; i++) {
-            guards.add(new GuardEntry(i, "", GuardRole.HOME, Optional.empty(), "", 1, 1, GuardEntry.Relation.UNCLAIMED, false, false, false, GuardEquipment.EMPTY, Optional.empty(), GuardStatus.NONE));
+            guards.add(new GuardEntry(i, "", GuardRole.HOME, Optional.empty(), "", new io.github.linusx1402.garrison.network.GuardVitals(1, 1, 0, 0), GuardEntry.Relation.UNCLAIMED, false, false, false, GuardEquipment.EMPTY, Optional.empty(), GuardStatus.NONE));
         }
         RegistryFriendlyByteBuf board = reg();
         BoardSnapshot.RANK_CODEC.encode(board, new RankProgress(0, 100, 0, 25, false, false, false, 150, 200));
@@ -797,5 +797,40 @@ class PayloadCodecTest {
                 new RideCheckRequestPayload(A, Optional.of(B), Optional.of(new BlockPos(3, 64, -9))))) {
             assertEquals(request, roundTrip(RideCheckRequestPayload.STREAM_CODEC, request));
         }
+    }
+
+    @Test
+    void guardVitalsPayloadRoundTrips() {
+        net.minecraft.resources.Identifier strength = net.minecraft.resources.Identifier.withDefaultNamespace("strength");
+        net.minecraft.resources.Identifier other = net.minecraft.resources.Identifier.fromNamespaceAndPath("othermod", "bleeding");
+        for (GuardVitalsPayload payload : List.of(
+                new GuardVitalsPayload(3, 0, 0, List.of()),
+                new GuardVitalsPayload(4, 6.5F, GuardVitals.WITHER, List.of(
+                        new GuardVitalsPayload.EffectView(strength, 1, 600),
+                        new GuardVitalsPayload.EffectView(other, 0, -1))))) {
+            assertEquals(payload, roundTrip(GuardVitalsPayload.STREAM_CODEC, payload));
+        }
+    }
+
+    @Test
+    void guardVitalsPayloadRejectsTooManyEffects() {
+        net.minecraft.resources.Identifier id = net.minecraft.resources.Identifier.withDefaultNamespace("speed");
+        List<GuardVitalsPayload.EffectView> many = new ArrayList<>();
+        for (int i = 0; i <= NetLimits.SHOWN_EFFECTS; i++) many.add(new GuardVitalsPayload.EffectView(id, i, 20));
+        GuardVitalsPayload payload = new GuardVitalsPayload(1, 0, 0, many);
+        ByteBuf buf = Unpooled.buffer();
+        assertThrows(RuntimeException.class, () -> GuardVitalsPayload.STREAM_CODEC.encode(buf, payload));
+        ByteBuf raw = Unpooled.buffer();
+        ByteBufCodecs.VAR_INT.encode(raw, 1);
+        raw.writeFloat(0);
+        ByteBufCodecs.VAR_INT.encode(raw, 0);
+        ByteBufCodecs.VAR_INT.encode(raw, NetLimits.SHOWN_EFFECTS + 1);
+        assertThrows(DecoderException.class, () -> GuardVitalsPayload.STREAM_CODEC.decode(raw));
+    }
+
+    @Test
+    void guardVitalsDelegates() {
+        GuardVitals v = new GuardVitals(7, 20, 2, GuardVitals.POISON);
+        assertEquals(v, roundTrip(GuardVitals.STREAM_CODEC, v));
     }
 }

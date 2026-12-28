@@ -55,6 +55,10 @@ public final class ClientHooks {
         ClientCache.set(numbers);
     }
 
+    static void guardVitals(GuardVitalsPayload vitals) {
+        ClientCache.set(vitals);
+    }
+
     static void followers(FollowersPayload followers) {
         ClientCache.set(followers);
         LISTENERS.forEach(l -> l.onFollowers(followers));

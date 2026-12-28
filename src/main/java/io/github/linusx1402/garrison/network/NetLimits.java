@@ -10,6 +10,8 @@ public final class NetLimits {
      * be that gets orders with the scroll is the config value {@code scrollOrderRange}.
      */
     public static final double ORDERS_REACH = 64;
+    /** Effect icons in one {@link GuardVitalsPayload}. */
+    public static final int SHOWN_EFFECTS = 32;
     /** Guards listed in one snapshot. */
     public static final int LISTED_GUARDS = 128;
     public static final int TRUSTED_PLAYERS = 64;
