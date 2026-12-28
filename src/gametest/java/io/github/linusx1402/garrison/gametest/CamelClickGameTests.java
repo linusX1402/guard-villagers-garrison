@@ -43,6 +43,7 @@ public final class CamelClickGameTests {
     @SubscribeEvent
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         GameTestArena.register(event, "player_click_boards_camel_with_guard", 200, CamelClickGameTests::playerBoards);
+        GameTestArena.register(event, "click_on_full_camel_does_nothing", 100, CamelClickGameTests::fullCamel);
         GameTestArena.register(event, "stranger_click_refused_and_no_inventory", 200, CamelClickGameTests::strangerRefused);
         GameTestArena.register(event, "guard_click_still_opens_menu", 100, CamelClickGameTests::guardMenu);
         GameTestArena.register(event, "mounted_spear_knockback_rate", 100, CamelClickGameTests::knockbackRate);
@@ -90,6 +91,24 @@ public final class CamelClickGameTests {
         a.helper.startSequence().thenExecuteAfter(5, () -> {
             a.check(camel.getFirstPassenger() == player && guard.getVehicle() == camel, "the player is in front, the guard behind");
             a.check(player.containerMenu == player.inventoryMenu, "no menu opened");
+            a.succeed();
+        });
+    }
+
+    /** Two guards on the camel: no free seat, so the click changes nothing and opens nothing. */
+    private static void fullCamel(GameTestArena a) {
+        ServerPlayer player = player(a);
+        Camel camel = camel(a);
+        Guard driver = seatedGuard(a, camel, player.getUUID());
+        Guard gunner = seatedGuard(a, camel, player.getUUID());
+        gunner.setData(ModAttachments.MOUNT, new MountLink(Optional.of(camel.getUUID()), true, 0L, true));
+        var before = java.util.List.copyOf(camel.getPassengers());
+        a.check(before.size() == 2 && before.contains(driver) && before.contains(gunner), "setup: two guards on the camel");
+        click(player, camel);
+        a.helper.startSequence().thenExecuteAfter(5, () -> {
+            a.check(player.getVehicle() == null, "the player does not get on");
+            a.check(player.containerMenu == player.inventoryMenu, "no menu opened");
+            a.check(camel.getPassengers().equals(before), "both guards keep their seats");
             a.succeed();
         });
     }

@@ -174,7 +174,7 @@ public final class RetreatState {
     /** Called every tick of every guard from {@code DutyEvents.onTick}; healthy guards leave after the health check. */
     void tick(Guard guard, ServerLevel level) {
         if (seated) {
-            tickSeated(guard);
+            tickSeated(guard, level);
             return;
         }
         float health = guard.getHealth();
@@ -186,7 +186,7 @@ public final class RetreatState {
             if (!fight || !RetreatRules.shouldStart(GarrisonConfig.RETREAT_ENABLED.get(), health, max,
                     GarrisonConfig.RETREAT_BELOW_PERCENT.get(), true, false, now, noStartUntil)) return;
             if (staysSeated(guard) && GarrisonConfig.RETREAT_ENABLED.get()) {
-                beginSeated(guard);
+                beginSeated(guard, now);
                 return;
             }
             if (excluded(guard)) return;
@@ -210,9 +210,14 @@ public final class RetreatState {
         scan(guard, level, now);
     }
 
-    /** The back seat never flees and never steers: it drops its target, refuses new ones and heals on the seat. */
-    private void beginSeated(Guard guard) {
+    /**
+     * The back seat never flees and never steers: it drops its target, refuses new ones and heals on the seat. If it does
+     * not get to safety in time it gives up and fights again, like a guard that runs.
+     */
+    private void beginSeated(Guard guard, long now) {
         seated = true;
+        unsafeSince = now;
+        lastScan = now;
         starts++;
         DutyState.of(guard).endHelp();
         dropTarget(guard);
@@ -223,7 +228,7 @@ public final class RetreatState {
         return Seats.isGunner(guard) || Seats.steersForDriver(guard);
     }
 
-    private void tickSeated(Guard guard) {
+    private void tickSeated(Guard guard, ServerLevel level) {
         int back = RetreatRules.effectiveReturn(GarrisonConfig.RETREAT_BELOW_PERCENT.get(), GarrisonConfig.RETREAT_RETURN_PERCENT.get());
         if (!guard.isAlive() || !staysSeated(guard) || !GarrisonConfig.RETREAT_ENABLED.get()
                 || RetreatRules.percent(guard.getHealth(), guard.getMaxHealth()) >= back) {
@@ -232,7 +237,30 @@ public final class RetreatState {
             return;
         }
         if (guard.getTarget() != null) dropTarget(guard);
+        long now = level.getGameTime();
+        if (now - lastScan >= SCAN_INTERVAL) {
+            lastScan = now;
+            if (seatedGivesUp(guard, level, now)) return;
+        }
         RetreatGuarding.rest(guard, null);
+    }
+
+    /** Ends the healing on the seat after {@code giveUpSeconds} without safety, and names the enemy (as {@link #scan} does). */
+    private boolean seatedGivesUp(Guard guard, ServerLevel level, long now) {
+        findThreat(guard, level);
+        if (RetreatRules.safe(hurtByLiving(guard), threatDistance)) {
+            unsafeSince = -1;
+            return false;
+        }
+        if (unsafeSince < 0) unsafeSince = now;
+        int giveUp = GarrisonConfig.RETREAT_GIVE_UP_SECONDS.get();
+        if (now - unsafeSince < giveUp * 20L) return false;
+        LivingEntity enemy = threat(level);
+        seated = false;
+        noStartUntil = now + giveUp * 20L;
+        RetreatGuarding.end(guard);
+        if (enemy != null) guard.setTarget(enemy);
+        return true;
     }
 
     private static boolean hurtByLiving(Guard guard) {

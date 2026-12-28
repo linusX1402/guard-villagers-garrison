@@ -34,6 +34,7 @@ public final class CamelRetreatGameTests {
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         GameTestArena.register(event, "hurt_driver_takes_camel_away", 400, CamelRetreatGameTests::driverFlees);
         GameTestArena.register(event, "hurt_gunner_heals_on_seat_driver_unaffected", 700, CamelRetreatGameTests::gunnerHeals);
+        GameTestArena.register(event, "hurt_gunner_gives_up_and_fights_back", 900, CamelRetreatGameTests::gunnerGivesUp);
         GameTestArena.register(event, "ranged_gunner_does_not_steer_away", 300, CamelRetreatGameTests::rangedGunnerStays);
     }
 
@@ -108,6 +109,22 @@ public final class CamelRetreatGameTests {
             a.check(p.camel().position().distanceTo(start) < 1.5, "the camel stayed, moved " + p.camel().position().distanceTo(start));
         }).thenWaitUntil(() -> a.check(!RetreatState.isSeatedHealing(p.gunner()), "recovered, it fights again"))
                 .thenExecute(a::succeed);
+    }
+
+    /** An enemy that stays close for the whole give-up time: the hurt gunner fights again, from its seat, and does not sit out at once. */
+    private static void gunnerGivesUp(GameTestArena a) {
+        Pair p = pair(a, new ItemStack(Items.IRON_SWORD), loadedCrossbow());
+        p.driver().setNoAi(true);
+        p.gunner().setHealth(p.gunner().getMaxHealth() * 0.2F); // no food: it cannot heal
+        Zombie zombie = foe(a, 0, 6, p.gunner());
+        a.helper.startSequence().thenExecuteAfter(2, () -> p.gunner().setTarget(zombie)).thenExecuteAfter(60, () -> {
+            a.check(RetreatState.isSeatedHealing(p.gunner()), "before the limit it sits out its wounds");
+            a.check(p.gunner().getTarget() == null, "without a target");
+        }).thenWaitUntil(() -> {
+            a.check(!RetreatState.isSeatedHealing(p.gunner()), "after the limit it gave up");
+            a.check(p.gunner().getTarget() == zombie, "and fights the enemy, target " + p.gunner().getTarget());
+            a.check(Seats.isGunner(p.gunner()) && p.gunner().getVehicle() == p.camel(), "from its seat");
+        }).thenExecute(a::succeed);
     }
 
     private static void rangedGunnerStays(GameTestArena a) {
