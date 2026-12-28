@@ -79,8 +79,12 @@ public final class StableSpawns {
             GuardSpawns.spawnCamelPair(level, pos, yaw, random);
             return;
         }
-        GuardSpawns.spawn(level, cell, random, true);
-        GuardSpawns.spawn(level, GuardSpawns.neighbourCell(level, cell, chunkBB), random, true);
+        tagStable(GuardSpawns.spawn(level, cell, random, true));
+        tagStable(GuardSpawns.spawn(level, GuardSpawns.neighbourCell(level, cell, chunkBB), random, true));
+    }
+
+    private static void tagStable(tallestegg.guardvillagers.common.entities.Guard guard) {
+        if (guard != null) guard.addTag(io.github.linusx1402.garrison.naming.GuardNaming.STABLE_TAG);
     }
 
     /** A wild horse like a vanilla village's: a player has to tame and saddle it before a guard can use it. */

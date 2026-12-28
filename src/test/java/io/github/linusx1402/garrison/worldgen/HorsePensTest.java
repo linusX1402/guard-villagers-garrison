@@ -152,16 +152,25 @@ class HorsePensTest {
     }
 
     @Test
-    void garrisonStableTakesTheCamelPieceAway() {
-        List<PieceRef> pieces = List.of(new PieceRef(CAMEL, box(3, 3, 5, 5)), new PieceRef(STABLE, box(20, 20, 34, 34)));
+    void camelYardPairComesNextToAGarrisonStableWhileThereIsRoom() {
+        String desertStable = "guardvillagersgarrison:village/desert/stable";
+        BoundingBox yard = box(0, 0, 9, 9);
+        List<PieceRef> pieces = List.of(new PieceRef(YARD, yard), new PieceRef(CAMEL, box(3, 3, 5, 5)), new PieceRef(desertStable, box(20, 20, 34, 34)));
         assertTrue(HorsePens.hasGarrisonStable(pieces));
-        assertTrue(HorsePens.mountedPens(pieces, 5).isEmpty());
+        assertEquals(1, HorsePens.desertStables(pieces));
+        // the pair of the stable counts as one: limit 2 leaves room for the yard pair
+        assertEquals(List.of(new MountedPen(MountKind.CAMEL, yard)), HorsePens.mountedPens(pieces, 2));
+        assertEquals(List.of(new MountedPen(MountKind.CAMEL, yard)), HorsePens.mountedPens(pieces, 16));
+        // limit used up by the stable: no yard pair
+        assertTrue(HorsePens.mountedPens(pieces, 1).isEmpty());
+        assertTrue(HorsePens.mountedPens(pieces, 0).isEmpty());
+        // a horse pen is served before the camel yard, and the stable still counts
+        BoundingBox pen = box(40, 40, 49, 49);
+        List<PieceRef> withHorse = List.of(new PieceRef(PEN, pen), new PieceRef(H1, box(41, 41, 43, 43)), new PieceRef(YARD, yard),
+                new PieceRef(CAMEL, box(3, 3, 5, 5)), new PieceRef(desertStable, box(60, 60, 74, 74)));
+        assertEquals(List.of(new MountedPen(MountKind.HORSE, pen)), HorsePens.mountedPens(withHorse, 2));
+        assertEquals(List.of(new MountedPen(MountKind.HORSE, pen), new MountedPen(MountKind.CAMEL, yard)), HorsePens.mountedPens(withHorse, 3));
         assertFalse(HorsePens.hasGarrisonStable(List.of(new PieceRef(CAMEL, box(3, 3, 5, 5)), new PieceRef("guardvillagersgarrison:village/desert/barracks", box(9, 9, 12, 12)))));
-        // the horse pen of that village is still served
-        BoundingBox pen = box(0, 0, 9, 9);
-        List<PieceRef> withHorse = List.of(new PieceRef(PEN, pen), new PieceRef(H1, box(1, 1, 3, 3)), new PieceRef(CAMEL, box(30, 30, 32, 32)),
-                new PieceRef(STABLE, box(40, 40, 54, 54)));
-        assertEquals(List.of(new MountedPen(MountKind.HORSE, pen)), HorsePens.mountedPens(withHorse, 5));
     }
 
     @Test

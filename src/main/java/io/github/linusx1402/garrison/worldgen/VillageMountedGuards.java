@@ -24,7 +24,7 @@ import org.slf4j.Logger;
  * village: {@link MountedSpawnSpot#ownerChunk} names, from the boxes of the village's open ground
  * ({@link HorsePens#openGround}) alone, the one chunk that searches for a pen's spot, so a pen gets one guard at most. A
  * village without such a piece gets no guard. A desert village also gets a camel pair (driver and gunner) at the vanilla
- * camel piece, after the horse pens and within the same count, unless it has a garrison stable. Runs on worldgen threads: no saved data, no blocks outside the chunk box.
+ * camel piece, after the horse pens and within the same count; the pair of a desert garrison stable counts as one of them. Runs on worldgen threads: no saved data, no blocks outside the chunk box.
  */
 public final class VillageMountedGuards {
     private static final Logger LOGGER = LogUtils.getLogger();
