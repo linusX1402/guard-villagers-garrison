@@ -18,7 +18,16 @@ import net.minecraft.network.codec.StreamCodec;
  */
 public record GuardEntry(int entityId, String name, GuardRole role, Optional<UUID> territoryId, String commanderName,
                          GuardVitals vitals, Relation relation, boolean maySimple, boolean mayFull,
-                         boolean away, GuardEquipment equipment, Optional<UUID> routeId, GuardStatus status) {
+                         boolean away, GuardEquipment equipment, Optional<UUID> routeId, GuardStatus status,
+                         io.github.linusx1402.garrison.naming.GuardGender gender) {
+    /** Gender not known (old callers and tests): they. */
+    public GuardEntry(int entityId, String name, GuardRole role, Optional<UUID> territoryId, String commanderName,
+                      GuardVitals vitals, Relation relation, boolean maySimple, boolean mayFull,
+                      boolean away, GuardEquipment equipment, Optional<UUID> routeId, GuardStatus status) {
+        this(entityId, name, role, territoryId, commanderName, vitals, relation, maySimple, mayFull, away, equipment, routeId, status,
+                io.github.linusx1402.garrison.naming.GuardGender.NEUTRAL);
+    }
+
     public float health() {
         return vitals.health();
     }
@@ -47,5 +56,6 @@ public record GuardEntry(int entityId, String name, GuardRole role, Optional<UUI
             GuardEquipment.STREAM_CODEC, GuardEntry::equipment,
             ActionCodecs.OPTIONAL_UUID, GuardEntry::routeId,
             GuardStatus.STREAM_CODEC, GuardEntry::status,
+            io.github.linusx1402.garrison.naming.GuardGender.STREAM_CODEC, GuardEntry::gender,
             GuardEntry::new);
 }

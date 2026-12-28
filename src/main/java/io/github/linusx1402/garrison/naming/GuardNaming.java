@@ -36,6 +36,13 @@ public final class GuardNaming {
         nameIfUnnamed(guard);
     }
 
+    /** A guard that already has a name when it loads (an older world, a name tag, another mod) settles its gender now, before anything can rename it. */
+    @SubscribeEvent
+    static void onJoin(net.neoforged.neoforge.event.entity.EntityJoinLevelEvent event) {
+        if (!(event.getEntity() instanceof Guard guard) || !(event.getLevel() instanceof ServerLevel)) return;
+        if (guard.hasCustomName()) GuardGenders.of(guard);
+    }
+
     /**
      * Sets the generated name unless the guard already has a custom name. Returns true when it named the guard. The style is the
      * one of the guard's settlement (its membership, else a known settlement where it stands), else the biome where it stands.
@@ -51,6 +58,7 @@ public final class GuardNaming {
         long seed = GuardNames.seedOf(guard.getUUID());
         String name = guard.entityTags().contains(BUILDING_TAG) ? GuardNames.withEpithet(seed, style) : GuardNames.firstName(seed, style);
         guard.setCustomName(Component.literal(name));
+        GuardGenders.set(guard, GuardNames.genderOf(name));
         return true;
     }
 

@@ -12,7 +12,6 @@ import io.github.linusx1402.garrison.model.GuardKind;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.rules.CommandPolicy.Order;
 import io.github.linusx1402.garrison.naming.GuardGender;
-import io.github.linusx1402.garrison.naming.GuardNames;
 import io.github.linusx1402.garrison.naming.GuardText;
 import io.github.linusx1402.garrison.network.RosterRow;
 import io.github.linusx1402.garrison.client.orders.DisplayNames;
@@ -79,6 +78,8 @@ final class GuardPanel {
         int forEntity = Integer.MIN_VALUE;
         Page page = Page.MAIN;
         String name = "";
+        /** The He / She / They choice on the rename page; null = not touched, the guard's own gender shows. */
+        GuardGender pick;
         UUID territory;
         GuardRole role = GuardRole.AREA;
         UUID post;
@@ -131,6 +132,7 @@ final class GuardPanel {
                 forEntity = guard.entityId();
                 page = Page.MAIN;
                 name = guard.name();
+                pick = null;
                 territory = guard.territoryId().filter(id -> territories.stream().anyMatch(t -> t.territory().id().equals(id)))
                         .orElse(territories.isEmpty() ? null : territories.get(0).territory().id());
                 role = guard.role() == GuardRole.POST || guard.role() == GuardRole.PATROL ? guard.role() : GuardRole.AREA;
@@ -741,7 +743,10 @@ final class GuardPanel {
         }
         cards.add(highlightCard(guard.entityId()));
         cards.add(selectCard(host, guard.status().guard()));
-        if (Order.RENAME.in(orders)) cards.add(new CardSpec(new ItemStack(Items.NAME_TAG), "rename", b -> go(host, state, Page.RENAME)));
+        if (Order.RENAME.in(orders)) cards.add(new CardSpec(new ItemStack(Items.NAME_TAG), "rename", b -> {
+            state.pick = null;
+            go(host, state, Page.RENAME);
+        }));
         if (Order.RELEASE.in(orders)) cards.add(new CardSpec(new ItemStack(Items.IRON_DOOR), "release", b -> go(host, state, Page.RELEASE)));
         // An owner without the rank gets a hint under the cards; the cards go compact early enough to leave it room.
         boolean simpleOnly = orders != 0 && !Order.ASSIGN.in(orders) && guard.relation() == GuardEntry.Relation.OWN;
@@ -749,7 +754,7 @@ final class GuardPanel {
         int hintH = simpleOnly ? host.font().split(Component.translatable(K + hintKey), w).size() * 9 + 4 : 0;
         y = cards(host, x, y, w, cards, hintH);
         // A stray only has the Recruit card: say what it is instead of the general "no orders".
-        if (orders == 0 && guard.status().kind() == GuardKind.STRAY) return Ui.text(host, x, y + 2, w, GuardText.of(K + "stray_hint", guard.name()), Theme.MUTED);
+        if (orders == 0 && guard.status().kind() == GuardKind.STRAY) return Ui.text(host, x, y + 2, w, GuardText.of(K + "stray_hint", guard.gender()), Theme.MUTED);
         if (orders == 0) return Ui.text(host, x, y + 2, w, Component.translatable(K + "no_orders"), Theme.MUTED);
         // An owner without the rank: assigning needs it; for a settlement guard rename and release too.
         if (simpleOnly) {
@@ -833,7 +838,7 @@ final class GuardPanel {
 
     private static int pageHeading(Host host, GuardEntry guard, int x, int y, int w, String key, int introColour) {
         y = Ui.text(host, x, y, w, Component.translatable(K + "card." + key).withStyle(ChatFormatting.BOLD));
-        return Ui.text(host, x, y, w, GuardText.of(K + "page." + key + ".intro", guard.name()), introColour);
+        return Ui.text(host, x, y, w, GuardText.of(K + "page." + key + ".intro", guard.gender()), introColour);
     }
 
     /** The primary button followed by a grey Cancel that returns to the command cards. */
@@ -848,7 +853,7 @@ final class GuardPanel {
         // A non-member has no settlement to serve yet: say how it gets one (the server refuses with not_member).
         // Nothing else on the page then: no Territory heading, no Duty row, no Apply.
         if (guard.status().kind() == GuardKind.PERSONAL) {
-            y = Ui.text(host, x, y + 2, w, GuardText.of(K + "assign_move_in_first", guard.name()), Theme.MUTED);
+            y = Ui.text(host, x, y + 2, w, GuardText.of(K + "assign_move_in_first", guard.gender()), Theme.MUTED);
             return Ui.buttons(host, x, y, w, List.of(new Ui.Btn(Component.translatable(K + "back"), b -> go(host, state, Page.MAIN))
                     .variant(SpriteButton.Variant.GREY)));
         }
@@ -1003,6 +1008,13 @@ final class GuardPanel {
         return role.name().toLowerCase(Locale.ROOT);
     }
 
+    private static Ui.Btn genderButton(String key, GuardGender value, GuardGender shown, Host host, State state) {
+        return new Ui.Btn(Component.translatable(K + key), b -> {
+            state.pick = value;
+            host.rebuildFromTop();
+        }).variant(value == shown ? SpriteButton.Variant.GREEN : SpriteButton.Variant.GREY);
+    }
+
     private static int rename(Host host, int x, int y, int w, GuardEntry guard, Optional<BlockPos> boardPos, State state) {
         y = pageHeading(host, guard, x, y, w, "rename") + 2;
         FocusEditBox box = new FocusEditBox(host.font(), x, y, w, Ui.BUTTON_H, Component.translatable(K + "name_field"));
@@ -1012,9 +1024,15 @@ final class GuardPanel {
         box.setResponder(v -> state.name = v);
         host.add(box);
         y += Ui.ROW_PITCH + 2;
+        // He / She / They: the chosen one is green; a click only switches the choice, Save sends it.
+        GuardGender shown = state.pick != null ? state.pick : guard.gender();
+        y = Ui.buttons(host, x, y, w, List.of(genderButton("gender_he", GuardGender.MALE, shown, host, state),
+                genderButton("gender_she", GuardGender.FEMALE, shown, host, state),
+                genderButton("gender_they", GuardGender.NEUTRAL, shown, host, state)));
         return withCancel(host, x, y, w, state, new Ui.Btn(Component.translatable(K + "save"), b -> {
             state.page = Page.MAIN;
-            act(host, guard, boardPos, new GuardAction.Rename(Limits.clampName(state.name)));
+            // Untouched = no choice sent, the server keeps the guard's gender.
+            act(host, guard, boardPos, new GuardAction.Rename(Limits.clampName(state.name), Optional.ofNullable(state.pick)));
         }).variant(SpriteButton.Variant.GREEN));
     }
 
@@ -1025,7 +1043,7 @@ final class GuardPanel {
             y = Ui.text(host, x, y + 2, w, Component.translatable(K + "release_pair", label(guard.name(), guard.status().assignment().number()),
                     label(guard.status().partnerName().get(), 0)), Theme.TEXT);
         }
-        y = Ui.text(host, x, y + 2, w, GuardText.of(K + "release_warning", pair ? GuardGender.NEUTRAL : GuardNames.genderOf(guard.name())), Theme.NEGATIVE);
+        y = Ui.text(host, x, y + 2, w, GuardText.of(K + "release_warning", pair ? GuardGender.NEUTRAL : guard.gender()), Theme.NEGATIVE);
         // Release and Cancel stay pinned below the scrolling text, so a short panel never hides them.
         host.footer(fy -> withCancel(host, x, fy + 2, w, state, new Ui.Btn(Component.translatable(K + "release_confirm"), b -> {
             state.page = Page.MAIN;

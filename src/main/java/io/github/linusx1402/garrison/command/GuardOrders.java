@@ -457,12 +457,20 @@ public final class GuardOrders {
     }
 
     public static Result rename(ServerPlayer player, Guard guard, String text) {
+        return rename(player, guard, text, Optional.empty());
+    }
+
+    /** {@code gender}: the choice from the rename page; empty keeps the guard's gender. */
+    public static Result rename(ServerPlayer player, Guard guard, String text, Optional<io.github.linusx1402.garrison.naming.GuardGender> gender) {
         Result check = check(player, guard, Order.RENAME);
         if (!check.success()) return check;
         String name = text == null ? "" : text.strip();
         if (name.length() > Limits.NAME_LENGTH || name.chars().anyMatch(Character::isISOControl)) {
             return Result.refuse("bad_name");
         }
+        // Settle the gender first: it may be derived from the name that is about to go.
+        io.github.linusx1402.garrison.naming.GuardGenders.of(guard);
+        gender.ifPresent(g -> io.github.linusx1402.garrison.naming.GuardGenders.set(guard, g));
         // Literal on purpose: the text is never parsed as JSON, a selector or a translation key.
         guard.setCustomName(name.isEmpty() ? null : Component.literal(name));
         io.github.linusx1402.garrison.ai.Rosters.update(guard); // the roster shows the name of unloaded guards

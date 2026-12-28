@@ -323,7 +323,8 @@ public final class SnapshotFactory {
                                 PlaceNames.of(data, PlaceNames.campFor(data::camp, duty.owner(), player.getUUID()), duty)),
                         io.github.linusx1402.garrison.ai.Seats.ridesLinkedMount(guard), canSwap(player, guard),
                         io.github.linusx1402.garrison.ai.Seats.mountOrdered(guard),
-                        io.github.linusx1402.garrison.ai.Seats.pairOf(guard).map(o -> o.hasCustomName() ? cut(o.getCustomName().getString()) : "")));
+                        io.github.linusx1402.garrison.ai.Seats.pairOf(guard).map(o -> o.hasCustomName() ? cut(o.getCustomName().getString()) : "")),
+                io.github.linusx1402.garrison.naming.GuardGenders.of(guard));
     }
 
     /** Two guards share a camel and the viewer may give the Mount order to both. */

@@ -95,7 +95,8 @@ public final class PersonalSnapshots {
                 new GuardAssignment(duty.postId(), duty.routeId(), data.guardNumber(g.getUUID()), duty.home(), place),
                 io.github.linusx1402.garrison.ai.Seats.ridesLinkedMount(g), partner.map(Guard::getUUID),
                 partner.map(o -> o.hasCustomName() ? o.getCustomName().getString() : "").orElse(""),
-                partner.isPresent() && (Authority.allowed(player, partner.get()) & CommandPolicy.FULL_ORDERS) != 0);
+                partner.isPresent() && (Authority.allowed(player, partner.get()) & CommandPolicy.FULL_ORDERS) != 0,
+                io.github.linusx1402.garrison.naming.GuardGenders.of(g));
     }
 
     /** Horizontal blocks when both are in the same dimension, else -1. */
