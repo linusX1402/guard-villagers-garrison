@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.command;
 
+import io.github.linusx1402.garrison.ai.Seats;
 import io.github.linusx1402.garrison.model.GuardKind;
 import io.github.linusx1402.garrison.rules.CommandPolicy.Order;
 import net.minecraft.network.chat.Component;
@@ -40,6 +41,7 @@ public final class Gates {
     public static boolean bellMayFollow(Player player, Guard guard, boolean baseAllows) {
         if (!(player instanceof ServerPlayer serverPlayer)) return baseAllows;
         if (!GuardOrders.loaded(guard)) return false;
+        if (pairBlocksBell(serverPlayer, guard)) return false;
         return switch (routeFollow(serverPlayer, guard, baseAllows)) {
             case ORDERS -> {
                 GuardOrders.recordBaseToggle(guard, serverPlayer, !guard.isFollowing());
@@ -51,6 +53,17 @@ public final class Gates {
             }
             case DENY -> false;
         };
+    }
+
+    /**
+     * The pair of a camel follows as one, through its driver: the bell skips the gunner (it has no follow state of its own),
+     * and moves a driver only when the player may make the other rider follow too (as the Follow order demands).
+     */
+    private static boolean pairBlocksBell(ServerPlayer player, Guard guard) {
+        var partner = Seats.pairOf(guard);
+        if (partner.isEmpty()) return false;
+        if (Seats.isGunner(guard) || Seats.steersForDriver(guard)) return true;
+        return !Authority.mayOrder(player, partner.get(), Order.FOLLOW);
     }
 
     /** @return true when the base handler may run (only a stray, through Hero of the Village) */

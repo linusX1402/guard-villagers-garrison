@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.command;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.ai.Mounts;
 import io.github.linusx1402.garrison.ai.Seats;
+import io.github.linusx1402.garrison.rules.CommandPolicy.Order;
 import io.github.linusx1402.garrison.rules.HandOver;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.MountLink;
@@ -121,7 +122,7 @@ public final class HorseChoice {
         if (player != null && !usableBy(horse, player)) return Exclusion.NOT_USABLE;
         // Only a guard the player may command shares its camel; anyone else's stays ridden.
         if (backSeatFree(guard, horse, player) && horse.getFirstPassenger() instanceof Guard front
-                && player != null && Authority.allowed((ServerPlayer) player, front) == 0) return Exclusion.RIDDEN;
+                && player != null && !Authority.mayOrder(player, front, Order.MOUNT)) return Exclusion.RIDDEN;
         // Behind a guard: same owner and same settlement, else the order would hand one side's duty to the other.
         // The driver that is expected back sits in front again, so it is no back seat guest.
         if (backSeatFree(guard, horse, player) && horse.getFirstPassenger() instanceof Guard front && !Seats.expectedBack(guard, horse)

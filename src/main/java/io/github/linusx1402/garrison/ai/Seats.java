@@ -7,6 +7,7 @@ import io.github.linusx1402.garrison.mixin.server.EntityPassengersAccessor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import tallestegg.guardvillagers.common.entities.Guard;
@@ -67,11 +68,29 @@ public final class Seats {
         return Optional.empty();
     }
 
-    /** The other guard of the pair: the one sharing the mount, or for a gunner steering the driver that is expected back. */
+    /**
+     * The gunner steering the camel of this driver while the driver is on foot inside its remount window, if it is loaded.
+     * Only a driver that is expected back counts: an old link (dismounted, window missed) is no driver of that camel.
+     */
+    public static Optional<Guard> steeringFor(Guard driver) {
+        if (driver.getVehicle() != null && ridesLinkedMount(driver)) return Optional.empty();
+        MountLink own = Mounts.link(driver);
+        if (own.gunner() || !own.wantsMount() || own.unseatedAt() <= 0) return Optional.empty();
+        var link = own.horse();
+        if (link.isEmpty() || !(driver.level() instanceof ServerLevel level)) return Optional.empty();
+        if (!(level.getEntity(link.get()) instanceof AbstractHorse mount) || !(mount.getFirstPassenger() instanceof Guard front)) return Optional.empty();
+        return front != driver && steersForDriver(front) ? Optional.of(front) : Optional.empty();
+    }
+
+    /**
+     * The other guard of the pair: the one sharing the mount; in the remount window the driver that is expected back for the
+     * steering gunner, and that gunner for the driver. THE helper for everything that must reach both guards.
+     */
     public static Optional<Guard> pairOf(Guard guard) {
         Optional<Guard> partner = partner(guard);
-        if (partner.isPresent() || !steersForDriver(guard)) return partner;
-        return absentDriver(guard.getVehicle());
+        if (partner.isPresent()) return partner;
+        if (steersForDriver(guard)) return absentDriver(guard.getVehicle());
+        return steeringFor(guard);
     }
 
     /** The other guard on the same mount, if both ride it as their linked mount. */

@@ -2,9 +2,12 @@ package io.github.linusx1402.garrison.ai;
 
 import com.mojang.logging.LogUtils;
 import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.command.Authority;
 import io.github.linusx1402.garrison.command.PairOrders;
 import io.github.linusx1402.garrison.model.MountLink;
 import io.github.linusx1402.garrison.registry.ModAttachments;
+import io.github.linusx1402.garrison.rules.CommandPolicy.Order;
+import io.github.linusx1402.garrison.rules.HandOver;
 import io.github.linusx1402.garrison.rules.RemountRules;
 import java.util.EnumSet;
 import net.minecraft.server.level.ServerLevel;
@@ -113,8 +116,17 @@ public final class RemountGoal extends Goal {
         int riders = horse.getPassengers().size();
         boolean ownGunner = riders == 1 && Seats.expectedBack(guard, horse) && horse.getFirstPassenger() instanceof Guard g && Seats.steersForDriver(g);
         if (riders > (link.gunner() ? 1 : 0) && !ownGunner) return null;
+        // Behind one rider only if it is somebody it may sit behind (as when boarding: rule B, and the rights on both).
+        if (link.gunner() && riders == 1 && !mayRemountBehind(guard, horse.getFirstPassenger())) return null;
         double radius = GarrisonConfig.REMOUNT_RADIUS.get();
         return guard.distanceToSqr(horse) <= radius * radius ? horse : null;
+    }
+
+    private static boolean mayRemountBehind(Guard guard, net.minecraft.world.entity.Entity front) {
+        if (front instanceof Guard other) {
+            return HandOver.compatible(guard.getData(ModAttachments.GUARD_DUTY), other.getData(ModAttachments.GUARD_DUTY));
+        }
+        return front instanceof net.minecraft.server.level.ServerPlayer player && Authority.mayOrder(player, guard, Order.MOUNT);
     }
 
     /**

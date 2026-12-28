@@ -91,7 +91,7 @@ public final class PersonalSnapshots {
                 at, true, distance(here, at), DutyState.of(g).isStuck(), FollowStates.of(g, player), g.isFollowing(),
                 (orders & CommandPolicy.SIMPLE_ORDERS) != 0, (orders & CommandPolicy.FULL_ORDERS) != 0, settlement, moveOut,
                 new GuardAssignment(duty.postId(), duty.routeId(), data.guardNumber(g.getUUID()), duty.home(), place),
-                io.github.linusx1402.garrison.ai.Mounts.ridesOwnMount(g));
+                io.github.linusx1402.garrison.ai.Seats.ridesLinkedMount(g));
     }
 
     /** Horizontal blocks when both are in the same dimension, else -1. */

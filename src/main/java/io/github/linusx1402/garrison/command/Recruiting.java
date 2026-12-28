@@ -75,7 +75,7 @@ public final class Recruiting {
         boolean acting = Authority.isActing(player);
         Optional<Settlement> from = acting ? villageOf(data, guard) : Optional.empty();
         RecruitRules.Target target = targetOf(data, acting, guard);
-        Optional<Guard> partner = Seats.partner(guard);
+        Optional<Guard> partner = Seats.pairOf(guard);
         boolean creative = player.isCreative();
         int owned = from.map(s -> data.ownedFrom(player.getUUID(), s.id())).orElse(0);
         int cost = priceOf(player, guard, target, owned, creative);

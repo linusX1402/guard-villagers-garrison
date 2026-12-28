@@ -55,7 +55,7 @@ public final class StableSpawns {
             if (horse) spawnHorse(level, position, pos, yaw);
             else if (camel) spawnCamel(level, position, pos, yaw);
             else if (pair) spawnPair(level, position, pos, yaw, random, chunkBB);
-            else if (!GarrisonConfig.STABLE_GUARD_MOUNTED.get()) GuardSpawns.spawn(level, position, random, true);
+            else if (!GarrisonConfig.STABLE_GUARD_MOUNTED.get()) tagStable(GuardSpawns.spawn(level, position, random, true));
             else GuardSpawns.spawnMountedGuard(level, pos, yaw, MountKind.HORSE, random);
         } catch (RuntimeException e) {
             // never break world generation over a stable

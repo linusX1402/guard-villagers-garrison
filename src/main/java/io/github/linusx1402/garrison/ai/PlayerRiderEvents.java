@@ -102,6 +102,8 @@ public final class PlayerRiderEvents {
         Entity first = mount.getFirstPassenger();
         DutyState state = DutyState.of(guard);
         if (first instanceof Player player) {
+            // Saved on the camel and not judged yet (first tick of his login): he is no leader until he passes the check.
+            if (LOGIN_BOARDED.contains(player.getUUID())) return;
             // A player took the front seat: the guard behind him follows him, once per player (whatever its flag, also
             // after a steering stand-in), so a later Stop following order is not undone.
             if (!link.gunner()) guard.setData(ModAttachments.MOUNT, link.withGunner(true));
@@ -128,7 +130,7 @@ public final class PlayerRiderEvents {
      * lost him instead.
      */
     private static boolean isOrphan(Guard guard, AbstractHorse mount, ServerLevel level) {
-        if (guard.isFollowing() && guard.getData(ModAttachments.GUARD_DUTY).leader().isPresent()) return true;
+        // Somebody expected back always decides: a follow state alone (the bell, an old order) does not promote it early.
         return Seats.absentDriver(mount).filter(other -> other != guard).isEmpty();
     }
 }

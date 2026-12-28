@@ -185,7 +185,7 @@ public final class RetreatState {
             boolean fight = RetreatRules.inFight(guard.getTarget() != null, hurtByLiving(guard));
             if (!fight || !RetreatRules.shouldStart(GarrisonConfig.RETREAT_ENABLED.get(), health, max,
                     GarrisonConfig.RETREAT_BELOW_PERCENT.get(), true, false, now, noStartUntil)) return;
-            if (Seats.isGunner(guard) && GarrisonConfig.RETREAT_ENABLED.get()) {
+            if (staysSeated(guard) && GarrisonConfig.RETREAT_ENABLED.get()) {
                 beginSeated(guard);
                 return;
             }
@@ -218,9 +218,14 @@ public final class RetreatState {
         dropTarget(guard);
     }
 
+    /** Behind the driver, or in front only as its stand-in during the remount window: both heal on the seat (GunnerGate holds them). */
+    private static boolean staysSeated(Guard guard) {
+        return Seats.isGunner(guard) || Seats.steersForDriver(guard);
+    }
+
     private void tickSeated(Guard guard) {
         int back = RetreatRules.effectiveReturn(GarrisonConfig.RETREAT_BELOW_PERCENT.get(), GarrisonConfig.RETREAT_RETURN_PERCENT.get());
-        if (!guard.isAlive() || !Seats.isGunner(guard) || !GarrisonConfig.RETREAT_ENABLED.get()
+        if (!guard.isAlive() || !staysSeated(guard) || !GarrisonConfig.RETREAT_ENABLED.get()
                 || RetreatRules.percent(guard.getHealth(), guard.getMaxHealth()) >= back) {
             seated = false;
             RetreatGuarding.end(guard);
