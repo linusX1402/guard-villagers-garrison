@@ -8,6 +8,7 @@ import io.github.linusx1402.garrison.registry.ModAttachments;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.animal.camel.Camel;
@@ -17,6 +18,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ChargedProjectiles;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -34,8 +36,13 @@ public final class CamelGunnerGameTests {
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         GameTestArena.register(event, "gunner_shoots_while_riding", 200, CamelGunnerGameTests::shoots);
         GameTestArena.register(event, "gunner_shot_passes_driver_and_camel", 200, CamelGunnerGameTests::passesDriver);
+        GameTestArena.register(event, "gunner_shoots_forward_past_driver", 200, a -> forward(a, loadedCrossbow()));
+        GameTestArena.register(event, "gunner_shoots_forward_past_driver_bow", 200, a -> forward(a, new ItemStack(Items.BOW)));
+        GameTestArena.register(event, "gunner_shoots_forward_past_player", 200, CamelGunnerGameTests::forwardPastPlayer);
+        GameTestArena.register(event, "gunner_blocked_by_other_guard_in_lane", 300, CamelGunnerGameTests::blockedInLane);
         GameTestArena.register(event, "gunner_never_steers", 300, CamelGunnerGameTests::neverSteers);
-        GameTestArena.register(event, "melee_gunner_hits_only_in_reach", 300, CamelGunnerGameTests::meleeInReach);
+        GameTestArena.register(event, "melee_gunner_hits_only_in_reach", 300, a -> meleeInReach(a, new ItemStack(Items.IRON_SWORD)));
+        GameTestArena.register(event, "melee_gunner_hits_only_in_reach_spear", 300, a -> meleeInReach(a, new ItemStack(Items.IRON_SPEAR)));
         GameTestArena.register(event, "gunner_does_not_shoot_ally", 200, CamelGunnerGameTests::sparesAlly);
     }
 
@@ -57,7 +64,21 @@ public final class CamelGunnerGameTests {
         a.check(gunner.startRiding(camel, true, true), "setup: the gunner should board");
         Mounts.ensureModifiers(driver);
         a.check(Seats.isGunner(gunner) && !Seats.isGunner(driver), "setup: the seats");
+        face(camel, driver, gunner);
         return new Pair(camel, driver, gunner);
+    }
+
+    /** The camel and its riders face +z, where the zombies stand: a random spawn yaw made the old tests flaky. */
+    private static void face(Camel camel, Guard... riders) {
+        camel.setYRot(0f);
+        camel.yRotO = 0f;
+        camel.setYBodyRot(0f);
+        camel.setYHeadRot(0f);
+        for (Guard rider : riders) {
+            rider.setYRot(0f);
+            rider.yRotO = 0f;
+            rider.setYHeadRot(0f);
+        }
     }
 
     private static ItemStack loadedCrossbow() {
@@ -105,6 +126,65 @@ public final class CamelGunnerGameTests {
         });
     }
 
+    /** The target is straight ahead of the camel, so the driver stands exactly in the base mod's line-of-fire cone. */
+    private static void forward(GameTestArena a, ItemStack weapon) {
+        Pair p = pair(a, weapon, io.github.linusx1402.garrison.model.GuardDuty.UNASSIGNED);
+        Zombie zombie = zombie(a, a.at(0, 8));
+        float before = zombie.getHealth();
+        float driverHealth = p.driver().getHealth();
+        a.helper.startSequence().thenWaitUntil(() -> {
+            p.gunner().setTarget(zombie);
+            a.check(zombie.getHealth() < before, "the gunner should shoot forward past its driver");
+        }).thenExecute(() -> {
+            a.check(p.driver().getHealth() == driverHealth, "the driver took no hit");
+            a.check(Seats.isGunner(p.gunner()), "the gunner still sits behind");
+            a.succeed();
+        });
+    }
+
+    private static void forwardPastPlayer(GameTestArena a) {
+        Camel camel = a.spawn(EntityTypes.CAMEL, a.at(0, 0), c -> {
+            c.setTamed(true);
+            c.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(Items.SADDLE));
+        });
+        ServerPlayer player = (ServerPlayer) a.helper.makeMockServerPlayer(GameType.SURVIVAL);
+        player.setPos(camel.getX(), camel.getY(), camel.getZ());
+        a.check(player.startRiding(camel, true, true), "setup: the player boards the front seat");
+        Guard gunner = a.guard(a.at(0, 0), io.github.linusx1402.garrison.model.GuardDuty.UNASSIGNED);
+        gunner.setItemSlot(EquipmentSlot.MAINHAND, loadedCrossbow());
+        gunner.setData(ModAttachments.MOUNT, MountLink.EMPTY.withHorse(Optional.of(camel.getUUID())).withWants(true).withGunner(true));
+        a.check(gunner.startRiding(camel, true, true), "setup: the guard boards behind");
+        a.check(camel.getFirstPassenger() == player && Seats.isGunner(gunner), "setup: the seats");
+        face(camel, gunner);
+        player.setYRot(0f);
+        Zombie zombie = zombie(a, a.at(0, 8));
+        float before = zombie.getHealth();
+        float playerHealth = player.getHealth();
+        a.helper.startSequence().thenWaitUntil(() -> {
+            gunner.setTarget(zombie);
+            a.check(zombie.getHealth() < before, "the gunner should shoot forward past the player");
+        }).thenExecute(() -> {
+            a.check(player.getHealth() == playerHealth, "the player took no hit");
+            a.succeed();
+        });
+    }
+
+    private static void blockedInLane(GameTestArena a) {
+        Pair p = pair(a, loadedCrossbow(), io.github.linusx1402.garrison.model.GuardDuty.UNASSIGNED);
+        // A guard on foot, not on this camel, stands in the lane: that one still blocks the shot.
+        Guard blocker = a.spawn(GuardEntityType.GUARD.get(), a.at(0, 4), g -> g.setNoAi(true));
+        Zombie zombie = zombie(a, a.at(0, 8));
+        float before = zombie.getHealth();
+        float blockerHealth = blocker.getHealth();
+        long begin = a.level.getGameTime();
+        a.helper.startSequence().thenWaitUntil(() -> {
+            p.gunner().setTarget(zombie);
+            a.check(zombie.getHealth() == before, "no shot through a guard that is not on the camel");
+            a.check(blocker.getHealth() == blockerHealth, "the guard in the lane took no hit");
+            a.helper.assertTrue(a.level.getGameTime() - begin >= 120, "120 ticks");
+        }).thenExecute(a::succeed);
+    }
+
     private static void neverSteers(GameTestArena a) {
         // A post 30 blocks away, and a follow order on top: none of it may move the camel.
         Pair p = pair(a, loadedCrossbow(), a.home(a.at(30, 0)));
@@ -119,8 +199,8 @@ public final class CamelGunnerGameTests {
         }).thenExecute(a::succeed);
     }
 
-    private static void meleeInReach(GameTestArena a) {
-        Pair p = pair(a, new ItemStack(Items.IRON_SWORD), io.github.linusx1402.garrison.model.GuardDuty.UNASSIGNED);
+    private static void meleeInReach(GameTestArena a, ItemStack weapon) {
+        Pair p = pair(a, weapon, io.github.linusx1402.garrison.model.GuardDuty.UNASSIGNED);
         Zombie far = zombie(a, a.at(6, 0));
         Zombie near = zombie(a, a.at(1, 0));
         float farHealth = far.getHealth();
