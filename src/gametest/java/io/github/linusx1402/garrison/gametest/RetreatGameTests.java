@@ -183,7 +183,7 @@ public final class RetreatGameTests {
     }
 
     private static void guardRefuge(M3aArena a) {
-        refugeTest(a, s -> HelpingGameTests.guard(a, s, -10, GuardRole.HOME), RetreatRules.GUARD, 8, "a healthy guard is the refuge");
+        refugeTest(a, s -> a.guard(a.ground(-10, 0), HelpingGameTests.duty(a, s, GuardRole.HOME), false), RetreatRules.GUARD, 8, "a healthy guard is the refuge");
     }
 
     private static void behindEnemy(M3aArena a) {
