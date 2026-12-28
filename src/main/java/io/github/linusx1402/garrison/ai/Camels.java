@@ -8,6 +8,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.animal.camel.Camel;
+import org.jspecify.annotations.Nullable;
 import tallestegg.guardvillagers.common.entities.Guard;
 
 /** What a camel under a guard does differently from a horse: its Brain is stopped and its speeds are its own. */
@@ -18,9 +19,9 @@ public final class Camels {
 
     private Camels() {}
 
-    /** A camel proper; camel husks are no mounts. */
-    public static boolean isCamel(Entity entity) {
-        return MountKind.of(entity.getType()).orElse(null) == MountKind.CAMEL;
+    /** A camel proper; camel husks are no mounts. False for null, the vehicle of a guard on foot. */
+    public static boolean isCamel(@Nullable Entity entity) {
+        return entity != null && MountKind.of(entity.getType()).orElse(null) == MountKind.CAMEL;
     }
 
     /**
