@@ -26,6 +26,8 @@ public final class PotionDrinks {
     static final double CLOSE_HITTER = 3.0;
     /** A drink that ran at least this long was finished, not interrupted. */
     private static final int FINISHED_AFTER = PotionRules.DRINK_TICKS - 3;
+    /** Goals only stop on every other tick: this long after phase 1 every attack goal has let go of its bow or shield. */
+    private static final int CLEAR_TICKS = 2;
 
     private static final Map<Guard, State> STATES = new WeakHashMap<>();
 
@@ -35,10 +37,12 @@ public final class PotionDrinks {
         final PotionKind kind;
         final boolean interruptible;
         @Nullable final LivingEntity cleared;
+        final int clearedTick;
         boolean begun;
         int startTick;
 
-        State(PotionKind kind, boolean interruptible, @Nullable LivingEntity cleared) {
+        State(PotionKind kind, boolean interruptible, @Nullable LivingEntity cleared, int clearedTick) {
+            this.clearedTick = clearedTick;
             this.kind = kind;
             this.interruptible = interruptible;
             this.cleared = cleared;
@@ -90,7 +94,7 @@ public final class PotionDrinks {
      */
     static boolean startTwoPhase(Guard guard, PotionKind kind, boolean interruptible, boolean stopNavigation) {
         if (isDrinking(guard) || MainHandMeal.isEating(guard) || PotionKinds.findKind(GuardStore.of(guard), kind) < 0) return false;
-        STATES.put(guard, new State(kind, interruptible, guard.getTarget()));
+        STATES.put(guard, new State(kind, interruptible, guard.getTarget(), guard.tickCount));
         TargetingGoals.forget(guard);
         CasterFocus.release(guard);
         List.copyOf(guard.targetSelector.getAvailableGoals()).forEach(WrappedGoal::stop);
@@ -105,6 +109,9 @@ public final class PotionDrinks {
         State s = STATES.get(guard);
         if (s == null) return null;
         if (!s.begun) {
+            if (guard.tickCount - s.clearedTick < CLEAR_TICKS) return null;
+            // A raised shield (a retreat backing off) would make the drink's startUsingItem do nothing.
+            if (guard.isUsingItem()) guard.stopUsingItem();
             boolean ok = MainHandMeal.begin(guard, PotionKinds.findKind(GuardStore.of(guard), s.kind));
             if (!ok) return remove(guard, s, false);
             s.begun = true;

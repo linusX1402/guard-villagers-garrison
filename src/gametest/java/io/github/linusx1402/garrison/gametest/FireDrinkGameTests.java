@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.gametest;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.ai.MainHandMeal;
+import io.github.linusx1402.garrison.ai.PotionDrinks;
 import io.github.linusx1402.garrison.ai.RetreatState;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardRole;
@@ -19,6 +20,7 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.item.ItemStack;
@@ -56,6 +58,7 @@ public final class FireDrinkGameTests {
                 new Case("effect_active_nothing", FireDrinkGameTests::effectActive),
                 new Case("works_with_combat_potions_off", FireDrinkGameTests::combatOff),
                 new Case("replaces_combat_drink", FireDrinkGameTests::replacesCombat),
+                new Case("raised_shield_does_not_block_it", FireDrinkGameTests::shieldUp),
                 new Case("burning_guard_no_target_no_retreat", FireDrinkGameTests::noRetreat)};
         for (int i = 0; i < cases.length; i++) {
             M3aArena.register(event, "fire_drink_" + cases[i].name(), 300, -900_000 - 2_000 * i, Z, cases[i].body());
@@ -191,6 +194,24 @@ public final class FireDrinkGameTests {
         a.later(110, () -> {
             a.check(g.hasEffect(MobEffects.FIRE_RESISTANCE), "fire resistance active after fleeing, hand " + g.getMainHandItem());
             a.check(items(g, it -> it.is(Items.GLASS_BOTTLE)) == 1, "the empty bottle is in the pouch");
+            a.finish();
+        });
+    }
+
+    /** Using an item while another is in use does nothing: the shield has to come down first. */
+    private static void shieldUp(M3aArena a) {
+        Guard g = guard(a, fire());
+        g.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
+        for (int t = 2; t <= 8; t++) {
+            a.later(t, () -> {
+                g.setRemainingFireTicks(200);
+                if (!g.isUsingItem() && !PotionDrinks.isFireDrink(g)) g.startUsingItem(InteractionHand.OFF_HAND);
+            });
+        }
+        a.later(20, () -> a.check(drinking(g) && g.getUsedItemHand() == InteractionHand.MAIN_HAND, "drinks, using " + g.getUseItem()));
+        a.later(80, () -> {
+            a.check(g.hasEffect(MobEffects.FIRE_RESISTANCE), "fire resistance active, hand " + g.getMainHandItem());
+            a.check(g.getMainHandItem().is(Items.IRON_SWORD) && g.getOffhandItem().is(Items.SHIELD), "sword and shield are back");
             a.finish();
         });
     }

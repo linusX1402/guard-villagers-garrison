@@ -60,6 +60,7 @@ public final class RetreatGameTests {
         reg(event, "retreat_cornered_fights_that_enemy_only", 220, RetreatGameTests::cornered);
         reg(event, "retreat_no_new_target_while_retreating", 100, RetreatGameTests::noNewTarget);
         reg(event, "retreat_rest_eats_and_returns_at_70", 420, RetreatGameTests::restEats);
+        reg(event, "retreat_rest_burning_drinks_fire_resistance", 420, RetreatGameTests::restBurning);
         reg(event, "retreat_gives_up_after_timeout_and_fights", 260, RetreatGameTests::givesUp);
         reg(event, "retreat_disabled_in_config", 80, RetreatGameTests::disabled);
         reg(event, "retreat_does_not_answer_help", 100, RetreatGameTests::noHelp);
@@ -281,6 +282,30 @@ public final class RetreatGameTests {
         a.later(360, () -> {
             a.check(!RetreatState.isRetreating(guard), "at 70% the retreat ends");
             a.check(RetreatState.of(guard).starts() == 1, "no flicker, starts " + RetreatState.of(guard).starts());
+            a.finish();
+        });
+    }
+
+    /** The fire resistance drink takes the place of the healing drink, and the burning does not end it. */
+    private static void restBurning(M3aArena a) {
+        Settlement s = HelpingGameTests.settlement(a);
+        cleric(a, -12);
+        Guard guard = hurtGuard(a, s, 0, 0.2F);
+        Zombie zombie = foe(a, 11, 0, guard);
+        a.later(2, () -> fight(guard, zombie));
+        a.later(150, () -> {
+            a.check(RetreatState.phase(guard) == RetreatRules.Phase.REST, "resting near the cleric, phase " + RetreatState.phase(guard));
+            guard.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(200.0);
+            guard.setHealth(60.0F);
+            GuardStore.of(guard).insert(net.minecraft.world.item.alchemy.PotionContents.createItemStack(Items.POTION, net.minecraft.world.item.alchemy.Potions.REGENERATION));
+        });
+        a.later(165, () -> {
+            a.check(io.github.linusx1402.garrison.ai.MainHandMeal.isEating(guard), "drinks the healing potion first");
+            GuardStore.of(guard).insert(net.minecraft.world.item.alchemy.PotionContents.createItemStack(Items.POTION, net.minecraft.world.item.alchemy.Potions.FIRE_RESISTANCE));
+            guard.setRemainingFireTicks(200);
+        });
+        a.later(230, () -> {
+            a.check(guard.hasEffect(net.minecraft.world.effect.MobEffects.FIRE_RESISTANCE), "fire resistance active, hand " + guard.getMainHandItem());
             a.finish();
         });
     }
