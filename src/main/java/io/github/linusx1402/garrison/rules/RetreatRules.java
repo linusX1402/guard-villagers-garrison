@@ -36,7 +36,72 @@ public final class RetreatRules {
     public static final int BELL = 1;
     public static final int GUARD = 2;
 
+    /** Enemies this close to the guard count when a path is checked. */
+    public static final double ENEMY_SCAN_RADIUS = 24;
+    /** A path node this close to an enemy (horizontally) is dangerous. */
+    public static final double PATH_ENEMY_RADIUS = 4;
+    /** Enemies farther above or below than this are ignored by the path rule. */
+    public static final double PATH_ENEMY_HEIGHT = 4;
+    /** The spot behind a helper must have no enemy this close. */
+    public static final double HELPER_SPOT_CLEAR = 4;
+    /** Helpers this close to each other count as company: each lowers a helper's score by {@link #COMPANY_BONUS}. */
+    public static final double COMPANY_RADIUS = 8;
+    public static final double COMPANY_BONUS = 3;
+    public static final int COMPANY_MAX = 3;
+    /** An enemy this close to the guard at a helper makes it plan again. */
+    public static final double HELPER_ENEMY_NEAR = 5;
+    /** Minimum ticks between two plans at a helper (unless hurried). */
+    public static final int HELPER_REPLAN_TICKS = 20;
+    /** The sideways step of a detour around enemies. */
+    public static final double DETOUR_SIDE = 10;
+
     private RetreatRules() {}
+
+    /** A position, so the path rule needs no Minecraft types. */
+    public record Point(double x, double y, double z) {}
+
+    /**
+     * A path is blocked when one of its nodes lies within {@link #PATH_ENEMY_RADIUS} blocks (horizontally; enemies more than
+     * {@link #PATH_ENEMY_HEIGHT} higher or lower are ignored) of an enemy AND closer to that enemy than the guard is now. The
+     * second part lets a guard that starts next to an enemy leave.
+     */
+    public static boolean pathBlocked(List<Point> nodes, List<Point> enemies, Point guard) {
+        for (Point enemy : enemies) {
+            double now = horizontal(guard, enemy);
+            for (Point node : nodes) {
+                if (Math.abs(node.y() - enemy.y()) > PATH_ENEMY_HEIGHT) continue;
+                double d = horizontal(node, enemy);
+                if (d <= PATH_ENEMY_RADIUS && d < now) return true;
+            }
+        }
+        return false;
+    }
+
+    private static double horizontal(Point a, Point b) {
+        return Math.hypot(a.x() - b.x(), a.z() - b.z());
+    }
+
+    /** A helper's rank value (lower is better): its distance, 3 blocks less for each other helper close to it (at most 3). */
+    public static double helperScore(double distance, int companions) {
+        return distance - COMPANY_BONUS * Math.min(COMPANY_MAX, Math.max(0, companions));
+    }
+
+    /** The spot behind a helper is fit when no enemy stands close to it (a negative distance means no enemy). */
+    public static boolean helperSpotFree(double nearestEnemyToSpot) {
+        return nearestEnemyToSpot < 0 || nearestEnemyToSpot > HELPER_SPOT_CLEAR;
+    }
+
+    /** Refuge groups in the order they are tried: running from a threat helpers come first, resting the old order. */
+    public static List<Integer> groupOrder(Phase phase) {
+        return phase == Phase.FLEE ? List.of(GUARD, CLERIC, BELL) : List.of(CLERIC, BELL, GUARD);
+    }
+
+    /** At a helper: plan again when it left, died or fled, or an enemy comes close; not more often than every 20 ticks unless hurried. */
+    public static boolean helperReplan(boolean helperGone, double helperMoved, double nearestThreatDistance, long sinceLastPlan, boolean hurried) {
+        boolean wanted = helperGone || helperMoved > MOVED
+                || nearestThreatDistance >= 0 && nearestThreatDistance < HELPER_ENEMY_NEAR;
+        return wanted && (hurried || sinceLastPlan >= HELPER_REPLAN_TICKS);
+    }
 
     public enum Phase { FLEE, REST, CORNERED }
 
@@ -108,11 +173,17 @@ public final class RetreatRules {
      * {@code maxDistance} or that the threat is too close to (see {@link #usable}) is skipped. At most {@link #MAX_REFUGES_TRIED}.
      */
     public static List<Integer> rank(List<Candidate> candidates, double maxDistance) {
+        return rank(candidates, maxDistance, Phase.REST);
+    }
+
+    /** Like {@link #rank(List, double)}, with the group order of {@code phase} (see {@link #groupOrder}). */
+    public static List<Integer> rank(List<Candidate> candidates, double maxDistance, Phase phase) {
+        List<Integer> groups = groupOrder(phase);
         List<Integer> order = new ArrayList<>();
         for (int i = 0; i < candidates.size(); i++) {
             if (usable(candidates.get(i), maxDistance)) order.add(i);
         }
-        order.sort(Comparator.<Integer>comparingInt(i -> candidates.get(i).group())
+        order.sort(Comparator.<Integer>comparingInt(i -> groups.indexOf(candidates.get(i).group()))
                 .thenComparingDouble(i -> candidates.get(i).distance()).thenComparingInt(i -> i));
         return order.size() > MAX_REFUGES_TRIED ? new ArrayList<>(order.subList(0, MAX_REFUGES_TRIED)) : order;
     }

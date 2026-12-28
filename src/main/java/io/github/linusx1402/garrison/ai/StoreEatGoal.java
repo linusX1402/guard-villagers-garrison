@@ -2,8 +2,6 @@ package io.github.linusx1402.garrison.ai;
 
 import io.github.linusx1402.garrison.rules.RetreatRules;
 import io.github.linusx1402.garrison.rules.StoreHandRules;
-import io.github.linusx1402.garrison.store.GuardStore;
-import io.github.linusx1402.garrison.store.StoreUses;
 import java.util.EnumSet;
 import net.minecraft.world.entity.ai.goal.Goal;
 import tallestegg.guardvillagers.common.entities.Guard;
@@ -42,7 +40,7 @@ final class StoreEatGoal extends Goal {
         // Running away it would put the food back at once: it eats when it rests.
         if (RetreatState.phase(guard) == RetreatRules.Phase.FLEE) return false;
         if (RetreatGuarding.wantsPotion(guard)) return false; // a retreating guard drinks before it eats
-        slot = GuardStore.of(guard).find(StoreUses.FOOD);
+        slot = GuardMeals.findFood(guard);
         return StoreHandRules.shouldEat(guard.getHealth() < guard.getMaxHealth(), slot >= 0, inCombat(), false);
     }
 

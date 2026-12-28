@@ -1,11 +1,14 @@
 package io.github.linusx1402.garrison.client.screen;
 
+import io.github.linusx1402.garrison.client.screen.widget.EffectRow;
+import io.github.linusx1402.garrison.client.screen.widget.HeartRow;
 import io.github.linusx1402.garrison.client.screen.widget.IconButton;
 import io.github.linusx1402.garrison.client.screen.widget.InkText;
 import io.github.linusx1402.garrison.client.screen.widget.LineClipped;
 import io.github.linusx1402.garrison.menu.GuardMenu;
 import io.github.linusx1402.garrison.network.ActionResultPayload;
 import io.github.linusx1402.garrison.network.GuardOrdersSnapshot;
+import io.github.linusx1402.garrison.network.ClientCache;
 import io.github.linusx1402.garrison.network.GuardOrdersViewPayload;
 import java.util.ArrayList;
 import java.util.List;
@@ -118,7 +121,7 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
         // label for the inventory.
         addRenderableWidget(new InkText(font, px + GuardMenu.INV_X, py + GuardMenu.INV_Y - 11, 120,
                 Component.translatable("container.inventory"), Theme.TEXT).maxLines(1));
-        InkText storeLabel = new InkText(font, px + GuardMenu.INV_X, py + GuardMenu.STORE_Y - 11, 120,
+        InkText storeLabel = new InkText(font, px + GuardMenu.INV_X, py + GuardMenu.STORE_Y - 11, PREVIEW_X - GuardMenu.INV_X - 2,
                 Component.translatable("screen.guardvillagersgarrison.guard.store"), Theme.TEXT).maxLines(1);
         storeLabel.setTooltip(Tooltip.create(Component.translatable("screen.guardvillagersgarrison.guard.store.tooltip")));
         addRenderableWidget(storeLabel);
@@ -131,6 +134,12 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
                     .append("\n").append(Component.translatable("screen.guardvillagersgarrison.guard.readonly_tip"))));
             addRenderableWidget(hint);
         }
+
+        // Effect icons in the free area under the preview, above the pouch label and slots (y 106 and 117). Two rows fit
+        // when the read-only hint (y 88-96) is absent; with it, one row goes under the hint.
+        int effectsY = py + PREVIEW_Y + PREVIEW_H + (shownEditable ? 4 : 13);
+        int effectsH = shownEditable ? 2 * EffectRow.PITCH - 1 : EffectRow.ICON;
+        addRenderableWidget(new EffectRow(font, previewX, effectsY, PREVIEW_W, effectsH, menu.guardId()));
 
         contentTop = py + Theme.BELOW_TITLE;
         int statusY = py + imageHeight - 8 - STATUS_H + 3;
@@ -237,7 +246,9 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
     @Override
     protected void containerTick() {
         super.containerTick();
-        if (editable() != shownEditable || io.github.linusx1402.garrison.client.RideBlockersState.buttonNow() != rideShown) rebuild();
+        if (editable() != shownEditable || io.github.linusx1402.garrison.client.RideBlockersState.buttonNow() != rideShown
+                || content.stream().anyMatch(w -> w instanceof HeartRow hearts && hearts.outgrown())
+                || fixedWidgets.stream().anyMatch(w -> w instanceof HeartRow hearts && hearts.outgrown())) rebuild();
     }
 
     @Override
@@ -247,6 +258,8 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
 
     @Override
     public void removed() {
+        // Another screen on top (a recipe viewer) leaves the menu open and returns here, so keep the vitals for that.
+        if (minecraft.player == null || minecraft.player.containerMenu != menu) ClientCache.dropVitals();
         GuardPreviewWidget.clearCache();
         super.removed();
     }

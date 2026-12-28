@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.store;
 
+import io.github.linusx1402.garrison.rules.PotionKind;
 import java.util.List;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.effect.MobEffectCategory;
@@ -61,11 +62,20 @@ public final class StoreUses {
         return false;
     });
 
+    /** A drinkable strength, swiftness or turtle master potion. Splash and lingering do not count. */
+    public static final StoreUse COMBAT_POTION = new Use("combat_potion", s -> {
+        PotionKind kind = PotionKinds.of(s);
+        return kind != null && kind != PotionKind.FIRE_RESISTANCE;
+    });
+
+    /** A drinkable fire resistance potion. */
+    public static final StoreUse FIRE_RESISTANCE_POTION = new Use("fire_resistance_potion", s -> PotionKinds.of(s) == PotionKind.FIRE_RESISTANCE);
+
     /** Same test as the gear pickup: a shield or anything that blocks attacks. */
     public static final StoreUse SPARE_SHIELD = new Use("spare_shield",
             s -> s.is(Items.SHIELD) || s.has(DataComponents.BLOCKS_ATTACKS));
 
-    public static final List<StoreUse> ALL = List.of(FOOD, TIPPED_ARROW, HEALING_POTION, SPARE_SHIELD);
+    public static final List<StoreUse> ALL = List.of(FOOD, TIPPED_ARROW, HEALING_POTION, COMBAT_POTION, FIRE_RESISTANCE_POTION, SPARE_SHIELD);
 
     public static boolean isUseful(ItemStack stack) {
         for (StoreUse use : ALL) if (use.matches(stack)) return true;

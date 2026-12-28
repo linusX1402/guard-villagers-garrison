@@ -51,7 +51,7 @@ class PlaceGuardsTest {
         GuardStatus status = new GuardStatus(false, GuardKind.SETTLEMENT_OWNED, orders, GuardStatus.RecruitOffer.NONE, GuardStatus.MoveOffer.NONE,
                 new GuardStatus.Ownership("Alex", true, settlement, ""), GuardStatus.Follow.NONE, new UUID(5, id),
                 new GuardAssignment(post, Optional.empty(), number, Optional.empty()));
-        return new GuardEntry(id, name, role, Optional.of(T), "Alex", 20, 20, GuardEntry.Relation.OWN, true, true, false,
+        return new GuardEntry(id, name, role, Optional.of(T), "Alex", new io.github.linusx1402.garrison.network.GuardVitals(20, 20, 0, 0), GuardEntry.Relation.OWN, true, true, false,
                 GuardEquipment.EMPTY, Optional.empty(), status);
     }
 
@@ -144,7 +144,7 @@ class PlaceGuardsTest {
         GuardStatus.Ownership o = s.ownership();
         GuardStatus status = new GuardStatus(s.stuck(), s.kind(), s.orders(), s.recruit(), s.move(),
                 new GuardStatus.Ownership(o.ownerName(), o.ownerIsViewer(), o.settlementName(), o.originName(), Optional.of(id)), s.follow(), s.guard(), s.assignment());
-        return new GuardEntry(e.entityId(), e.name(), e.role(), e.territoryId(), e.commanderName(), e.health(), e.maxHealth(), e.relation(), e.maySimple(),
+        return new GuardEntry(e.entityId(), e.name(), e.role(), e.territoryId(), e.commanderName(), e.vitals(), e.relation(), e.maySimple(),
                 e.mayFull(), e.away(), e.equipment(), e.routeId(), status);
     }
 }

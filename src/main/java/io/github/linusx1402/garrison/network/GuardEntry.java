@@ -17,8 +17,16 @@ import net.minecraft.network.codec.StreamCodec;
  * state flags (stuck, and later ones).
  */
 public record GuardEntry(int entityId, String name, GuardRole role, Optional<UUID> territoryId, String commanderName,
-                         float health, float maxHealth, Relation relation, boolean maySimple, boolean mayFull,
+                         GuardVitals vitals, Relation relation, boolean maySimple, boolean mayFull,
                          boolean away, GuardEquipment equipment, Optional<UUID> routeId, GuardStatus status) {
+    public float health() {
+        return vitals.health();
+    }
+
+    public float maxHealth() {
+        return vitals.maxHealth();
+    }
+
     public enum Relation {
         OWN, UNCLAIMED, OTHER;
 
@@ -31,8 +39,7 @@ public record GuardEntry(int entityId, String name, GuardRole role, Optional<UUI
             GuardRole.STREAM_CODEC, GuardEntry::role,
             ActionCodecs.OPTIONAL_UUID, GuardEntry::territoryId,
             ByteBufCodecs.stringUtf8(NetLimits.TEXT), GuardEntry::commanderName,
-            ByteBufCodecs.FLOAT, GuardEntry::health,
-            ByteBufCodecs.FLOAT, GuardEntry::maxHealth,
+            GuardVitals.STREAM_CODEC, GuardEntry::vitals,
             Relation.STREAM_CODEC, GuardEntry::relation,
             ByteBufCodecs.BOOL, GuardEntry::maySimple,
             ByteBufCodecs.BOOL, GuardEntry::mayFull,
