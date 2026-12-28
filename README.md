@@ -37,7 +37,7 @@ Nine new enchantments. They work for every wielder: players, guards and other mo
 - Brace (spear): extra damage when the target runs at you.
 - Impaling Charge (spear): makes the Brace bonus stronger.
 - Forceful (crossbow): faster bolts and arrows.
-- Heavy Draw (crossbow): slower to load, hits harder. Not with Quick Charge.
+- Heavy Draw (crossbow): slower to load, hits harder with steady damage and no critical hits. Not with Quick Charge.
 - Armour Piercing (crossbow): ignores some armour.
 - Concussive Guard (shield): a blocked melee hit stuns the attacker for a moment.
 - Galloping (horse armour): faster horse. Not with Leaping.
