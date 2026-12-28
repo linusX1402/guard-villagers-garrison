@@ -80,8 +80,16 @@ public final class OwnershipGameTests {
     }
 
     private static ServerPlayer player(M3aArena a, BlockPos near, boolean rank, GameType mode, List<CustomPacketPayload> inbox) {
-        ServerPlayer p = a.player(near, rank);
-        p.setGameMode(mode);
+        ServerPlayer p;
+        if (mode == GameType.SURVIVAL) {
+            // The in-level mock is always creative (pays and is checked as creative); only the free one can be a survival player.
+            p = (ServerPlayer) a.helper.makeMockServerPlayer(GameType.SURVIVAL);
+            p.setPos(near.getX() + 1.5, near.getY(), near.getZ() + 0.5);
+            if (rank) a.data().updateStanding(p.getUUID(), s -> s.withCommander(true));
+        } else {
+            p = a.player(near, rank);
+            p.setGameMode(mode);
+        }
         p.getInventory().clearContent();
         if (inbox != null) GarrisonNetwork.intercept(p.getUUID(), inbox::add);
         return p;
@@ -209,10 +217,10 @@ public final class OwnershipGameTests {
         Settlement s = settlement(a, a.ground(0, 0));
         ServerPlayer owner = player(a, a.ground(1, 1), true, GameType.SURVIVAL, null);
         own(a, s, owner.getUUID());
-        UUID heir = known(a, "Heir", true);
-        UUID stranger = known(a, "Stranger", true);
-        UUID noRank = known(a, "Plain", false);
-        UUID full = known(a, "Full", true);
+        UUID heir = known(a, "HeirT", true);
+        UUID stranger = known(a, "StrangerT", true);
+        UUID noRank = known(a, "PlainT", false);
+        UUID full = known(a, "FullT", true);
         for (UUID id : new UUID[] {heir, noRank, full}) a.data().setAccess(s.id(), access(a, s).withWhitelisted(id));
         for (int i = 0; i < limit; i++) own(a, settlement(a, a.ground(200 + 200 * i, 200)), full);
 
@@ -241,29 +249,29 @@ public final class OwnershipGameTests {
     private static void lists(M3aArena a) {
         Settlement s = settlement(a, a.ground(0, 0));
         ServerPlayer owner = player(a, a.ground(1, 1), true, GameType.SURVIVAL, null);
-        a.data().updateStanding(owner.getUUID(), st -> st.withLastKnownName("Boss"));
-        UUID ghost = known(a, "Ghost", false);
-        UUID twinA = known(a, "Twin", false);
-        UUID twinB = known(a, "Twin", false);
+        a.data().updateStanding(owner.getUUID(), st -> st.withLastKnownName("BossL"));
+        UUID ghost = known(a, "GhostL", false);
+        UUID twinA = known(a, "TwinL", false);
+        UUID twinB = known(a, "TwinL", false);
 
         // Unowned settlements have no lists.
-        a.check((KEY + "not_owned").equals(refusal(OwnershipService.addToList(owner, s, "Ghost", false))), "an unowned settlement has no lists");
+        a.check((KEY + "not_owned").equals(refusal(OwnershipService.addToList(owner, s, "GhostL", false))), "an unowned settlement has no lists");
         a.check((KEY + "not_owned").equals(refusal(OwnershipService.removeFromList(owner, s, ghost, false))), "nor can they be edited");
         own(a, s, owner.getUUID());
 
-        a.check(OwnershipService.addToList(owner, s, "ghost", false).success(), "an offline known name goes on the whitelist (any case)");
+        a.check(OwnershipService.addToList(owner, s, "ghostL", false).success(), "an offline known name goes on the whitelist (any case)");
         a.check(access(a, s).whitelist().contains(ghost), "whitelisted");
-        a.check((KEY + "already").equals(refusal(OwnershipService.addToList(owner, s, "Ghost", false))), "twice is refused");
+        a.check((KEY + "already").equals(refusal(OwnershipService.addToList(owner, s, "GhostL", false))), "twice is refused");
         a.check((KEY + "unknown_player").equals(refusal(OwnershipService.addToList(owner, s, "Nobody", false))), "an unknown name is refused");
         a.check((KEY + "bad_name").equals(refusal(OwnershipService.addToList(owner, s, "  ", false))), "a blank name is refused");
-        a.check((KEY + "ambiguous").equals(refusal(OwnershipService.addToList(owner, s, "Twin", true))), "an ambiguous name is refused");
-        a.check((KEY + "self").equals(refusal(OwnershipService.addToList(owner, s, "Boss", true))), "the owner cannot list themselves");
+        a.check((KEY + "ambiguous").equals(refusal(OwnershipService.addToList(owner, s, "TwinL", true))), "an ambiguous name is refused");
+        a.check((KEY + "self").equals(refusal(OwnershipService.addToList(owner, s, "BossL", true))), "the owner cannot list themselves");
         a.check(access(a, s).blacklist().isEmpty() && access(a, s).whitelist().size() == 1, "refusals changed nothing");
 
         // Adding to one list removes from the other, both ways.
-        a.check(OwnershipService.addToList(owner, s, "Ghost", true).success(), "blacklisting a whitelisted player works");
+        a.check(OwnershipService.addToList(owner, s, "GhostL", true).success(), "blacklisting a whitelisted player works");
         a.check(access(a, s).blacklist().contains(ghost) && !access(a, s).whitelist().contains(ghost), "moved to the blacklist");
-        a.check(OwnershipService.addToList(owner, s, "Ghost", false).success() && access(a, s).whitelist().contains(ghost)
+        a.check(OwnershipService.addToList(owner, s, "GhostL", false).success() && access(a, s).whitelist().contains(ghost)
                 && !access(a, s).blacklist().contains(ghost), "and back to the whitelist");
 
         // Removing.
@@ -276,9 +284,9 @@ public final class OwnershipGameTests {
         SettlementAccess filled = access(a, s);
         for (UUID id : fill) filled = filled.withWhitelisted(id);
         a.data().setAccess(s.id(), filled);
-        a.check((KEY + "full").equals(refusal(OwnershipService.addToList(owner, s, "Ghost", false))), "a full whitelist refuses");
+        a.check((KEY + "full").equals(refusal(OwnershipService.addToList(owner, s, "GhostL", false))), "a full whitelist refuses");
         a.check(!access(a, s).whitelist().contains(ghost) && access(a, s).whitelist().size() == NetLimits.TRUSTED_PLAYERS, "and stays as it was");
-        a.check(OwnershipService.addToList(owner, s, "Ghost", true).success(), "the other list is separate");
+        a.check(OwnershipService.addToList(owner, s, "GhostL", true).success(), "the other list is separate");
         a.check(twinA != null && twinB != null, "twins exist");
         a.finish();
     }
@@ -288,15 +296,15 @@ public final class OwnershipGameTests {
         ServerPlayer owner = player(a, a.ground(1, 1), true, GameType.SURVIVAL, null);
         ServerPlayer manager = player(a, a.ground(2, 1), true, GameType.SURVIVAL, null);
         ServerPlayer stranger = player(a, a.ground(3, 1), true, GameType.SURVIVAL, null);
-        UUID ghost = known(a, "Ghost", false);
-        UUID banned = known(a, "Banned", false);
+        UUID ghost = known(a, "GhostE", false);
+        UUID banned = known(a, "BannedE", false);
         own(a, s, owner.getUUID());
         a.data().setAccess(s.id(), access(a, s).withWhitelisted(manager.getUUID()).withBlacklisted(banned));
         SettlementAccess before = access(a, s);
 
         for (ServerPlayer p : new ServerPlayer[] {manager, stranger}) {
-            a.check((KEY + "only_owner").equals(refusal(OwnershipService.addToList(p, s, "Ghost", false))), "add to whitelist: owner only");
-            a.check((KEY + "only_owner").equals(refusal(OwnershipService.addToList(p, s, "Ghost", true))), "add to blacklist: owner only");
+            a.check((KEY + "only_owner").equals(refusal(OwnershipService.addToList(p, s, "GhostE", false))), "add to whitelist: owner only");
+            a.check((KEY + "only_owner").equals(refusal(OwnershipService.addToList(p, s, "GhostE", true))), "add to blacklist: owner only");
             a.check((KEY + "only_owner").equals(refusal(OwnershipService.removeFromList(p, s, banned, true))), "remove from blacklist: owner only");
             a.check((KEY + "only_owner").equals(refusal(OwnershipService.removeFromList(p, s, manager.getUUID(), false))), "remove from whitelist: owner only");
         }
@@ -306,7 +314,7 @@ public final class OwnershipGameTests {
         BlockPos boardPos = board(a, s, a.ground(0, 0));
         List<CustomPacketPayload> inbox = new ArrayList<>();
         GarrisonNetwork.intercept(manager.getUUID(), inbox::add);
-        ServerHandlers.onBoardAction(manager, new BoardActionPayload(boardPos, new BoardAction.ListAdd("Ghost", true)));
+        ServerHandlers.onBoardAction(manager, new BoardActionPayload(boardPos, new BoardAction.ListAdd("GhostE", true)));
         a.check((KEY + "only_owner").equals(lastResult(inbox)) && access(a, s).equals(before), "a manager's packet is refused");
         a.finish();
     }
@@ -318,9 +326,9 @@ public final class OwnershipGameTests {
         BlockPos boardPos = board(a, s, a.ground(0, 0));
         List<CustomPacketPayload> ownerBox = new ArrayList<>();
         List<CustomPacketPayload> box = new ArrayList<>();
-        ServerPlayer owner = player(a, a.ground(1, 1), true, GameType.SURVIVAL, ownerBox);
-        ServerPlayer banned = player(a, a.ground(2, 1), true, GameType.SURVIVAL, box);
-        a.data().updateStanding(banned.getUUID(), st -> st.withLastKnownName("Banned"));
+        ServerPlayer owner = player(a, a.ground(1, 1), true, GameType.CREATIVE, ownerBox);
+        ServerPlayer banned = player(a, a.ground(2, 1), true, GameType.CREATIVE, box);
+        a.data().updateStanding(banned.getUUID(), st -> st.withLastKnownName("BannedD"));
         own(a, s, owner.getUUID());
 
         // Before: the desk works and is tracked as open.
@@ -329,7 +337,7 @@ public final class OwnershipGameTests {
 
         // Blacklisting closes the open desk at once.
         box.clear();
-        ServerHandlers.onBoardAction(owner, new BoardActionPayload(boardPos, new BoardAction.ListAdd("Banned", true)));
+        ServerHandlers.onBoardAction(owner, new BoardActionPayload(boardPos, new BoardAction.ListAdd("BannedD", true)));
         a.check("ok".equals(lastResult(ownerBox)) && access(a, s).blacklist().contains(banned.getUUID()), "the owner blacklists them: " + lastResult(ownerBox));
         a.check(sawClose(box), "their open desk was closed");
 
@@ -339,7 +347,7 @@ public final class OwnershipGameTests {
         ServerHandlers.openBoard(banned, boardPos);
         a.check(refused.equals(lastResult(box)) && lastView(box) == null, "open is refused");
         for (BoardAction action : List.of(new BoardAction.Refresh(), new BoardAction.CreateTerritory("North"), new BoardAction.MoveIn(1),
-                new BoardAction.AddTrust("Ghost"), new BoardAction.Claim(), new BoardAction.ListAdd("Ghost", false))) {
+                new BoardAction.AddTrust("GhostD"), new BoardAction.Claim(), new BoardAction.ListAdd("GhostD", false))) {
             box.clear();
             ServerHandlers.onBoardAction(banned, new BoardActionPayload(boardPos, action));
             a.check(refused.equals(lastResult(box)) && lastView(box) == null, action.getClass().getSimpleName() + " is refused");
@@ -368,10 +376,10 @@ public final class OwnershipGameTests {
         ServerPlayer owner = player(a, a.ground(1, 1), true, GameType.SURVIVAL, null);
         ServerPlayer manager = player(a, a.ground(2, 1), true, GameType.SURVIVAL, null);
         ServerPlayer stranger = player(a, a.ground(3, 1), true, GameType.SURVIVAL, null);
-        a.data().updateStanding(owner.getUUID(), st -> st.withLastKnownName("Boss"));
-        UUID heir = known(a, "Heir", true);
-        UUID plain = known(a, "Plain", false);
-        UUID banned = known(a, "Banned", false);
+        a.data().updateStanding(owner.getUUID(), st -> st.withLastKnownName("BossV"));
+        UUID heir = known(a, "HeirV", true);
+        UUID plain = known(a, "PlainV", false);
+        UUID banned = known(a, "BannedV", false);
 
         AccessView open = SnapshotFactory.board(stranger, a.level, s).access();
         a.check(open.ownerName().isEmpty() && !open.viewerIsOwner() && open.whitelist().isEmpty() && open.claim() == ClaimState.NO_EMERALDS, "unowned: no owner, no lists, claim state for the viewer");
@@ -380,9 +388,9 @@ public final class OwnershipGameTests {
         own(a, s, owner.getUUID());
         a.data().setAccess(s.id(), access(a, s).withWhitelisted(manager.getUUID()).withWhitelisted(heir).withWhitelisted(plain).withBlacklisted(banned));
         AccessView mine = SnapshotFactory.board(owner, a.level, s).access();
-        a.check("Boss".equals(mine.ownerName()) && mine.viewerIsOwner() && mine.viewerManages() && mine.mayRenameOrDissolve(), "owner view");
+        a.check("BossV".equals(mine.ownerName()) && mine.viewerIsOwner() && mine.viewerManages() && mine.mayRenameOrDissolve(), "owner view");
         a.check(mine.claim() == ClaimState.OWNED, "owned: no claim");
-        a.check(mine.whitelist().size() == 3 && mine.blacklist().size() == 1 && "Banned".equals(mine.blacklist().get(0).name()), "owner sees both lists with names");
+        a.check(mine.whitelist().size() == 3 && mine.blacklist().size() == 1 && "BannedV".equals(mine.blacklist().get(0).name()), "owner sees both lists with names");
         a.check(mine.transferTargets().stream().anyMatch(e -> e.player().equals(heir)) && mine.transferTargets().stream().noneMatch(e -> e.player().equals(plain)),
                 "transfer targets are whitelisted commanders below the limit");
         for (int i = 0; i < limit; i++) own(a, settlement(a, a.ground(200 + 200 * i, 200)), heir);
@@ -392,7 +400,7 @@ public final class OwnershipGameTests {
         a.check(manager1.viewerManages() && !manager1.viewerIsOwner() && !manager1.mayRenameOrDissolve() && manager1.whitelist().size() == 3
                 && manager1.addable().isEmpty() && manager1.transferTargets().isEmpty(), "a whitelisted player manages and reads the lists, nothing more");
         AccessView outsider = SnapshotFactory.board(stranger, a.level, s).access();
-        a.check(!outsider.viewerManages() && outsider.whitelist().isEmpty() && outsider.blacklist().isEmpty() && "Boss".equals(outsider.ownerName()),
+        a.check(!outsider.viewerManages() && outsider.whitelist().isEmpty() && outsider.blacklist().isEmpty() && "BossV".equals(outsider.ownerName()),
                 "a stranger sees the owner only");
 
         // Removing a manager from the whitelist changes what their next view says.
