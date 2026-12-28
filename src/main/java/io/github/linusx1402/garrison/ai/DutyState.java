@@ -252,7 +252,11 @@ public final class DutyState {
         if (retreat.cornersMe(target)) return true;
         HelpCall call = help(guard);
         if (call != null && target.getUUID().equals(call.threat())) return true;
-        return LeashMath.mayTarget(zone.distance(target.blockPosition()), zone.chaseLimit(), weaponReach(guard), guard.distanceTo(target));
+        double toZone = zone.distance(target.blockPosition());
+        if (LeashMath.mayTarget(toZone, zone.chaseLimit(), weaponReach(guard), guard.distanceTo(target))) return true;
+        // A mounted guard rides away between charges: that is part of the attack, not leaving the post.
+        return guard.isPassenger() && MountTargets.engages(guard, target)
+                && LeashMath.mayKeepFighting(toZone, zone.chaseLimit(), weaponReach(guard), GarrisonConfig.MOUNTED_FIGHT_ROOM.get());
     }
 
     static boolean holdsRanged(Guard guard) {

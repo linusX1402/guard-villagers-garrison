@@ -160,6 +160,7 @@
   "guardvillagersgarrison.configuration.mounted.camelSpeedFactor": "Camel speed factor",
   "guardvillagersgarrison.configuration.mounted.camelSpeedFactor.tooltip": "Speed of a mounted guard on a camel, as a multiple of what a player gets riding it. The default travels about as fast as a guard on foot.",
   "guardvillagersgarrison.configuration.mounted.mountedRangedDistance": "Mounted archer distance",
+  "guardvillagersgarrison.configuration.mounted.mountedFightRoom": "Mounted fight room",
   "guardvillagersgarrison.configuration.mounted.mountedFollowStartDistance": "Follow start distance",
   "guardvillagersgarrison.configuration.mounted.mountedFollowStopDistance": "Follow stop distance",
   "guardvillagersgarrison.configuration.mounted.mountedCatchUpDistance": "Catch-up distance",
