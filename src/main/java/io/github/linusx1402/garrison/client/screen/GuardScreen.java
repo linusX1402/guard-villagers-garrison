@@ -1,11 +1,13 @@
 package io.github.linusx1402.garrison.client.screen;
 
+import io.github.linusx1402.garrison.client.screen.widget.EffectRow;
 import io.github.linusx1402.garrison.client.screen.widget.IconButton;
 import io.github.linusx1402.garrison.client.screen.widget.InkText;
 import io.github.linusx1402.garrison.client.screen.widget.LineClipped;
 import io.github.linusx1402.garrison.menu.GuardMenu;
 import io.github.linusx1402.garrison.network.ActionResultPayload;
 import io.github.linusx1402.garrison.network.GuardOrdersSnapshot;
+import io.github.linusx1402.garrison.network.ClientCache;
 import io.github.linusx1402.garrison.network.GuardOrdersViewPayload;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,6 +18,7 @@ import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -47,6 +50,7 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
     /** Panel width: 360, or less in a narrow window; set in {@link #init()} (imageWidth is final). */
     private int pw = FULL_W;
     private boolean shownEditable;
+    private boolean childOpen;
     private GuardOrdersSnapshot snapshot;
     private final GuardPanel.State state = new GuardPanel.State();
     private Component status = Component.empty();
@@ -131,6 +135,12 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
                     .append("\n").append(Component.translatable("screen.guardvillagersgarrison.guard.readonly_tip"))));
             addRenderableWidget(hint);
         }
+
+        // Effect icons in the free area under the preview, above the pouch label and slots (y 106 and 117). Two rows fit
+        // when the read-only hint (y 88-96) is absent; with it, one row goes under the hint.
+        int effectsY = py + PREVIEW_Y + PREVIEW_H + (shownEditable ? 4 : 13);
+        int effectsH = shownEditable ? 2 * EffectRow.PITCH - 1 : EffectRow.ICON;
+        addRenderableWidget(new EffectRow(font, previewX, effectsY, PREVIEW_W, effectsH, menu.guardId()));
 
         contentTop = py + Theme.BELOW_TITLE;
         int statusY = py + imageHeight - 8 - STATUS_H + 3;
@@ -245,8 +255,17 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
         return false; // this screen draws the 3D guard itself, in the left part
     }
 
+    /** Open a screen on top of this one that comes back here; the live vitals survive the round trip. */
+    void openChild(Screen child) {
+        childOpen = true;
+        minecraft.gui.setScreen(child);
+    }
+
     @Override
     public void removed() {
+        // The server resends the vitals only on change, so keep them while a child screen is on top (it returns here).
+        if (childOpen) childOpen = false;
+        else ClientCache.dropVitals();
         GuardPreviewWidget.clearCache();
         super.removed();
     }

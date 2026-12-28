@@ -10,7 +10,7 @@ import java.util.List;
  * snapshot the screen was opened with. Effects have no snapshot, so without a push the list is empty. An effect id the
  * client does not know (another mod's) is passed on as is; the widget decides how to draw it.
  */
-final class LiveVitals {
+public final class LiveVitals {
     private static final long NANOS_PER_TICK = 50_000_000L;
 
     private LiveVitals() {}
@@ -24,7 +24,7 @@ final class LiveVitals {
     }
 
     /** The effects with the time left already counted down since the payload arrived; expired ones are dropped. */
-    static List<EffectView> effects(int entityId) {
+    public static List<EffectView> effects(int entityId) {
         return ClientCache.vitals(entityId)
                 .map(v -> reduce(v.payload().effects(), (System.nanoTime() - v.receivedNanos()) / NANOS_PER_TICK))
                 .orElse(List.of());
