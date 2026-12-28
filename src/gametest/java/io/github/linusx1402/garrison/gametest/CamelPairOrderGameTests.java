@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.gametest;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.ai.Rosters;
+import io.github.linusx1402.garrison.ai.Seats;
 import io.github.linusx1402.garrison.command.GuardOrders;
 import io.github.linusx1402.garrison.command.Moving;
 import io.github.linusx1402.garrison.command.Recruiting;
@@ -43,6 +44,8 @@ public final class CamelPairOrderGameTests {
         GameTestArena.register(event, "pair_recruit_mixed_origin", 100, CamelPairOrderGameTests::mixedOrigin);
         GameTestArena.register(event, "pair_recruit_price_has_one_surcharge", 100, CamelPairOrderGameTests::price);
         GameTestArena.register(event, "dismount_only_affects_the_ordered_guard", 100, CamelPairOrderGameTests::dismount);
+        GameTestArena.register(event, "personal_row_carries_the_camel_partner", 100, CamelPairOrderGameTests::rowPartner);
+        GameTestArena.register(event, "personal_row_without_partner_for_single_or_player_in_front", 300, CamelPairOrderGameTests::rowNoPartner);
     }
 
     private static ServerPlayer player(GameTestArena a, int emeralds) {
@@ -85,6 +88,54 @@ public final class CamelPairOrderGameTests {
 
     private static GuardDuty duty(Guard guard) {
         return guard.getData(ModAttachments.GUARD_DUTY);
+    }
+
+    private static io.github.linusx1402.garrison.network.PersonalRow rowOf(ServerPlayer player, Guard guard) {
+        for (var r : io.github.linusx1402.garrison.network.PersonalSnapshots.of(player).personal()) if (r.guard().equals(guard.getUUID())) return r;
+        throw new AssertionError("no row for " + guard.getUUID());
+    }
+
+    private static void rowPartner(GameTestArena a) {
+        ServerPlayer player = player(a, 0);
+        Guard[] g = pair(a, camel(a), owned(player));
+        g[0].setCustomName(net.minecraft.network.chat.Component.literal("Ulf"));
+        g[1].setCustomName(net.minecraft.network.chat.Component.literal("Astrid"));
+        var driver = rowOf(player, g[0]);
+        var gunner = rowOf(player, g[1]);
+        a.check(driver.partner().equals(Optional.of(g[1].getUUID())) && driver.partnerName().equals("Astrid") && driver.partnerMayFull(),
+                "the driver row names the gunner, got " + driver.partner() + " " + driver.partnerName());
+        a.check(gunner.partner().equals(Optional.of(g[0].getUUID())) && gunner.partnerName().equals("Ulf") && gunner.partnerMayFull(), "the gunner row names the driver");
+        var done = io.github.linusx1402.garrison.command.PersonalService.dismiss(player, g[0].getUUID());
+        a.check(done.success() && done.message().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents t
+                && t.getKey().endsWith("dismissed_pair"), "the result names both guards, got " + done.message());
+        a.check(duty(g[0]).owner().isEmpty() && duty(g[1]).owner().isEmpty(), "and both are gone");
+        a.succeed();
+    }
+
+    private static void rowNoPartner(GameTestArena a) {
+        ServerPlayer player = (ServerPlayer) a.helper.makeMockServerPlayerInLevel();
+        player.tickCount = 1;
+        player.setPos(a.centre.getX() + 4.5, a.centre.getY(), a.centre.getZ() + 2.5);
+        Camel camel = a.spawn(EntityTypes.CAMEL, a.at(6, 2), c -> {
+            c.setNoAi(true);
+            c.setTamed(true);
+            c.setOwner(player);
+            c.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(Items.SADDLE));
+        });
+        Guard single = a.spawn(GuardEntityType.GUARD.get(), a.at(2, 3), g -> {
+            g.setData(ModAttachments.GUARD_DUTY, owned(player));
+            g.setNoAi(true);
+        });
+        single.setData(ModAttachments.MOUNT, new MountLink(Optional.of(camel.getUUID()), true, 0L, false));
+        a.check(single.startRiding(camel, true, true), "the guard gets on");
+        Rosters.update(single);
+        a.check(rowOf(player, single).partner().isEmpty() && rowOf(player, single).partnerName().isEmpty(), "a single guard has no partner");
+        a.check(player.startRiding(camel), "the player boards");
+        a.helper.startSequence().thenWaitUntil(() -> a.helper.assertTrue(Seats.isGunner(single) && camel.getFirstPassenger() == player, "the guard is the gunner behind the player"))
+                .thenExecute(() -> {
+                    a.check(rowOf(player, single).partner().isEmpty(), "a camel with a player in front has no guard partner");
+                    a.succeed();
+                });
     }
 
     private static void follow(GameTestArena a) {
