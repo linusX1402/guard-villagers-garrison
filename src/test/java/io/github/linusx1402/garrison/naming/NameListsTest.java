@@ -33,7 +33,7 @@ class NameListsTest {
         for (String line : lines(style)) {
             String t = line.trim();
             if (!t.isEmpty() && !t.startsWith("#")) {
-                out.add(t);
+                out.add(t.replaceFirst("\\|[mfu]$", "")); // the gender mark
             }
         }
         return out;

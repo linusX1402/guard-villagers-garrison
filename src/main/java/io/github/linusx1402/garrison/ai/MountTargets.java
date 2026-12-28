@@ -35,9 +35,8 @@ public final class MountTargets {
         return target.getPassengers().stream().anyMatch(p -> p instanceof Enemy && !(p instanceof Guard));
     }
 
-    /** The enemy the guard fights now, or one that attacks it, its mount or its partner within 8 blocks. */
-    static boolean engages(Guard guard, LivingEntity target) {
-        if (target == guard.getTarget()) return true;
+    /** An enemy within 8 blocks that attacks the guard, its mount or its partner. */
+    static boolean attackedBy(Guard guard, LivingEntity target) {
         return guard.distanceTo(target) <= ATTACKER_RANGE && attacksPair(guard, target);
     }
 

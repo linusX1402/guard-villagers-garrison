@@ -40,6 +40,8 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
     /** A spot to ride to is at least this far (blocks) from the enemy. */
     private static final double CHARGE_ROOM = 9.0;
     private static final double TURN_ROOM = 3.0;
+    /** How much further than needed for a charge a guard rides back towards its post to draw the enemy after it (blocks). */
+    private static final double LURE_ROOM = 14.0;
     /** Blocks per second of a sprinting player. */
     private static final double PLAYER_SPEED = 5.6;
     /** Closer than this the enemy is inside the spear's minimum reach. */
@@ -220,7 +222,7 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
         if (gapOpen && mounted.fleeingTime < 0) mounted.awayPos = null;
         if (mounted.fleeingTime > 0) {
             // Far enough for the next charge: no need to ride to the very end. An enemy on the horse's heels: ride on.
-            if (gapOpen || ++mounted.fleeingTime > MAX_FLEEING_TIME) {
+            if (gapOpen && !luresBack(target, room) || ++mounted.fleeingTime > MAX_FLEEING_TIME) {
                 mounted.done = true;
                 return;
             }
@@ -228,6 +230,10 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
         if (mounted.awayPos != null) {
             guard.getNavigation().moveTo(mounted.awayPos.x, mounted.awayPos.y, mounted.awayPos.z, mountedSpeed());
             if (guard.getNavigation().isDone()) {
+                if (gapOpen && mounted.fleeingTime > 0) {
+                    mounted.done = true;
+                    return;
+                }
                 mounted.awayPos = mounted.fleeingTime > 0 ? awayPos(target) : null;
                 if (mounted.fleeingTime > 0 && mounted.awayPos == null) mounted.done = true;
             }
@@ -282,6 +288,17 @@ public class GuardSpearGoal extends Guard.PassiveMobSpearUseGoal<Guard> {
             }
         }
         return best;
+    }
+
+    /**
+     * The enemy is outside the area the guard keeps to and the guard rides back in: it rides on although the gap is wide
+     * enough, so the enemy follows. Every charge from the post's side knocks the enemy outwards, and the fight would
+     * otherwise drift away until the guard has to give the enemy up.
+     */
+    private boolean luresBack(LivingEntity target, double room) {
+        if (mounted.awayPos == null || guard.distanceTo(target) >= room + LURE_ROOM) return false;
+        DutyZone zone = DutyState.of(guard).activeZone(guard);
+        return zone != null && excess(zone, target.position()) > 0 && excess(zone, mounted.awayPos) < excess(zone, guard.position());
     }
 
     private static double excess(DutyZone zone, Vec3 pos) {

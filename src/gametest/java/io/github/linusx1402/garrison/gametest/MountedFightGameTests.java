@@ -214,6 +214,8 @@ public final class MountedFightGameTests {
 
     /** Per-test counters of a fight. */
     private static final class Stats {
+        /** Ticks without a target although the enemy is within 8 blocks: the driver stands there and is attacked. */
+        int idle;
         int ticks;
         int withTarget;
         int hits;
@@ -244,6 +246,7 @@ public final class MountedFightGameTests {
     private static void sample(Stats s, Guard driver, Mob enemy, BlockPos spot) {
         s.ticks++;
         if (driver.getTarget() != null) s.withTarget++;
+        else if (driver.distanceTo(enemy) <= 8) s.idle++;
         if (enemy.getHealth() < s.health) {
             if (s.ticks - s.lastHit > 20) s.hits++;
             s.lastHit = s.ticks;
@@ -267,9 +270,11 @@ public final class MountedFightGameTests {
         s.health = 1000;
         BlockPos spot = a.centre;
         a.helper.startSequence().thenExecuteFor(400, () -> sample(s, p.driver, zombie, spot)).thenExecute(() -> {
-            String result = (stay ? "stay" : "post") + " camel: target " + s.withTarget + " of " + s.ticks + ", hits " + s.hits + ", furthest " + s.far + " " + s.trace;
+            String result = (stay ? "stay" : "post") + " camel: target " + s.withTarget + " of " + s.ticks + ", idle beside the enemy " + s.idle + ", hits " + s.hits + ", furthest " + s.far + " " + s.trace;
             LOGGER.info("FIGHT {}", result);
-            a.check(s.withTarget >= s.ticks * 0.8 && s.hits >= 3, result);
+            // A normal enemy is dead after a few hits; this one takes them all and is knocked further out by each, so a pair may give
+            // it up once. Measured over 16 fights: 246 to 399 ticks with a target; without the fight room mostly 95 to 185.
+            a.check(s.withTarget >= s.ticks * 0.47 && s.idle <= 20 && s.hits >= 3, result);
             zombie.kill(a.level);
         }).thenWaitUntil(() -> a.check(Math.hypot(p.driver.getX() - spot.getX(), p.driver.getZ() - spot.getZ()) <= 4.0, "the pair is back at its spot after the fight"))
                 .thenExecute(a::succeed);
@@ -293,9 +298,11 @@ public final class MountedFightGameTests {
         s.health = 1000;
         BlockPos spot = a.centre;
         a.helper.startSequence().thenExecuteFor(400, () -> sample(s, guard, zombie, spot)).thenExecute(() -> {
-            String result = (stay ? "stay" : "post") + " horse: target " + s.withTarget + " of " + s.ticks + ", hits " + s.hits + ", furthest " + s.far + " " + s.trace;
+            String result = (stay ? "stay" : "post") + " horse: target " + s.withTarget + " of " + s.ticks + ", idle beside the enemy " + s.idle + ", hits " + s.hits + ", furthest " + s.far + " " + s.trace;
             LOGGER.info("FIGHT {}", result);
-            a.check(s.withTarget >= s.ticks * 0.8 && s.hits >= 3, result);
+            // A normal enemy is dead after a few hits; this one takes them all and is knocked further out by each, so a pair may give
+            // it up once. Measured over 16 fights: 246 to 399 ticks with a target; without the fight room mostly 95 to 185.
+            a.check(s.withTarget >= s.ticks * 0.47 && s.idle <= 20 && s.hits >= 3, result);
             zombie.kill(a.level);
         }).thenWaitUntil(() -> a.check(Math.hypot(guard.getX() - spot.getX(), guard.getZ() - spot.getZ()) <= 4.0, "the rider is back at its spot after the fight"))
                 .thenExecute(a::succeed);
