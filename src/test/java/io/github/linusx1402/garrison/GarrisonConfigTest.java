@@ -126,7 +126,7 @@ class GarrisonConfigTest {
     void mountedDefaultsMatchSpec() {
         assertEquals(true, GarrisonConfig.MOUNTED_GUARDS_IN_VILLAGES.getDefault());
         assertEquals(true, GarrisonConfig.STABLE_GUARD_MOUNTED.getDefault());
-        assertEquals(1, GarrisonConfig.MOUNTED_GUARDS_PER_VILLAGE.getDefault());
+        assertEquals(2, GarrisonConfig.MOUNTED_GUARDS_PER_VILLAGE.getDefault());
         assertEquals(8, GarrisonConfig.MOUNTED_SPAWN_SEARCH_RADIUS.getDefault());
         assertEquals(16, GarrisonConfig.MOUNT_SEARCH_RADIUS.getDefault());
         assertEquals(400, GarrisonConfig.MOUNT_WALK_TIMEOUT_TICKS.getDefault());

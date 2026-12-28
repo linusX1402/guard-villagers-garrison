@@ -49,12 +49,19 @@ public final class VillageCamelGameTests {
     }
 
     private static void run(GameTestArena a, List<PieceRef> pieces) {
+        // the camel tests expect a limit of 1 (the default is 2), set and restored within one tick
+        int perVillage = io.github.linusx1402.garrison.GarrisonConfig.MOUNTED_GUARDS_PER_VILLAGE.get();
+        try {
+            io.github.linusx1402.garrison.GarrisonConfig.MOUNTED_GUARDS_PER_VILLAGE.set(1);
         BoundingBox village = pieces.get(2).box();
         for (int x = village.minX() >> 4; x <= village.maxX() >> 4; x++) {
             for (int z = village.minZ() >> 4; z <= village.maxZ() >> 4; z++) {
                 BoundingBox chunk = new BoundingBox(x << 4, a.level.getMinY(), z << 4, (x << 4) + 15, a.level.getMaxY(), (z << 4) + 15);
                 VillageMountedGuards.afterStructure(() -> pieces, a.level, chunk);
             }
+        }
+        } finally {
+            io.github.linusx1402.garrison.GarrisonConfig.MOUNTED_GUARDS_PER_VILLAGE.set(perVillage);
         }
     }
 
@@ -73,7 +80,7 @@ public final class VillageCamelGameTests {
         int cx = (a.centre.getX() & ~15) + 8;
         int cz = (a.centre.getZ() & ~15) + 8;
 
-        // a garrison stable brings its own pair, which counts in the limit (default 1): the camel piece brings none
+        // a garrison stable brings its own pair, which counts in the limit (pinned to 1 in run): the camel piece brings none
         List<PieceRef> withStable = pieces(a, cx, cz, true);
         BoundingBox village = withStable.get(2).box();
         run(a, withStable);
