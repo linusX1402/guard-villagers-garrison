@@ -69,7 +69,6 @@ final class GuardPanel {
     /** Narrowest card that still has room for its label and two lines of description. */
     private static final int MIN_CARD_W = 130;
     private static final int GAP = 2;
-    /** Narrowest health bar that still holds its "18.0 / 20.0" label. */
 
     enum Page { MAIN, ASSIGN, RENAME, RELEASE }
     /** What the mount card offers: Mount (saddle), Cancel mounting while an order stands (barrier), Dismount while mounted (barrier). */
@@ -560,7 +559,7 @@ final class GuardPanel {
         int id = guard.entityId();
         GuardVitals vitals = guard.vitals();
         float snapHp = vitals.health(), snapMax = vitals.maxHealth();
-        HeartRow hearts = new HeartRow(x, y, w, snapHp, snapMax, vitals.absorption(),
+        HeartRow hearts = new HeartRow(x, y, w,
                 () -> LiveHealth.health(id, snapHp), () -> LiveHealth.maxHealth(id, snapMax),
                 () -> LiveVitals.absorption(id, vitals), () -> LiveVitals.heartStyle(id, vitals), Ui::number);
         host.add(hearts);

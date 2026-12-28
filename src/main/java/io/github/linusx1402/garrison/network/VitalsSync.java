@@ -20,7 +20,7 @@ import tallestegg.guardvillagers.common.entities.Guard;
 
 /**
  * Sends {@link GuardVitalsPayload} to a player whose {@link GuardMenu} is open: on open and whenever something visible
- * changed. The guard comes from the menu the server created, never from the client. Nothing is sent when the menu closes;
+ * changed, and now and then while an effect runs out. The guard comes from the menu the server created, never from the client. Nothing is sent when the menu closes;
  * the client drops the cache with its screen.
  */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID)
@@ -29,7 +29,11 @@ public final class VitalsSync {
     /** A time left this far off from counting down the last sent value means the effect was refreshed. */
     static final int REFRESH_TOLERANCE = 20;
 
-    private record Sent(GuardVitalsPayload payload, long gameTime) {}
+    /** While an effect counts down, send it again this often: the client counts in real time, a lagging server slower. */
+    static final int RESEND_INTERVAL = 100;
+
+    /** What a player got last: for which menu, and when in game time and in player ticks (those run on when the game is frozen). */
+    record Sent(int containerId, GuardVitalsPayload payload, long gameTime, int playerTick) {}
 
     private static final Map<UUID, Sent> LAST = new HashMap<>();
 
@@ -37,19 +41,30 @@ public final class VitalsSync {
 
     @SubscribeEvent
     static void onPlayerTick(PlayerTickEvent.Post event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        if (event.getEntity() instanceof ServerPlayer player) check(player);
+    }
+
+    /** Sends the vitals of the guard whose screen {@code player} has open, if they are due. */
+    public static void check(ServerPlayer player) {
         if (!(player.containerMenu instanceof GuardMenu menu) || menu.guard() == null || !menu.guard().isAlive()) {
             LAST.remove(player.getUUID());
             return;
         }
-        if (player.tickCount % CHECK_INTERVAL != 0 && LAST.containsKey(player.getUUID())) return;
-        long now = player.level().getGameTime();
-        GuardVitalsPayload built = build(menu.guard());
         Sent last = LAST.get(player.getUUID());
-        if (last != null && last.payload().guardId() == built.guardId()
-                && !differs(last.payload(), built, now - last.gameTime())) return;
-        LAST.put(player.getUUID(), new Sent(built, now));
-        GarrisonNetwork.send(player, built);
+        boolean sameMenu = last != null && last.containerId() == menu.containerId;
+        if (sameMenu && player.tickCount % CHECK_INTERVAL != 0) return;
+        Sent now = new Sent(menu.containerId, build(menu.guard()), player.level().getGameTime(), player.tickCount);
+        if (!due(last, now)) return;
+        LAST.put(player.getUUID(), now);
+        GarrisonNetwork.send(player, now.payload());
+    }
+
+    /** Whether {@code now} must be sent: another menu or guard, a visible change, or a running effect not sent for a while. */
+    static boolean due(@Nullable Sent last, Sent now) {
+        if (last == null || last.containerId() != now.containerId() || last.payload().guardId() != now.payload().guardId()) return true;
+        if (differs(last.payload(), now.payload(), now.gameTime() - last.gameTime())) return true;
+        return now.playerTick() - last.playerTick() >= RESEND_INTERVAL
+                && now.payload().effects().stream().anyMatch(e -> e.ticksLeft() >= 0);
     }
 
     @SubscribeEvent

@@ -16,8 +16,8 @@ import java.util.function.Supplier;
 
 /**
  * A guard's health as hearts like the player HUD: red, golden for absorption, green when poisoned, black when withered.
- * Health, maximum, absorption and style are read afresh each frame. The height is fixed at creation for the rows the
- * opening values need, so a later change in the maximum never makes the card grow; extra rows are cut off.
+ * Health, maximum, absorption and style are read afresh each frame. The height is fixed at creation for the rows
+ * the values need then; {@link #outgrown} tells the screen to lay itself out again when that changes.
  * The exact numbers are the tooltip and the narration.
  */
 public class HeartRow extends AbstractWidget {
@@ -36,11 +36,10 @@ public class HeartRow extends AbstractWidget {
     private Component lastText = Component.empty();
 
     /** @param number formats a value for the tooltip (Ui.number) */
-    public HeartRow(int x, int y, int width, float snapHealth, float snapMax, float snapAbsorption,
-                    Supplier<Float> health, Supplier<Float> maxHealth, Supplier<Float> absorption, IntSupplier style,
+    public HeartRow(int x, int y, int width, Supplier<Float> health, Supplier<Float> maxHealth, Supplier<Float> absorption, IntSupplier style,
                     java.util.function.DoubleFunction<String> number) {
-        super(x, y, width, height(snapHealth, snapMax, snapAbsorption, columns(width)), Component.empty());
-        this.maxRows = HeartLayout.rows(snapHealth, snapMax, snapAbsorption, columns(width));
+        super(x, y, width, height(health.get(), maxHealth.get(), absorption.get(), columns(width)), Component.empty());
+        this.maxRows = HeartLayout.rows(health.get(), maxHealth.get(), absorption.get(), columns(width));
         this.health = health;
         this.maxHealth = maxHealth;
         this.absorption = absorption;
@@ -49,6 +48,10 @@ public class HeartRow extends AbstractWidget {
         this.active = false;
     }
 
+    /** The hearts now need more or fewer rows than this widget was made for, e.g. after a golden apple or a totem. */
+    public boolean outgrown() {
+        return HeartLayout.rows(health.get(), maxHealth.get(), absorption.get(), columns(width)) != maxRows;
+    }
 
     /** Hearts per row: 10 when they fit, else as many as fit (at least 1). */
     public static int columns(int width) {

@@ -48,6 +48,24 @@ class VitalsSyncTest {
     }
 
     @Test
+    void anotherMenuIsAlwaysSent() {
+        GuardVitalsPayload same = of(0, 0);
+        assertTrue(VitalsSync.due(null, new VitalsSync.Sent(3, same, 100, 10)));
+        assertTrue(VitalsSync.due(new VitalsSync.Sent(3, same, 100, 10), new VitalsSync.Sent(4, same, 100, 10)), "closed and reopened");
+        assertFalse(VitalsSync.due(new VitalsSync.Sent(3, same, 100, 10), new VitalsSync.Sent(3, same, 5000, 4910)), "nothing to show");
+    }
+
+    @Test
+    void runningEffectIsSentAgainAfterAWhile() {
+        VitalsSync.Sent last = new VitalsSync.Sent(3, of(0, 0, new EffectView(STRENGTH, 0, 600)), 1000, 10);
+        assertFalse(VitalsSync.due(last, new VitalsSync.Sent(3, of(0, 0, new EffectView(STRENGTH, 0, 510)), 1090, 100)));
+        assertTrue(VitalsSync.due(last, new VitalsSync.Sent(3, of(0, 0, new EffectView(STRENGTH, 0, 500)), 1100, 110)));
+        assertTrue(VitalsSync.due(last, new VitalsSync.Sent(3, of(0, 0, new EffectView(STRENGTH, 0, 600)), 1000, 110)), "frozen game");
+        VitalsSync.Sent infinite = new VitalsSync.Sent(3, of(0, 0, new EffectView(STRENGTH, 0, -1)), 1000, 10);
+        assertFalse(VitalsSync.due(infinite, new VitalsSync.Sent(3, infinite.payload(), 9000, 8010)));
+    }
+
+    @Test
     void infiniteEffectsStayQuiet() {
         GuardVitalsPayload last = of(0, 0, new EffectView(STRENGTH, 0, -1));
         assertFalse(VitalsSync.differs(last, of(0, 0, new EffectView(STRENGTH, 0, -1)), 5000));

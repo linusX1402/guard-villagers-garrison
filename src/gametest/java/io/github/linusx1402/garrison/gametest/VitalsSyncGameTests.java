@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.gametest;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.menu.GuardMenu;
 import io.github.linusx1402.garrison.model.GuardDuty;
+import io.github.linusx1402.garrison.network.GarrisonNetwork;
 import io.github.linusx1402.garrison.network.GuardScreens;
 import io.github.linusx1402.garrison.network.GuardVitals;
 import io.github.linusx1402.garrison.network.GuardVitalsPayload;
@@ -32,6 +33,35 @@ public final class VitalsSyncGameTests {
     @SubscribeEvent
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         register(event, "vitals_payload_of_open_menu", 60, VitalsSyncGameTests::payloadOfOpenMenu);
+        register(event, "vitals_sent_on_every_open", 60, VitalsSyncGameTests::sentOnEveryOpen);
+    }
+
+    /** Open A, open B, close, open B again: one payload for each open, none while closed. */
+    @SuppressWarnings("deprecation")
+    private static void sentOnEveryOpen(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        Vec3 at = helper.absoluteVec(new Vec3(1.5, 1, 1.5));
+        player.setPos(at.x, at.y, at.z);
+        java.util.List<Integer> got = new java.util.ArrayList<>();
+        GarrisonNetwork.intercept(player.getUUID(), p -> {
+            if (p instanceof GuardVitalsPayload v) got.add(v.guardId());
+        });
+        Guard a = helper.spawn(GuardEntityType.GUARD.get(), new BlockPos(2, 1, 2));
+        Guard b = helper.spawn(GuardEntityType.GUARD.get(), new BlockPos(1, 1, 2));
+        VitalsSync.check(player);
+        helper.assertTrue(got.isEmpty(), "nothing without an open screen: " + got);
+        GuardScreens.open(player, a);
+        VitalsSync.check(player);
+        VitalsSync.check(player);
+        GuardScreens.open(player, b);
+        VitalsSync.check(player);
+        player.closeContainer();
+        GuardScreens.open(player, b);
+        VitalsSync.check(player);
+        player.closeContainer();
+        VitalsSync.check(player);
+        helper.assertTrue(got.equals(java.util.List.of(a.getId(), b.getId(), b.getId())), "one payload per open: " + got);
+        helper.succeed();
     }
 
     private static void register(RegisterGameTestsEvent event, String name, int ticks, Consumer<GameTestHelper> body) {
