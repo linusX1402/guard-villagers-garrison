@@ -1,0 +1,256 @@
+package io.github.linusx1402.garrison.gametest;
+
+import com.mojang.authlib.GameProfile;
+import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.model.GuardDuty;
+import io.github.linusx1402.garrison.model.GuardRole;
+import io.github.linusx1402.garrison.model.Settlement;
+import io.github.linusx1402.garrison.model.SettlementKind;
+import io.github.linusx1402.garrison.settlement.Memberships;
+import io.netty.channel.embedded.EmbeddedChannel;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ChargedProjectiles;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.gamerules.GameRules;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.RegisterGameTestsEvent;
+import tallestegg.guardvillagers.common.entities.Guard;
+
+/** Multiplayer blacklist combat (M4-S1): settlement guards attack a blacklisted player on sight inside the radius. */
+@EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
+public final class BlacklistGameTests {
+    private static final int Z = -160_000;
+
+    private BlacklistGameTests() {}
+
+    @SubscribeEvent
+    static void onRegisterGameTests(RegisterGameTestsEvent event) {
+        M3aArena.register(event, "blacklist_attacks_and_chase_limit", 400, -90_000, Z, BlacklistGameTests::attacksAndChaseLimit);
+        M3aArena.register(event, "blacklist_stops_outside_radius", 400, -92_000, Z, BlacklistGameTests::stopsOutsideRadius);
+        M3aArena.register(event, "blacklist_pvp_off", 300, -94_000, Z, BlacklistGameTests::pvpOff);
+        M3aArena.register(event, "blacklist_creative_and_spectator", 300, -96_000, Z, BlacklistGameTests::creativeAndSpectator);
+        M3aArena.register(event, "blacklist_personal_stray_other_settlement", 300, -98_000, Z, BlacklistGameTests::neverThese);
+        M3aArena.register(event, "blacklist_moved_in_hero_and_owner", 400, -100_000, Z, BlacklistGameTests::movedInHeroOwner);
+        M3aArena.register(event, "blacklist_retaliation_pvp_off", 300, -102_000, Z, BlacklistGameTests::retaliationPvpOff);
+        M3aArena.register(event, "blacklist_damage_sword", 400, -104_000, Z, a -> damage(a, new ItemStack(Items.IRON_SWORD), 5));
+        M3aArena.register(event, "blacklist_damage_crossbow", 400, -106_000, Z, a -> damage(a, charged(), 9));
+        M3aArena.register(event, "blacklist_damage_spear", 400, -108_000, Z, a -> damage(a, new ItemStack(Items.IRON_SPEAR), 5));
+        M3aArena.register(event, "blacklist_follower_stops", 300, -110_000, Z, BlacklistGameTests::followerStops);
+    }
+
+    // ---- helpers --------------------------------------------------------------------------------------------
+
+    private static Settlement settlement(M3aArena a, BlockPos centre, UUID owner, UUID blacklisted) {
+        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), centre, 1);
+        a.onRelease(() -> a.data().removeSettlement(s.id()));
+        var access = a.data().access(s.id()).withOwner(Optional.of(owner));
+        if (blacklisted != null) access = access.withBlacklisted(blacklisted);
+        a.data().setAccess(s.id(), access);
+        return s;
+    }
+
+    private static GuardDuty memberDuty(M3aArena a, Settlement s) {
+        return Memberships.joined(GuardDuty.UNASSIGNED.withRole(GuardRole.HOME)
+                .withHome(Optional.of(GlobalPos.of(a.level.dimension(), s.center()))), s.id(), 0L);
+    }
+
+    private static Guard armedGuard(M3aArena a, BlockPos pos, GuardDuty duty, ItemStack weapon) {
+        Guard guard = a.guard(pos, duty, false);
+        guard.setItemSlot(EquipmentSlot.MAINHAND, weapon);
+        return guard;
+    }
+
+    private static ItemStack charged() {
+        ItemStack crossbow = new ItemStack(Items.CROSSBOW);
+        crossbow.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.of(new net.minecraft.world.item.ItemStackTemplate(Items.ARROW)));
+        return crossbow;
+    }
+
+    /** A survival player in the arena's level; the framework's in-level mock is always creative. */
+    private static ServerPlayer survival(M3aArena a, BlockPos pos, UUID id, GameType mode) {
+        CommonListenerCookie cookie = CommonListenerCookie.createInitial(new GameProfile(id, "Bl" + id.toString().substring(0, 6)), false);
+        ServerPlayer player = new ServerPlayer(a.level.getServer(), a.level, cookie.gameProfile(), cookie.clientInformation()) {
+            @Override
+            public GameType gameMode() {
+                return mode;
+            }
+        };
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        a.level.getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        player.setGameMode(mode);
+        player.getAbilities().instabuild = mode == GameType.CREATIVE;
+        player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        a.onRelease(() -> a.level.getServer().getPlayerList().remove(player));
+        return player;
+    }
+
+    /** Calls {@code then} once {@code cond} holds; fails the test (and cleans up) after {@code max} ticks. */
+    private static void until(M3aArena a, BooleanSupplier cond, String what, int max, Runnable then) {
+        if (cond.getAsBoolean()) {
+            then.run();
+            return;
+        }
+        a.check(max > 0, "timed out: " + what);
+        a.later(2, () -> until(a, cond, what, max - 2, then));
+    }
+
+    private static void pvp(M3aArena a, boolean on) {
+        var server = a.level.getServer();
+        boolean before = a.level.getGameRules().get(GameRules.PVP);
+        a.level.getGameRules().set(GameRules.PVP, on, server);
+        a.onRelease(() -> a.level.getGameRules().set(GameRules.PVP, before, server));
+    }
+
+    private static boolean targets(Guard guard, ServerPlayer p) {
+        return guard.getTarget() == p;
+    }
+
+    // ---- tests ----------------------------------------------------------------------------------------------
+
+    private static void attacksAndChaseLimit(M3aArena a) {
+        UUID id = UUID.randomUUID();
+        Settlement s = settlement(a, a.ground(0, 0), UUID.randomUUID(), id);
+        a.check(a.level.getDifficulty() != Difficulty.PEACEFUL, "difficulty is not peaceful");
+        Guard guard = armedGuard(a, a.ground(0, 0), memberDuty(a, s), new ItemStack(Items.IRON_SWORD));
+        int far = GarrisonConfig.HOME_RADIUS.get() + (int) GarrisonConfig.CHASE_HOME.get().doubleValue() + 20;
+        a.check(far < GarrisonConfig.SETTLEMENT_RADIUS.get(), "the chase limit is inside the radius");
+        ServerPlayer p = survival(a, a.ground(far, 0), id, GameType.SURVIVAL);
+        a.later(60, () -> {
+            a.check(guard.getTarget() == null, "inside the radius but beyond the home chase limit: no target");
+            p.setPos(guard.getX() + 6, guard.getY(), guard.getZ());
+            until(a, () -> targets(guard, p), "attack on sight", 60, a::finish);
+        });
+    }
+
+    private static void stopsOutsideRadius(M3aArena a) {
+        UUID id = UUID.randomUUID();
+        Settlement s = settlement(a, a.ground(0, 0), UUID.randomUUID(), id);
+        Guard guard = armedGuard(a, a.ground(0, 0), memberDuty(a, s), new ItemStack(Items.IRON_SWORD));
+        ServerPlayer p = survival(a, a.ground(6, 0), id, GameType.SURVIVAL);
+        until(a, () -> targets(guard, p), "attack on sight", 100, () -> {
+            p.setPos(guard.getX() + GarrisonConfig.SETTLEMENT_RADIUS.get() + 20, guard.getY(), guard.getZ());
+            a.later(40, () -> {
+                a.check(guard.getTarget() == null, "target dropped outside the radius");
+                a.later(40, () -> {
+                    a.check(guard.getTarget() == null, "still no target many ticks later");
+                    a.finish();
+                });
+            });
+        });
+    }
+
+    private static void pvpOff(M3aArena a) {
+        UUID id = UUID.randomUUID();
+        Settlement s = settlement(a, a.ground(0, 0), UUID.randomUUID(), id);
+        pvp(a, false);
+        Guard guard = armedGuard(a, a.ground(0, 0), memberDuty(a, s), new ItemStack(Items.IRON_SWORD));
+        ServerPlayer p = survival(a, a.ground(6, 0), id, GameType.SURVIVAL);
+        a.later(80, () -> {
+            a.check(guard.getTarget() == null, "PvP off: no attack on sight");
+            a.finish();
+        });
+    }
+
+    private static void creativeAndSpectator(M3aArena a) {
+        UUID creative = UUID.randomUUID();
+        UUID spectator = UUID.randomUUID();
+        Settlement s = settlement(a, a.ground(0, 0), UUID.randomUUID(), creative);
+        a.data().setAccess(s.id(), a.data().access(s.id()).withBlacklisted(spectator));
+        Guard guard = armedGuard(a, a.ground(0, 0), memberDuty(a, s), new ItemStack(Items.IRON_SWORD));
+        ServerPlayer c = survival(a, a.ground(6, 0), creative, GameType.CREATIVE);
+        ServerPlayer sp = survival(a, a.ground(-6, 0), spectator, GameType.SPECTATOR);
+        a.later(80, () -> {
+            a.check(guard.getTarget() == null, "creative and spectator players are never attacked");
+            a.finish();
+        });
+    }
+
+    private static void neverThese(M3aArena a) {
+        UUID id = UUID.randomUUID();
+        Settlement s = settlement(a, a.ground(0, 0), UUID.randomUUID(), id);
+        Settlement other = settlement(a, a.ground(600, 600), UUID.randomUUID(), null);
+        Guard personal = armedGuard(a, a.ground(2, 0), GuardDuty.UNASSIGNED.withCommander(Optional.of(UUID.randomUUID())), new ItemStack(Items.IRON_SWORD));
+        Guard stray = armedGuard(a, a.ground(-2, 0), GuardDuty.UNASSIGNED, new ItemStack(Items.IRON_SWORD));
+        Guard foreign = armedGuard(a, a.ground(0, 2), memberDuty(a, other), new ItemStack(Items.IRON_SWORD));
+        ServerPlayer p = survival(a, a.ground(6, 0), id, GameType.SURVIVAL);
+        a.later(80, () -> {
+            a.check(personal.getTarget() == null, "a personal guard ignores the blacklist");
+            a.check(stray.getTarget() == null, "a stray ignores the blacklist");
+            a.check(foreign.getTarget() == null, "a guard of another settlement ignores it");
+            a.finish();
+        });
+    }
+
+    private static void movedInHeroOwner(M3aArena a) {
+        UUID id = UUID.randomUUID();
+        Settlement s = settlement(a, a.ground(0, 0), UUID.randomUUID(), id);
+        // The blacklisted player's own guard, moved in (commander = that player), also converted by them (base owner).
+        Guard guard = armedGuard(a, a.ground(0, 0), memberDuty(a, s).withCommander(Optional.of(id)), new ItemStack(Items.IRON_SWORD));
+        guard.setOwnerId(id);
+        ServerPlayer p = survival(a, a.ground(6, 0), id, GameType.SURVIVAL);
+        p.addEffect(new MobEffectInstance(MobEffects.HERO_OF_THE_VILLAGE, 2000, 0));
+        until(a, () -> targets(guard, p), "moved-in guard attacks its own player, hero and base owner included", 120, a::finish);
+    }
+
+    private static void retaliationPvpOff(M3aArena a) {
+        UUID id = UUID.randomUUID();
+        Settlement s = settlement(a, a.ground(0, 0), UUID.randomUUID(), id);
+        pvp(a, false);
+        Guard guard = armedGuard(a, a.ground(0, 0), memberDuty(a, s), new ItemStack(Items.IRON_SWORD));
+        ServerPlayer p = survival(a, a.ground(4, 0), id, GameType.SURVIVAL);
+        a.later(20, () -> {
+            a.check(guard.getTarget() == null, "PvP off: no target before being hit");
+            guard.hurtServer(a.level, a.level.damageSources().playerAttack(p), 1.0F);
+            until(a, () -> targets(guard, p), "a guard hit by a blacklisted player still fights back with PvP off", 40, () -> {
+                a.later(60, () -> {
+                    a.check(targets(guard, p), "retaliation target is not dropped by the blacklist goal (PvP off)");
+                    a.finish();
+                });
+            });
+        });
+    }
+
+    private static void damage(M3aArena a, ItemStack weapon, int distance) {
+        UUID id = UUID.randomUUID();
+        Settlement s = settlement(a, a.ground(0, 0), UUID.randomUUID(), id);
+        Guard guard = armedGuard(a, a.ground(0, 0), memberDuty(a, s), weapon);
+        ServerPlayer p = survival(a, a.ground(distance, 0), id, GameType.SURVIVAL);
+        float before = p.getHealth();
+        until(a, () -> p.getHealth() < before, "the guard really damages the player", 300, a::finish);
+    }
+
+    private static void followerStops(M3aArena a) {
+        UUID id = UUID.randomUUID();
+        Settlement s = settlement(a, a.ground(0, 0), UUID.randomUUID(), id);
+        Guard member = armedGuard(a, a.ground(0, 0), memberDuty(a, s).withLeader(Optional.of(id)), new ItemStack(Items.IRON_SWORD));
+        member.setFollowing(true);
+        Guard personal = armedGuard(a, a.ground(3, 0), GuardDuty.UNASSIGNED.withLeader(Optional.of(id)), new ItemStack(Items.IRON_SWORD));
+        personal.setFollowing(true);
+        ServerPlayer p = survival(a, a.ground(6, 0), id, GameType.SURVIVAL);
+        until(a, () -> !member.isFollowing(), "a member that follows the blacklisted player stops", 120, () -> {
+            a.check(M3aArena.duty(member).leader().isEmpty(), "its leader is cleared");
+            a.check(personal.isFollowing(), "a personal guard keeps following");
+            a.finish();
+        });
+    }
+}
