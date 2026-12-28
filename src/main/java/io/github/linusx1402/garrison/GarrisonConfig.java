@@ -60,6 +60,9 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue RETREAT_RETURN_PERCENT;
     public static final ModConfigSpec.IntValue RETREAT_MAX_DISTANCE;
     public static final ModConfigSpec.IntValue RETREAT_GIVE_UP_SECONDS;
+    public static final ModConfigSpec.IntValue REPLENISH_MIN_DAYS;
+    public static final ModConfigSpec.IntValue REPLENISH_MAX_DAYS;
+    public static final ModConfigSpec.IntValue REPLENISH_CLEAR_RADIUS;
 
     // Distances
     public static final ModConfigSpec.IntValue HOME_RADIUS;
@@ -242,6 +245,15 @@ public final class GarrisonConfig {
                 .defineInRange("maxDistance", 48, 8, 128);
         RETREAT_GIVE_UP_SECONDS = key(b, "giveUpSeconds").comment("Seconds a guard may stay in danger while retreating before it gives up and fights; it does not retreat again for as long.")
                 .defineInRange("giveUpSeconds", 30, 5, 600);
+        b.pop();
+
+        enter(b, "replenish", "Guards of barracks, guard towers and armouries that died or were recruited come back");
+        REPLENISH_MIN_DAYS = key(b, "minDays").comment("Fewest in-game days until a village that lost a building guard gets one back (0 turns this off).")
+                .defineInRange("minDays", 1, 0, 30);
+        REPLENISH_MAX_DAYS = key(b, "maxDays").comment("Most in-game days until a village gets one back (0 turns this off; if below minDays the two swap).")
+                .defineInRange("maxDays", 2, 0, 30);
+        REPLENISH_CLEAR_RADIUS = key(b, "playerClearRadius").comment("A guard only appears when no player is within this many blocks of its spot (0 = no check).")
+                .defineInRange("playerClearRadius", 16, 0, 64);
         b.pop();
 
         enter(b, "distances", "Distances in blocks");

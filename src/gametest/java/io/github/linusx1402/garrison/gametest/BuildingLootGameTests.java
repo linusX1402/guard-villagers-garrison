@@ -21,7 +21,6 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.decoration.ArmorStand;
-import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.ChiseledBookShelfBlock;
 import net.minecraft.world.level.block.Rotation;
@@ -227,11 +226,14 @@ public final class BuildingLootGameTests {
                 new BoundingBox(midX + 1, box.minY(), midZ + 1, box.maxX(), box.maxY(), box.maxZ()));
     }
 
-    /** Removes the building, its guards, stands and any dropped item without drops or side effects. */
+    /**
+     * Removes the building and every entity in it without drops or side effects. All of them: a cushion left without its block
+     * drops as an item some seconds later, in the way of the tests next to this one.
+     */
     private static void remove(ServerLevel level, Placed placed) {
         BoundingBox box = placed.box().inflatedBy(1);
         for (Entity e : level.getEntities((Entity) null, AABB.of(box).inflate(2),
-                e -> e instanceof Guard || e instanceof ArmorStand || e instanceof ItemEntity)) e.discard();
+                e -> !(e instanceof net.minecraft.world.entity.player.Player))) e.discard();
         int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS | Block.UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS;
         for (BlockPos p : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ()))
             if (!level.getBlockState(p).isAir()) level.setBlock(p, Blocks.AIR.defaultBlockState(), flags);
