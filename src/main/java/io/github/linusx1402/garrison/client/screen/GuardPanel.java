@@ -4,7 +4,8 @@ import io.github.linusx1402.garrison.client.GarrisonClientConfig;
 import io.github.linusx1402.garrison.client.highlight.GuardHighlight;
 import io.github.linusx1402.garrison.client.screen.widget.InkText;
 import io.github.linusx1402.garrison.client.screen.widget.MenuCard;
-import io.github.linusx1402.garrison.client.screen.widget.ProgressBar;
+import io.github.linusx1402.garrison.client.screen.widget.HeartRow;
+import io.github.linusx1402.garrison.network.GuardVitals;
 import io.github.linusx1402.garrison.client.screen.widget.SpriteButton;
 import io.github.linusx1402.garrison.client.screen.widget.Swatch;
 import io.github.linusx1402.garrison.model.GuardKind;
@@ -66,7 +67,6 @@ final class GuardPanel {
     private static final int MIN_CARD_W = 130;
     private static final int GAP = 2;
     /** Narrowest health bar that still holds its "18.0 / 20.0" label. */
-    private static final int HEALTH_MIN_W = 64;
 
     enum Page { MAIN, ASSIGN, RENAME, RELEASE }
 
@@ -548,20 +548,17 @@ final class GuardPanel {
             host.add(new RoleIcon(icon, x, y - 1, roleText));
             tx += 16;
         }
-        // Role and health share a line when the bar still gets a usable width, else the bar goes below.
-        int roleW = font.width(roleText) + 2;
-        int barX = tx + roleW + 6;
-        boolean sameLine = x + w - barX >= HEALTH_MIN_W;
-        Ui.text(host, tx, y, roleW, roleText);
-        if (!sameLine) y += 11;
-        int barW = sameLine ? x + w - barX : w;
+        // The role keeps its line; the hearts sit below it.
+        Ui.text(host, tx, y, font.width(roleText) + 2, roleText);
+        y += 12;
         int id = guard.entityId();
-        float snapHp = guard.health(), snapMax = guard.maxHealth();
-        host.add(new ProgressBar(font, sameLine ? barX : x, y - (sameLine ? 1 : 0), barW, 10,
-                () -> LiveHealth.health(id, snapHp) / Math.max(1f, LiveHealth.maxHealth(id, snapMax)),
-                () -> Component.translatable(K + "health", Ui.number(LiveHealth.health(id, snapHp)), Ui.number(LiveHealth.maxHealth(id, snapMax))),
-                () -> Component.translatable(K + "health_narration", Ui.number(LiveHealth.health(id, snapHp)), Ui.number(LiveHealth.maxHealth(id, snapMax)))));
-        y += 13;
+        GuardVitals vitals = guard.vitals();
+        float snapHp = vitals.health(), snapMax = vitals.maxHealth();
+        HeartRow hearts = new HeartRow(x, y, w, snapHp, snapMax, vitals.absorption(),
+                () -> LiveHealth.health(id, snapHp), () -> LiveHealth.maxHealth(id, snapMax),
+                () -> LiveVitals.absorption(id, vitals), () -> LiveVitals.heartStyle(id, vitals), Ui::number);
+        host.add(hearts);
+        y += hearts.getHeight() + 4;
 
         y = Ui.text(host, x, y, w, kindName(guard.status().kind()), Theme.MUTED);
         var own = guard.status().ownership();
