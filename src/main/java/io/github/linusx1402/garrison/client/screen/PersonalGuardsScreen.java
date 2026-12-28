@@ -650,7 +650,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
             return Ui.buttons(this, x, y, w, List.of(new Ui.Btn(Component.translatable(G + "cancel"), b -> back()).variant(SpriteButton.Variant.GREY)));
         }
         Component text = sel.partner().isPresent() ? Component.translatable(K + "dismiss_pair_confirm", who, partnerName(sel))
-                : GuardText.of(K + "dismiss_confirm", who.getString(), who);
+                : GuardText.of(K + "dismiss_confirm", sel.gender(), who);
         y = Ui.text(this, x, y, w, text, Theme.NEGATIVE, 3);
         return Ui.buttons(this, x, y, w, List.of(
                 new Ui.Btn(Component.translatable(K + "yes"), b -> {

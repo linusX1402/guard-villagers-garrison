@@ -21,7 +21,12 @@ public sealed interface GuardAction {
     /** {@code route} is only valid with PATROL; empty means the territory's first route. */
     record Assign(UUID territory, GuardRole role, Optional<UUID> post, Optional<UUID> route) implements GuardAction {}
 
-    record Rename(String name) implements GuardAction {}
+    /** {@code gender}: the He / She / They choice of the rename page; empty keeps the guard's gender (name tag, Personal screen). */
+    record Rename(String name, Optional<io.github.linusx1402.garrison.naming.GuardGender> gender) implements GuardAction {
+        public Rename(String name) {
+            this(name, Optional.empty());
+        }
+    }
 
     record Release() implements GuardAction {}
 
@@ -83,7 +88,8 @@ public sealed interface GuardAction {
             StreamCodec.<ByteBuf, SetHome>unit(new SetHome()),
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, Assign::territory, GuardRole.STREAM_CODEC, Assign::role,
                     ActionCodecs.OPTIONAL_UUID, Assign::post, ActionCodecs.OPTIONAL_UUID, Assign::route, Assign::new),
-            StreamCodec.composite(ActionCodecs.NAME, Rename::name, Rename::new),
+            StreamCodec.composite(ActionCodecs.NAME, Rename::name,
+                    net.minecraft.network.codec.ByteBufCodecs.optional(io.github.linusx1402.garrison.naming.GuardGender.STREAM_CODEC), Rename::gender, Rename::new),
             StreamCodec.<ByteBuf, Release>unit(new Release()),
             StreamCodec.<ByteBuf, Recruit>unit(new Recruit()),
             StreamCodec.<ByteBuf, Unassign>unit(new Unassign()),
