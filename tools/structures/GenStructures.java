@@ -44,6 +44,11 @@
  *   blocks with metadata guardvillagersgarrison:guard_spawn; GuardSpawns turns each into one guard), no entity outside the
  *   allowlist, no container without LootTable or with Items, and every referenced loot table file exists.
  *
+ * The plains armoury marks its entrance side: grass and dirt in MARKED_GROUND (x 0-2, z 1-9 at y=0, the strip in front of the
+ * west entrances) are not dropped but become minecraft:lime_wool, which armoury_plains.json turns into dirt_path (30%) or
+ * grass_block. All other ground is dropped as everywhere. Row z=0 is never shipped, because the street runs there when a
+ * north entrance connects; andesite is not in GROUND and stays (the processor list turns 40% into gravel).
+ *
  * The stables differ: only grass_block is dropped at y=0 (their floor is real: coarse_dirt, smooth_stone, sand); besides
  * the one entrance jigsaw they have spawn jigsaws (minecraft:bottom, facing up, non-empty final_state, pool in SPAWN_POOLS
  * or the villager pool of their style; counts are printed) and at most 2 guard markers; they are at most 17 wide with at
@@ -109,6 +114,9 @@ public class GenStructures {
             "minecraft:podzol", "minecraft:sand", "minecraft:snow_block", "minecraft:red_sand");
     static final Map<String, Set<String>> KEEP_GROUND = Map.of("desert/barracks", Set.of("minecraft:sand"),
             "plains/stable", STABLE_GROUND, "desert/stable", STABLE_GROUND);
+    /** Ground cells (x0, x1, z0, z1, inclusive) that become the lime_wool marker instead of being dropped, per building. */
+    static final Map<String, int[]> MARKED_GROUND = Map.of("plains/armoury", new int[]{0, 2, 1, 9});
+    static final String MARKER_BLOCK = "minecraft:lime_wool";
     /** Chests whose loot table depends on where they stand ("style/type x,y,z"): the desert stable's fletcher room. */
     static final Map<String, String> CHEST_TABLES = Map.of("desert/stable 11,1,7", "stable_fletcher");
     /** The loot of every decorated pot, whatever the building. */
@@ -185,7 +193,7 @@ public class GenStructures {
         if (g.dataVersion != DATA_VERSION)
             System.out.println("warning: " + file + " has DataVersion " + g.dataVersion + ", expected " + DATA_VERSION);
         Summary s = new Summary();
-        cleanBlocks(g, KEEP_GROUND.getOrDefault(name, Set.of()), s);
+        cleanBlocks(g, KEEP_GROUND.getOrDefault(name, Set.of()), MARKED_GROUND.get(name), s);
         cleanEntities(g, s);
         cleanBlockEntities(g, style, type, s);
         checks(g, type, name, s);
@@ -221,13 +229,20 @@ public class GenStructures {
     }
 
     /** Drops the save structure block and the ground under the build, except the ground blocks in {@code keep}. */
-    static void cleanBlocks(Grid g, Set<String> keep, Summary s) {
+    static void cleanBlocks(Grid g, Set<String> keep, Summary s) { cleanBlocks(g, keep, null, s); }
+
+    /** As above; grass and dirt inside {@code marked} (x0, x1, z0, z1) at y=0 become {@link #MARKER_BLOCK}. */
+    static void cleanBlocks(Grid g, Set<String> keep, int[] marked, Summary s) {
         for (int x = 0; x < g.sx; x++) for (int y = 0; y < g.sy; y++) for (int z = 0; z < g.sz; z++) {
             String b = g.get(x, y, z);
             if (b == null) continue;
             if (b.startsWith("minecraft:structure_block") && !b.contains("mode=data")) {
                 g.set(x, y, z, y == 0 ? null : "air");
                 s.structureBlocksDropped++;
+            } else if (y == 0 && marked != null && x >= marked[0] && x <= marked[1] && z >= marked[2] && z <= marked[3]
+                    && (idOf(b).equals("minecraft:grass_block") || idOf(b).equals("minecraft:dirt"))) {
+                g.set(x, y, z, MARKER_BLOCK);
+                s.ground.merge("marked " + idOf(b).substring(10), 1, Integer::sum);
             } else if (y == 0 && GROUND.contains(idOf(b)) && !keep.contains(idOf(b))) {
                 g.set(x, y, z, null);
                 s.ground.merge(idOf(b).substring(10), 1, Integer::sum);
@@ -463,6 +478,17 @@ public class GenStructures {
             boolean keeps = type.equals(STABLE);
             if (g.get(0, 0, 0) != null || (g.get(1, 0, 0) != null) != keeps || (g.get(2, 0, 0) != null) != keeps)
                 throw new IllegalStateException("selftest: ground cleanup of " + type);
+        }
+        Grid arm = new Grid(11, 2, 11);
+        for (int x = 0; x < 11; x++) for (int z = 0; z < 11; z++) arm.set(x, 0, z, "grass_block");
+        arm.set(0, 0, 6, "dirt");
+        arm.set(5, 0, 5, "andesite");
+        cleanBlocks(arm, Set.of(), MARKED_GROUND.get("plains/armoury"), new Summary());
+        for (int x = 0; x < 11; x++) for (int z = 0; z < 11; z++) {
+            boolean marked = x <= 2 && z >= 1 && z <= 9;
+            String b = arm.get(x, 0, z);
+            if (marked ? !MARKER_BLOCK.equals(b) : (x == 5 && z == 5 ? b == null : b != null))
+                throw new IllegalStateException("selftest: armoury marker at " + x + "," + z + ": " + b);
         }
         System.out.println("selftest passed");
     }

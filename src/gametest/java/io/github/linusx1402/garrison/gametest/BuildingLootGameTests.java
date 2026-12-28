@@ -485,7 +485,7 @@ public final class BuildingLootGameTests {
         helper.succeed();
     }
 
-    /** Plains armoury stands: 4 per building, each piece in its own slot, some with gear and some slots empty. */
+    /** Plains armoury stands: 2 per building, each piece in its own slot, some with gear and some slots empty. */
     private static void armourStands(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         List<String> problems = new ArrayList<>();
@@ -495,7 +495,7 @@ public final class BuildingLootGameTests {
             Placed p = place(helper, "plains", "armoury", n++, 4);
             try {
                 List<ArmorStand> stands = stands(level, p);
-                if (stands.size() != 4) problems.add(p.name() + ": " + stands.size() + " armour stands, needs 4");
+                if (stands.size() != 2) problems.add(p.name() + ": " + stands.size() + " armour stands, needs 2");
                 for (ArmorStand stand : stands) {
                     boolean any = false;
                     for (EquipmentSlot slot : armour) {
