@@ -74,6 +74,7 @@ public final class VitalsSyncGameTests {
     @SuppressWarnings("deprecation")
     private static void payloadOfOpenMenu(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        GarrisonNetwork.intercept(player.getUUID(), p -> {}); // a mock player opens menus only when captured
         Vec3 at = helper.absoluteVec(new Vec3(1.5, 1, 1.5));
         player.setPos(at.x, at.y, at.z);
         Guard guard = helper.spawn(GuardEntityType.GUARD.get(), new BlockPos(2, 1, 2));
@@ -82,6 +83,7 @@ public final class VitalsSyncGameTests {
         guard.addEffect(new MobEffectInstance(MobEffects.STRENGTH, 600, 1));
         guard.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, 40, 0));
         guard.addEffect(new MobEffectInstance(MobEffects.POISON, 100, 0, false, false, false));
+        guard.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_ABSORPTION).setBaseValue(4); // the cap, 0 without the effect
         guard.setAbsorptionAmount(4F);
         GuardScreens.open(player, guard);
         helper.assertTrue(player.containerMenu instanceof GuardMenu menu && menu.guard() == guard, "the guard screen is open");

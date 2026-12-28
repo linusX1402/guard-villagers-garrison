@@ -122,7 +122,8 @@ public final class FleeToGuardsGameTests {
         sample(a, guard, zombie, min, 8, 120);
         a.later(120, () -> {
             a.check(RetreatState.of(guard).refugeGroup() == RetreatRules.GUARD, "it has a helper as refuge");
-            a.check(guard.getX() < 3, "it is on the free side, x " + guard.getX());
+            double x = guard.getX() - a.ground(0, 0).getX();
+            a.check(x < 3, "it is on the free side, x " + x);
             a.check(min[0] >= 3, "never within 3 blocks of the enemy, closest " + min[0]);
             a.finish();
         });

@@ -695,13 +695,13 @@ public final class RetreatState {
 
     /**
      * Healthy guards of the same side (settlement or leader) within the retreat distance, fighting or not, with the spot behind
-     * each, seen from the enemy nearest to it. A spot with an enemy close to it is left out.
+     * each, seen from the enemy nearest to it. Whoever shares the guard's mount comes along anyway and is no refuge. A spot with an enemy close to it is left out.
      */
     private List<Refuge> scanHelpers(Guard guard, ServerLevel level, List<LivingEntity> enemies) {
         int max = GarrisonConfig.RETREAT_MAX_DISTANCE.get();
         int returnAt = RetreatRules.effectiveReturn(GarrisonConfig.RETREAT_BELOW_PERCENT.get(), GarrisonConfig.RETREAT_RETURN_PERCENT.get());
         List<Guard> helpers = level.getEntitiesOfClass(Guard.class, guard.getBoundingBox().inflate(max),
-                g -> g != guard && g.isAlive() && !g.isNoAi() && !isRetreating(g) && g.distanceTo(guard) <= max
+                g -> g != guard && g.getRootVehicle() != guard.getRootVehicle() && g.isAlive() && !g.isNoAi() && !isRetreating(g) && g.distanceTo(guard) <= max
                         && RetreatRules.percent(g.getHealth(), g.getMaxHealth()) >= returnAt && CasterFocusGoal.sameSide(guard, g));
         List<Refuge> found = new ArrayList<>();
         for (Guard h : helpers) {
