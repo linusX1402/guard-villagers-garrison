@@ -16,7 +16,8 @@ import tallestegg.guardvillagers.common.entities.Guard;
  * A guard never targets a player who commands it: its own player, the players that owner trusts with personal guards, the
  * owner and whitelist of an owned settlement, and commanders for an owned guard in an unowned one. Not commanders for the
  * village guards of an unowned settlement: nobody manages their gear, and they would be killed without a fight.
- * Hitting the guard changes nothing. Only a blacklisted player inside ({@link BlacklistTargets}) stays a target. Server only.
+ * Hitting the guard changes nothing. Only a blacklisted player inside and an outlaw
+ * ({@link BlacklistTargets}, {@link Outlaws}) stay targets. Server only.
  */
 public final class ManagerPeace {
     private ManagerPeace() {}

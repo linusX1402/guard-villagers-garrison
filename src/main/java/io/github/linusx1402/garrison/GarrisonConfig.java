@@ -18,6 +18,7 @@ public final class GarrisonConfig {
     // Reputation and rank
     public static final ModConfigSpec.DoubleValue REPUTATION_THRESHOLD;
     public static final ModConfigSpec.DoubleValue REPUTATION_MIN;
+    public static final ModConfigSpec.DoubleValue HOSTILE_REPUTATION;
     public static final ModConfigSpec.DoubleValue REPUTATION_MAX;
     public static final ModConfigSpec.DoubleValue REWARD_TRADE;
     public static final ModConfigSpec.DoubleValue REWARD_HOSTILE_KILL;
@@ -176,6 +177,8 @@ public final class GarrisonConfig {
                 .defineInRange("min", -200.0, -10000.0, 0.0);
         REPUTATION_MAX = key(b, "max").comment("Highest possible reputation.")
                 .defineInRange("max", 1000.0, 1.0, 10000.0);
+        HOSTILE_REPUTATION = key(b, "hostileReputation").comment("A player at or below this reputation who hits a settlement's guard is attacked by all its guards nearby, blacklisted or not.")
+                .defineInRange("hostileReputation", -50.0, -10000.0, 0.0);
         REWARD_TRADE = key(b, "rewardTrade").comment("Reputation for one villager trade.")
                 .defineInRange("rewardTrade", 2.0, 0.0, 100.0);
         REWARD_HOSTILE_KILL = key(b, "rewardHostileKill").comment("Reputation for killing a hostile mob inside a settlement.")

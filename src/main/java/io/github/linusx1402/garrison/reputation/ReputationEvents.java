@@ -186,10 +186,12 @@ public final class ReputationEvents {
 
     @SubscribeEvent
     static void onGuardHurt(LivingDamageEvent.Post event) {
-        if (!(event.getEntity() instanceof Guard)) return;
+        if (!(event.getEntity() instanceof Guard guard)) return;
         if (!(event.getSource().getEntity() instanceof ServerPlayer player)) return;
-        if (event.getEntity() instanceof Guard guard && guard.level() instanceof ServerLevel level && blacklistedFighter(level, player, guard)) return;
-        crime(player, "guard_hurt", GarrisonConfig.PENALTY_HURT.get(), null, null);
+        if (!(guard.level() instanceof ServerLevel level) || !blacklistedFighter(level, player, guard)) {
+            crime(player, "guard_hurt", GarrisonConfig.PENALTY_HURT.get(), null, null);
+        }
+        io.github.linusx1402.garrison.ai.Outlaws.onGuardHurt(player, guard);
     }
 
     /**

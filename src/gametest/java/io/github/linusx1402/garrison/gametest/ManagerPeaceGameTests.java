@@ -1,6 +1,8 @@
 package io.github.linusx1402.garrison.gametest;
 
 import com.mojang.authlib.GameProfile;
+import io.github.linusx1402.garrison.ai.ManagerPeace;
+import io.github.linusx1402.garrison.ai.Outlaws;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardRole;
@@ -54,6 +56,12 @@ public final class ManagerPeaceGameTests {
         M3aArena.register(event, "peace_whitelisted", 200, -136_000, Z, a -> peace(a, c -> c.village(UUID.randomUUID(), c.id)));
         M3aArena.register(event, "peace_commander_unowned_village_fought", 200, -138_000, Z, ManagerPeaceGameTests::commanderOfUnowned);
         M3aArena.register(event, "peace_bad_villager_reputation", 400, -146_000, Z, ManagerPeaceGameTests::badReputation);
+        M3aArena.register(event, "peace_outlaw_owner_attacked_by_all", 300, -148_000, Z, ManagerPeaceGameTests::outlawOwner);
+        M3aArena.register(event, "peace_outlaw_personal_guard_spares_owner", 200, -150_000, Z, a -> peace(a, c -> {
+            c.personal(c.id, null);
+            c.standing(c.id, s -> s.withReputation(-150));
+        }));
+        M3aArena.register(event, "peace_outlaw_ends", 800, -152_000, Z, ManagerPeaceGameTests::outlawEnds);
         M3aArena.register(event, "peace_stranger_still_fought", 200, -140_000, Z, ManagerPeaceGameTests::stranger);
         M3aArena.register(event, "peace_blacklisted_owner_inside", 200, -142_000, Z, ManagerPeaceGameTests::blacklistedOwner);
         M3aArena.register(event, "peace_rights_gained_mid_fight", 300, -144_000, Z, ManagerPeaceGameTests::gainsRights);
@@ -227,6 +235,43 @@ public final class ManagerPeaceGameTests {
             a.level.addFreshEntity(zombie);
             a.later(100, () -> {
                 a.check(c.guard.getTarget() == zombie || !zombie.isAlive(), "the guard still fights monsters, target " + c.guard.getTarget());
+                a.finish();
+            });
+        });
+    }
+
+    /** At very bad reputation one hit turns the settlement's guards nearby on its own owner, also without PvP. */
+    private static void outlawOwner(M3aArena a) {
+        Case c = new Case(a);
+        c.village(c.id, null);
+        c.standing(c.id, s -> s.withReputation(-46)); // the hit itself costs 5 and crosses the line
+        Guard other = armed(a, a.ground(0, 5), member(a, c.settlement, null));
+        c.player = survival(a, a.ground(5, 0), c.id);
+        a.later(30, () -> {
+            a.check(c.guard.getTarget() == null && other.getTarget() == null, "a bad reputation alone does nothing");
+            a.level.getGameRules().set(GameRules.PVP, false, a.level.getServer());
+            a.onRelease(() -> a.level.getGameRules().set(GameRules.PVP, true, a.level.getServer()));
+            hit(a, c.guard, c.player);
+            a.later(30, () -> {
+                a.check(c.guard.getTarget() == c.player, "the guard that was hit fights back");
+                a.check(other.getTarget() == c.player, "and so does the other guard of the settlement");
+                a.finish();
+            });
+        });
+    }
+
+    private static void outlawEnds(M3aArena a) {
+        Case c = new Case(a);
+        c.village(c.id, null);
+        c.guard.setNoAi(true); // it must not kill the player: a death ends the hostility at once
+        c.standing(c.id, s -> s.withReputation(-150));
+        c.player = survival(a, a.ground(5, 0), c.id);
+        a.check(ManagerPeace.protects(c.guard, c.player), "the owner is protected before the hit");
+        a.later(20, () -> {
+            hit(a, c.guard, c.player);
+            a.check(!ManagerPeace.protects(c.guard, c.player), "not after it");
+            a.later(Outlaws.TICKS + 5, () -> {
+                a.check(ManagerPeace.protects(c.guard, c.player), "protected again when the time is over");
                 a.finish();
             });
         });
