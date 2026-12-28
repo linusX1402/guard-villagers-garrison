@@ -130,6 +130,8 @@ public final class GuardOrders {
         Result ride = HorseChoice.backSeatFree(guard, horse, player) ? null : rideRefusalForCurrentDuty(player, guard, kindOf(horse));
         if (ride != null) return ride;
         if (guard.getVehicle() != null) leaveMount(guard);
+        // A driver on foot in its window sent to ANOTHER camel hands its duty to the gunner steering for it first.
+        else if (Seats.steeringFor(guard).isPresent() && !horse.getUUID().equals(Mounts.link(guard).horse().orElse(null))) leaveMount(guard);
         walkToHorse(player, guard, horseId);
         return Result.OK;
     }
@@ -145,7 +147,7 @@ public final class GuardOrders {
     private static void leaveMount(Guard guard) {
         // The guard behind a driver that leaves takes over at once, with the duty.
         // Also a driver on foot inside its remount window: the gunner steering for it takes over now.
-        Optional<Guard> successor = Seats.isGunner(guard) ? Optional.<Guard>empty() : Seats.partner(guard).or(() -> PairOrders.steeringFor(guard));
+        Optional<Guard> successor = Seats.isGunner(guard) ? Optional.<Guard>empty() : Seats.partner(guard).or(() -> Seats.steeringFor(guard));
         guard.setData(ModAttachments.MOUNT, Mounts.link(guard).withWants(false).withUnseatedAt(0L));
         if (guard.getVehicle() != null && Seats.ridesLinkedMount(guard)) guard.stopRiding();
         // After the dismount (the unseat check reads the flag before): no seat any more.
@@ -475,9 +477,9 @@ public final class GuardOrders {
         if (partner.isPresent()) {
             Result other = check(player, partner.get(), Order.RELEASE);
             if (!other.success()) return other;
-            boolean room = roomForPair(guard, partner.get());
-            clearAll(partner.get(), room);
-            clearAll(guard, room);
+            PairRelease plan = pairRelease(guard, partner.get());
+            clearAll(partner.get(), plan);
+            clearAll(guard, plan);
             return Result.OK;
         }
         clearAll(guard);
@@ -489,26 +491,40 @@ public final class GuardOrders {
         if (!loaded(guard)) return false;
         Optional<Guard> partner = Seats.pairOf(guard);
         if (partner.isPresent() && loaded(partner.get())) {
-            boolean room = roomForPair(guard, partner.get());
-            clearAll(partner.get(), room);
-            clearAll(guard, room);
+            PairRelease plan = pairRelease(guard, partner.get());
+            clearAll(partner.get(), plan);
+            clearAll(guard, plan);
         } else clearAll(guard);
         return true;
     }
 
+    /** Where the two guards of a released pair end up. They never end in different states. */
+    private enum PairRelease { ORIGIN, STAY, STRAY }
+
     /**
-     * Whether a released pair may go back to its origin together: both have the same origin and it has room for the one or
-     * two of them that are not members yet. Otherwise neither goes there, so the two never end in different states.
+     * ORIGIN: both have the same origin and it has room for the one or two of them that are not members yet, as for a single
+     * guard. Otherwise (different origins, or no room): if the settlement both are members of is the origin of one of them
+     * (or neither has an origin left), both stay in it as unowned members; in every other case both become strays.
      */
-    private static boolean roomForPair(Guard a, Guard b) {
+    private static PairRelease pairRelease(Guard a, Guard b) {
         GuardDuty da = a.getData(ModAttachments.GUARD_DUTY);
         GuardDuty db = b.getData(ModAttachments.GUARD_DUTY);
-        if (da.membership().origin().isEmpty() || !da.membership().origin().equals(db.membership().origin())) return false;
         GarrisonData data = GarrisonData.get(a.level().getServer());
-        Optional<Settlement> origin = da.membership().origin().flatMap(data::settlement);
-        if (origin.isEmpty()) return false;
-        int joining = (Memberships.isMemberOf(da, origin.get().id()) ? 0 : 1) + (Memberships.isMemberOf(db, origin.get().id()) ? 0 : 1);
-        return Caps.members(data, origin.get()) + joining <= io.github.linusx1402.garrison.rules.SettlementCaps.capFor(origin.get());
+        Optional<Settlement> originA = da.membership().origin().flatMap(data::settlement);
+        Optional<Settlement> originB = db.membership().origin().flatMap(data::settlement);
+        if (originA.isPresent() && originB.isPresent() && originA.get().id().equals(originB.get().id())
+                && originA.get().dimension().equals(a.level().dimension())) {
+            Settlement origin = originA.get();
+            int joining = (Memberships.isMemberOf(da, origin.id()) ? 0 : 1) + (Memberships.isMemberOf(db, origin.id()) ? 0 : 1);
+            if (Caps.members(data, origin) + joining <= io.github.linusx1402.garrison.rules.SettlementCaps.capFor(origin)) return PairRelease.ORIGIN;
+        }
+        Optional<java.util.UUID> common = da.membership().settlement().filter(id -> db.membership().settlement().equals(Optional.of(id)))
+                .filter(id -> Memberships.isMemberOf(da, id) && Memberships.isMemberOf(db, id));
+        if (common.isPresent()) {
+            boolean isOrigin = originA.filter(o -> o.id().equals(common.get())).isPresent() || originB.filter(o -> o.id().equals(common.get())).isPresent();
+            if (isOrigin || originA.isEmpty() && originB.isEmpty()) return PairRelease.STAY;
+        }
+        return PairRelease.STRAY;
     }
 
     /**
@@ -616,8 +632,8 @@ public final class GuardOrders {
         clearAll(guard, null);
     }
 
-    /** {@code pairRoom}: the answer of {@link #roomForPair} for a pair released together, null for a single guard. */
-    private static void clearAll(Guard guard, @Nullable Boolean pairRoom) {
+    /** {@code plan}: the answer of {@link #pairRelease} for a pair released together, null for a single guard. */
+    private static void clearAll(Guard guard, @Nullable PairRelease plan) {
         // A release never dismounts: a guard on its own horse keeps it and still wants it, so an unseat later is
         // remounted. A guard on foot stops wanting a mount (a pending remount or Mount order ends here).
         DutyState.of(guard).setMountTarget(null);
@@ -633,7 +649,9 @@ public final class GuardOrders {
         boolean memberOfOrigin = origin.isPresent() && Memberships.isMemberOf(before, origin.get().id());
         ReleaseRule.Target target = ReleaseRule.target(origin.isPresent(),
                 origin.isPresent() && origin.get().dimension().equals(guard.level().dimension()),
-                origin.isPresent() && (pairRoom != null ? pairRoom : Caps.settlementRoom(data, origin.get())), memberOfOrigin, Memberships.isMember(data, before));
+                origin.isPresent() && (plan != null ? plan == PairRelease.ORIGIN : Caps.settlementRoom(data, origin.get())), memberOfOrigin, Memberships.isMember(data, before));
+        if (plan == PairRelease.STAY) target = ReleaseRule.Target.STAY_MEMBER;
+        else if (plan == PairRelease.STRAY) target = ReleaseRule.Target.STRAY;
         Membership next = switch (target) {
             case ORIGIN -> membership.left().joined(origin.get().id(), Rosters.now(server));
             case STAY_MEMBER -> membership;

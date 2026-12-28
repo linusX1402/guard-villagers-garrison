@@ -62,13 +62,13 @@ public final class Moving {
             int members = Caps.members(data, settlement);
             int cap = SettlementCaps.capFor(settlement);
             // A pair moves together, so the card counts a place for the other rider too.
-            if (Seats.partner(guard).isPresent()) members++;
+            if (Seats.pairOf(guard).isPresent()) members++;
             return new MoveOffer(MoveRules.Kind.IN, MoveRules.moveIn(near(data, viewer, guard, level, board), members, cap), members, cap);
         }
         if (kind == GuardKind.SETTLEMENT_OWNED && Memberships.isMemberOf(duty, settlement.id())) {
             int personal = Caps.personal(data, viewer.getUUID());
             int cap = SettlementCaps.personalCap();
-            if (Seats.partner(guard).isPresent()) personal++;
+            if (Seats.pairOf(guard).isPresent()) personal++;
             return new MoveOffer(MoveRules.Kind.OUT, MoveRules.moveOut(personal, cap), personal, cap);
         }
         return MoveOffer.NONE;
@@ -80,7 +80,7 @@ public final class Moving {
      * member adoption then sends it HOME to the settlement's centre. A refusal changes nothing.
      */
     public static GuardOrders.Result moveIn(ServerPlayer player, Guard guard, ServerLevel level, BlockPos board, Settlement settlement) {
-        Optional<Guard> partner = Seats.partner(guard);
+        Optional<Guard> partner = Seats.pairOf(guard);
         if (partner.isEmpty()) return moveIn(player, guard, level, board, settlement, 0, true);
         // Two guards on one mount move together: both are checked completely (with a place for the other), then both move.
         GuardOrders.Result mine = moveIn(player, guard, level, board, settlement, 1, false);
@@ -125,7 +125,7 @@ public final class Moving {
      * waits where it stands (role STAY, home there) with no territory, post, route or leader. A refusal changes nothing.
      */
     public static GuardOrders.Result moveOut(ServerPlayer player, Guard guard, ServerLevel level, Settlement settlement) {
-        Optional<Guard> partner = Seats.partner(guard);
+        Optional<Guard> partner = Seats.pairOf(guard);
         if (partner.isEmpty()) return moveOut(player, guard, level, settlement, 0, true);
         GuardOrders.Result mine = moveOut(player, guard, level, settlement, 1, false);
         if (!mine.success()) return mine;

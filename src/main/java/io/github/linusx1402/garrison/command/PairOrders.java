@@ -8,6 +8,7 @@ import io.github.linusx1402.garrison.ai.Seats;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.MountLink;
 import io.github.linusx1402.garrison.registry.ModAttachments;
+import io.github.linusx1402.garrison.rules.CommandPolicy.Order;
 import io.github.linusx1402.garrison.rules.HandOver;
 import java.util.Optional;
 import net.minecraft.server.level.ServerLevel;
@@ -54,7 +55,7 @@ public final class PairOrders {
         if (from.leader().isEmpty()) return true;
         var server = to.level().getServer();
         var player = server == null ? null : server.getPlayerList().getPlayer(from.leader().get());
-        return player != null && Authority.allowed(player, to) != 0;
+        return player != null && Authority.mayOrder(player, to, Order.FOLLOW);
     }
 
     /**
@@ -98,16 +99,7 @@ public final class PairOrders {
      * keeps the camel for good, with the duty. Looks only at a loaded camel, never loads a chunk.
      */
     public static void driverGone(Guard driver) {
-        steeringFor(driver).ifPresent(gunner -> succeed(driver, gunner));
-    }
-
-    /** The gunner steering the camel linked to this driver, if the driver is not on it. */
-    public static Optional<Guard> steeringFor(Guard driver) {
-        if (driver.getVehicle() != null && Seats.ridesLinkedMount(driver)) return Optional.empty();
-        var link = Mounts.link(driver).horse();
-        if (link.isEmpty() || !(driver.level() instanceof ServerLevel level)) return Optional.empty();
-        if (!(level.getEntity(link.get()) instanceof AbstractHorse mount) || !(mount.getFirstPassenger() instanceof Guard front)) return Optional.empty();
-        return front != driver && Seats.steersForDriver(front) ? Optional.of(front) : Optional.empty();
+        Seats.steeringFor(driver).ifPresent(gunner -> succeed(driver, gunner));
     }
 
     /** A gunner in front that nobody is expected back for drives for good: no flag, no duty of its own. */
