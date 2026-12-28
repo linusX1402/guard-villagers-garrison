@@ -3,9 +3,13 @@
  *
  * Run from the repository root (plain JDK 25, no build, no dependencies):
  *
- *     java tools/loot/GenLootTables.java
+ *     java tools/loot/GenLootTables.java [output root]
  *
- * It writes into src/main/resources/data/guardvillagersgarrison/loot_table/ and is idempotent:
+ * It writes into src/main/resources/data/guardvillagersgarrison/loot_table/ (or the output root given as the first
+ * argument) and is idempotent: running it on the committed files changes nothing, byte for byte (it writes LF line
+ * endings; a Windows checkout with core.autocrlf shows CRLF in the working tree, git compares the LF blobs). It only
+ * writes the files listed below; it never deletes or touches any other file. The enchanted-book pools (BOOK_CHANCE and
+ * the book entries of the decorated pot and the cellar barrels) are part of its output:
  *
  *   barrels/village/{barracks_loft,barracks,guard_tower,armoury}.json   base tables of the barrels
  *   barrels/village/barracks_loft_snowy.json                            snowy loft barrel: fish instead of crops
@@ -34,7 +38,7 @@ import java.util.*;
 
 public class GenLootTables {
     static final String NS = "guardvillagersgarrison";
-    static final Path ROOT = Path.of("src/main/resources/data/" + NS + "/loot_table");
+    static Path ROOT = Path.of("src/main/resources/data/" + NS + "/loot_table");
     static final List<String> STYLES = List.of("plains", "desert", "savanna", "taiga", "snowy");
 
     /** Percent chance that a container gets the tipped arrows of its style. 0 = the wrapper has no arrow pool. */
@@ -55,6 +59,7 @@ public class GenLootTables {
     static final Map<String, String> BOOK_CHANCE = Map.of("chests/barracks", "0.15", "chests/armoury", "0.25", "barrels/armoury", "0.1");
 
     public static void main(String[] args) throws IOException {
+        if (args.length > 0) ROOT = Path.of(args[0]);
         int n = 0;
         // ---- base tables of the barrels
         write("barrels/village/barracks_loft", barracksLoft(

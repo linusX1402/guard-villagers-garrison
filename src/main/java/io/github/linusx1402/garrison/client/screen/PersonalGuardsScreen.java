@@ -172,7 +172,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         }
         add(new TerritoryMapWidget(font, x, y, size, terrain, mapZoom, entries, entries.isEmpty() ? -1 : 0,
                 new BlockPos(model.centreX(), 64, model.centreZ()))
-                .compact().colourBase(CAMP_COLOUR).fitPlayer()
+                .compact().boldRoute().colourBase(CAMP_COLOUR).fitPlayer()
                 .showCentre(!entries.isEmpty(), Component.translatable(K + "map_camp_tip"))
                 .markers(markers, this::selectGuard));
         int tx = x + size + 6;

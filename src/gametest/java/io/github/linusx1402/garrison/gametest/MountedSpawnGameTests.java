@@ -370,9 +370,16 @@ public final class MountedSpawnGameTests {
     }
 
     private static void place(GameTestArena a, StructureStart start) {
-        ChunkGenerator generator = a.level.getChunkSource().getGenerator();
+        // these tests expect at most one pen guard, so the limit is pinned to 1 (the default is 2), set and restored within one tick
+        int perVillage = GarrisonConfig.MOUNTED_GUARDS_PER_VILLAGE.get();
+        try {
+            GarrisonConfig.MOUNTED_GUARDS_PER_VILLAGE.set(1);
+            ChunkGenerator generator = a.level.getChunkSource().getGenerator();
         everyChunk(start.getBoundingBox(), chunk -> start.placeInChunk(a.level, a.level.structureManager(), generator,
                 a.level.getRandom(), chunk, new ChunkPos(chunk.minX() >> 4, chunk.minZ() >> 4)), a);
+        } finally {
+            GarrisonConfig.MOUNTED_GUARDS_PER_VILLAGE.set(perVillage);
+        }
         a.spawned.addAll(a.level.getEntitiesOfClass(Entity.class, AABB.of(start.getBoundingBox()).inflate(2, 16, 2),
                 e -> !(e instanceof Player)));
     }
