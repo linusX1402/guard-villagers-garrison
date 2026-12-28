@@ -37,7 +37,7 @@ class PotionRulesTest {
         assertEquals(5.0, PotionRules.minTargetingDistance(1));
         assertEquals(4.0, PotionRules.minTargetingDistance(2));
         assertEquals(3.0, PotionRules.minTargetingDistance(3));
-        assertEquals(2, PotionRules.minEnemies(0));
+        assertEquals(5, PotionRules.minEnemies(0));
         assertEquals(1, PotionRules.minEnemies(1));
         assertEquals(1, PotionRules.maxEffects(0));
         assertEquals(1, PotionRules.maxEffects(1));
@@ -57,8 +57,8 @@ class PotionRulesTest {
 
     @Test
     void minimumEnemies() {
-        assertFalse(start(0, 1, false, 10, FAR, 0));
-        assertTrue(start(0, 2, false, 10, FAR, 0));
+        assertFalse(start(0, 4, false, 10, FAR, 0));
+        assertTrue(start(0, 5, false, 10, FAR, 0));
         assertTrue(start(0, 1, true, 10, FAR, 0));
         assertFalse(start(0, 0, true, 10, FAR, 0));
         assertTrue(start(1, 1, false, 10, FAR, 0));
@@ -68,8 +68,8 @@ class PotionRulesTest {
 
     @Test
     void targetingEnemyDistanceByLevel() {
-        assertTrue(start(0, 2, false, 6.0, FAR, 0));
-        assertFalse(start(0, 2, false, 5.9, FAR, 0));
+        assertTrue(start(0, 5, false, 6.0, FAR, 0));
+        assertFalse(start(0, 5, false, 5.9, FAR, 0));
         assertTrue(start(1, 1, false, 5.0, FAR, 0));
         assertFalse(start(1, 1, false, 4.9, FAR, 0));
         assertTrue(start(2, 1, false, 4.0, FAR, 0));
@@ -81,15 +81,15 @@ class PotionRulesTest {
     @Test
     void enemyNotTargetingOnlyBlocksWithinThree() {
         for (int level = 0; level <= 3; level++) {
-            assertTrue(start(level, 2, false, FAR, 3.0, 0), "level " + level);
-            assertFalse(start(level, 2, false, FAR, 2.9, 0), "level " + level);
-            assertTrue(start(level, 2, false, FAR, 4.0, 0), "level " + level);
+            assertTrue(start(level, 5, false, FAR, 3.0, 0), "level " + level);
+            assertFalse(start(level, 5, false, FAR, 2.9, 0), "level " + level);
+            assertTrue(start(level, 5, false, FAR, 4.0, 0), "level " + level);
         }
     }
 
     @Test
     void effectsAtOnce() {
-        assertFalse(start(0, 2, false, 10, FAR, 1));
+        assertFalse(start(0, 5, false, 10, FAR, 1));
         assertFalse(start(1, 1, false, 10, FAR, 1));
         assertTrue(start(2, 1, false, 10, FAR, 1));
         assertFalse(start(2, 1, false, 10, FAR, 2));

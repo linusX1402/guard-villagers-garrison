@@ -48,7 +48,7 @@ public final class PotionRules {
 
     /** Minimum enemies near (vexes not counted); at level 0 one strong enemy is enough as well. */
     public static int minEnemies(int level) {
-        return level == 0 ? 2 : 1;
+        return level == 0 ? 5 : 1;
     }
 
     /** Combat effects a guard may have at once and still start another drink. */

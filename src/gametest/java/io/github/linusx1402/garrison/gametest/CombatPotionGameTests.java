@@ -37,16 +37,16 @@ public final class CombatPotionGameTests {
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         Case[] cases = {
                 new Case("melee_drinks_strength_and_weapon_returns", CombatPotionGameTests::strength),
-                new Case("one_zombie_no_drink", a -> none(a, 1, 15, potion(Potions.STRENGTH))),
-                new Case("close_zombies_no_drink", a -> none(a, 3, 1.5, potion(Potions.STRENGTH))),
-                new Case("two_zombies_drink", CombatPotionGameTests::twoZombies),
+                new Case("four_zombies_no_drink", a -> none(a, 4, 15, potion(Potions.STRENGTH))),
+                new Case("close_zombies_no_drink", a -> none(a, 5, 1.5, potion(Potions.STRENGTH))),
+                new Case("five_zombies_drink", CombatPotionGameTests::fiveZombies),
                 new Case("enemy_targeting_another_at_five_drinks", CombatPotionGameTests::otherTarget),
                 new Case("bell_resistance_does_not_block", CombatPotionGameTests::bellResistance),
                 new Case("interrupted_waits_before_redrink", CombatPotionGameTests::interruptedWaits),
-                new Case("splash_never", a -> none(a, 3, 15, new ItemStack(Items.SPLASH_POTION))),
+                new Case("splash_never", a -> none(a, 5, 15, new ItemStack(Items.SPLASH_POTION))),
                 new Case("ranged_drinks_swiftness_survives_target", CombatPotionGameTests::ranged),
                 new Case("turtle_when_outnumbered", a -> turtle(a, 0, true)),
-                new Case("no_turtle_when_covered", a -> turtle(a, 3, false)),
+                new Case("no_turtle_when_covered", a -> turtle(a, 5, false)),
                 new Case("effect_active_no_drink", CombatPotionGameTests::effectActive),
                 new Case("second_drink_same_fight_none", CombatPotionGameTests::second),
                 new Case("close_hit_returns_potion", CombatPotionGameTests::closeHit),
@@ -87,7 +87,7 @@ public final class CombatPotionGameTests {
 
     private static Zombie[] zombies(M3aArena a, Guard g, int n, double dist) {
         Zombie[] out = new Zombie[n];
-        for (int i = 0; i < n; i++) out[i] = zombie(a, g, dist, i * 2 - n);
+        for (int i = 0; i < n; i++) out[i] = zombie(a, g, dist, i * 2 - (n - 1));
         return out;
     }
 
@@ -107,7 +107,7 @@ public final class CombatPotionGameTests {
 
     private static void strength(M3aArena a) {
         Guard g = guard(a, sword(), potion(Potions.STRENGTH), potion(Potions.SWIFTNESS));
-        zombies(a, g, 3, 15);
+        zombies(a, g, 5, 15);
         a.later(30, () -> a.check(drinking(g, PotionKind.STRENGTH), "drinking strength, hand " + g.getMainHandItem() + " eating " + MainHandMeal.isEating(g)));
         a.later(120, () -> {
             a.check(!MainHandMeal.isEating(g) && g.getMainHandItem().is(Items.IRON_SWORD), "sword back, has " + g.getMainHandItem());
@@ -122,6 +122,7 @@ public final class CombatPotionGameTests {
 
     private static void none(M3aArena a, int n, double dist, ItemStack p) {
         Guard g = guard(a, sword(), p.copy());
+        if (dist < 3) g.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED).setBaseValue(0.0); // stays next to them
         zombies(a, g, n, dist);
         a.later(60, () -> {
             a.check(!MainHandMeal.isEating(g) && g.getMainHandItem().is(Items.IRON_SWORD), "no drink");
@@ -133,7 +134,7 @@ public final class CombatPotionGameTests {
     private static void ranged(M3aArena a) {
         Guard g = guard(a, new ItemStack(Items.BOW), potion(Potions.STRENGTH), potion(Potions.SWIFTNESS));
         g.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
-        Zombie[] zs = zombies(a, g, 3, 15);
+        Zombie[] zs = zombies(a, g, 5, 15);
         g.setTarget(zs[0]);
         a.later(30, () -> a.check(drinking(g, PotionKind.SWIFTNESS), "drinks swiftness although it had a bow target, hand " + g.getMainHandItem()));
         a.later(120, () -> {
@@ -146,7 +147,7 @@ public final class CombatPotionGameTests {
     private static void turtle(M3aArena a, int helpers, boolean drinks) {
         Guard g = guard(a, sword(), potion(Potions.TURTLE_MASTER));
         for (int i = 0; i < helpers; i++) a.guard(a.ground(2 + i, 3), GuardDuty.UNASSIGNED, true);
-        zombies(a, g, 3, 15);
+        zombies(a, g, 5, 15);
         a.later(30, () -> {
             a.check(drinking(g, PotionKind.TURTLE_MASTER) == drinks, "turtle master drunk: " + drinks + ", hand " + g.getMainHandItem());
             a.finish();
@@ -156,7 +157,7 @@ public final class CombatPotionGameTests {
     private static void effectActive(M3aArena a) {
         Guard g = guard(a, sword(), potion(Potions.SWIFTNESS));
         g.addEffect(new net.minecraft.world.effect.MobEffectInstance(MobEffects.STRENGTH, 2400));
-        zombies(a, g, 3, 15);
+        zombies(a, g, 5, 15);
         a.later(60, () -> {
             a.check(!MainHandMeal.isEating(g) && items(g, s -> kindOf(s, PotionKind.SWIFTNESS)) == 1, "no drink while strength is active");
             a.finish();
@@ -165,7 +166,7 @@ public final class CombatPotionGameTests {
 
     private static void second(M3aArena a) {
         Guard g = guard(a, sword(), potion(Potions.STRENGTH), potion(Potions.SWIFTNESS));
-        zombies(a, g, 3, 15);
+        zombies(a, g, 5, 15);
         a.later(30, () -> a.check(drinking(g, PotionKind.STRENGTH), "first drink"));
         a.later(100, () -> g.removeEffect(MobEffects.STRENGTH));
         a.later(160, () -> {
@@ -176,7 +177,7 @@ public final class CombatPotionGameTests {
 
     private static void closeHit(M3aArena a) {
         Guard g = guard(a, sword(), potion(Potions.STRENGTH));
-        zombies(a, g, 3, 15);
+        zombies(a, g, 5, 15);
         whenDrinking(a, g, PotionKind.STRENGTH, 40, () -> {
             a.check(drinking(g, PotionKind.STRENGTH), "drinking before the hit");
             Zombie close = zombie(a, g, 2, 0);
@@ -194,29 +195,29 @@ public final class CombatPotionGameTests {
         boolean before = GarrisonConfig.COMBAT_POTIONS.get();
         GarrisonConfig.COMBAT_POTIONS.set(false);
         a.onRelease(() -> GarrisonConfig.COMBAT_POTIONS.set(before));
-        none(a, 3, 15, potion(Potions.STRENGTH));
+        none(a, 5, 15, potion(Potions.STRENGTH));
     }
 
     private static void retreating(M3aArena a) {
         Guard g = guard(a, sword(), potion(Potions.STRENGTH));
         g.setHealth(2.0F);
-        zombies(a, g, 3, 15);
+        zombies(a, g, 5, 15);
         a.later(40, () -> {
             a.check(!drinking(g, PotionKind.STRENGTH), "a badly hurt guard drinks no combat potion");
             a.finish();
         });
     }
 
-    private static void twoZombies(M3aArena a) {
+    private static void fiveZombies(M3aArena a) {
         Guard g = guard(a, sword(), potion(Potions.STRENGTH));
-        zombies(a, g, 2, 15);
+        zombies(a, g, 5, 15);
         whenDrinking(a, g, PotionKind.STRENGTH, 60, a::finish);
     }
 
-    /** Two zombies about 5.5 blocks away that target something else (a third zombie) no longer keep a melee guard from drinking. */
+    /** Five zombies about 5.5 blocks away that target something else (a third zombie) no longer keep a melee guard from drinking. */
     private static void otherTarget(M3aArena a) {
         Guard g = guard(a, sword(), potion(Potions.STRENGTH));
-        Zombie[] zs = zombies(a, g, 2, 5.5);
+        Zombie[] zs = zombies(a, g, 5, 5.5);
         Zombie other = zombie(a, g, -10, 0);
         for (Zombie z : zs) z.setTarget(other);
         whenDrinking(a, g, PotionKind.STRENGTH, 60, a::finish);
@@ -226,14 +227,14 @@ public final class CombatPotionGameTests {
     private static void bellResistance(M3aArena a) {
         Guard g = guard(a, sword(), potion(Potions.STRENGTH));
         g.addEffect(new net.minecraft.world.effect.MobEffectInstance(MobEffects.RESISTANCE, 2400));
-        zombies(a, g, 2, 15);
+        zombies(a, g, 5, 15);
         whenDrinking(a, g, PotionKind.STRENGTH, 60, a::finish);
     }
 
     /** After an interrupted drink the guard does not start again for 100 ticks, then drinks the potion that came back. */
     private static void interruptedWaits(M3aArena a) {
         Guard g = guard(a, sword(), potion(Potions.STRENGTH));
-        zombies(a, g, 3, 15);
+        zombies(a, g, 5, 15);
         whenDrinking(a, g, PotionKind.STRENGTH, 40, () -> {
             Zombie close = zombie(a, g, 2, 0);
             g.hurtServer(a.level, a.level.damageSources().mobAttack(close), 1.0F);

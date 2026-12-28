@@ -251,7 +251,7 @@ public final class FireDrinkGameTests {
 
     private static void replacesCombat(M3aArena a) {
         Guard g = guard(a, potion(Potions.STRENGTH), fire());
-        for (int i = 0; i < 3; i++) zombie(a, g, 15, i * 2 - 3);
+        for (int i = 0; i < 5; i++) zombie(a, g, 15, i * 2 - 4);
         a.later(30, () -> {
             a.check(MainHandMeal.isEating(g) && PotionKinds.of(g.getMainHandItem()) == PotionKind.STRENGTH, "first it drinks strength, hand " + g.getMainHandItem());
             g.setRemainingFireTicks(100);
