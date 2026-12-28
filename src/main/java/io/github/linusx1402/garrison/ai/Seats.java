@@ -36,6 +36,16 @@ public final class Seats {
         return linked.isPresent() && linked.get().equals(mount.getUUID());
     }
 
+    /**
+     * A Mount order stands and the guard is not on its mount yet: it walks to the mount, or it is in its remount window
+     * on foot. The Dismount order ends both. The card shows "Cancel mounting" for it.
+     */
+    public static boolean mountOrdered(Guard guard) {
+        if (ridesLinkedMount(guard)) return false;
+        MountLink link = Mounts.link(guard);
+        return DutyState.of(guard).mountTarget() != null || link.wantsMount() && link.unseatedAt() > 0;
+    }
+
     /** Whether the guard rides its linked mount without being in front, whoever is in front of it. */
     public static boolean isGunner(Guard guard) {
         return ridesLinkedMount(guard) && guard.getVehicle().getFirstPassenger() != guard;

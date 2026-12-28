@@ -308,6 +308,16 @@ class PayloadCodecTest {
     }
 
     @Test
+    void mountOrderedRoundTrip() {
+        assertEquals(false, new GuardStatus(false, GuardKind.PERSONAL, 3).mountOrdered(), "old constructors have no order");
+        for (boolean ordered : new boolean[]{false, true}) {
+            GuardStatus status = new GuardStatus(false, GuardKind.PERSONAL, 0b11, GuardStatus.RecruitOffer.NONE, GuardStatus.MoveOffer.NONE,
+                    GuardStatus.Ownership.NONE, GuardStatus.Follow.NONE, GuardStatus.NO_GUARD, GuardAssignment.NONE, false, false, ordered);
+            assertEquals(ordered, roundTrip(GuardStatus.STREAM_CODEC, status).mountOrdered());
+        }
+    }
+
+    @Test
     void followStateRoundTrip() {
         assertEquals(FollowState.NONE, new GuardStatus(false, GuardKind.PERSONAL, 3).follow().state(), "old constructors have no follow state");
         for (FollowState state : FollowState.values()) {

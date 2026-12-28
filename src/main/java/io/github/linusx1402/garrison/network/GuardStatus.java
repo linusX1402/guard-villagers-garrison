@@ -19,11 +19,12 @@ import net.minecraft.network.codec.StreamCodec;
  * {@code move}: the Move in / Move out card at a board (board snapshots only, the viewer's own guards only).
  * {@code follow}: whether it follows this viewer, for the Follow / Unfollow toggle. {@code guard}: its entity UUID, which
  * the scroll selects it by. {@code assignment}: its post, route, fixed number and home. {@code mounted}: it rides its own
- * mount (picks Mount or Dismount on the card, and shows the saddle icon by the name).
+ * mount (picks Mount or Dismount on the card, and shows the saddle icon by the name). {@code mountOrdered}: a Mount order stands and it is not on the mount yet (the card says Cancel mounting).
  * {@code canSwap}: it shares a camel with another guard and the viewer may command both, so the Swap places card is drawn.
  */
 public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffer recruit, MoveOffer move,
-                          Ownership ownership, Follow follow, UUID guard, GuardAssignment assignment, boolean mounted, boolean canSwap) {
+                          Ownership ownership, Follow follow, UUID guard, GuardAssignment assignment, boolean mounted, boolean canSwap,
+                          boolean mountOrdered) {
     /** Stands for "not known" (old callers and tests). */
     public static final UUID NO_GUARD = new UUID(0L, 0L);
 
@@ -75,6 +76,12 @@ public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffe
     public GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffer recruit, MoveOffer move, Ownership ownership, Follow follow,
                        UUID guard, GuardAssignment assignment, boolean mounted) {
         this(stuck, kind, orders, recruit, move, ownership, follow, guard, assignment, mounted, false);
+    }
+
+    /** No mount order standing. */
+    public GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffer recruit, MoveOffer move, Ownership ownership, Follow follow,
+                       UUID guard, GuardAssignment assignment, boolean mounted, boolean canSwap) {
+        this(stuck, kind, orders, recruit, move, ownership, follow, guard, assignment, mounted, canSwap, false);
     }
 
     public GuardStatus {
@@ -201,5 +208,6 @@ public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffe
             GuardAssignment.STREAM_CODEC, GuardStatus::assignment,
             ByteBufCodecs.BOOL, GuardStatus::mounted,
             ByteBufCodecs.BOOL, GuardStatus::canSwap,
+            ByteBufCodecs.BOOL, GuardStatus::mountOrdered,
             GuardStatus::new);
 }

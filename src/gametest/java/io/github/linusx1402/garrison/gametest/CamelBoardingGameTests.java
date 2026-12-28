@@ -22,6 +22,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
+import io.github.linusx1402.garrison.network.SnapshotFactory;
 import tallestegg.guardvillagers.GuardEntityType;
 import tallestegg.guardvillagers.common.entities.Guard;
 
@@ -34,6 +35,8 @@ public final class CamelBoardingGameTests {
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         GameTestArena.register(event, "second_guard_takes_back_seat", 300, CamelBoardingGameTests::backSeat);
         GameTestArena.register(event, "back_seat_boarder_loses_post", 300, CamelBoardingGameTests::losesPost);
+        GameTestArena.register(event, "mount_order_shown_until_seated", 300, CamelBoardingGameTests::orderShown);
+        GameTestArena.register(event, "cancel_mounting_leaves_duty_and_driver", 200, CamelBoardingGameTests::cancelHarmless);
         GameTestArena.register(event, "third_guard_refused", 100, CamelBoardingGameTests::thirdRefused);
         GameTestArena.register(event, "other_owners_camel_refused", 100, CamelBoardingGameTests::otherOwner);
         GameTestArena.register(event, "mount_card_prefers_free_mount", 100, CamelBoardingGameTests::cardPrefersFree);
@@ -73,6 +76,47 @@ public final class CamelBoardingGameTests {
 
     private static String refusal(GuardOrders.Result result) {
         return result.refusal() == null ? "" : ((TranslatableContents) result.refusal().getContents()).getKey();
+    }
+
+    private static boolean shows(ServerPlayer player, Guard guard) {
+        return SnapshotFactory.orders(player, guard).guard().status().mountOrdered();
+    }
+
+    private static void orderShown(GameTestArena a) {
+        ServerPlayer player = player(a);
+        Camel camel = camel(a, 6, 2, player);
+        Guard front = guard(a, 2, 4, player.getUUID(), false);
+        drive(a, front, camel);
+        Guard second = guard(a, 2, 2, player.getUUID(), true);
+        a.check(!shows(player, second), "no order yet");
+        a.check(GuardOrders.mountHorse(player, second, camel.getUUID()).success(), "the back seat should be offered");
+        a.check(shows(player, second), "the status shows the standing order");
+        a.helper.startSequence().thenWaitUntil(() -> a.helper.assertTrue(Seats.gunner(camel).orElse(null) == second, "second guard sits behind"))
+                .thenExecute(() -> {
+                    a.check(!shows(player, second), "the order is done once it sits");
+                    a.check(Seats.driver(camel).orElse(null) == front, "the first one still drives");
+                }).thenExecute(a::succeed);
+    }
+
+    private static void cancelHarmless(GameTestArena a) {
+        ServerPlayer player = player(a);
+        Camel camel = camel(a, 14, 2, player);
+        Guard front = guard(a, 12, 4, player.getUUID(), false);
+        drive(a, front, camel);
+        Guard second = guard(a, 2, 2, player.getUUID(), true);
+        var duty = second.getData(ModAttachments.GUARD_DUTY);
+        var frontLink = Mounts.link(front);
+        a.check(GuardOrders.mountHorse(player, second, camel.getUUID()).success(), "the back seat should be offered");
+        a.check(shows(player, second), "the status shows the standing order");
+        a.check(GuardOrders.dismount(player, second).success(), "cancelling is allowed");
+        a.check(!shows(player, second), "the status clears after the cancel");
+        a.check(duty.equals(second.getData(ModAttachments.GUARD_DUTY)), "the duty is untouched");
+        a.check(Seats.driver(camel).orElse(null) == front && frontLink.equals(Mounts.link(front)), "the driver and its link are untouched");
+        a.helper.startSequence().thenIdle(60).thenExecute(() -> {
+            a.check(second.getVehicle() == null, "the cancelled guard stays on foot");
+            a.check(Seats.driver(camel).orElse(null) == front && Seats.gunner(camel).isEmpty(), "nobody else boarded");
+            a.check(!shows(player, second), "still no order");
+        }).thenExecute(a::succeed);
     }
 
     private static void backSeat(GameTestArena a) {

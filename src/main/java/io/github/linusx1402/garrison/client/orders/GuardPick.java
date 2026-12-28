@@ -74,14 +74,24 @@ public final class GuardPick {
 
     /** The guard a click would select: under the crosshair, within {@link #SELECT_REACH}, with the scroll in the main hand. */
     public @Nullable Guard aimed() {
-        return Mounts.guardBehind(aimedEntity());
+        Entity entity = aimedEntity();
+        return freeSeat(entity) ? null : Mounts.guardBehind(entity);
+    }
+
+    /** A camel with one guard on it, aimed at while another guard on foot is selected: the click orders that guard onto the free seat. */
+    boolean freeSeat(@Nullable Entity entity) {
+        GuardFocus focus = focus();
+        Minecraft mc = Minecraft.getInstance();
+        if (focus == null || mc.level == null || mc.player.isShiftKeyDown()) return false;
+        return MountClicks.sendsToFreeSeat(entity, mc.level.getEntity(focus.entityId()) instanceof Guard selected ? selected : null);
     }
 
     /** The horse (or a relative of it, to say why not) a click would send the selected guard to; it glows like a guard. */
     private @Nullable AbstractHorse aimedHorse() {
         // Sneak + click on a horse keeps its vanilla meaning.
         if (focus() == null || Minecraft.getInstance().player.isShiftKeyDown()) return null;
-        return aimedEntity() instanceof AbstractHorse horse && Mounts.guardBehind(horse) == null ? horse : null;
+        Entity entity = aimedEntity();
+        return entity instanceof AbstractHorse horse && (Mounts.guardBehind(horse) == null || freeSeat(horse)) ? horse : null;
     }
 
     private @Nullable Entity aimedEntity() {

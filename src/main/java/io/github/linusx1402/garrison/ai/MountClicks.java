@@ -26,6 +26,22 @@ public final class MountClicks {
         return Mounts.guardBehind(entity);
     }
 
+    /**
+     * Whether a click with {@code selected} guard means "mount that camel's free seat" and not "select its driver": the
+     * selected guard is on foot, and the camel carries exactly one passenger, a guard other than the selected one. Every
+     * other case keeps the click as it was (no selection, a camel with two guards, a selected guard that rides, a horse).
+     */
+    public static boolean sendsToFreeSeat(@Nullable Entity aimed, @Nullable Guard selected) {
+        if (selected == null || !(aimed instanceof Camel camel)) return false;
+        List<Entity> riders = camel.getPassengers();
+        return sendsToFreeSeat(selected.getVehicle() == null, 2, riders.size(), riders.size() == 1 && riders.getFirst() instanceof Guard g && g != selected);
+    }
+
+    /** The decision without entities: {@code seats} the mount has, {@code riders} on it, {@code onlyRiderIsOtherGuard} as named. */
+    static boolean sendsToFreeSeat(boolean selectedOnFoot, int seats, int riders, boolean onlyRiderIsOtherGuard) {
+        return selectedOnFoot && riders == 1 && riders < seats && onlyRiderIsOtherGuard;
+    }
+
     /** True for a camel that carries at least one guard: the click is vanilla's, with the right to command every guard checked first. */
     public static boolean isGuardedCamel(@Nullable Entity entity) {
         if (!(entity instanceof Camel camel)) return false;
