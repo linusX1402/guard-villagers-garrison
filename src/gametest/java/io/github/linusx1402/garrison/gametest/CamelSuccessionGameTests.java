@@ -3,12 +3,16 @@ package io.github.linusx1402.garrison.gametest;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.ai.Mounts;
+import io.github.linusx1402.garrison.ai.Rosters;
 import io.github.linusx1402.garrison.ai.Seats;
 import io.github.linusx1402.garrison.command.GuardOrders;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.MountLink;
+import io.github.linusx1402.garrison.model.Settlement;
+import io.github.linusx1402.garrison.model.SettlementKind;
 import io.github.linusx1402.garrison.registry.ModAttachments;
+import io.github.linusx1402.garrison.settlement.Memberships;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -39,6 +43,8 @@ public final class CamelSuccessionGameTests {
         GameTestArena.register(event, "driver_returns_in_window_gets_front", 400, CamelSuccessionGameTests::driverReturns);
         GameTestArena.register(event, "window_expired_gunner_keeps_camel", 300, CamelSuccessionGameTests::windowExpired);
         GameTestArena.register(event, "post_has_exactly_one_holder", 100, CamelSuccessionGameTests::oneHolder);
+        GameTestArena.register(event, "post_passes_to_fellow_member_other_owner", 100, CamelSuccessionGameTests::postToFellowMember);
+        GameTestArena.register(event, "camp_duty_not_passed_to_other_owner", 100, CamelSuccessionGameTests::campNotPassed);
         GameTestArena.register(event, "swap_action_refused_without_permission", 100, CamelSuccessionGameTests::refused);
     }
 
@@ -213,6 +219,57 @@ public final class CamelSuccessionGameTests {
         a.check(!GuardOrders.swapSeats(stranger, g[0]).success() && !GuardOrders.swapSeats(stranger, g[1]).success(), "a stranger is refused");
         a.check(camel.getPassengers().equals(before) && holds(g[0]), "nothing changed");
         a.check(GuardOrders.swapSeats(player, g[0]).success(), "the owner may");
+        a.succeed();
+    }
+
+    /** Both guards are members of {@code s}, with different owners; the driver has {@code duty}. */
+    private static Guard[] fellows(GameTestArena a, Camel camel, Settlement s, GuardDuty driverDuty, UUID otherOwner) {
+        long now = Rosters.now(a.level.getServer());
+        Guard driver = guard(a, 2, null, Memberships.joined(driverDuty, s.id(), now), false);
+        Guard gunner = guard(a, 3, null, Memberships.joined(GuardDuty.UNASSIGNED.withCommander(Optional.of(otherOwner)).withRole(GuardRole.HOME), s.id(), now), false);
+        seat(a, driver, camel, false);
+        seat(a, gunner, camel, true);
+        return new Guard[] {driver, gunner};
+    }
+
+    /** Rule B2: a post is a settlement duty, so it passes to a fellow member whose owner is someone else. */
+    private static void postToFellowMember(GameTestArena a) {
+        ServerPlayer player = player(a);
+        Camel camel = camel(a, player);
+        Settlement s = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), a.at(0, 0), 1);
+        try {
+            UUID ownerA = player.getUUID();
+            UUID ownerB = UUID.randomUUID();
+            Guard[] g = fellows(a, camel, s, post(a, ownerA), ownerB);
+            g[0].kill(a.level);
+            a.check(camel.getFirstPassenger() == g[1], "the gunner moved to the front");
+            a.check(holds(g[1]) && !holds(g[0]), "exactly one holder of the post: the fellow member");
+            a.check(g[1].getData(ModAttachments.GUARD_DUTY).owner().equals(Optional.of(ownerB)), "its owner did not change");
+            a.check(Memberships.isMemberOf(g[1].getData(ModAttachments.GUARD_DUTY), s.id()), "its settlement did not change");
+        } finally {
+            a.data().removeSettlement(s.id());
+        }
+        a.succeed();
+    }
+
+    /** Rule B2: a camp duty needs the same owner; the other owner's guard stays where it sits and the old duty ends. */
+    private static void campNotPassed(GameTestArena a) {
+        ServerPlayer player = player(a);
+        Camel camel = camel(a, player);
+        Settlement s = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), a.at(0, 0), 1);
+        try {
+            UUID ownerA = player.getUUID();
+            GuardDuty camp = GuardDuty.UNASSIGNED.withCommander(Optional.of(ownerA)).withRole(GuardRole.CAMP)
+                    .withHome(Optional.of(GlobalPos.of(a.level.dimension(), a.at(6, 2))));
+            Guard[] g = fellows(a, camel, s, camp, UUID.randomUUID());
+            g[0].kill(a.level);
+            GuardDuty received = g[1].getData(ModAttachments.GUARD_DUTY);
+            a.check(received.role() == GuardRole.STAY, "the receiver stays, got " + received.role());
+            a.check(!received.role().isCamp() && received.territoryId().isEmpty() && received.postId().isEmpty(), "no camp duty reached it");
+            a.check(g[0].getData(ModAttachments.GUARD_DUTY).role() != GuardRole.CAMP, "the old duty ended");
+        } finally {
+            a.data().removeSettlement(s.id());
+        }
         a.succeed();
     }
 }

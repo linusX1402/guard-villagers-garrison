@@ -16,6 +16,11 @@ import tallestegg.guardvillagers.common.entities.Guard;
 
 /** Where a retreating guard goes, on foot or on its own horse: the path searches of {@link RetreatState}. */
 final class RetreatMove {
+    /** Free blocks the guard's mount needs (a camel is taller than a horse). */
+    private static int headroom(Guard guard) {
+        return guard.getVehicle() == null ? 3 : io.github.linusx1402.garrison.rules.MountKind.of(guard.getVehicle().getType()).map(io.github.linusx1402.garrison.rules.MountKind::headroom).orElse(3);
+    }
+
     /** Speed modifier while running from a threat; {@link io.github.linusx1402.garrison.rules.GuardSpeed} still caps it. */
     static final double FLEE_SPEED = 1.0;
     /** Walking on to a refuge while safe. */
@@ -104,7 +109,7 @@ final class RetreatMove {
             if (spot.distanceToSqr(guard.position()) < 16) continue; // a spot at its own feet is no way out
             BlockPos pos = BlockPos.containing(spot);
             var level = guard.level();
-            if (Mounts.ridesOwnMount(guard) && !MountedStroll.rideableAt(level, pos)) continue; // the horse must fit with its rider
+            if (Mounts.ridesOwnMount(guard) && MountedStroll.pick(level, List.of(pos), headroom(guard)) == null) continue; // the mount must fit with its rider
             if (!level.getFluidState(pos).isEmpty() || !level.getFluidState(pos.below()).isEmpty()
                     || PortalAvoid.isPortal(level.getBlockState(pos)) || PortalAvoid.isPortal(level.getBlockState(pos.below()))) continue;
             spots.add(pos);
@@ -146,7 +151,7 @@ final class RetreatMove {
                 double z = leader.getZ() + dz * distance + dx * side;
                 for (int dy : new int[] {0, -1, 1, -2, 2}) {
                     BlockPos pos = BlockPos.containing(x, leader.getY() + dy, z);
-                    if (!standable(guard, pos) || mounted && !MountedStroll.rideableAt(level, pos)) continue;
+                    if (!standable(guard, pos) || mounted && MountedStroll.pick(level, List.of(pos), headroom(guard)) == null) continue;
                     double score = Math.abs(distance - 4) + Math.abs(side) + Math.abs(dy) * 0.5;
                     if (score < bestScore) {
                         bestScore = score;

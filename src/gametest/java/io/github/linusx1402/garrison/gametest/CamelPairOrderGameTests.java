@@ -156,9 +156,14 @@ public final class CamelPairOrderGameTests {
         a.succeed();
     }
 
-    /** One rider belongs to a village, the other is a stray: recruiting from either never throws. */
+    /**
+     * One rider is a member of a village, the other a stray (rule B no longer lets that pair form, so it is built by hand).
+     * Recruiting is by the rules: the village member makes the pair a village target, so it needs the reputation, two free
+     * slots and the price of both (base cost + stray cost) plus ONE surcharge. Both end up owned, on STAY, and the member
+     * keeps its settlement as origin while the stray gets none.
+     */
     private static void mixedOrigin(GameTestArena a) {
-        ServerPlayer player = player(a, 60);
+        ServerPlayer player = player(a, 200);
         int cap = GarrisonConfig.PERSONAL_GUARD_CAP.get();
         double reputation = GarrisonConfig.RECRUIT_MIN_REPUTATION.get();
         Settlement s = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), a.at(0, 0), 1);
@@ -167,14 +172,17 @@ public final class CamelPairOrderGameTests {
             GarrisonConfig.RECRUIT_MIN_REPUTATION.set(0.0);
             Guard[] g = pair(a, camel(a), GuardDuty.UNASSIGNED);
             g[0].setData(ModAttachments.GUARD_DUTY, Memberships.joined(GuardDuty.UNASSIGNED, s.id(), Rosters.now(a.level.getServer())));
+            int expected = GarrisonConfig.RECRUIT_BASE_COST.get() + GarrisonConfig.STRAY_RECRUIT_COST.get()
+                    + GarrisonConfig.RECRUIT_MOUNTED_SURCHARGE.get();
             Recruiting.Outcome out = Recruiting.recruit(player, g[1]);
-            a.check(out.success() || out.result().refusal() != null, "recruited or refused with a message: " + out);
-            if (out.success()) {
-                a.check(duty(g[0]).owner().equals(Optional.of(player.getUUID())) && duty(g[1]).owner().equals(Optional.of(player.getUUID())),
-                        "the player owns both");
-            } else {
-                a.check(duty(g[0]).owner().isEmpty() && duty(g[1]).owner().isEmpty(), "a refusal changes nothing");
-            }
+            a.check(out.success() && out.paid() == expected, "recruited for " + expected + ": " + out);
+            a.check(duty(g[0]).owner().equals(Optional.of(player.getUUID())) && duty(g[1]).owner().equals(Optional.of(player.getUUID())),
+                    "the player owns both");
+            a.check(duty(g[0]).role() == GuardRole.STAY && duty(g[1]).role() == GuardRole.STAY, "both are on STAY");
+            a.check(duty(g[0]).membership().settlement().isEmpty() && duty(g[1]).membership().settlement().isEmpty(), "neither is a member any more");
+            a.check(duty(g[0]).membership().origin().equals(Optional.of(s.id())), "the member remembers its village");
+            a.check(duty(g[1]).membership().origin().isEmpty(), "the stray has no origin");
+            a.check(player.getInventory().countItem(Items.EMERALD) == 200 - expected, "emeralds taken once: " + expected);
         } finally {
             GarrisonConfig.PERSONAL_GUARD_CAP.set(cap);
             GarrisonConfig.RECRUIT_MIN_REPUTATION.set(reputation);

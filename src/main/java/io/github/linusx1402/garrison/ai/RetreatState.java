@@ -41,6 +41,8 @@ public final class RetreatState {
     private static final int REFUGE_UPDATE_INTERVAL = 20;
 
     private boolean active;
+    /** A guard on the back seat that is badly hurt: it stays where it sits, takes no target and heals (see {@link #tickSeated}). */
+    private boolean seated;
     private Phase phase = Phase.FLEE;
     private int starts;
     private long unsafeSince = -1;
@@ -103,6 +105,11 @@ public final class RetreatState {
         return s.active ? s.phase : null;
     }
 
+    /** True while a guard on the back seat sits out its wounds; it never moves, so this is no retreat for the movement goals. */
+    public static boolean isSeatedHealing(Guard guard) {
+        return DutyState.of(guard).retreat().seated;
+    }
+
     public boolean active() {
         return active;
     }
@@ -151,7 +158,7 @@ public final class RetreatState {
     /** True if a new target must be refused: always while retreating, except the enemy that corners the guard. */
     public static boolean vetoes(Guard guard, LivingEntity target) {
         RetreatState s = DutyState.of(guard).retreat();
-        return s.active && !s.cornersMe(target);
+        return s.seated || s.active && !s.cornersMe(target);
     }
 
     /** What keeps a guard off the retreat: a vehicle that is not its own mount, a fixed post. Followers and riders retreat. */
@@ -166,6 +173,10 @@ public final class RetreatState {
 
     /** Called every tick of every guard from {@code DutyEvents.onTick}; healthy guards leave after the health check. */
     void tick(Guard guard, ServerLevel level) {
+        if (seated) {
+            tickSeated(guard);
+            return;
+        }
         float health = guard.getHealth();
         float max = guard.getMaxHealth();
         if (!active) {
@@ -174,6 +185,10 @@ public final class RetreatState {
             boolean fight = RetreatRules.inFight(guard.getTarget() != null, hurtByLiving(guard));
             if (!fight || !RetreatRules.shouldStart(GarrisonConfig.RETREAT_ENABLED.get(), health, max,
                     GarrisonConfig.RETREAT_BELOW_PERCENT.get(), true, false, now, noStartUntil)) return;
+            if (Seats.isGunner(guard) && GarrisonConfig.RETREAT_ENABLED.get()) {
+                beginSeated(guard);
+                return;
+            }
             if (excluded(guard)) return;
             begin(guard, level, now);
             return;
@@ -193,6 +208,26 @@ public final class RetreatState {
         if (now - lastScan < SCAN_INTERVAL) return;
         lastScan = now;
         scan(guard, level, now);
+    }
+
+    /** The back seat never flees and never steers: it drops its target, refuses new ones and heals on the seat. */
+    private void beginSeated(Guard guard) {
+        seated = true;
+        starts++;
+        DutyState.of(guard).endHelp();
+        dropTarget(guard);
+    }
+
+    private void tickSeated(Guard guard) {
+        int back = RetreatRules.effectiveReturn(GarrisonConfig.RETREAT_BELOW_PERCENT.get(), GarrisonConfig.RETREAT_RETURN_PERCENT.get());
+        if (!guard.isAlive() || !Seats.isGunner(guard) || !GarrisonConfig.RETREAT_ENABLED.get()
+                || RetreatRules.percent(guard.getHealth(), guard.getMaxHealth()) >= back) {
+            seated = false;
+            RetreatGuarding.end(guard);
+            return;
+        }
+        if (guard.getTarget() != null) dropTarget(guard);
+        RetreatGuarding.rest(guard, null);
     }
 
     private static boolean hurtByLiving(Guard guard) {
