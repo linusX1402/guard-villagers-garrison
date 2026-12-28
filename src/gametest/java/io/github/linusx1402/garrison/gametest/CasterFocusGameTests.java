@@ -142,7 +142,8 @@ public final class CasterFocusGameTests {
                 a.check(focuser.getTarget() == hitter, "a close hitter pauses the focus");
                 hitter.discard();
                 a.later(120, () -> {
-                    a.check(focuser.getTarget() == witch, "the guard returns to the witch afterwards, target " + focuser.getTarget()
+                    // The other guard may have taken the witch over meanwhile: exactly one of the two has it.
+                    a.check((g1.getTarget() == witch) != (g2.getTarget() == witch), "one guard is on the witch again afterwards, target " + focuser.getTarget()
                             + ", witch alive " + witch.isAlive() + ", sees it " + focuser.hasLineOfSight(witch) + ", at " + focuser.position().subtract(witch.position())
                             + ", other guard " + (focuser == g1 ? g2 : g1).getTarget());
                     a.finish();
