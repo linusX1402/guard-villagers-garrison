@@ -120,7 +120,7 @@ public final class Replenisher {
         BlockPos c = settlement.center();
         AABB box = new AABB(c.getX() - r, level.getMinY(), c.getZ() - r, c.getX() + r + 1, level.getMaxY() + 1, c.getZ() + r + 1);
         return level.getEntitiesOfClass(Guard.class, box, g -> {
-            if (!g.isAlive() || !g.entityTags().contains(GuardNaming.BUILDING_TAG)) return false;
+            if (!g.isAlive() || !g.entityTags().contains(GuardNaming.BUILDING_TAG) || g.entityTags().contains(GuardNaming.STABLE_TAG)) return false;
             GuardDuty duty = g.getData(ModAttachments.GUARD_DUTY);
             return duty.owner().isEmpty() && (Memberships.isMemberOf(duty, settlement.id()) || duty.membership().pendingVillage());
         });

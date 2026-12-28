@@ -30,6 +30,7 @@ public final class HorsePens {
     public static final String CAMEL_PIECE = "minecraft:village/desert/camel_spawn";
 
     /** The garrison stables: the building brings its own camels (desert) or horses (plains). */
+    private static final String DESERT_STABLE = "guardvillagersgarrison:village/desert/stable";
     private static final Pattern GARRISON_STABLE = Pattern.compile("guardvillagersgarrison:village/(desert|plains)/stable");
 
     /** A pen (or free piece) that gets a mounted spawn and what is spawned there: a horse guard or a camel pair. */
@@ -50,7 +51,7 @@ public final class HorsePens {
         return CAMEL_PIECE.equals(templateId);
     }
 
-    /** True if the village holds a garrison stable; it has its own camel pair, so the camel piece brings none. */
+    /** True if the village holds a garrison stable (plains or desert). */
     public static boolean hasGarrisonStable(List<PieceRef> pieces) {
         for (PieceRef piece : pieces) {
             if (piece.templateId() != null && GARRISON_STABLE.matcher(piece.templateId()).matches()) return true;
@@ -89,17 +90,27 @@ public final class HorsePens {
                 .toList();
     }
 
+    /** The number of desert garrison stables; each brings its own camel pair. */
+    public static int desertStables(List<PieceRef> pieces) {
+        int n = 0;
+        for (PieceRef piece : pieces) {
+            if (DESERT_STABLE.equals(piece.templateId())) n++;
+        }
+        return n;
+    }
+
     /**
      * Every spawn of a village, at most {@code count} in all, a camel pair counting as one: the horse pens first (as
-     * {@link #pens}), then the pens of the camel pieces in list order, unless the village has a garrison stable. A pen is
-     * listed once.
+     * {@link #pens}), then the pens of the camel pieces in list order. The camel pair of every desert garrison stable (spawned from
+     * its own data markers, not listed here) counts once against {@code count}, after the horse pens, if
+     * {@code stablePairs} (false when stable guards stand on foot). A pen is listed once.
      */
-    public static List<MountedPen> mountedPens(List<PieceRef> pieces, int count) {
+    public static List<MountedPen> mountedPens(List<PieceRef> pieces, int count, boolean stablePairs) {
         List<MountedPen> result = new ArrayList<>();
         for (BoundingBox pen : pens(pieces, count)) result.add(new MountedPen(MountKind.HORSE, pen));
-        if (hasGarrisonStable(pieces)) return result;
+        int limit = Math.max(0, count) - (stablePairs ? desertStables(pieces) : 0);
         for (PieceRef piece : pieces) {
-            if (result.size() >= Math.max(0, count)) break;
+            if (result.size() >= limit) break;
             if (!isCamelPiece(piece.templateId())) continue;
             MountedPen pen = new MountedPen(MountKind.CAMEL, penFor(pieces, piece.box()).orElse(piece.box()));
             if (result.stream().noneMatch(p -> p.box().equals(pen.box()))) result.add(pen);

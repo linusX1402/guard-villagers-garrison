@@ -73,7 +73,7 @@ public final class VillageCamelGameTests {
         int cx = (a.centre.getX() & ~15) + 8;
         int cz = (a.centre.getZ() & ~15) + 8;
 
-        // a garrison stable brings its own pair, so the camel piece brings none
+        // a garrison stable brings its own pair, which counts in the limit (default 1): the camel piece brings none
         List<PieceRef> withStable = pieces(a, cx, cz, true);
         BoundingBox village = withStable.get(2).box();
         run(a, withStable);

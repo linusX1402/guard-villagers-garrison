@@ -175,7 +175,7 @@ Guards can ride horses and camels and fight with a spear. The defaults below are
 - **Orders as a pair:** Follow, Stay, Home and duties given to either rider go to the driver. Dismount applies to the guard you gave it to. A guard sent to the back seat gives up its own post, route or area. Release, moving and recruiting always take both guards and need two free places or slots; a pair costs both guards and one mounted surcharge.
 - **Succession:** if the driver is knocked off, the back guard holds the camel. A driver that returns in time (`remountTimeoutTicks`) gets the front seat and its duty back. If not, or if the driver dies or is told to dismount, the back guard takes over for good.
 - **Player as driver:** you can ride a camel, and one of your guards can sit behind you and shoot. If you get off, the guard moves to the front and follows you. You can also sit on the free back seat of a guard's camel. You cannot board a camel with a guard you may not command.
-- **Where pairs come from:** a desert village with a vanilla camel yard and no garrison stable gets one camel pair, counted in `mountedGuardsPerVillage` after the horse pens (a pair counts once). The pair is a driver with a spear and a gunner with a crossbow on a saddled camel.
+- **Where pairs come from:** a desert village with a vanilla camel yard gets one camel pair, counted in `mountedGuardsPerVillage` after the horse pens (a pair counts once). The pair of a desert garrison stable counts as one of them, so with the default of 1 a village with a stable gets only the stable pair. The pair is a driver with a spear and a gunner with a crossbow on a saddled camel.
 
 ### Desert stable
 
