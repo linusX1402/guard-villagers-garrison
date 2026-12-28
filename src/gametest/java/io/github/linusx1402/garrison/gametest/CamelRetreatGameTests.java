@@ -115,8 +115,12 @@ public final class CamelRetreatGameTests {
     private static void gunnerGivesUp(GameTestArena a) {
         Pair p = pair(a, new ItemStack(Items.IRON_SWORD), loadedCrossbow());
         p.driver().setNoAi(true);
-        p.gunner().setHealth(p.gunner().getMaxHealth() * 0.2F); // no food: it cannot heal
+        // Stands for the hits it keeps taking: left alone, a guard regenerates to the return limit within the 30 seconds.
+        float hurt = p.gunner().getMaxHealth() * 0.2F;
+        p.gunner().setHealth(hurt);
+        a.helper.onEachTick(() -> p.gunner().setHealth(hurt));
         Zombie zombie = foe(a, 0, 6, p.gunner());
+        zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET)); // no burning in the sun
         a.helper.startSequence().thenExecuteAfter(2, () -> p.gunner().setTarget(zombie)).thenExecuteAfter(60, () -> {
             a.check(RetreatState.isSeatedHealing(p.gunner()), "before the limit it sits out its wounds");
             a.check(p.gunner().getTarget() == null, "without a target");

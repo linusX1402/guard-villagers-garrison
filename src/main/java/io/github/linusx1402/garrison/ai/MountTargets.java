@@ -72,11 +72,14 @@ public final class MountTargets {
         }
     }
 
-    /** Takes the enemy the other one fights, or the one that hit it, if this guard may fight it. */
+    /**
+     * Takes the enemy the other one fights, or the hostile mob that hit it, if this guard may fight it. A player, guard or
+     * animal that hit the mount or the partner (often by accident) is no enemy for that alone.
+     */
     private static boolean shared(Guard guard, Entity other) {
         LivingEntity candidate = null;
         if (other instanceof Mob mob && mob.getTarget() != null && mob.getTarget().isAlive()) candidate = mob.getTarget();
-        else if (other instanceof LivingEntity living && living.getLastHurtByMob() != null && living.getLastHurtByMob().isAlive()
+        else if (other instanceof LivingEntity living && living.getLastHurtByMob() instanceof Enemy && living.getLastHurtByMob().isAlive()
                 && living.tickCount - living.getLastHurtByMobTimestamp() < ATTACK_MEMORY) {
             candidate = living.getLastHurtByMob();
         }

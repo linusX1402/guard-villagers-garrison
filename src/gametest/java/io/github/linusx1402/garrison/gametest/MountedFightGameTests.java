@@ -47,6 +47,7 @@ public final class MountedFightGameTests {
     @SubscribeEvent
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         GameTestArena.register(event, "fight_hero_hit_camel_not_targeted", 400, MountedFightGameTests::heroHitsCamel);
+        GameTestArena.register(event, "fight_player_hit_camel_not_targeted", 200, MountedFightGameTests::playerHitsCamel);
         GameTestArena.register(event, "fight_guard_mount_never_targeted", 200, MountedFightGameTests::mountsNeverTargeted);
         GameTestArena.register(event, "fight_hostile_rider_mount_targetable", 200, MountedFightGameTests::hostileRiderMount);
         GameTestArena.register(event, "fight_mounting_target_is_dropped", 300, MountedFightGameTests::mountingDropsTarget);
@@ -108,22 +109,42 @@ public final class MountedFightGameTests {
         hero.addEffect(new MobEffectInstance(MobEffects.HERO_OF_THE_VILLAGE, 6000));
         boolean[] bad = {false};
         String[] who = {""};
+        int[] hits = {0};
         a.helper.startSequence().thenExecuteFor(200, () -> {
-            int t = hero.tickCount;
-            if (t % 20 == 0) {
+            // The level clock: a mock player does not tick by itself.
+            if (a.level.getGameTime() % 20 == 0) {
                 p.camel.hurtServer(a.level, a.level.damageSources().playerAttack(hero), 1.0F);
                 hero.setLastHurtMob(p.camel);
+                hits[0]++;
+                a.check(p.camel.getLastHurtByMob() == hero, "setup: the camel knows who hit it");
             }
             for (Guard g : List.of(p.driver, p.gunner, foot)) {
-                if (g.getTarget() == p.camel || g.getTarget() == p.driver || g.getTarget() == p.gunner) {
+                if (g.getTarget() == p.camel || g.getTarget() == p.driver || g.getTarget() == p.gunner || g.getTarget() == hero) {
                     bad[0] = true;
                     who[0] += g.getId() + "->" + g.getTarget().getType() + " ";
                 }
             }
         }).thenExecute(() -> {
-            a.check(!bad[0], "a guard targeted the guards' camel or its riders: " + who[0]);
+            a.check(hits[0] >= 5, "setup: the hero hit the camel " + hits[0] + " times");
+            a.check(!bad[0], "a guard targeted the guards' camel, its riders or the hero: " + who[0]);
             a.succeed();
         });
+    }
+
+    /** A survival player without any standing hits the camel once by accident: the riders do not turn on him for it. */
+    private static void playerHitsCamel(GameTestArena a) {
+        platform(a);
+        Pair p = pair(a, GuardDuty.UNASSIGNED);
+        ServerPlayer player = a.helper.makeMockServerPlayerInLevel();
+        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        player.tickCount = 1;
+        player.setPos(a.centre.getX() + 2.5, a.centre.getY(), a.centre.getZ() + 2.5);
+        a.helper.startSequence().thenExecuteAfter(2, () -> {
+            p.camel.hurtServer(a.level, a.level.damageSources().playerAttack(player), 1.0F);
+            a.check(p.camel.getLastHurtByMob() == player, "setup: the camel knows who hit it");
+        }).thenExecuteFor(60, () -> {
+            for (Guard g : List.of(p.driver, p.gunner)) a.check(g.getTarget() != player, "a rider targeted the player for hitting the camel");
+        }).thenExecute(a::succeed);
     }
 
     private static void mountsNeverTargeted(GameTestArena a) {
