@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.component.DataComponents;
@@ -28,6 +29,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -55,6 +58,10 @@ public final class BlacklistGameTests {
         M3aArena.register(event, "blacklist_damage_crossbow", 400, -106_000, Z, a -> damage(a, charged(), 9));
         M3aArena.register(event, "blacklist_damage_spear", 400, -108_000, Z, a -> damage(a, new ItemStack(Items.IRON_SPEAR), 5));
         M3aArena.register(event, "blacklist_follower_stops", 300, -110_000, Z, BlacklistGameTests::followerStops);
+        M3aArena.register(event, "blacklist_hidden_target_forgotten", 400, -112_000, Z, BlacklistGameTests::hiddenTargetForgotten);
+        M3aArena.register(event, "blacklist_stops_mid_fight", 500, -114_000, Z, BlacklistGameTests::stopsMidFight);
+        M3aArena.register(event, "blacklist_stops_just_outside_radius", 300, -116_000, Z, BlacklistGameTests::stopsJustOutsideRadius);
+        M3aArena.register(event, "blacklist_needs_sight", 700, -118_000, Z, BlacklistGameTests::needsSight);
     }
 
     // ---- helpers --------------------------------------------------------------------------------------------
@@ -87,18 +94,22 @@ public final class BlacklistGameTests {
 
     /** A survival player in the arena's level; the framework's in-level mock is always creative. */
     private static ServerPlayer survival(M3aArena a, BlockPos pos, UUID id, GameType mode) {
+        return survival(a, pos, id, () -> mode);
+    }
+
+    private static ServerPlayer survival(M3aArena a, BlockPos pos, UUID id, Supplier<GameType> mode) {
         CommonListenerCookie cookie = CommonListenerCookie.createInitial(new GameProfile(id, "Bl" + id.toString().substring(0, 6)), false);
         ServerPlayer player = new ServerPlayer(a.level.getServer(), a.level, cookie.gameProfile(), cookie.clientInformation()) {
             @Override
             public GameType gameMode() {
-                return mode;
+                return mode.get();
             }
         };
         Connection connection = new Connection(PacketFlow.SERVERBOUND);
         new EmbeddedChannel(connection);
         a.level.getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
-        player.setGameMode(mode);
-        player.getAbilities().instabuild = mode == GameType.CREATIVE;
+        player.setGameMode(mode.get());
+        player.getAbilities().instabuild = mode.get() == GameType.CREATIVE;
         player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
         a.onRelease(() -> a.level.getServer().getPlayerList().remove(player));
         return player;
@@ -252,5 +263,101 @@ public final class BlacklistGameTests {
             a.check(personal.isFollowing(), "a personal guard keeps following");
             a.finish();
         });
+    }
+
+    /** A target the game hides for a while (creative) must not survive as a leftover once the rule has ended. */
+    private static void hiddenTargetForgotten(M3aArena a) {
+        UUID id = UUID.randomUUID();
+        Settlement s = settlement(a, a.ground(0, 0), UUID.randomUUID(), id);
+        Guard guard = armedGuard(a, a.ground(0, 0), memberDuty(a, s), new ItemStack(Items.IRON_SWORD));
+        GameType[] mode = {GameType.SURVIVAL};
+        ServerPlayer p = survival(a, a.ground(8, 0), id, () -> mode[0]);
+        until(a, () -> targets(guard, p), "attack on sight", 100, () -> {
+            mode[0] = GameType.CREATIVE;
+            p.getAbilities().instabuild = true;
+            a.later(20, () -> {
+                a.check(guard.getTarget() == null, "a creative player is no target");
+                a.data().setAccess(s.id(), a.data().access(s.id()).without(id));
+                mode[0] = GameType.SURVIVAL;
+                p.getAbilities().instabuild = false;
+                a.later(40, () -> {
+                    a.check(guard.getTarget() == null, "back in survival and off the blacklist: no target");
+                    a.finish();
+                });
+            });
+        });
+    }
+
+    /** Ends a running fight by the PvP rule, then by the blacklist itself. */
+    private static void stopsMidFight(M3aArena a) {
+        UUID id = UUID.randomUUID();
+        Settlement s = settlement(a, a.ground(0, 0), UUID.randomUUID(), id);
+        Guard guard = armedGuard(a, a.ground(0, 0), memberDuty(a, s), new ItemStack(Items.IRON_SWORD));
+        ServerPlayer p = survival(a, a.ground(8, 0), id, GameType.SURVIVAL);
+        until(a, () -> targets(guard, p), "attack on sight", 100, () -> {
+            pvp(a, false);
+            a.later(20, () -> {
+                a.check(guard.getTarget() == null, "PvP switched off ends the fight");
+                // Not through pvp(): its cleanup would put back the "off" of a moment ago and leak it into later tests.
+                a.level.getGameRules().set(GameRules.PVP, true, a.level.getServer());
+                until(a, () -> targets(guard, p), "attack again with PvP on", 100, () -> {
+                    a.data().setAccess(s.id(), a.data().access(s.id()).without(id));
+                    a.later(20, () -> {
+                        a.check(guard.getTarget() == null, "leaving the blacklist ends the fight");
+                        a.finish();
+                    });
+                });
+            });
+        });
+    }
+
+    /** The guard stands near the edge, so only the radius can end the fight, not the chase limit. */
+    private static void stopsJustOutsideRadius(M3aArena a) {
+        UUID id = UUID.randomUUID();
+        int radius = GarrisonConfig.SETTLEMENT_RADIUS.get();
+        Settlement s = settlement(a, a.ground(-(radius - 6), 0), UUID.randomUUID(), id);
+        GuardDuty duty = memberDuty(a, s).withHome(Optional.of(GlobalPos.of(a.level.dimension(), a.ground(0, 0))));
+        Guard guard = armedGuard(a, a.ground(0, 0), duty, new ItemStack(Items.IRON_SWORD));
+        ServerPlayer p = survival(a, a.ground(4, 0), id, GameType.SURVIVAL);
+        until(a, () -> targets(guard, p), "attack on sight near the edge", 100, () -> {
+            BlockPos out = a.ground(9, 0);
+            p.setPos(out.getX() + 0.5, out.getY(), out.getZ() + 0.5);
+            a.later(20, () -> {
+                a.check(guard.getTarget() == null, "three blocks outside the radius: target dropped");
+                a.finish();
+            });
+        });
+    }
+
+    /** On sight means seen: a walled-in player is no target, and one who disappears is given up. */
+    private static void needsSight(M3aArena a) {
+        UUID id = UUID.randomUUID();
+        Settlement s = settlement(a, a.ground(0, 0), UUID.randomUUID(), id);
+        Guard guard = armedGuard(a, a.ground(0, 0), memberDuty(a, s), new ItemStack(Items.IRON_SWORD));
+        BlockPos cell = a.ground(12, 0);
+        wallIn(a, cell);
+        ServerPlayer p = survival(a, cell, id, GameType.SURVIVAL);
+        a.later(60, () -> {
+            a.check(guard.getTarget() == null, "a player nobody can see is not attacked");
+            p.setPos(guard.getX() + 5, guard.getY(), guard.getZ());
+            until(a, () -> targets(guard, p), "attack once seen", 100, () -> {
+                p.setPos(cell.getX() + 0.5, cell.getY(), cell.getZ() + 0.5);
+                a.later(60, () -> {
+                    a.check(targets(guard, p), "still after the player shortly after losing sight");
+                    until(a, () -> guard.getTarget() == null, "gives up a player out of sight", 240, a::finish);
+                });
+            });
+        });
+    }
+
+    /** A closed stone cell around a standing player; the old blocks come back afterwards. */
+    private static void wallIn(M3aArena a, BlockPos feet) {
+        for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-1, -1, -1), feet.offset(1, 2, 1))) {
+            if (pos.equals(feet) || pos.equals(feet.above())) continue;
+            BlockPos at = pos.immutable();
+            BlockState old = a.level.getBlockState(at);
+            a.level.setBlockAndUpdate(at, Blocks.STONE.defaultBlockState());
+            a.onRelease(() -> a.level.setBlockAndUpdate(at, old));
+        }
     }
 }

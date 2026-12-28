@@ -31,8 +31,8 @@ public final class BlacklistFightGameTests {
 
     @SubscribeEvent
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
-        M3aArena.register(event, "blacklist_fight_reputation", 100, -110_000, Z, BlacklistFightGameTests::fightReputation);
-        M3aArena.register(event, "blacklist_owner_commands", 100, -112_000, Z, BlacklistFightGameTests::ownerCommands);
+        M3aArena.register(event, "blacklist_fight_reputation", 100, -120_000, Z, BlacklistFightGameTests::fightReputation);
+        M3aArena.register(event, "blacklist_owner_commands", 100, -122_000, Z, BlacklistFightGameTests::ownerCommands);
     }
 
     private static Settlement settlement(M3aArena a, BlockPos centre) {

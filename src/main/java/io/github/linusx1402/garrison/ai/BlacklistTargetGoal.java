@@ -14,13 +14,17 @@ import tallestegg.guardvillagers.common.entities.Guard;
  *
  * <p>Claims no flags, so it never blocks the base target goals (retaliation stays as it is): it only sets a target while
  * the guard has none, remembers that it did, and drops that target once the rule stops holding. A target of any other
- * goal is never touched. Scans the server's player list every 10 ticks.
+ * goal is never touched. The guard must see the player to start, and gives up after 10 seconds without seeing them. Scans
+ * the level's player list every 10 ticks.
  */
 public final class BlacklistTargetGoal extends Goal {
     private static final int SCAN_INTERVAL = 10;
+    /** How long an unseen player stays the target, so one in a closed cellar does not tie up the guards. */
+    private static final int GIVE_UP_TICKS = 200;
     private final Guard guard;
     /** The player this goal made the target; null when the current target (if any) is somebody else's choice. */
     private UUID ours;
+    private int unseenTicks;
 
     public BlacklistTargetGoal(Guard guard) {
         this.guard = guard;
@@ -49,21 +53,26 @@ public final class BlacklistTargetGoal extends Goal {
     @Override
     public void tick() {
         if (!(guard.level() instanceof ServerLevel level)) return;
-        LivingEntity target = guard.getTarget();
         if (ours != null) {
-            if (target == null || !target.getUUID().equals(ours)) {
+            // The raw field: getTarget() hides a creative player, who would come back as a target nobody drops.
+            LivingEntity raw = guard.getTargetUnchecked();
+            if (raw == null || !raw.getUUID().equals(ours)) {
                 ours = null;
-            } else if (!(target instanceof ServerPlayer p) || !BlacklistTargets.applies(guard, p, true)) {
+            } else if (!(raw instanceof ServerPlayer p) || !BlacklistTargets.applies(guard, p, true)) {
                 release();
+            } else {
+                unseenTicks = guard.getSensing().hasLineOfSight(p) ? 0 : unseenTicks + 1;
+                if (unseenTicks > GIVE_UP_TICKS) release();
             }
         }
+        LivingEntity target = guard.getTarget();
         if (ours != null || target != null && !target.isRemoved() && target.isAlive()) return;
         if (guard.isDeadOrDying() || (guard.tickCount + guard.getId()) % SCAN_INTERVAL != 0) return;
         ServerPlayer best = null;
         double bestDistance = Double.MAX_VALUE;
         for (ServerPlayer p : level.players()) {
             double d = guard.distanceToSqr(p);
-            if (d < bestDistance && BlacklistTargets.applies(guard, p, true)) {
+            if (d < bestDistance && BlacklistTargets.applies(guard, p, true) && guard.getSensing().hasLineOfSight(p)) {
                 best = p;
                 bestDistance = d;
             }
@@ -74,11 +83,15 @@ public final class BlacklistTargetGoal extends Goal {
             GuardOrders.endUntrustedFollow(guard);
         }
         guard.setTarget(best);
-        if (guard.getTarget() == best) ours = best.getUUID();
+        if (guard.getTarget() == best) {
+            ours = best.getUUID();
+            unseenTicks = 0;
+        }
     }
 
     private void release() {
-        if (ours != null && guard.getTarget() != null && guard.getTarget().getUUID().equals(ours)) {
+        LivingEntity raw = guard.getTargetUnchecked();
+        if (ours != null && raw != null && raw.getUUID().equals(ours)) {
             guard.setTarget(null);
             guard.getNavigation().stop();
         }
