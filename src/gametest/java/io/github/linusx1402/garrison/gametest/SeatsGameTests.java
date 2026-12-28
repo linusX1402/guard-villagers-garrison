@@ -104,7 +104,7 @@ public final class SeatsGameTests {
         a.check(Seats.partner(front).orElse(null) == back && Seats.partner(back).orElse(null) == front, "partners");
         a.check(Seats.driverOf(front) == front && Seats.driverOf(back) == front, "the front guard leads both");
         front.stopRiding();
-        a.check(Seats.partner(back).isEmpty() && Seats.driverOf(back) == back, "the steering gunner counts as itself");
+        a.check(Seats.partner(back).isEmpty() && Seats.driverOf(back) == front, "the steering gunner passes orders on to the driver expected back");
         a.check(!Seats.isGunner(back), "it sits in front now");
         a.succeed();
     }
