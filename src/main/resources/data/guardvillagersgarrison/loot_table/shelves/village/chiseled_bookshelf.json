@@ -42,6 +42,8 @@
         { "type": "minecraft:item", "name": "minecraft:book", "weight": 1,
           "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "guardvillagersgarrison:leaping": 1 } } },
         { "type": "minecraft:item", "name": "minecraft:book", "weight": 1,
+          "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "guardvillagersgarrison:fording": 1 } } },
+        { "type": "minecraft:item", "name": "minecraft:book", "weight": 1,
           "modifier": { "type": "minecraft:set_enchantments", "enchantments": { "guardvillagersgarrison:war_barding": 1 } } }
       ]
     }

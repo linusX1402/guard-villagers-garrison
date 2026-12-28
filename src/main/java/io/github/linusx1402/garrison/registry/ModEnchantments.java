@@ -31,6 +31,7 @@ public final class ModEnchantments {
     public static final ResourceKey<Enchantment> CONCUSSIVE_GUARD = key("concussive_guard");
     public static final ResourceKey<Enchantment> GALLOPING = key("galloping");
     public static final ResourceKey<Enchantment> LEAPING = key("leaping");
+    public static final ResourceKey<Enchantment> FORDING = key("fording");
     public static final ResourceKey<Enchantment> WAR_BARDING = key("war_barding");
 
     public static final DeferredRegister<MobEffect> MOB_EFFECTS =
