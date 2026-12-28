@@ -88,6 +88,8 @@ public final class DutyState {
     private @Nullable GuardDuty rosterDuty;
     /** Whether the last written roster entry says the guard rides its own mount. */
     private boolean rosterMounted;
+    /** The mount order / mounted flags last pushed to open guard screens; transient. */
+    private boolean shownOrdered, shownMounted;
     /** The horse a Mount order sent the guard to; transient, never saved. Set by the order, cleared by {@link MountGoal}. */
     private MountGoal.@Nullable Target mountTarget;
     /** The player in front of this guard's seat the last time PlayerRiderEvents looked (transient). */
@@ -365,8 +367,22 @@ public final class DutyState {
         underway = follow == Follow.NONE && awaySpot == null && !checkDistance && walksToZone(duty);
         updateReturning(guard);
         GuardDuty current = guard.getData(ModAttachments.GUARD_DUTY);
+        pushMountChange(guard, level);
         if (!current.equals(rosterDuty) || Seats.ridesLinkedMount(guard) != rosterMounted
                 || due(guard, GarrisonConfig.ROSTER_UPDATE_TICKS.get())) Rosters.update(guard);
+    }
+
+    /** An open guard or board screen shows "ordered to mount" and "mounted": push a fresh view when either changed. */
+    private void pushMountChange(Guard guard, ServerLevel level) {
+        boolean ordered = Seats.mountOrdered(guard);
+        boolean mounted = Seats.ridesLinkedMount(guard);
+        if (ordered == shownOrdered && mounted == shownMounted) return;
+        shownOrdered = ordered;
+        shownMounted = mounted;
+        var server = level.getServer();
+        io.github.linusx1402.garrison.network.OrdersSync.pushViews(server,
+                io.github.linusx1402.garrison.settlement.Memberships.actingSettlement(GarrisonData.get(server), guard)
+                        .map(io.github.linusx1402.garrison.model.Settlement::id).orElse(null), guard.getId(), null);
     }
 
     /**

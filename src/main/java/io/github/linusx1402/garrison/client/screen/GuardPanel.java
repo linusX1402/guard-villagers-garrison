@@ -69,6 +69,8 @@ final class GuardPanel {
     private static final int HEALTH_MIN_W = 64;
 
     enum Page { MAIN, ASSIGN, RENAME, RELEASE }
+    /** What the mount card offers: Mount (saddle), Cancel mounting while an order stands (barrier), Dismount while mounted (barrier). */
+    enum MountCard { MOUNT, CANCEL, DISMOUNT }
 
     /** What survives a rebuild. Reset whenever another guard is shown. */
     static final class State {
@@ -100,17 +102,18 @@ final class GuardPanel {
             followExpected = follow(guard).unfollowOffered() ? FollowState.NONE : FollowState.FOLLOWING_YOU;
         }
 
-        /** Same idea for the Mount/Dismount swap. */
+        /** Same idea for the Mount / Cancel mounting / Dismount card. */
         GuardEntry mountFor;
-        boolean mountExpected;
+        MountCard mountExpected = MountCard.MOUNT;
 
-        boolean mounted(GuardEntry guard) {
+        MountCard mountCard(GuardEntry guard) {
             if (mountFor != null && mountFor != guard) mountFor = null;
-            return mountFor != null ? mountExpected : guard.status().mounted();
+            if (mountFor != null) return mountExpected;
+            return guard.status().mounted() ? MountCard.DISMOUNT : guard.status().mountOrdered() ? MountCard.CANCEL : MountCard.MOUNT;
         }
 
         void mountToggled(GuardEntry guard) {
-            boolean now = !mounted(guard);
+            MountCard now = mountCard(guard) == MountCard.MOUNT ? MountCard.CANCEL : MountCard.MOUNT;
             mountFor = guard;
             mountExpected = now;
         }
@@ -703,10 +706,11 @@ final class GuardPanel {
             }));
         }
         if (Order.MOUNT.in(orders)) {
-            // One toggle like Follow: Dismount while it rides its own mount, Mount otherwise.
-            boolean dismount = state.mounted(guard);
-            cards.add(new CardSpec(new ItemStack(dismount ? Items.BARRIER : Items.SADDLE), dismount ? "dismount" : "mount", b -> {
-                act(host, guard, boardPos, dismount ? new GuardAction.Dismount() : new GuardAction.Mount());
+            // One toggle like Follow: Mount on foot, Cancel mounting while the order stands, Dismount while it rides.
+            MountCard mount = state.mountCard(guard);
+            String key = mount == MountCard.MOUNT ? "mount" : mount == MountCard.CANCEL ? "cancel_mount" : "dismount";
+            cards.add(new CardSpec(new ItemStack(mount == MountCard.MOUNT ? Items.SADDLE : Items.BARRIER), key, b -> {
+                act(host, guard, boardPos, mount == MountCard.MOUNT ? new GuardAction.Mount() : new GuardAction.Dismount());
                 state.mountToggled(guard);
                 host.rebuild();
             }));

@@ -421,6 +421,8 @@
   "screen.guardvillagersgarrison.guard.card.mount.desc": "Have it ride a nearby mount",
   "screen.guardvillagersgarrison.guard.card.dismount": "Dismount",
   "screen.guardvillagersgarrison.guard.card.dismount.desc": "Have it get off its mount",
+  "screen.guardvillagersgarrison.guard.card.cancel_mount": "Cancel mounting",
+  "screen.guardvillagersgarrison.guard.card.cancel_mount.desc": "Call off the order to mount",
   "screen.guardvillagersgarrison.guard.card.swap": "Swap places",
   "screen.guardvillagersgarrison.guard.card.swap.desc": "Trade seats with the other rider",
   "screen.guardvillagersgarrison.guard.status.mounted": "Mounted",
