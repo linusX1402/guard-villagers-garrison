@@ -1,6 +1,7 @@
 package io.github.linusx1402.garrison.ai;
 
 import io.github.linusx1402.garrison.rules.LevelRideGrid;
+import io.github.linusx1402.garrison.rules.MountKind;
 import io.github.linusx1402.garrison.rules.Rideable;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -14,13 +15,13 @@ import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.animal.equine.Horse;
+import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.level.pathfinder.Path;
 import tallestegg.guardvillagers.GuardEntityType;
 import tallestegg.guardvillagers.common.entities.Guard;
 
 /**
- * Measures real paths with probe entities, the way a ridden horse and a walking guard would travel them.
+ * Measures real paths with probe entities, the way a ridden mount and a walking guard would travel them.
  *
  * <p>Why probes: the vanilla pathfinder knows what a horse can cross (fences, doors, ladders, drops) better than any copy
  * of its rules. The probes are created but never added to the level, so they tick nothing, persist nothing and are
@@ -41,17 +42,28 @@ public final class RideProbe {
 
     /** Length of the horse path from {@code from} to {@code to}, empty when none reaches the target or a chunk is unloaded. */
     public static OptionalDouble horsePathLength(ServerLevel level, BlockPos from, BlockPos to) {
-        Horse horse = EntityTypes.HORSE.create(level, EntitySpawnReason.COMMAND);
-        if (horse == null) return OptionalDouble.empty();
-        // No rider on the probe, but one on the real horse: plan with its height.
-        return MountedPath.withHeight(Rideable.HEADROOM, () -> measure(level, horse, from, to, true)).map(m -> OptionalDouble.of(m.length())).orElse(OptionalDouble.empty());
+        return mountPathLength(level, from, to, MountKind.HORSE);
+    }
+
+    /** {@link #horsePathLength} with a probe of the given kind (its width, step height and headroom). */
+    public static OptionalDouble mountPathLength(ServerLevel level, BlockPos from, BlockPos to, MountKind kind) {
+        AbstractHorse mount = switch (kind) {
+            case HORSE -> EntityTypes.HORSE.create(level, EntitySpawnReason.COMMAND);
+            case DONKEY -> EntityTypes.DONKEY.create(level, EntitySpawnReason.COMMAND);
+            case MULE -> EntityTypes.MULE.create(level, EntitySpawnReason.COMMAND);
+            case CAMEL -> EntityTypes.CAMEL.create(level, EntitySpawnReason.COMMAND);
+        };
+        if (mount == null) return OptionalDouble.empty();
+        // No rider on the probe, but one on the real mount: plan with its height.
+        return MountedPath.withHeight(kind.headroom(), () -> measure(level, mount, from, to, kind.headroom()))
+                .map(m -> OptionalDouble.of(m.length())).orElse(OptionalDouble.empty());
     }
 
     /** The foot path of a probe guard (ladders count, it uses {@link GuardNavigation}), empty when none or unloaded. */
     public static Optional<Measured> footPath(ServerLevel level, BlockPos from, BlockPos to) {
         Guard guard = GuardEntityType.GUARD.get().create(level, EntitySpawnReason.COMMAND);
         if (guard == null) return Optional.empty();
-        return measure(level, guard, from, to, false);
+        return measure(level, guard, from, to, 0);
     }
 
     public static OptionalDouble footPathLength(ServerLevel level, BlockPos from, BlockPos to) {
@@ -67,7 +79,9 @@ public final class RideProbe {
         return (int) Math.ceil(Math.sqrt(from.distSqr(to))) + 16;
     }
 
-    private static Optional<Measured> measure(ServerLevel level, Mob probe, BlockPos from, BlockPos to, boolean wide) {
+    /** @param headroom 0 for a guard on foot, else the probe is a mount that needs this many free blocks. */
+    private static Optional<Measured> measure(ServerLevel level, Mob probe, BlockPos from, BlockPos to, int headroom) {
+        boolean wide = headroom > 0;
         if (!LevelRideGrid.isReady(level, from) || !LevelRideGrid.isReady(level, to)) return Optional.empty();
         int leg = legRange(from, to);
         if (leg > MAX_LEG) return Optional.empty();
@@ -89,10 +103,10 @@ public final class RideProbe {
         double pz = from.getZ() + 0.5;
         Set<BlockPos> targets = null;
         if (wide) {
-            // A 2 x 2 horse: its path node is the corner of a footprint, so aim at every footprint around the target that
+            // A 2 x 2 mount: its path node is the corner of a footprint, so aim at every footprint around the target that
             // passes the rule, and start in one around the start.
             var grid = new LevelRideGrid(level);
-            BlockPos start = footprintAround(grid, from);
+            BlockPos start = footprintAround(grid, from, headroom);
             if (start != null) {
                 px = start.getX() + 1.0;
                 pz = start.getZ() + 1.0;
@@ -100,7 +114,7 @@ public final class RideProbe {
             targets = new HashSet<>();
             for (int cx = to.getX() - 1; cx <= to.getX(); cx++) {
                 for (int cz = to.getZ() - 1; cz <= to.getZ(); cz++) {
-                    if (Rideable.footprintPasses(grid, cx, to.getY(), cz)) targets.add(new BlockPos(cx, to.getY(), cz));
+                    if (Rideable.footprintPasses(grid, cx, to.getY(), cz, headroom)) targets.add(new BlockPos(cx, to.getY(), cz));
                 }
             }
             if (targets.isEmpty()) targets = null;
@@ -122,10 +136,10 @@ public final class RideProbe {
     }
 
     /** The corner of a passing footprint around the node, or null when none passes. */
-    private static BlockPos footprintAround(Rideable.Grid grid, BlockPos node) {
+    private static BlockPos footprintAround(Rideable.Grid grid, BlockPos node, int headroom) {
         for (int cx = node.getX() - 1; cx <= node.getX(); cx++) {
             for (int cz = node.getZ() - 1; cz <= node.getZ(); cz++) {
-                if (Rideable.footprintPasses(grid, cx, node.getY(), cz)) return new BlockPos(cx, node.getY(), cz);
+                if (Rideable.footprintPasses(grid, cx, node.getY(), cz, headroom)) return new BlockPos(cx, node.getY(), cz);
             }
         }
         return null;

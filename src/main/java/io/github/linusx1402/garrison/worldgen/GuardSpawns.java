@@ -10,6 +10,7 @@ import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.Membership;
 import io.github.linusx1402.garrison.mixin.basemod.GuardAccessor;
+import io.github.linusx1402.garrison.rules.MountKind;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -27,6 +28,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.animal.camel.Camel;
 import net.minecraft.world.entity.animal.equine.Horse;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.equipment.Equippable;
@@ -82,6 +84,8 @@ public final class GuardSpawns {
             ResourceKey.create(Registries.LOOT_TABLE, Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "entities/armoury_guard"));
     private static final ResourceKey<LootTable> MOUNTED_GEAR =
             ResourceKey.create(Registries.LOOT_TABLE, Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "entities/mounted_guard"));
+    private static final ResourceKey<LootTable> CAMEL_GUNNER_GEAR =
+            ResourceKey.create(Registries.LOOT_TABLE, Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "entities/camel_gunner"));
     private static final ResourceKey<LootTable> MOUNTED_HORSE_GEAR =
             ResourceKey.create(Registries.LOOT_TABLE, Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "entities/mounted_guard_horse"));
     private static final Pattern TOWN_CENTRE = Pattern.compile("village/(plains|desert|savanna|taiga|snowy)/town_centers/.+");
@@ -222,22 +226,23 @@ public final class GuardSpawns {
         return guard.isAddedToLevel() ? guard : null; // another mod may refuse it
     }
 
-    /** What a mounted guard rides. */
-    public enum MountType { HORSE }
 
     /**
      * Creates and adds one mounted village guard: a tamed, saddled, armoured horse without an owner, and a guard with a
      * spear on it. The only place where a mounted guard is built.
      *
      * @param pos bottom centre of the horse
+     * @param mount only {@link MountKind#HORSE} is built here; other kinds give empty
      * @param yaw the way horse and guard face
      * @return the guard, or empty (and nothing added) if it could not be built
      */
-    public static Optional<Guard> spawnMountedGuard(WorldGenLevel level, Vec3 pos, float yaw, MountType mount, RandomSource random) {
+    public static Optional<Guard> spawnMountedGuard(WorldGenLevel level, Vec3 pos, float yaw, MountKind mount, RandomSource random) {
+        if (mount != MountKind.HORSE) {
+            LOGGER.warn("Cannot spawn a mounted guard on a {} at {}", mount, pos);
+            return Optional.empty();
+        }
         ServerLevel server = level.getLevel();
-        Horse horse = switch (mount) {
-            case HORSE -> EntityTypes.HORSE.create(server, EntitySpawnReason.STRUCTURE);
-        };
+        Horse horse = EntityTypes.HORSE.create(server, EntitySpawnReason.STRUCTURE);
         Guard guard = horse == null ? null : createGuard(level, pos, yaw);
         if (guard == null) {
             LOGGER.warn("Could not create a mounted guard at {}", pos);
@@ -263,6 +268,69 @@ public final class GuardSpawns {
         }
         level.addFreshEntityWithPassengers(horse);
         return Optional.of(guard);
+    }
+
+    /**
+     * Creates a loose adult camel at {@code pos}, persistent, with no owner and no saddle, not yet added. Null if it could not
+     * be created. The base of {@link #spawnCamelPair} and of the stable's wild camel.
+     */
+    public static Camel createCamel(WorldGenLevel level, Vec3 pos, float yaw) {
+        Camel camel = EntityTypes.CAMEL.create(level.getLevel(), EntitySpawnReason.STRUCTURE);
+        if (camel == null) return null;
+        camel.snapTo(pos.x, pos.y, pos.z, yaw, 0f);
+        camel.finalizeSpawn(level, level.getCurrentDifficultyAt(BlockPos.containing(pos)), EntitySpawnReason.STRUCTURE, null);
+        camel.setAge(0);
+        camel.setPersistenceRequired();
+        camel.setYHeadRot(yaw);
+        camel.setYBodyRot(yaw);
+        return camel;
+    }
+
+    /**
+     * Creates and adds a village camel with two guards: a driver with a spear in front and a gunner with a crossbow behind,
+     * on a saddled, unarmoured, adult camel without an owner. Both are village members and linked to the camel (the second
+     * link has the gunner flag), and both count against the settlement cap. Runs on worldgen threads: no world data.
+     *
+     * @param pos bottom centre of the camel
+     * @param yaw the way camel and guards face
+     * @return driver first, then gunner; empty (and nothing added) if the pair could not be built
+     */
+    public static List<Guard> spawnCamelPair(WorldGenLevel level, Vec3 pos, float yaw, RandomSource random) {
+        ServerLevel server = level.getLevel();
+        Camel camel = createCamel(level, pos, yaw);
+        Guard driver = camel == null ? null : createGuard(level, pos, yaw);
+        Guard gunner = driver == null ? null : createGuard(level, pos, yaw);
+        if (gunner == null) {
+            LOGGER.warn("Could not create a camel pair at {}", pos);
+            return List.of();
+        }
+        camel.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(Items.SADDLE));
+        applyGear(driver, server, MOUNTED_GEAR, random.nextLong());
+        applyGear(gunner, server, CAMEL_GUNNER_GEAR, random.nextLong());
+        for (Guard guard : List.of(driver, gunner)) joinVillage(guard);
+        driver.setData(ModAttachments.MOUNT, new MountLink(Optional.of(camel.getUUID()), true, 0L));
+        gunner.setData(ModAttachments.MOUNT, new MountLink(Optional.of(camel.getUUID()), true, 0L).withGunner(true));
+        // before adding, and the driver first: it takes the front seat
+        if (!driver.startRiding(camel, true, false) || !gunner.startRiding(camel, true, false)) {
+            LOGGER.warn("Camel pair could not mount its camel at {}", pos);
+            return List.of();
+        }
+        level.addFreshEntityWithPassengers(camel);
+        return List.of(driver, gunner);
+    }
+
+    /**
+     * A free standing cell next to {@code cell} inside {@code chunkBB}, or {@code cell} itself if there is none: where a
+     * second guard on foot stands beside the first. Reads nothing outside the box.
+     */
+    static BlockPos neighbourCell(WorldGenLevel level, BlockPos cell, BoundingBox chunkBB) {
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            BlockPos next = cell.relative(side);
+            if (!chunkBB.isInside(next) || !chunkBB.isInside(next.below()) || !chunkBB.isInside(next.above())) continue;
+            if (isFree(level, next) && isFree(level, next.above()) && !isFree(level, next.below())
+                    && level.getBlockState(next.below()).getFluidState().isEmpty()) return next;
+        }
+        return cell;
     }
 
     private static ItemStack rollHorseArmour(Horse horse, WorldGenLevel level, Vec3 pos, RandomSource random) {

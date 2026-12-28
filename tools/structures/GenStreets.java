@@ -20,12 +20,12 @@ import java.util.zip.*;
  * <p>Layout (x is across the street, z along it; every street is generated from scratch, no vanilla file is copied):
  * <pre>
  *     x 0..2      the path, 3 wide, one layer at y0; the street jigsaws sit in the middle (x1, y1) at both ends
- *     x 3..15     empty lot at y0 (air, like vanilla), reserved for the building
+ *     x 3..16     empty lot at y0 (air, like vanilla), reserved for the building
  *     x 2, y1     N adjacent building_entrance jigsaws facing east, offering the garrison pool
  * </pre>
  * Why the box is this big: when a jigsaw targets a block inside its own piece's bounding box, vanilla only accepts a
  * child that fits inside that box (see {@code Placer.tryPlacingChildren}, {@code attachInsideSource}). The buildings are
- * at most 12 deep and 13 wide with their entrance 5 or 7 blocks from one end of the wide side, so a lot of 13 deep and
+ * at most 14 deep and 13 wide with their entrance 5 or 7 blocks from one end of the wide side, so a lot of 14 deep and
  * the entrances at z 7 and up (both ends of the street at least 7 and 5 away) fit every garrison building, whichever
  * way round it is placed. The desert barracks are the exception with 8 blocks beside an entrance, but they have two
  * entrances with the long side in opposite directions, so one of them fits at every street entrance. The height is grown by vanilla itself (expansion hack) up to the tallest child pool.
@@ -48,7 +48,7 @@ public class GenStreets {
     /** A street variant: length along z, and the z of the adjacent entrance jigsaws. */
     record Variant(String name, int length, int firstEntrance, int entrances) {}
 
-    static final int WIDTH = 16;
+    static final int WIDTH = 17;
     static final int HEIGHT = 2;
     static final List<Variant> VARIANTS = List.of(
             new Variant("garrison_straight_01", 19, 7, 5),

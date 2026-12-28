@@ -24,6 +24,7 @@ class GarrisonQuotaTest {
     private static final String HOUSE = "minecraft:village/plains/houses/plains_small_house_1";
     private static final String STABLE = "guardvillagersgarrison:village/plains/stable";
     private static final List<String> STYLES = List.of("plains", "desert", "savanna", "taiga", "snowy");
+    private static final Set<String> STABLE_STYLES = Set.of("plains", "desert");
 
     private static GarrisonQuota.Placed placed(int streets, String... types) {
         return new GarrisonQuota.Placed(new HashSet<>(List.of(types)), streets);
@@ -257,21 +258,32 @@ class GarrisonQuotaTest {
     }
 
     @Test
-    void aStableOnlyConfigLeavesOnlyPlainsWithStreets() {
-        Map<String, Integer> weights = Map.of("barracks", 0, "guard_tower", 0, "armoury", 0, "stable", 1);
-        for (String style : STYLES) assertEquals(style.equals("plains") ? 1 : 0, typesAfterReweight(style, weights), style);
+    void desert_has_four_types() {
+        Map<String, Integer> weights = Map.of("barracks", 2, "guard_tower", 1, "armoury", 1, "stable", 1);
+        assertEquals(4, typesAfterReweight("desert", weights));
+        String street = "guardvillagersgarrison:village/desert/streets/garrison_straight_01";
+        withTypes(Map.of("desert", typesAfterReweight("desert", weights)), () -> {
+            assertEquals(4, GarrisonQuota.typesInPool("desert"));
+            assertEquals(List.of(street, HOUSE), filter(List.of(street, HOUSE), placed(2), 3, 0.0, 1));
+        });
     }
 
     @Test
-    void stableWeightZeroLeavesPlainsThreeTypes() {
+    void aStableOnlyConfigLeavesOnlyStableStylesWithStreets() {
+        Map<String, Integer> weights = Map.of("barracks", 0, "guard_tower", 0, "armoury", 0, "stable", 1);
+        for (String style : STYLES) assertEquals(STABLE_STYLES.contains(style) ? 1 : 0, typesAfterReweight(style, weights), style);
+    }
+
+    @Test
+    void stableWeightZeroLeavesEveryStyleThreeTypes() {
         Map<String, Integer> weights = Map.of("barracks", 2, "guard_tower", 1, "armoury", 1, "stable", 0);
         for (String style : STYLES) assertEquals(3, typesAfterReweight(style, weights), style);
     }
 
-    /** The pool of a style (only plains has a stable) through the same two steps the server start uses. */
+    /** The pool of a style (only plains and desert have a stable) through the same two steps the server start uses. */
     private static int typesAfterReweight(String style, Map<String, Integer> weights) {
         List<String> buildings = new ArrayList<>(List.of("barracks", "guard_tower", "armoury"));
-        if (style.equals("plains")) buildings.add("stable");
+        if (STABLE_STYLES.contains(style)) buildings.add("stable");
         return GarrisonQuota.countTypes(buildings.stream().map(b -> "guardvillagersgarrison:village/" + style + "/" + b)
                 .filter(id -> GarrisonQuota.weightOf(id, 1, weights) > 0).toList());
     }

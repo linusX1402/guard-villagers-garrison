@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.mixin.basemod;
 
 import io.github.linusx1402.garrison.ai.GuardNavigation;
 import io.github.linusx1402.garrison.ai.Mounts;
+import io.github.linusx1402.garrison.ai.Seats;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import net.minecraft.server.level.ServerPlayer;
@@ -53,6 +54,7 @@ public abstract class GuardMixin {
      */
     @Inject(method = "tryToTeleportToOwner", at = @At("HEAD"), cancellable = true)
     private void garrison$noRiderOnlyTeleport(CallbackInfo ci) {
-        if (Mounts.ridesOwnMount((Guard) (Object) this)) ci.cancel();
+        Guard self = (Guard) (Object) this;
+        if (Mounts.ridesOwnMount(self) || Seats.isGunner(self)) ci.cancel();
     }
 }

@@ -56,6 +56,9 @@ public sealed interface GuardAction {
      */
     record MoveOut() implements GuardAction {}
 
+    /** The two guards on one camel change seats; sent for either of them. */
+    record SwapSeats() implements GuardAction {}
+
     StreamCodec<ByteBuf, GuardAction> STREAM_CODEC = ActionCodecs.byTag(
             a -> switch (a) {
                 case Follow x -> 0;
@@ -72,6 +75,7 @@ public sealed interface GuardAction {
                 case Dismount x -> 11;
                 case MountHorse x -> 12;
                 case MoveOut x -> 13;
+                case SwapSeats x -> 14;
             },
             StreamCodec.<ByteBuf, Follow>unit(new Follow()),
             StreamCodec.<ByteBuf, StopFollowing>unit(new StopFollowing()),
@@ -87,5 +91,6 @@ public sealed interface GuardAction {
             StreamCodec.<ByteBuf, Mount>unit(new Mount()),
             StreamCodec.<ByteBuf, Dismount>unit(new Dismount()),
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, MountHorse::horse, MountHorse::new),
-            StreamCodec.<ByteBuf, MoveOut>unit(new MoveOut()));
+            StreamCodec.<ByteBuf, MoveOut>unit(new MoveOut()),
+            StreamCodec.<ByteBuf, SwapSeats>unit(new SwapSeats()));
 }

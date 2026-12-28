@@ -185,4 +185,23 @@ class RideableTest {
         assertTrue(at(g, 4, 5).isPresent());
         assertEquals(Optional.empty(), at(lane().set(5, 4, 5, Kind.SOLID), 4, 5));
     }
+
+    @Test
+    void threeHighGapPassesAHorseButNotACamel() {
+        TestGrid g = new TestGrid().fill(0, 4, 0, 9, 4, 9, Kind.SOLID);
+        assertEquals(Optional.empty(), Rideable.check(g, 5, 1, 5));
+        assertEquals(Optional.of(Reason.LOW_CEILING), Rideable.check(g, 5, 1, 5, 4));
+    }
+
+    @Test
+    void aBlockAtTheThirdCellIsALowCeilingForACamelToo() {
+        TestGrid g = new TestGrid().fill(0, 3, 0, 9, 4, 9, Kind.SOLID);
+        assertEquals(Optional.of(Reason.LOW_CEILING), Rideable.check(g, 5, 1, 5, 4));
+    }
+
+    @Test
+    void aWallStaysNarrowForACamel() {
+        TestGrid g = new TestGrid().fill(0, 1, 0, 9, 4, 9, Kind.SOLID);
+        assertEquals(Optional.of(Reason.NARROW), Rideable.check(g, 5, 1, 5, 4));
+    }
 }

@@ -7,6 +7,7 @@ import io.github.linusx1402.garrison.ai.Mounts;
 import io.github.linusx1402.garrison.model.Membership;
 import io.github.linusx1402.garrison.model.MountLink;
 import io.github.linusx1402.garrison.registry.ModAttachments;
+import io.github.linusx1402.garrison.rules.MountKind;
 import io.github.linusx1402.garrison.rules.MountedSpawnSpot;
 import io.github.linusx1402.garrison.worldgen.GuardSpawns;
 import io.github.linusx1402.garrison.worldgen.HorsePens;
@@ -206,7 +207,7 @@ public final class MountedSpawnGameTests {
     private static void survivesSave(GameTestArena a) {
         float yaw = 90f;
         Optional<Guard> spawned = GuardSpawns.spawnMountedGuard(a.level, Vec3.atBottomCenterOf(a.at(0, 0)), yaw,
-                GuardSpawns.MountType.HORSE, RandomSource.create(7));
+                MountKind.HORSE, RandomSource.create(7));
         a.check(spawned.isPresent(), "no guard");
         Guard before = spawned.get();
         Entity oldHorse = before.getVehicle();
@@ -278,7 +279,7 @@ public final class MountedSpawnGameTests {
         Guard[] guards = new Guard[yaws.length];
         for (int i = 0; i < yaws.length; i++) {
             Vec3 pos = Vec3.atBottomCenterOf(a.at(i * 6, 0));
-            Optional<Guard> spawned = GuardSpawns.spawnMountedGuard(a.level, pos, yaws[i], GuardSpawns.MountType.HORSE,
+            Optional<Guard> spawned = GuardSpawns.spawnMountedGuard(a.level, pos, yaws[i], MountKind.HORSE,
                     RandomSource.create(i));
             a.check(spawned.isPresent(), "no guard at yaw " + yaws[i]);
             Guard guard = spawned.get();

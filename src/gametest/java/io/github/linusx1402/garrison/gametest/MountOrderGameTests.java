@@ -198,8 +198,8 @@ public final class MountOrderGameTests {
         rider.setData(ModAttachments.MOUNT, new MountLink(Optional.of(horse.getUUID()), true, 0L));
         refusesPicked(a, player, guard, horse.getUUID(), "horse_taken");
         rider.discard();
-        var donkey = a.spawn(EntityTypes.DONKEY, a.at(7, 4), d -> d.setNoAi(true));
-        refusesPicked(a, player, guard, donkey.getUUID(), "horse_wrong_kind");
+        var llama = a.spawn(EntityTypes.LLAMA, a.at(7, 4), l -> l.setNoAi(true));
+        refusesPicked(a, player, guard, llama.getUUID(), "horse_wrong_kind");
         refusesPicked(a, player, guard, java.util.UUID.randomUUID(), "horse_gone");
         a.check(GuardOrders.mountHorse(player, guard, horse.getUUID()).success(), "with nothing wrong the same horse is accepted");
         a.succeed();

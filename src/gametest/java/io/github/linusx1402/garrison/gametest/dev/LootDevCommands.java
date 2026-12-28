@@ -378,8 +378,7 @@ public final class LootDevCommands {
         int structureBlocks = 0;
         for (BlockPos pos : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ()))
             if (level.getBlockState(pos).is(Blocks.STRUCTURE_BLOCK)) structureBlocks++;
-        // the stable has one mounted guard, every other building one guard per marker
-        int wanted = p.type().equals("stable") ? 1 : GuardSpawns.markerCount(p.template());
+        int wanted = StableRiders.expectedGuards(p.style(), p.type(), p.template());
         if (natural) {
             // natural villages: villagers' guards or other buildings' guards may walk in; only the minimum is certain
             if (guards < wanted) stats.problem(p, guards + " guards, needs " + wanted);

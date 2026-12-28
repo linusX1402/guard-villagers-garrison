@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.command;
 
+import io.github.linusx1402.garrison.ai.Seats;
 import io.github.linusx1402.garrison.model.GuardKind;
 import io.github.linusx1402.garrison.rules.CommandPolicy.Order;
 import net.minecraft.network.chat.Component;

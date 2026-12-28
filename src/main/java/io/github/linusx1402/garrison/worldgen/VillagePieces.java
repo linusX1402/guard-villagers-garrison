@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
@@ -38,7 +39,8 @@ import org.slf4j.Logger;
  *   <li>add the garrison streets ({@code legacy_single_pool_element}, terrain matching, the processor list vanilla
  *       streets of the style use) to {@code minecraft:village/<style>/streets} with the configured street weight;</li>
  *   <li>re-weight the garrison pool from the barracks, guard tower, armoury and stable weights of the config (0 removes
- *       a type; a style whose pool is left without a building gets no garrison streets; only plains has a stable);</li>
+ *       a type; a style whose pool is left without a building gets no garrison streets; only plains and desert have a
+ *       stable);</li>
  *   <li>hand the building count weights and the number of building types left in each style's pool to
  *       {@link GarrisonQuota}.</li>
  * </ul>
@@ -60,6 +62,9 @@ public final class VillagePieces {
             new Style("taiga", "minecraft:mossify_10_percent", "minecraft:street_snowy_or_taiga"),
             new Style("snowy", "minecraft:empty", "minecraft:street_snowy_or_taiga"));
 
+    /** The styles with a village stable; each has its own processor list {@code stable_<style>}. */
+    private static final Set<String> STABLE_STYLES = Set.of("plains", "desert");
+
     /** The garrison street templates of every style, under {@code village/<style>/streets/}. */
     public static final List<String> STREETS = List.of("garrison_straight_01", "garrison_straight_02");
 
@@ -67,10 +72,12 @@ public final class VillagePieces {
 
     /**
      * Processor list a garrison building uses in {@code template_pool/village/<style>/garrison.json}: the one of the vanilla
-     * houses of its style, e.g. {@code minecraft:mossify_10_percent} for plains. The desert barracks have their own.
+     * houses of its style, e.g. {@code minecraft:mossify_10_percent} for plains. The desert barracks and the stables have
+     * their own.
      */
     public static String processorsFor(String style, String type) {
         if (style.equals("desert") && type.equals("barracks")) return GarrisonMod.MOD_ID + ":barracks_desert";
+        if (type.equals("stable") && STABLE_STYLES.contains(style)) return GarrisonMod.MOD_ID + ":stable_" + style;
         return STYLES.stream().filter(s -> s.name().equals(style)).map(Style::houseProcessors).findFirst().orElse("minecraft:empty");
     }
 

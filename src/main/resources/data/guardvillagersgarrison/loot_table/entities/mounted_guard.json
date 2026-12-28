@@ -175,8 +175,40 @@
         {
           "type": "minecraft:item",
           "name": "minecraft:iron_spear",
-          "weight": 1,
+          "weight": 50,
           "modifier": [
+            {
+              "type": "guardvillagers:slot",
+              "slot": "mainhand"
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:iron_spear",
+          "weight": 30,
+          "modifier": [
+            {
+              "type": "minecraft:set_enchantments",
+              "add": true,
+              "enchantments": { "minecraft:knockback": 1 }
+            },
+            {
+              "type": "guardvillagers:slot",
+              "slot": "mainhand"
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:iron_spear",
+          "weight": 20,
+          "modifier": [
+            {
+              "type": "minecraft:set_enchantments",
+              "add": true,
+              "enchantments": { "minecraft:knockback": 2 }
+            },
             {
               "type": "guardvillagers:slot",
               "slot": "mainhand"

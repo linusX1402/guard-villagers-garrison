@@ -82,7 +82,7 @@ public final class OrdersEvents {
     static void onGuardInteract(PlayerInteractEvent.EntityInteract event) {
         if (!event.getLevel().isClientSide() || event.getHand() != InteractionHand.MAIN_HAND) return;
         Guard guard = Mounts.guardBehind(event.getTarget());
-        if (guard == null) return;
+        if (guard == null || OrdersClient.INSTANCE.guards.freeSeat(event.getTarget())) return;
         Player player = event.getEntity();
         if (player.isShiftKeyDown() || !player.getMainHandItem().is(ModItems.ORDERS_SCROLL.get())) return;
         OrdersClient.INSTANCE.guards.onGuardClicked(guard);

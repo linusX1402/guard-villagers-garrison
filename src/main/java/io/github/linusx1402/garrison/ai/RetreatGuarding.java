@@ -154,7 +154,7 @@ final class RetreatGuarding {
 
     /** True while a retreating guard should drink first, so the meal goal waits (the potion comes before the food). */
     static boolean wantsPotion(Guard guard) {
-        if (!RetreatState.isRetreating(guard)) return false;
+        if (!RetreatState.isRetreating(guard) && !RetreatState.isSeatedHealing(guard)) return false;
         return GuardStore.of(guard).find(StoreUses.HEALING_POTION) >= 0 && belowReturn(guard)
                 && !guard.hasEffect(MobEffects.REGENERATION);
     }

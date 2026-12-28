@@ -62,14 +62,22 @@ public final class Mounts {
      * (stunned) our modifier stays as it is.
      */
     public static void ensureModifiers(Guard guard) {
-        if (!ridesOwnMount(guard)) return;
+        if (!ridesOwnMount(guard)) {
+            // The base mod puts its compensator on for every guard that boards, also behind somebody: the front rider decides.
+            if (guard.getVehicle() instanceof AbstractHorse mount && link(guard).horse().filter(mount.getUUID()::equals).isPresent()) {
+                Entity front = mount.getFirstPassenger();
+                if (front instanceof Guard driver && driver != guard) ensureModifiers(driver);
+                else if (front instanceof net.minecraft.world.entity.player.Player) removeModifiers(mount);
+            }
+            return;
+        }
         AttributeInstance speed = ((AbstractHorse) guard.getVehicle()).getAttribute(Attributes.MOVEMENT_SPEED);
         if (speed == null) return;
         AttributeModifier comp = speed.getModifier(COMPENSATOR_ID);
         AttributeModifier ours = speed.getModifier(SPEED_ID);
         double raw = MountedSpeedRules.raw(speed.getValue(), comp == null ? 0.0 : comp.amount(), ours == null ? 0.0 : ours.amount());
         if (comp != null) speed.removeModifier(COMPENSATOR_ID);
-        OptionalDouble amount = MountedSpeedRules.amount(GarrisonConfig.MOUNTED_SPEED_FACTOR.get(), raw);
+        OptionalDouble amount = MountedSpeedRules.amount((Camels.isCamel(guard.getVehicle()) ? GarrisonConfig.CAMEL_SPEED_FACTOR : GarrisonConfig.MOUNTED_SPEED_FACTOR).get(), raw);
         if (amount.isPresent() && (ours == null || Math.abs(ours.amount() - amount.getAsDouble()) > 1.0E-9)) {
             speed.addOrUpdateTransientModifier(new AttributeModifier(SPEED_ID, amount.getAsDouble(), AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
         }

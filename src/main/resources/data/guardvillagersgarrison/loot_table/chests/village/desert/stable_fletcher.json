@@ -1,0 +1,41 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": { "type": "minecraft:uniform", "min": 2, "max": 5 },
+      "entries": [
+        { "type": "minecraft:item", "name": "minecraft:arrow", "weight": 10,
+          "modifier": { "type": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 4, "max": 12 } } },
+        { "type": "minecraft:item", "name": "minecraft:flint", "weight": 6,
+          "modifier": { "type": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 1, "max": 4 } } },
+        { "type": "minecraft:item", "name": "minecraft:feather", "weight": 6,
+          "modifier": { "type": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 1, "max": 4 } } },
+        { "type": "minecraft:item", "name": "minecraft:stick", "weight": 6,
+          "modifier": { "type": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 2, "max": 6 } } },
+        { "type": "minecraft:item", "name": "minecraft:string", "weight": 5,
+          "modifier": { "type": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 1, "max": 3 } } }
+      ]
+    },
+    {
+      "rolls": 1,
+      "condition": { "type": "minecraft:random_chance", "chance": 0.2 },
+      "entries": [
+        { "type": "minecraft:item", "name": "minecraft:bow", "weight": 1 }
+      ]
+    },
+    {
+      "rolls": 1,
+      "condition": { "type": "minecraft:random_chance", "chance": 0.2 },
+      "entries": [
+        { "type": "minecraft:item", "name": "minecraft:crossbow", "weight": 1 }
+      ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        { "type": "minecraft:loot_table", "value": "guardvillagersgarrison:village/tipped_arrows/desert", "weight": 40 },
+        { "type": "minecraft:empty", "weight": 60 }
+      ]
+    }
+  ]
+}

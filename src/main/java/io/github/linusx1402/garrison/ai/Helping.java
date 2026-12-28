@@ -90,10 +90,19 @@ public final class Helping {
                 e -> e instanceof Enemy && e.isAlive() && horizontal(e.blockPosition(), at) <= FIGHT_RADIUS);
         int engaged = 0;
         List<Guard> candidates = new ArrayList<>();
-        for (Guard g : nearby) {
+        for (Guard seat : nearby) {
+            boolean fightsFromSeat = Seats.isGunner(seat) && seat.getTarget() != null && enemies.contains(seat.getTarget());
+            // A guard on the back seat never makes the camel travel: it fights what comes into reach, and a call that reaches it
+            // goes to the driver (the guard in front), once.
+            Guard g = Seats.isGunner(seat) ? Seats.driver(seat.getVehicle()).orElse(null) : seat;
+            if (g == null) continue;
+            if (g != seat && (!g.isAlive() || nearby.contains(g) || candidates.contains(g))) {
+                if (fightsFromSeat) engaged++;
+                continue;
+            }
             DutyState state = DutyState.of(g);
             LivingEntity target = g.getTarget();
-            boolean fights = target != null && enemies.contains(target);
+            boolean fights = fightsFromSeat || target != null && enemies.contains(target);
             HelpCall call = state.help(g);
             boolean answering = false;
             if (call != null && level.getEntity(call.threat()) instanceof LivingEntity t) {
@@ -105,7 +114,7 @@ public final class Helping {
             }
             boolean ok = HelpRules.mayAnswer(g.getData(ModAttachments.GUARD_DUTY).role(), g.isFollowing(),
                     DutyState.isHoldingForLeader(g), target != null, state.isAway(), state.isReturning(), true)
-                    && (!g.isPassenger() || Mounts.ridesOwnMount(g));
+                    && (!g.isPassenger() || Mounts.ridesOwnMount(g)) && !RetreatState.isRetreating(g);
             if (ok) candidates.add(g);
         }
         int needed = HelpRules.helpersWanted(Math.max(1, enemies.size()), GarrisonConfig.HELP_MAX_HELPERS.get()) - engaged;
