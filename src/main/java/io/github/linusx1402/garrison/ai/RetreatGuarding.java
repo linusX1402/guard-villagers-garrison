@@ -94,7 +94,7 @@ final class RetreatGuarding {
                 return false;
             }
         }
-        MainHandMeal.end(guard);
+        if (!PotionDrinks.isFireDrink(guard)) MainHandMeal.end(guard);
         h.drinking = false;
         if (!guard.isUsingItem()) guard.startUsingItem(InteractionHand.OFF_HAND);
         double dx = threat.getX() - guard.getX();
@@ -112,7 +112,7 @@ final class RetreatGuarding {
     static void flee(Guard guard, @Nullable LivingEntity threat) {
         Hands h = hands(guard);
         // No meal while the danger is near: a potion or food goes back to the pouch.
-        if (h.drinking || MainHandMeal.isEating(guard)) MainHandMeal.end(guard);
+        if ((h.drinking || MainHandMeal.isEating(guard)) && !PotionDrinks.isFireDrink(guard)) MainHandMeal.end(guard);
         h.drinking = false;
     }
 

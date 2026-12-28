@@ -32,8 +32,6 @@ import tallestegg.guardvillagers.common.entities.Guard;
  */
 final class PotionDrinkGoal extends Goal {
     private static final int CHECK_TICKS = 10;
-    private static final int RESTORE_TICKS = 60;
-    private static final double RESTORE_RANGE = 32.0;
     private static final TagKey<EntityType<?>> LOW_PRIORITY =
             TagKey.create(Registries.ENTITY_TYPE, Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "low_priority_targets"));
     private static final TagKey<EntityType<?>> PRIORITY =
@@ -41,8 +39,7 @@ final class PotionDrinkGoal extends Goal {
 
     private final Guard guard;
     private final FightState fight = new FightState();
-    @Nullable private LivingEntity restore;
-    private int restoreUntil;
+    private final TargetRestore restore = new TargetRestore();
 
     PotionDrinkGoal(Guard guard) {
         this.guard = guard;
@@ -74,7 +71,7 @@ final class PotionDrinkGoal extends Goal {
             watchDrink();
             return;
         }
-        restoreTarget();
+        restore.tick(guard);
         if ((guard.tickCount + guard.getId()) % CHECK_TICKS == 0) maybeStart();
     }
 
@@ -91,22 +88,7 @@ final class PotionDrinkGoal extends Goal {
 
     private void afterDrink(@Nullable LivingEntity cleared, boolean finished) {
         if (finished) fight.drinkFinished();
-        restore = cleared;
-        restoreUntil = guard.tickCount + RESTORE_TICKS;
-    }
-
-    /** The drink dropped the target; unless the normal target goals found one, take it back while it is still valid. */
-    private void restoreTarget() {
-        if (restore == null) return;
-        LivingEntity t = restore;
-        if (guard.tickCount > restoreUntil || guard.getTarget() != null || !t.isAlive() || t.isRemoved()) {
-            restore = null;
-            return;
-        }
-        if (RetreatState.isRetreating(guard) || guard.distanceTo(t) > RESTORE_RANGE || !guard.canAttack(t)
-                || !guard.getSensing().hasLineOfSight(t)) return;
-        guard.setTarget(t);
-        if (guard.getTarget() == t) restore = null;
+        restore.set(guard, cleared);
     }
 
     private void maybeStart() {

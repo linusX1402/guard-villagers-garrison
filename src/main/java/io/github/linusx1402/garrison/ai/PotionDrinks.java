@@ -1,6 +1,5 @@
 package io.github.linusx1402.garrison.ai;
 
-import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.rules.PotionKind;
 import io.github.linusx1402.garrison.rules.PotionRules;
 import io.github.linusx1402.garrison.store.GuardStore;
@@ -50,8 +49,8 @@ public final class PotionDrinks {
     record Done(boolean finished, @Nullable LivingEntity cleared) {}
 
     public static void install(Guard guard) {
-        if (!GarrisonConfig.COMBAT_POTIONS.get()) return;
         guard.targetSelector.addGoal(1, new PotionDrinkGoal(guard));
+        guard.targetSelector.addGoal(1, new FireDrinkGoal(guard)); // each goal checks its own config toggle
     }
 
     /** True from the first phase until the drink is over. */
