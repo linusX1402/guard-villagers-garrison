@@ -1,5 +1,7 @@
 package io.github.linusx1402.garrison.client.orders;
 
+import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.config.LiveConfig;
 import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.model.AreaEntry;
 import io.github.linusx1402.garrison.model.PatrolRoute;
@@ -63,6 +65,30 @@ public final class PreviewScenes {
         return candidate != null && ShapeReach.farthest(candidate, centre.getX(), centre.getZ()) >= reach - EDGE_SHOW;
     }
 
+    /** Which edge rings show: the settlement's own edge (strong, solid) and the outer reach edge (dim, dashed). */
+    record Rings(boolean inner, boolean outer) {}
+
+    /**
+     * The rings to draw under the nearness rule of {@link #nearReachEdge}. With no inner radius, or one that is not
+     * smaller than the outer reach, the two coincide: only the outer ring is considered (and drawn solid by the caller).
+     */
+    static Rings rings(BlockPos centre, int inner, int reach, @Nullable Area candidate, double px, double pz) {
+        boolean outer = nearReachEdge(centre, reach, candidate, px, pz);
+        if (inner <= 0 || inner >= reach) return new Rings(false, outer);
+        return new Rings(nearReachEdge(centre, inner, candidate, px, pz), outer);
+    }
+
+    /** True when the two rings are different edges, so the outer one is drawn dashed. */
+    static boolean distinctRings(int inner, int reach) {
+        return inner > 0 && inner < reach;
+    }
+
+    /** Lang key suffix of the zone the player stands in ("inside" or "outskirts"); null without a settlement edge. */
+    static @Nullable String zoneKey(BlockPos centre, int inner, double px, double pz) {
+        double d = Math.hypot(px - (centre.getX() + 0.5), pz - (centre.getZ() + 0.5));
+        return d <= inner ? "inside" : "outskirts";
+    }
+
     public void reset() {
         territories.clear();
         candidate = null;
@@ -96,9 +122,18 @@ public final class PreviewScenes {
         if (OrdersClient.INSTANCE.guards.hidesMode()) return out;
         if (!camp) {
             ClientCache.orders().frame().ifPresent(f -> {
-                if (nearReachEdge(f.centre(), f.shapeReach(), eval.area(), px, pz)) {
+                int inner = LiveConfig.get(GarrisonConfig.SETTLEMENT_RADIUS);
+                Rings rings = rings(f.centre(), inner, f.shapeReach(), eval.area(), px, pz);
+                boolean two = distinctRings(inner, f.shapeReach());
+                if (rings.outer()) {
                     Scene s = new Scene();
-                    PreviewBuilder.limitRing(s, f.centre().getX(), f.centre().getZ(), f.shapeReach(), RingGround.INSTANCE, py, PreviewBuilder.LIMIT, px, pz);
+                    int colour = two ? (PreviewBuilder.LIMIT & 0x00FFFFFF) | 0x90000000 : PreviewBuilder.LIMIT;
+                    PreviewBuilder.limitRing(s, f.centre().getX(), f.centre().getZ(), f.shapeReach(), RingGround.INSTANCE, py, colour, two, px, pz);
+                    out.add(s);
+                }
+                if (rings.inner()) {
+                    Scene s = new Scene();
+                    PreviewBuilder.limitRing(s, f.centre().getX(), f.centre().getZ(), inner, RingGround.INSTANCE, py, PreviewBuilder.BRIGHT, px, pz);
                     out.add(s);
                 }
             });

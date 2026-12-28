@@ -125,7 +125,7 @@ public final class SnapshotFactory {
         UUID activeId = stack.get(ModDataComponents.ACTIVE_TERRITORY.get());
         Optional<Settlement> settlement;
         if (activeId == null) {
-            settlement = data.settlementAt(level.dimension(), player.blockPosition());
+            settlement = displayedAt(data, level, player.blockPosition());
         } else {
             settlement = data.territory(activeId).flatMap(t -> data.settlement(t.settlementId()))
                     .filter(s -> s.dimension().equals(level.dimension()));
@@ -135,7 +135,25 @@ public final class SnapshotFactory {
         List<Territory> territories = List.copyOf(data.territoriesOf(settlement.get().id()));
         assigned.addAll(assigned(level.getServer(), data.members(settlement.get().id()), territories, null));
         return new OrdersTerritoryPayload(Optional.ofNullable(activeId), territories,
-                Optional.of(new OrdersFrame(settlement.get().center(), ShapeReach.of(settlement.get()))), camp, assigned);
+                Optional.of(new OrdersFrame(settlement.get().center(), ShapeReach.of(settlement.get()), data.name(settlement.get().id()))), camp, assigned);
+    }
+
+    /**
+     * The settlement the scroll shows at {@code pos}: the one the player stands in, else the one whose outskirts they stand in.
+     * For display only; orders and other rules keep using {@link GarrisonData#settlementAt}.
+     */
+    public static Optional<Settlement> displayedAt(GarrisonData data, ServerLevel level, BlockPos pos) {
+        Optional<Settlement> inside = data.settlementAt(level.dimension(), pos);
+        if (inside.isPresent()) return inside;
+        int radius = GarrisonConfig.SETTLEMENT_RADIUS.get();
+        List<io.github.linusx1402.garrison.settlement.ZoneLogic.Candidate<Settlement>> candidates = new ArrayList<>();
+        for (Settlement s : data.settlements()) {
+            if (s.dimension().equals(level.dimension())) {
+                candidates.add(new io.github.linusx1402.garrison.settlement.ZoneLogic.Candidate<>(s, s.horizontalDistance(pos), radius, ShapeReach.of(s)));
+            }
+        }
+        var found = io.github.linusx1402.garrison.settlement.ZoneLogic.find(candidates);
+        return found == null ? Optional.empty() : Optional.of(found.id());
     }
 
     /**

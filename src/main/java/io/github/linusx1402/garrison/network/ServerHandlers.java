@@ -682,7 +682,7 @@ public final class ServerHandlers {
         if (stack.has(io.github.linusx1402.garrison.registry.ModDataComponents.ACTIVE_CAMP.get())) return false;
         UUID activeId = stack.get(io.github.linusx1402.garrison.registry.ModDataComponents.ACTIVE_TERRITORY.get());
         Optional<Settlement> shown = activeId == null
-                ? data.settlementAt(player.level().dimension(), player.blockPosition())
+                ? (player.level() instanceof ServerLevel sl ? SnapshotFactory.displayedAt(data, sl, player.blockPosition()) : Optional.<Settlement>empty())
                 : data.territory(activeId).flatMap(t -> data.settlement(t.settlementId()))
                         .filter(s -> s.dimension().equals(player.level().dimension()));
         return shown.isPresent() && shown.get().id().equals(settlement.id());

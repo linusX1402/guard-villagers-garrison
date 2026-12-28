@@ -234,7 +234,7 @@ A settlement is a village or a place founded with a Scribe's Desk. It has a name
 
 ## Garrison Orders
 
-Craft the scroll shapeless from 2 paper, 1 string and 1 ink sac. Choose a territory on the desk first. Areas, posts and patrol points must lie within 128 blocks of a village centre (192 for a settlement founded with a desk; see `villageShapeMargin` and `boardShapeReach`). Shapes already beyond that keep working but a route with such a point cannot be extended; the desk marks them in amber. While you hold the scroll, the territory's areas, posts and routes are drawn in the world, with the name of each post and route above it.
+Craft the scroll shapeless from 2 paper, 1 string and 1 ink sac. Choose a territory on the desk first. Areas, posts and patrol points must lie within 128 blocks of a village centre (192 for a settlement founded with a desk; see `villageShapeMargin` and `boardShapeReach`). Shapes already beyond that keep working but a route with such a point cannot be extended; the desk marks them in amber. While you hold the scroll, the territory's areas, posts and routes are drawn in the world, with the name of each post and route above it. Near the settlement the scroll also draws its edge (solid) and the outer limit for shapes (dim, dashed), and its status line names the settlement, or "Outskirts of" it.
 
 | Input | Effect |
 |---|---|

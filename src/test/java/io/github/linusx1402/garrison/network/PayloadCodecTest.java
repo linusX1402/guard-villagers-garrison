@@ -206,7 +206,7 @@ class PayloadCodecTest {
         OrdersTerritoryPayload payload = new OrdersTerritoryPayload(Optional.of(A), List.of(territory(1), territory(2)));
         assertEquals(payload, roundTrip(OrdersTerritoryPayload.STREAM_CODEC, payload));
         assertEquals(OrdersTerritoryPayload.EMPTY, roundTrip(OrdersTerritoryPayload.STREAM_CODEC, OrdersTerritoryPayload.EMPTY));
-        OrdersTerritoryPayload framed = new OrdersTerritoryPayload(Optional.of(A), List.of(territory(1)), Optional.of(new OrdersFrame(new BlockPos(5, 70, -5), 192)));
+        OrdersTerritoryPayload framed = new OrdersTerritoryPayload(Optional.of(A), List.of(territory(1)), Optional.of(new OrdersFrame(new BlockPos(5, 70, -5), 192, "Oakvale")));
         assertEquals(framed, roundTrip(OrdersTerritoryPayload.STREAM_CODEC, framed));
         assertEquals(Optional.empty(), roundTrip(OrdersTerritoryPayload.STREAM_CODEC, payload).frame());
     }
@@ -576,7 +576,7 @@ class PayloadCodecTest {
         assertEquals(campOnly, roundTrip(OrdersTerritoryPayload.STREAM_CODEC, campOnly));
         assertFalse(campOnly.isEmpty(), "a camp alone is something to draw");
         OrdersTerritoryPayload both = new OrdersTerritoryPayload(Optional.of(A), List.of(territory(1)),
-                Optional.of(new OrdersFrame(new BlockPos(5, 70, -5), 192)), new CampInfo(Optional.of(camp), 24, 2, false));
+                Optional.of(new OrdersFrame(new BlockPos(5, 70, -5), 192, "Oakvale")), new CampInfo(Optional.of(camp), 24, 2, false));
         assertEquals(both, roundTrip(OrdersTerritoryPayload.STREAM_CODEC, both));
         assertEquals(CampInfo.NONE, new OrdersTerritoryPayload(Optional.of(A), List.of()).camp());
 
