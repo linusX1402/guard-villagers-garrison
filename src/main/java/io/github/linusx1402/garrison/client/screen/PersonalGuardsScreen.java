@@ -97,7 +97,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         boolean hadSelection = selection.focus() != null;
         selection.retain(listedIds());
         boolean lost = hadSelection && selection.focus() == null;
-        if (lost || (page == Page.MULTI_DISMISS && !selection.isMulti())) page = Page.MAIN;
+        if ((lost && page != Page.TRUSTED) || (page == Page.MULTI_DISMISS && !selection.isMulti())) page = Page.MAIN;
         if (page == Page.BREAK && fresh.camp().isEmpty()) page = Page.MAIN;
         if (page == Page.RENAME && !lost) return;
         rebuild();

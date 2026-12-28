@@ -42,6 +42,9 @@ public final class SettlementZones {
     private static final class State {
         UUID settlement;
         Zone zone = Zone.NONE;
+        /** The settlement that blacklists the player, tracked apart from the shown one: they may overlap. */
+        UUID hostile;
+        Zone hostileZone = Zone.NONE;
         long lastWarn = Long.MIN_VALUE / 2;
         final Map<UUID, Long> bannerShown = new HashMap<>();
     }
@@ -75,23 +78,34 @@ public final class SettlementZones {
         Found<Settlement> found = ZoneLogic.find(candidates);
         Zone zone = found == null ? Zone.NONE : found.zone();
         UUID id = found == null ? null : found.id().id();
-        boolean entered = zone != Zone.NONE && (zone != state.zone || !id.equals(state.settlement));
-        boolean enteredInside = entered && zone == Zone.INSIDE && !(state.zone == Zone.INSIDE && id.equals(state.settlement));
+        boolean enteredInside = zone == Zone.INSIDE && !(state.zone == Zone.INSIDE && id.equals(state.settlement));
         state.zone = zone;
         state.settlement = id;
-        if (found == null) return;
-        Settlement settlement = found.id();
-        String name = data.name(id);
 
         if (enteredInside && player.gameMode() != GameType.SPECTATOR && ZoneLogic.bannerAllowed(state.bannerShown, id, now)) {
-            GarrisonNetwork.send(player, new SettlementBannerPayload(name, settlement.kind(), SnapshotFactory.ownerNameOf(server, data, id)));
+            GarrisonNetwork.send(player, new SettlementBannerPayload(data.name(id), found.id().kind(), SnapshotFactory.ownerNameOf(server, data, id)));
         }
-        if (!wanted(data, level, player, id)) return;
+        warn(data, level, player, state, candidates, now);
+    }
+
+    /**
+     * Looks only at settlements that blacklist the player: the settlement shown above may be another one that overlaps it, and
+     * the guards of the hostile one attack all the same.
+     */
+    private static void warn(GarrisonData data, ServerLevel level, ServerPlayer player, State state,
+                             List<Candidate<Settlement>> candidates, long now) {
+        Found<Settlement> hostile = ZoneLogic.find(candidates.stream().filter(c -> wanted(data, level, player, c.id().id())).toList());
+        Zone zone = hostile == null ? Zone.NONE : hostile.zone();
+        UUID id = hostile == null ? null : hostile.id().id();
+        boolean entered = zone != Zone.NONE && (zone != state.hostileZone || !id.equals(state.hostile));
+        state.hostileZone = zone;
+        state.hostile = id;
+        if (hostile == null) return;
         if (zone == Zone.INSIDE) {
-            if (enteredInside) GarrisonNetwork.actionBar(player, warning("inside", name));
+            if (entered) GarrisonNetwork.actionBar(player, warning("inside", data.name(id)));
         } else if (ZoneLogic.warnNow(entered, now, state.lastWarn)) {
             state.lastWarn = now;
-            GarrisonNetwork.actionBar(player, warning("outskirts", name));
+            GarrisonNetwork.actionBar(player, warning("outskirts", data.name(id)));
         }
     }
 

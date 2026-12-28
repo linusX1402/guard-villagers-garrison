@@ -19,6 +19,11 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.entity.ai.gossip.GossipType;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
@@ -47,10 +52,8 @@ public final class ManagerPeaceGameTests {
         }));
         M3aArena.register(event, "peace_settlement_owner", 200, -134_000, Z, a -> peace(a, c -> c.village(c.id, null)));
         M3aArena.register(event, "peace_whitelisted", 200, -136_000, Z, a -> peace(a, c -> c.village(UUID.randomUUID(), c.id)));
-        M3aArena.register(event, "peace_commander_unowned_village", 200, -138_000, Z, a -> peace(a, c -> {
-            c.village(null, null);
-            c.standing(c.id, s -> s.withCommander(true));
-        }));
+        M3aArena.register(event, "peace_commander_unowned_village_fought", 200, -138_000, Z, ManagerPeaceGameTests::commanderOfUnowned);
+        M3aArena.register(event, "peace_bad_villager_reputation", 400, -146_000, Z, ManagerPeaceGameTests::badReputation);
         M3aArena.register(event, "peace_stranger_still_fought", 200, -140_000, Z, ManagerPeaceGameTests::stranger);
         M3aArena.register(event, "peace_blacklisted_owner_inside", 200, -142_000, Z, ManagerPeaceGameTests::blacklistedOwner);
         M3aArena.register(event, "peace_rights_gained_mid_fight", 300, -144_000, Z, ManagerPeaceGameTests::gainsRights);
@@ -181,6 +184,49 @@ public final class ManagerPeaceGameTests {
             a.data().setAccess(c.settlement.id(), a.data().access(c.settlement.id()).withWhitelisted(c.id));
             a.later(100, () -> {
                 a.check(c.guard.getTarget() != c.player, "the target is dropped once the player gets the rights");
+                a.finish();
+            });
+        });
+    }
+
+    /** Nobody manages the gear of an unowned settlement's village guards, so the rank alone does not stop them. */
+    private static void commanderOfUnowned(M3aArena a) {
+        Case c = new Case(a);
+        pvp(a);
+        c.village(null, null);
+        c.standing(c.id, s -> s.withCommander(true));
+        c.player = survival(a, a.ground(3, 0), c.id);
+        a.later(20, () -> hit(a, c.guard, c.player));
+        a.later(60, () -> {
+            a.check(c.guard.getTarget() == c.player, "a village guard of an unowned settlement fights a commander back");
+            a.finish();
+        });
+    }
+
+    /** The base goal against players the villagers hate must not keep the guard from fighting monsters. */
+    private static void badReputation(M3aArena a) {
+        Case c = new Case(a);
+        c.village(c.id, null);
+        c.player = survival(a, a.ground(3, 0), c.id);
+        Villager villager = EntityTypes.VILLAGER.create(a.level, EntitySpawnReason.COMMAND);
+        villager.setNoAi(true);
+        BlockPos at = a.ground(-3, 0);
+        villager.setPos(at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
+        a.track(villager);
+        a.level.addFreshEntity(villager);
+        villager.getGossips().add(c.id, GossipType.MAJOR_NEGATIVE, 100);
+        a.check(villager.getPlayerReputation(c.player) <= -100, "the villager hates the player: " + villager.getPlayerReputation(c.player));
+        a.later(40, () -> {
+            a.check(c.guard.getTarget() == null, "the owner is not attacked for a bad reputation");
+            Zombie zombie = EntityTypes.ZOMBIE.create(a.level, EntitySpawnReason.COMMAND);
+            zombie.setNoAi(true);
+            zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+            BlockPos z = a.ground(0, 7);
+            zombie.setPos(z.getX() + 0.5, z.getY(), z.getZ() + 0.5);
+            a.track(zombie);
+            a.level.addFreshEntity(zombie);
+            a.later(100, () -> {
+                a.check(c.guard.getTarget() == zombie || !zombie.isAlive(), "the guard still fights monsters, target " + c.guard.getTarget());
                 a.finish();
             });
         });

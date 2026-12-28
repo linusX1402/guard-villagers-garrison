@@ -47,6 +47,7 @@ public final class SettlementZoneGameTests {
         M3aArena.register(event, "zone_warning_outskirts_then_inside", 400, -90_000, Z, SettlementZoneGameTests::warningAndNoAttack);
         M3aArena.register(event, "zone_no_warning_cases", 300, -92_000, Z, SettlementZoneGameTests::noWarning);
         M3aArena.register(event, "zone_banner_once", 300, -94_000, Z, SettlementZoneGameTests::bannerOnce);
+        M3aArena.register(event, "zone_warning_overlapping_settlements", 200, -96_000, Z, SettlementZoneGameTests::overlapping);
     }
 
     private static Settlement settlement(M3aArena a, UUID blacklisted) {
@@ -171,6 +172,25 @@ public final class SettlementZoneGameTests {
         move(p, a, radius - 20);
         SettlementZones.refresh(a.level.getServer());
         a.check(got.size() == 1, "no second banner within a minute: " + got.size());
+        a.finish();
+    }
+
+    /** Standing inside a friendly settlement does not hide the warning of a hostile neighbour whose outskirts overlap it. */
+    private static void overlapping(M3aArena a) {
+        UUID id = UUID.randomUUID();
+        int radius = GarrisonConfig.SETTLEMENT_RADIUS.get();
+        settlement(a, null);
+        Settlement hostile = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.ground(radius + 40, 0), 1);
+        a.onRelease(() -> a.data().removeSettlement(hostile.id()));
+        a.data().setAccess(hostile.id(), a.data().access(hostile.id()).withOwner(Optional.of(UUID.randomUUID())).withBlacklisted(id));
+        List<String> bar = actionBar(id);
+        ServerPlayer p = player(a, a.ground(20, 0), id, GameType.SURVIVAL);
+        SettlementZones.refresh(a.level.getServer());
+        a.check(bar.equals(List.of("message.guardvillagersgarrison.zone.outskirts")), "warned inside the friendly settlement: " + bar);
+        move(p, a, 50);
+        SettlementZones.refresh(a.level.getServer());
+        a.check(bar.size() == 2 && bar.get(1).equals("message.guardvillagersgarrison.zone.inside"),
+                "inside the hostile one, although the friendly centre is nearer: " + bar);
         a.finish();
     }
 }
