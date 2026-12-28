@@ -1,9 +1,6 @@
 package io.github.linusx1402.garrison.ai;
 
-import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.rules.MountKind;
-import io.github.linusx1402.garrison.rules.MountedFollowRules;
-import java.util.OptionalDouble;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -37,28 +34,5 @@ public final class Camels {
         brain.eraseMemory(MemoryModuleType.PATH);
         if (brainWalking) camel.getNavigation().stop();
         if (camel.isCamelSitting() && camel.canCamelChangePose()) camel.standUp();
-    }
-
-    /** The speed modifier of a charge, for a guard driving a camel; empty otherwise. */
-    public static OptionalDouble chargeModifier(Guard guard) {
-        return modifier(guard, GarrisonConfig.CAMEL_CHARGE_SPEED.get());
-    }
-
-    /**
-     * The follow speed: {@code horseSpeed} (a {@link MountedFollowRules} modifier) unchanged for other mounts. A camel
-     * catches up at the charge speed, follows at about foot guard speed and goes at half of that when slow.
-     */
-    public static double followModifier(Guard guard, double horseSpeed) {
-        double travel = GarrisonConfig.GUARD_TOP_SPEED.get();
-        double value = horseSpeed >= MountedFollowRules.CATCH_UP_SPEED ? GarrisonConfig.CAMEL_CHARGE_SPEED.get()
-                : horseSpeed <= MountedFollowRules.SLOW_SPEED ? travel / 2 : travel;
-        return modifier(guard, value).orElse(horseSpeed);
-    }
-
-    /** The navigation modifier that makes the driven camel's speed value {@code value} (ground speed grows with its square). */
-    private static OptionalDouble modifier(Guard guard, double value) {
-        if (!(guard.getVehicle() instanceof Camel camel) || !isCamel(camel) || !Mounts.ridesOwnMount(guard)) return OptionalDouble.empty();
-        double speed = camel.getAttributeValue(Attributes.MOVEMENT_SPEED);
-        return speed > 0 ? OptionalDouble.of(value / speed) : OptionalDouble.empty();
     }
 }

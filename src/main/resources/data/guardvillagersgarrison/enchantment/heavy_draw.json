@@ -18,8 +18,8 @@
           "type": "minecraft:multiply",
           "factor": {
             "type": "minecraft:linear",
-            "base": 1.25,
-            "per_level_above_first": 0.25
+            "base": 1.5,
+            "per_level_above_first": 0.5
           }
         },
         "requirements": {

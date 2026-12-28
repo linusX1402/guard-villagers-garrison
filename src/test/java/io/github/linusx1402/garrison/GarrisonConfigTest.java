@@ -132,7 +132,8 @@ class GarrisonConfigTest {
         assertEquals(400, GarrisonConfig.MOUNT_WALK_TIMEOUT_TICKS.getDefault());
         assertEquals(6, GarrisonConfig.REMOUNT_RADIUS.getDefault());
         assertEquals(200, GarrisonConfig.REMOUNT_TIMEOUT_TICKS.getDefault());
-        assertEquals(0.4, GarrisonConfig.MOUNTED_SPEED_BONUS.getDefault());
+        assertEquals(1.0, GarrisonConfig.MOUNTED_SPEED_FACTOR.getDefault());
+        assertEquals(12, GarrisonConfig.MOUNTED_RANGED_DISTANCE.getDefault());
         assertEquals(10, GarrisonConfig.MOUNTED_FOLLOW_START_DISTANCE.getDefault());
         assertEquals(5, GarrisonConfig.MOUNTED_FOLLOW_STOP_DISTANCE.getDefault());
         assertEquals(20, GarrisonConfig.MOUNTED_CATCH_UP_DISTANCE.getDefault());
@@ -147,5 +148,47 @@ class GarrisonConfigTest {
         assertEquals(0.05, GarrisonConfig.SPAWN_ARMOUR_ENCHANT_CHANCE.getDefault());
         assertTrue(GarrisonConfig.SPAWN_ARMOUR_ENCHANT_CHANCE.getSpec().test(0.05) && !GarrisonConfig.SPAWN_ARMOUR_ENCHANT_CHANCE.getSpec().test(0.06));
         assertTrue(GarrisonConfig.SPAWN_ARMOUR_ENCHANT_CHANCE.getSpec().test(0.0) && !GarrisonConfig.SPAWN_ARMOUR_ENCHANT_CHANCE.getSpec().test(-0.01));
+    }
+
+    @Test
+    void raidRewardKeys() {
+        assertEquals(40.0, GarrisonConfig.REWARD_RAID_FIRST.getDefault());
+        assertEquals(15.0, GarrisonConfig.REWARD_RAID_PER_LEVEL.getDefault());
+        assertTrue(GarrisonConfig.REWARD_RAID_FIRST.getSpec().test(1000.0) && !GarrisonConfig.REWARD_RAID_FIRST.getSpec().test(1000.1));
+        assertTrue(GarrisonConfig.REWARD_RAID_PER_LEVEL.getSpec().test(500.0) && !GarrisonConfig.REWARD_RAID_PER_LEVEL.getSpec().test(500.1));
+        assertFalse(GarrisonConfig.REWARD_RAID_FIRST.getSpec().test(-0.1));
+    }
+
+    @Test
+    void guardHealthAndRegenKeys() {
+        assertEquals(30.0, GarrisonConfig.GUARD_HEALTH.getDefault());
+        assertEquals(5.0, GarrisonConfig.GUARD_HEALTH_HARD_BONUS.getDefault());
+        assertEquals(30, GarrisonConfig.REGEN_DELAY_SECONDS.getDefault());
+        assertEquals(2, GarrisonConfig.REGEN_INTERVAL_SECONDS.getDefault());
+        assertTrue(GarrisonConfig.GUARD_HEALTH.getSpec().test(1.0) && !GarrisonConfig.GUARD_HEALTH.getSpec().test(0.5));
+        assertTrue(GarrisonConfig.GUARD_HEALTH_HARD_BONUS.getSpec().test(0.0) && !GarrisonConfig.GUARD_HEALTH_HARD_BONUS.getSpec().test(1025.0));
+        assertTrue(GarrisonConfig.REGEN_DELAY_SECONDS.getSpec().test(600) && !GarrisonConfig.REGEN_DELAY_SECONDS.getSpec().test(0));
+        assertTrue(GarrisonConfig.REGEN_INTERVAL_SECONDS.getSpec().test(0) && !GarrisonConfig.REGEN_INTERVAL_SECONDS.getSpec().test(601));
+    }
+
+    @Test
+    void supportKeys() {
+        assertEquals(15, GarrisonConfig.CLERIC_RAID_HEAL_SECONDS.getDefault());
+        assertEquals(15, GarrisonConfig.BELL_BUFF_SECONDS.getDefault());
+        assertEquals(1, GarrisonConfig.BELL_BUFF_LEVEL.getDefault());
+        assertEquals(48, GarrisonConfig.BELL_BUFF_RADIUS.getDefault());
+        assertEquals(32, GarrisonConfig.BELL_BUFF_HOSTILE_RADIUS.getDefault());
+        assertEquals(60, GarrisonConfig.BELL_BUFF_COOLDOWN_SECONDS.getDefault());
+        assertTrue(GarrisonConfig.CLERIC_RAID_HEAL_SECONDS.getSpec().test(0) && !GarrisonConfig.CLERIC_RAID_HEAL_SECONDS.getSpec().test(601));
+        assertTrue(GarrisonConfig.BELL_BUFF_SECONDS.getSpec().test(0) && !GarrisonConfig.BELL_BUFF_SECONDS.getSpec().test(601));
+        assertTrue(GarrisonConfig.BELL_BUFF_LEVEL.getSpec().test(5) && !GarrisonConfig.BELL_BUFF_LEVEL.getSpec().test(0) && !GarrisonConfig.BELL_BUFF_LEVEL.getSpec().test(6));
+        assertTrue(GarrisonConfig.BELL_BUFF_RADIUS.getSpec().test(128) && !GarrisonConfig.BELL_BUFF_RADIUS.getSpec().test(129));
+        assertTrue(GarrisonConfig.BELL_BUFF_HOSTILE_RADIUS.getSpec().test(1) && !GarrisonConfig.BELL_BUFF_HOSTILE_RADIUS.getSpec().test(0));
+        assertTrue(GarrisonConfig.BELL_BUFF_COOLDOWN_SECONDS.getSpec().test(3600) && !GarrisonConfig.BELL_BUFF_COOLDOWN_SECONDS.getSpec().test(3601));
+    }
+
+    @Test
+    void avoidPortalsKey() {
+        assertEquals(true, GarrisonConfig.AVOID_PORTALS.getDefault());
     }
 }

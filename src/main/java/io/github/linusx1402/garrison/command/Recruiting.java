@@ -31,7 +31,7 @@ import tallestegg.guardvillagers.common.entities.Guard;
 /**
  * Recruiting a village guard (spec Phase 3, "Village guards"): a player with {@code recruitMinReputation} reputation, a
  * free personal slot and the emeralds makes an unowned member their personal guard. No commander rank is needed. The
- * guard leaves its settlement (which gets no replacement) and remembers it as its origin. Recruiting a stray (spec
+ * guard leaves its settlement (only guards of garrison buildings are replaced later, see Replenisher) and remembers it as its origin. Recruiting a stray (spec
  * "Personal guards and strays") needs no reputation: a free personal slot and the flat {@code strayRecruitCost}; the
  * guard has no origin afterwards. A pending worldgen village guard is neither. The checks run in the order of
  * {@link RecruitRules#check}, here and in the snapshot alike.

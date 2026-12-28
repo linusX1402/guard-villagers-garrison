@@ -420,8 +420,9 @@ public final class StableGameTests {
     /** With the default weights about 20% of the garrison streets in plains villages hold a stable (owner decision). */
     private static void share(GameTestArena a) {
         int villages = 0, streets = 0, stables = 0;
-        for (var start : (Iterable<StructureStart>) MountedSpawnGameTests.plainsVillages(a, 1500,
-                seed -> new net.minecraft.world.level.ChunkPos((int) (seed % 40) * 34, (int) (seed / 40) * 34))::iterator) {
+        // On several threads, as world generation does it; by far the slowest GameTest otherwise. The list keeps the seed order.
+        for (StructureStart start : MountedSpawnGameTests.plainsVillages(a, 1500,
+                seed -> new net.minecraft.world.level.ChunkPos((int) (seed % 40) * 34, (int) (seed / 40) * 34)).parallel().toList()) {
             villages++;
             for (var ref : HorsePens.refs(start.getPieces())) {
                 if (ref.templateId() == null) continue;

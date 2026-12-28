@@ -14,7 +14,7 @@ import tallestegg.guardvillagers.common.entities.Guard;
 public final class DutyEvents {
     /**
      * Speed modifier of the melee chase. The base mod runs at 1.0 on top of a base speed of 0.5, twice a villager's,
-     * so guards raced at enemies faster than anything they chase. 0.75 still outruns zombies and raiders.
+     * so guards raced at enemies faster than anything they chase. 0.75 still outruns zombies and raiders. A mounted guard chases at 1.0 (see {@link GuardChaseGoal}).
      */
     public static final double MELEE_CHASE_SPEED = 0.75;
     /** The base mod's spear speeds, kept: a charge's damage grows with its speed, and the charge stays below the melee chase. */
@@ -33,6 +33,8 @@ public final class DutyEvents {
         Mounts.ensureModifiers(guard);
         if (guard.goalSelector.getAvailableGoals().stream().anyMatch(g -> g.getGoal() instanceof DutyGoal)) return;
         guard.goalSelector.addGoal(0, new LeashGoal(guard));
+        // Above duty, repair, food and combat: a hurt guard in a fight runs instead; only runs while a retreat is active.
+        guard.goalSelector.addGoal(1, new RetreatGoal(guard));
         // Above duty (3), repair (2) and drift (4); it only runs without a target, so combat is never held back.
         guard.goalSelector.addGoal(1, new ViewerHoldGoal(guard));
         guard.goalSelector.addGoal(3, new DutyGoal(guard));
@@ -52,6 +54,9 @@ public final class DutyEvents {
         guard.goalSelector.addGoal(4, new MountedFollowGoal(guard));
         // No flags: reloads an empty crossbow while the guard walks its duty and has no target.
         guard.goalSelector.addGoal(5, new CrossbowReloadGoal(guard));
+        // No flags, once a second each: food from the store for a hurt guard, a spare shield for a melee guard.
+        guard.goalSelector.addGoal(5, new SpareShieldGoal(guard));
+        guard.goalSelector.addGoal(5, new StoreEatGoal(guard));
         // Above duty (3), like repair and food, so a posted guard gets to it: loose armour and shields for empty slots,
         // only when idle and for items inside the duty zone.
         guard.goalSelector.addGoal(2, new GearPickupGoal(guard));
@@ -59,7 +64,9 @@ public final class DutyEvents {
         // As vanilla zombies do: the spear charge ranks above melee, so after each charge and retreat the guard charges
         // again. At equal rank the melee goal took over after the first charge and the guard only jabbed.
         guard.goalSelector.addGoal(2, new GuardSpearGoal(guard, SPEAR_CHARGE_SPEED, SPEAR_REPOSITION_SPEED, 10.0F, 2.0F));
-        guard.goalSelector.addGoal(3, new Guard.GuardMeleeGoal(guard, MELEE_CHASE_SPEED, true));
+        guard.goalSelector.addGoal(3, new GuardChaseGoal(guard, MELEE_CHASE_SPEED, true));
+        // No flags, and added after the base mod's ranged goals: it overrides their movement while they keep shooting.
+        guard.goalSelector.addGoal(3, new MountedKeepDistanceGoal(guard));
         // Only where the base config lets guards use doors at all.
         boolean doors = guard.goalSelector.getAvailableGoals().stream().anyMatch(g -> g.getGoal() instanceof Guard.GuardInteractDoorGoal);
         if (doors) {
@@ -72,7 +79,11 @@ public final class DutyEvents {
     static void onTick(EntityTickEvent.Pre event) {
         if (event.getEntity() instanceof Guard guard && guard.level() instanceof ServerLevel level) {
             GunnerGate.sync(guard);
+            // A meal whose goal never got to stop it (save and load, dimension change): item use is not saved, so on the first tick
+            // after joining this puts the weapon back. Idempotent with the goal's own stop().
+            if (!guard.isUsingItem() && MainHandMeal.isEating(guard)) MainHandMeal.end(guard);
             DutyState.of(guard).tick(guard, level);
+            DutyState.of(guard).retreat().tick(guard, level);
         }
     }
 
@@ -80,6 +91,10 @@ public final class DutyEvents {
     static void onChangeTarget(LivingChangeTargetEvent event) {
         LivingEntity target = event.getNewAboutToBeSetTarget();
         if (target == null || !(event.getEntity() instanceof Guard guard)) return;
+        if (RetreatState.vetoes(guard, target)) {
+            event.setCanceled(true);
+            return;
+        }
         DutyState state = DutyState.of(guard);
         DutyZone zone = state.activeZone(guard);
         if (zone != null && !state.mayTarget(guard, zone, target)) event.setCanceled(true);

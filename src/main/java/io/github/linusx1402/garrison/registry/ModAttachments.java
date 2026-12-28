@@ -47,6 +47,21 @@ public final class ModAttachments {
             () -> AttachmentType.builder(() -> 0L)
                     .serialize(com.mojang.serialization.Codec.LONG.fieldOf("food_ready_at"), t -> t != 0L).build());
 
+    /** The guard's four extra slots. Server only, no copyOnDeath; a copy goes through the serializer (deep). */
+    public static final Supplier<AttachmentType<io.github.linusx1402.garrison.store.GuardStore>> GUARD_STORE = ATTACHMENT_TYPES.register("guard_store",
+            () -> AttachmentType.builder(io.github.linusx1402.garrison.store.GuardStore::new)
+                    .serialize(new io.github.linusx1402.garrison.store.GuardStore.Serializer()).build());
+
+    /** Game time from which a fletcher may give the guard tipped arrows again. Missing in old saves: ready. */
+    public static final Supplier<AttachmentType<Long>> ARROWS_READY_AT = ATTACHMENT_TYPES.register("arrows_ready_at",
+            () -> AttachmentType.builder(() -> 0L)
+                    .serialize(com.mojang.serialization.Codec.LONG.fieldOf("arrows_ready_at"), t -> t != 0L).build());
+
+    /** The weapon a guard put aside while it eats with the main hand; inactive otherwise. Saved, never synced, not copied on death. */
+    public static final Supplier<AttachmentType<io.github.linusx1402.garrison.store.StowedWeapon>> STOWED_WEAPON = ATTACHMENT_TYPES.register("stowed_weapon",
+            () -> AttachmentType.builder(() -> io.github.linusx1402.garrison.store.StowedWeapon.NONE)
+                    .serialize(new io.github.linusx1402.garrison.store.StowedWeapon.Serializer()).build());
+
     private ModAttachments() {}
 
     /** Reads leniently: bad saved data must never stop a guard from loading. */

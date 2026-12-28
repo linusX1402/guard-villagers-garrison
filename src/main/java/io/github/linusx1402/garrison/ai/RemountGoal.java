@@ -32,6 +32,7 @@ public final class RemountGoal extends Goal {
 
     @Override
     public boolean canUse() {
+        if (RetreatState.isRetreating(guard)) return false;
         MountLink link = Mounts.link(guard);
         if (!link.wantsMount() || link.unseatedAt() <= 0) return false;
         // A window that ran out while the guard fought (or was busy) ends the wish, even though the goal could not run.

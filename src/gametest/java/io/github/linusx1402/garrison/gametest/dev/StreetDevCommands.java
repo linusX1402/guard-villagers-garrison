@@ -97,6 +97,34 @@ public final class StreetDevCommands {
                                         .executes(c -> done(startsOnly(c.getSource(), IntegerArgument.getInteger(c, "perStyle"))))))));
     }
 
+    /**
+     * Dev (client check mnt2): the box of a plains village found by the last starts-only run, with chunks around it
+     * generated. {@code stable}: the first plains village with exactly one stable, its box is the stable; else the first
+     * plains village without one, its box is the centre piece.
+     */
+    public static java.util.Optional<BoundingBox> plainsSpot(ServerLevel level, boolean stable) {
+        return plainsSpot(level, stable, 0);
+    }
+
+    /** As above; {@code skip}: villages without a stable to pass over first. */
+    public static java.util.Optional<BoundingBox> plainsSpot(ServerLevel level, boolean stable, int skip) {
+        for (Found f : found) {
+            if (!f.style().equals("plains") || f.tally().zombie()) continue;
+            if (stable ? f.tally().stables() != 1 : f.tally().stables() != 0) continue;
+            StructureStart start = level.getChunk(f.chunk().x(), f.chunk().z(), ChunkStatus.STRUCTURE_STARTS).getStartForStructure(f.structure().value());
+            if (start == null || start.getPieces().isEmpty()) continue;
+            BoundingBox centre = start.getPieces().get(0).getBoundingBox();
+            generate(level, centre.inflatedBy(48));
+            for (PoolElementStructurePiece p : f.tally().buildings()) generate(level, p.getBoundingBox().inflatedBy(4));
+            if (!stable) {
+                if (skip-- > 0) continue;
+                return java.util.Optional.of(centre);
+            }
+            for (PoolElementStructurePiece p : f.tally().buildings()) if (shortId(p).endsWith("stable")) return java.util.Optional.of(p.getBoundingBox());
+        }
+        return java.util.Optional.empty();
+    }
+
     private static int done(int result) {
         finished++;
         return result;

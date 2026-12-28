@@ -29,7 +29,8 @@ final class CrossbowReloadGoal extends Goal {
     public boolean canUse() {
         if (--cooldown > 0) return false;
         cooldown = CHECK_TICKS;
-        if (guard.level().isClientSide() || !guard.isAlive() || guard.getTarget() != null || guard.isUsingItem()) return false;
+        if (guard.level().isClientSide() || !guard.isAlive() || guard.getTarget() != null || guard.isUsingItem()
+                || RetreatState.isRetreating(guard)) return false; // no charging while it runs; a loaded crossbow stays loaded
         if (!guard.isHolding(s -> s.getItem() instanceof CrossbowItem)) return false;
         hand = ProjectileUtil.getWeaponHoldingHand(guard, item -> item instanceof CrossbowItem);
         return !CrossbowItem.isCharged(guard.getItemInHand(hand));
@@ -37,7 +38,7 @@ final class CrossbowReloadGoal extends Goal {
 
     @Override
     public boolean canContinueToUse() {
-        return guard.isAlive() && guard.getTarget() == null && guard.isUsingItem()
+        return guard.isAlive() && guard.getTarget() == null && !RetreatState.isRetreating(guard) && guard.isUsingItem()
                 && guard.getUseItem().getItem() instanceof CrossbowItem && !CrossbowItem.isCharged(guard.getUseItem());
     }
 

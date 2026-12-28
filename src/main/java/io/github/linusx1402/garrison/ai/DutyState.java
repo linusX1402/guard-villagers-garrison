@@ -102,6 +102,50 @@ public final class DutyState {
     }
 
 
+    /** The retreat of a badly hurt guard; transient, never saved. */
+    private final RetreatState retreat = new RetreatState();
+
+    public RetreatState retreat() {
+        return retreat;
+    }
+
+    /** The call for help the guard is answering; transient, never saved (a reload ends it). */
+    private @Nullable HelpCall help;
+    /** Where the guard stood when it answered; the call ends if the threat gets farther than the help range from it. */
+    private @Nullable BlockPos helpStart;
+
+    /** The live call for help, or null; an expired call, a dead or gone threat or another dimension clear it. */
+    public @Nullable HelpCall help(Guard guard) {
+        HelpCall call = help;
+        if (call == null) return null;
+        if (!(guard.level() instanceof ServerLevel level) || level.getGameTime() >= call.until()
+                || !(level.getEntity(call.threat()) instanceof LivingEntity threat) || !threat.isAlive()) {
+            endHelp();
+            return null;
+        }
+        return call;
+    }
+
+    public void answer(HelpCall call, BlockPos start) {
+        this.help = call;
+        this.helpStart = start;
+    }
+
+    /** Answers a call from where the threat was; for tests. */
+    public void answer(HelpCall call) {
+        answer(call, call.pos());
+    }
+
+    /** Where the guard stood when it answered the live call (the threat's start position if unknown). */
+    public BlockPos helpStart() {
+        return helpStart != null ? helpStart : help != null ? help.pos() : BlockPos.ZERO;
+    }
+
+    public void endHelp() {
+        this.help = null;
+        this.helpStart = null;
+    }
+
     public MountGoal.@Nullable Target mountTarget() {
         return mountTarget;
     }
@@ -154,6 +198,7 @@ public final class DutyState {
     /** A new order from a player (assign, home, stay, follow): the guard tries afresh. */
     public void orderGiven() {
         clearStuck();
+        endHelp();
     }
 
     /**
@@ -161,6 +206,7 @@ public final class DutyState {
      * its own duty, not while it holds for a leader, waits as away or holds as stuck.
      */
     void tripFailed(Guard guard, @Nullable UUID target) {
+        if (retreat.active()) return; // running away is not a failure to reach the duty
         if (!dutyZoneActive) return;
         long now = guard.level().getGameTime();
         if (stuck.failed(now, GarrisonConfig.STUCK_AFTER_FAILURES.get(), GarrisonConfig.STUCK_RETRY_TICKS.get())) {
@@ -202,14 +248,25 @@ public final class DutyState {
         return zone;
     }
 
-    boolean mayTarget(Guard guard, DutyZone zone, LivingEntity target) {
-        return LeashMath.mayTarget(zone.distance(target.blockPosition()), zone.chaseLimit(), weaponReach(guard),
-                returning, guard.distanceTo(target));
+    public boolean mayTarget(Guard guard, DutyZone zone, LivingEntity target) {
+        if (retreat.cornersMe(target)) return true;
+        HelpCall call = help(guard);
+        if (call != null && target.getUUID().equals(call.threat())) return true;
+        return LeashMath.mayTarget(zone.distance(target.blockPosition()), zone.chaseLimit(), weaponReach(guard), guard.distanceTo(target));
     }
 
-    private static double weaponReach(Guard guard) {
-        if (guard.getMainHandItem().getItem() instanceof BowItem) return BOW_REACH;
-        if (guard.isHolding(stack -> stack.getItem() instanceof CrossbowItem)) {
+    static boolean holdsRanged(Guard guard) {
+        return MainHandMeal.effectiveMainHand(guard).getItem() instanceof BowItem || holdsCrossbow(guard);
+    }
+
+    /** Also while the guard eats and its weapon is stowed: a meal must not shorten its reach. */
+    private static boolean holdsCrossbow(Guard guard) {
+        return MainHandMeal.effectiveMainHand(guard).getItem() instanceof CrossbowItem || guard.getOffhandItem().getItem() instanceof CrossbowItem;
+    }
+
+    static double weaponReach(Guard guard) {
+        if (MainHandMeal.effectiveMainHand(guard).getItem() instanceof BowItem) return BOW_REACH;
+        if (holdsCrossbow(guard)) {
             return ShotAim.effectiveCrossbowRange(GuardConfig.COMMON.guardCrossbowAttackRadius.get(),
                     GarrisonConfig.CROSSBOW_RANGE.get());
         }
@@ -300,6 +357,7 @@ public final class DutyState {
             clearAway();
         }
         wasFollowing = follow != Follow.NONE;
+        if (follow != Follow.NONE) endHelp();
         underway = follow == Follow.NONE && awaySpot == null && !checkDistance && walksToZone(duty);
         updateReturning(guard);
         GuardDuty current = guard.getData(ModAttachments.GUARD_DUTY);

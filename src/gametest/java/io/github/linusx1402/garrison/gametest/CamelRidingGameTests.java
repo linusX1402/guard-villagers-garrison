@@ -34,7 +34,7 @@ public final class CamelRidingGameTests {
         GameTestArena.register(event, "ridden_camel_walks_where_guard_goes", 600, CamelRidingGameTests::walks);
         GameTestArena.register(event, "sitting_camel_stands_when_guard_mounts", 300, CamelRidingGameTests::standsUp);
         GameTestArena.register(event, "camel_travel_speed_near_foot_guard", 300, a -> speeds(a, false));
-        GameTestArena.register(event, "camel_charge_speed_faster_than_foot_guard", 300, a -> speeds(a, true));
+        GameTestArena.register(event, "camel_full_pace_speed_like_foot_guard", 300, a -> speeds(a, true));
         GameTestArena.register(event, "second_rider_keeps_one_compensator", 100, CamelRidingGameTests::secondRider);
     }
 
@@ -112,10 +112,10 @@ public final class CamelRidingGameTests {
         a.helper.onEachTick(() -> {
             if (++tick[0] > 70) return;
             // Repeated, so no stroll of the base mod takes over.
-            double modifier = charge ? Camels.chargeModifier(rider).orElse(0) : 0.6;
+            double modifier = charge ? 1.0 : 0.6;
             if (tick[0] % 5 == 1) {
                 walkEast(a, rider, 0, modifier);
-                // The pace of the same goal on foot; a charge is measured against a foot guard at its top speed.
+                // The pace of the same goal on foot.
                 walkEast(a, walker, 8, charge ? 1.0 : 0.6);
             }
         });
@@ -131,7 +131,7 @@ public final class CamelRidingGameTests {
                     double ratio = mounted / foot;
                     com.mojang.logging.LogUtils.getLogger().info("Camel {} blocks, foot guard {} blocks in 40 ticks (charge: {})", mounted, foot, charge);
                     a.check(foot > 4, "setup: the foot guard should walk, went " + foot);
-                    a.check(charge ? ratio > 1.3 && ratio < 1.9 : ratio > 0.8 && ratio < 1.25,
+                    a.check(ratio > 0.8 && ratio < 1.25,
                             "camel " + mounted + " against foot " + foot + " blocks, ratio " + ratio);
                     a.succeed();
                 });

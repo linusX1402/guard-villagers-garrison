@@ -234,8 +234,8 @@ public final class MountedSpawnGameTests {
             Membership membership = guard.getData(ModAttachments.GUARD_DUTY).membership();
             a.check(membership.pendingVillage() || membership.isMember(), "membership is " + membership);
             var speed = horse.getAttribute(Attributes.MOVEMENT_SPEED);
-            a.check(speed.getModifier(Mounts.COMPENSATOR_ID) != null, "no speed compensator");
-            a.check(speed.getModifier(Mounts.SPEED_ID) != null, "no mounted speed bonus");
+            a.check(speed.getModifier(Mounts.COMPENSATOR_ID) == null, "the base mod's speed compensator is still there");
+            a.check(speed.getModifier(Mounts.SPEED_ID) != null, "no mounted speed modifier");
             a.succeed();
         });
     }

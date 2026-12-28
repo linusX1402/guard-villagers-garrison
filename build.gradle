@@ -1,3 +1,9 @@
+import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
+import java.nio.file.StandardOpenOption
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
+
 plugins {
     id 'java-library'
     id 'net.neoforged.moddev' version '2.0.151'
@@ -23,7 +29,16 @@ sourceSets {
     backgroundClient {
         compileClasspath += sourceSets.main.compileClasspath
     }
+    // Dev-only mod that picks the GameTests of a run (GARRISON_ONLY, GARRISON_SHARD). Not in the release jar either.
+    gametestSelect {
+        compileClasspath += sourceSets.main.compileClasspath
+    }
 }
+
+// runGameTests runs the GameTests in this many servers at once, each with up to 3 GB of memory. Fewer: -PgameTestParts=2
+def gameTestShards = providers.gradleProperty('gameTestParts').getOrElse('3').toInteger()
+def gameTestOnly = providers.environmentVariable('GARRISON_ONLY').getOrElse('')
+def gameTestShard = providers.environmentVariable('GARRISON_SHARD').getOrElse('')
 
 repositories {
     // Only Guard Villagers comes from here; nothing else may resolve from Modrinth.
@@ -46,6 +61,7 @@ neoForge {
     runs {
         client {
             client()
+            jvmArgument '-Xmx6G'
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
         // Same client, but it never takes focus or the mouse, does not pause and is silent.
@@ -67,6 +83,19 @@ neoForge {
             // Own directory: mods and logs of the dev client in run/ must not affect the tests.
             gameDirectory = layout.projectDirectory.dir('runs/gameTestServer')
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            // Set here, so a changed value is not hidden by the configuration cache.
+            environment 'GARRISON_ONLY', gameTestOnly
+            environment 'GARRISON_SHARD', gameTestShard
+        }
+        (1..gameTestShards).each { part ->
+            create("gameTestPart${part}") {
+                type = 'gameTestServer'
+                gameDirectory = layout.projectDirectory.dir("runs/gameTestPart${part}")
+                systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+                environment 'GARRISON_ONLY', gameTestOnly
+                environment 'GARRISON_SHARD', "${part}/${gameTestShards}"
+                jvmArgument '-Xmx2G'
+            }
         }
         configureEach {
             systemProperty 'forge.logging.markers', 'REGISTRIES'
@@ -82,12 +111,15 @@ neoForge {
         garrison_background_client {
             sourceSet sourceSets.backgroundClient
         }
+        garrison_gametest_select {
+            sourceSet sourceSets.gametestSelect
+        }
     }
 
-    // Without this every run would load the background client mod.
+    // Without this every run would load both dev-only mods.
     runs.configureEach {
-        loadedMods = name == 'clientBackground'
-                ? [mods.getByName(project.mod_id), mods.garrison_background_client]
+        loadedMods = name == 'clientBackground' ? [mods.getByName(project.mod_id), mods.garrison_background_client]
+                : name.startsWith('gameTest') ? [mods.getByName(project.mod_id), mods.garrison_gametest_select]
                 : [mods.getByName(project.mod_id)]
     }
 
@@ -135,4 +167,47 @@ tasks.withType(JavaCompile).configureEach {
 
 test {
     useJUnitPlatform()
+}
+
+/** Held by a full GameTest run until the build ends. Several full runs at once, e.g. in two worktrees, slow each other down. */
+abstract class GameTestLock implements BuildService<BuildServiceParameters.None>, AutoCloseable {
+    private FileChannel channel
+    private FileLock lock
+    private boolean waiting
+
+    synchronized void acquire() {
+        if (lock != null) return
+        def file = new File(System.getProperty('user.home'), '.gradle/garrison-gametests.lock')
+        file.parentFile.mkdirs()
+        channel = FileChannel.open(file.toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+        long start = System.nanoTime()
+        while ((lock = channel.tryLock()) == null) {
+            long minutes = (System.nanoTime() - start).intdiv(60_000_000_000L)
+            if (minutes >= 30) throw new GradleException("Another full GameTest run has held ${file} for 30 minutes")
+            if (!waiting) println 'Waiting for the full GameTest run of another checkout to finish'
+            waiting = true
+            Thread.sleep(2000)
+        }
+    }
+
+    @Override
+    synchronized void close() {
+        channel?.close() // releases the lock, as does the end of the process
+    }
+}
+
+def gameTestLock = gradle.sharedServices.registerIfAbsent('gameTestLock', GameTestLock) {}
+def fullGameTestRun = gameTestOnly.isBlank()
+
+tasks.matching { it.name.startsWith('runGameTest') && it.name != 'runGameTests' }.configureEach {
+    usesService(gameTestLock)
+    doFirst {
+        if (fullGameTestRun) gameTestLock.get().acquire()
+    }
+}
+
+tasks.register('runGameTests') {
+    group = 'mod development'
+    description = "Runs all GameTests, split over ${gameTestShards} servers at once. Same tests as runGameTestServer."
+    dependsOn((1..gameTestShards).collect { "runGameTestPart${it}" })
 }

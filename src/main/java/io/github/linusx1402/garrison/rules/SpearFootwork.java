@@ -19,11 +19,22 @@ public final class SpearFootwork {
     /** Longest a jab spell lasts when the guard could not back off, in ticks. */
     public static final int JAB_LIMIT = 60;
 
+    /** After this many ticks of backing off the guard must have gained {@link #MIN_GAIN} blocks, else the enemy is too fast. */
+    public static final int GAIN_CHECK = 12;
+    public static final double MIN_GAIN = 0.5;
+
+    private double backOffFrom;
+    private boolean outpaced;
     private Phase phase = Phase.CHARGE;
     private int ticks;
 
     public Phase phase() {
         return phase;
+    }
+
+    /** How long to jab: longer when the enemy kept up with the guard, because backing off again would fail again. */
+    public int jabTicks() {
+        return outpaced ? JAB_LIMIT : JAB_MIN;
     }
 
     public int ticksInPhase() {
@@ -45,14 +56,25 @@ public final class SpearFootwork {
      */
     public Phase tick(boolean hit, double distance, double nearReach, boolean canBack) {
         ticks++;
+        if (phase != Phase.BACK_OFF) backOffFrom = distance;
+        if (phase == Phase.CHARGE) outpaced = false;
         switch (phase) {
             case CHARGE -> {
-                if (hit || distance < nearReach) enter(canBack ? Phase.BACK_OFF : Phase.JAB);
+                if (hit) {
+                    enter(canBack ? Phase.BACK_OFF : Phase.JAB);
+                } else if (distance < nearReach) {
+                    // The enemy was on the guard before the spear was ready: the next charge would fail the same way.
+                    outpaced = true;
+                    enter(Phase.JAB);
+                }
             }
             case BACK_OFF -> {
                 if (distance >= CHARGE_DISTANCE) enter(Phase.CHARGE);
                 else if (!canBack) enter(Phase.JAB);
-                else if (ticks >= BACK_OFF_LIMIT) {
+                else if (ticks == GAIN_CHECK && distance < backOffFrom + MIN_GAIN) {
+                    outpaced = true;
+                    enter(Phase.JAB);
+                } else if (ticks >= BACK_OFF_LIMIT) {
                     // Out of time: charge from where we are when there is some room, else the enemy stays on us.
                     enter(distance >= nearReach + 1.0 ? Phase.CHARGE : Phase.JAB);
                 }

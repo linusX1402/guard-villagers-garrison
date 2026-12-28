@@ -39,6 +39,7 @@ public final class MountGoal extends Goal {
 
     @Override
     public boolean canUse() {
+        if (RetreatState.isRetreating(guard)) return false;
         DutyState state = DutyState.of(guard);
         if (state.mountTarget() == null) return false;
         // A stale order (the guard sits on something now, or the walk ran out) must not live on: clear it here.

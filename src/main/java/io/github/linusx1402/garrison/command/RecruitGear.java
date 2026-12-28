@@ -1,5 +1,6 @@
 package io.github.linusx1402.garrison.command;
 
+import io.github.linusx1402.garrison.ai.MainHandMeal;
 import io.github.linusx1402.garrison.rules.RecruitRules;
 import io.github.linusx1402.garrison.rules.RecruitRules.GearSlot;
 import io.github.linusx1402.garrison.rules.RecruitRules.Piece;
@@ -12,6 +13,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.equipment.Equippable;
+import tallestegg.guardvillagers.common.entities.Guard;
 
 /**
  * Reads a guard's gear for the recruit price: which worn armour, main-hand weapon and off-hand shield count and of what
@@ -32,7 +34,8 @@ public final class RecruitGear {
                 pieces.add(new Piece(GearSlot.ARMOUR, tier(stack)));
             }
         }
-        ItemStack main = guard.getMainHandItem();
+        // A guard caught mid-meal holds food in the main hand; its stowed weapon is what counts.
+        ItemStack main = guard instanceof Guard g ? MainHandMeal.effectiveMainHand(g) : guard.getMainHandItem();
         if (isWeapon(main)) pieces.add(new Piece(GearSlot.WEAPON, weaponTier(main)));
         ItemStack off = guard.getOffhandItem();
         if (isShield(off)) pieces.add(new Piece(GearSlot.OFFHAND, RecruitRules.TIER_IRON));

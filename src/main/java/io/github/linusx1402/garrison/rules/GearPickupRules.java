@@ -25,6 +25,11 @@ public final class GearPickupRules {
         return itemSlot != Slot.NONE && emptySlots.contains(itemSlot);
     }
 
+    /** True when a ground item goes into the store: the option is on, the item has a use, and the store has room for it. */
+    public static boolean wantsForStore(boolean enabled, boolean useful, boolean hasRoom) {
+        return enabled && useful && hasRoom;
+    }
+
     /** True when the item lies within {@link #RANGE} blocks. */
     public static boolean inRange(double distanceSqr) {
         return distanceSqr <= RANGE * RANGE;
