@@ -38,7 +38,11 @@ public final class CombatPotionGameTests {
         Case[] cases = {
                 new Case("melee_drinks_strength_and_weapon_returns", CombatPotionGameTests::strength),
                 new Case("one_zombie_no_drink", a -> none(a, 1, 15, potion(Potions.STRENGTH))),
-                new Case("close_zombies_no_drink", a -> none(a, 3, 5, potion(Potions.STRENGTH))),
+                new Case("close_zombies_no_drink", a -> none(a, 3, 1.5, potion(Potions.STRENGTH))),
+                new Case("two_zombies_drink", CombatPotionGameTests::twoZombies),
+                new Case("enemy_targeting_another_at_five_drinks", CombatPotionGameTests::otherTarget),
+                new Case("bell_resistance_does_not_block", CombatPotionGameTests::bellResistance),
+                new Case("interrupted_waits_before_redrink", CombatPotionGameTests::interruptedWaits),
                 new Case("splash_never", a -> none(a, 3, 15, new ItemStack(Items.SPLASH_POTION))),
                 new Case("ranged_drinks_swiftness_survives_target", CombatPotionGameTests::ranged),
                 new Case("turtle_when_outnumbered", a -> turtle(a, 0, true)),
@@ -73,6 +77,8 @@ public final class CombatPotionGameTests {
         z.setPos(g.getX() + dx, g.getY(), g.getZ() + dz);
         z.setNoAi(true);
         z.setPersistenceRequired();
+        z.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(1000.0);
+        z.setHealth(1000.0F); // the guard must not kill it before the check
         z.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
         a.level.addFreshEntity(z);
         a.track(z);
@@ -198,6 +204,42 @@ public final class CombatPotionGameTests {
         a.later(40, () -> {
             a.check(!drinking(g, PotionKind.STRENGTH), "a badly hurt guard drinks no combat potion");
             a.finish();
+        });
+    }
+
+    private static void twoZombies(M3aArena a) {
+        Guard g = guard(a, sword(), potion(Potions.STRENGTH));
+        zombies(a, g, 2, 15);
+        whenDrinking(a, g, PotionKind.STRENGTH, 60, a::finish);
+    }
+
+    /** Two zombies about 5.5 blocks away that target something else (a third zombie) no longer keep a melee guard from drinking. */
+    private static void otherTarget(M3aArena a) {
+        Guard g = guard(a, sword(), potion(Potions.STRENGTH));
+        Zombie[] zs = zombies(a, g, 2, 5.5);
+        Zombie other = zombie(a, g, -10, 0);
+        for (Zombie z : zs) z.setTarget(other);
+        whenDrinking(a, g, PotionKind.STRENGTH, 60, a::finish);
+    }
+
+    /** The village bell's plain Resistance I is not Turtle Master: strength is still drunk. */
+    private static void bellResistance(M3aArena a) {
+        Guard g = guard(a, sword(), potion(Potions.STRENGTH));
+        g.addEffect(new net.minecraft.world.effect.MobEffectInstance(MobEffects.RESISTANCE, 2400));
+        zombies(a, g, 2, 15);
+        whenDrinking(a, g, PotionKind.STRENGTH, 60, a::finish);
+    }
+
+    /** After an interrupted drink the guard does not start again for 100 ticks, then drinks the potion that came back. */
+    private static void interruptedWaits(M3aArena a) {
+        Guard g = guard(a, sword(), potion(Potions.STRENGTH));
+        zombies(a, g, 3, 15);
+        whenDrinking(a, g, PotionKind.STRENGTH, 40, () -> {
+            Zombie close = zombie(a, g, 2, 0);
+            g.hurtServer(a.level, a.level.damageSources().mobAttack(close), 1.0F);
+            a.later(4, close::discard);
+            a.later(70, () -> a.check(!MainHandMeal.isEating(g) && !g.hasEffect(MobEffects.STRENGTH), "no new drink 70 ticks after the interruption"));
+            a.later(110, () -> whenDrinking(a, g, PotionKind.STRENGTH, 60, a::finish));
         });
     }
 
