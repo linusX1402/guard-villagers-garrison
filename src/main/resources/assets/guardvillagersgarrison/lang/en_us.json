@@ -11,6 +11,8 @@
   "guardvillagersgarrison.configuration.highlightSeconds.tooltip": "How many seconds a guard stays outlined after you pick it from a list or screen.",
   "guardvillagersgarrison.configuration.followMarker": "Show follow icon",
   "guardvillagersgarrison.configuration.followMarker.tooltip": "Show a small icon above the head of guards that follow you.",
+  "guardvillagersgarrison.configuration.settlementBanner": "Show settlement banner",
+  "guardvillagersgarrison.configuration.settlementBanner.tooltip": "Show the settlement's name on screen when you walk into it.",
   "guardvillagersgarrison.configuration.section.guardvillagersgarrison.synced.toml.tooltip": "These settings are saved per world. Open a world first, then come back here: Mods, Guard Villagers: Garrison, Config.",
   "guardvillagersgarrison.configuration.reputation": "Reputation and rank",
   "guardvillagersgarrison.configuration.reputation.threshold": "Commander threshold",
@@ -1119,5 +1121,10 @@
   "screen.guardvillagersgarrison.board.help.orders.screen": "The guard screen shows the guard's six gear slots (head, chest, legs, feet, main hand, off hand), its order cards and a preview of the guard. Only someone who may change the guard's gear can edit the slots; for everyone else they are greyed out.",
   "screen.guardvillagersgarrison.board.help.roles.repair": "Repair: a guard whose weapon or worn armour is below %1$s%% durability walks to a grindstone within %3$s blocks. It gets %2$s%% of each worn-out item back for free, then returns to its duty. It does this at most once every %4$s minutes, so smiths stay useful.",
   "screen.guardvillagersgarrison.board.help.roles.reload": "A guard with a crossbow that has nothing to shoot at reloads it, so a fight starts with a bolt in the string.",
+  "message.guardvillagersgarrison.zone.outskirts": "You are not welcome in %s. Its guards attack you if you go on.",
+  "message.guardvillagersgarrison.zone.inside": "The guards of %s are after you.",
+  "banner.guardvillagersgarrison.settlement.village": "Village",
+  "banner.guardvillagersgarrison.settlement.owned": "Settlement of %s",
+  "banner.guardvillagersgarrison.settlement.free": "Unclaimed settlement",
   "message.guardvillagersgarrison.camp.duplicate_name": "That name is already used in this camp."
 }
