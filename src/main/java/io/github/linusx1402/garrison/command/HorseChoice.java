@@ -2,6 +2,8 @@ package io.github.linusx1402.garrison.command;
 
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.ai.Mounts;
+import io.github.linusx1402.garrison.ai.Seats;
+import io.github.linusx1402.garrison.rules.HandOver;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.MountLink;
 import io.github.linusx1402.garrison.registry.ModAttachments;
@@ -26,7 +28,7 @@ public final class HorseChoice {
     private HorseChoice() {}
 
     /** Why a mount cannot be mounted ({@code NOT_HORSE}: no {@link MountKind}); {@code null} in a {@link Candidate} means it can. */
-    public enum Exclusion { NOT_HORSE, DEAD, BABY, NOT_TAME, NOT_SADDLED, RIDDEN, LEASHED, NOT_USABLE, TAKEN;
+    public enum Exclusion { NOT_HORSE, DEAD, BABY, NOT_TAME, NOT_SADDLED, RIDDEN, LEASHED, NOT_USABLE, TAKEN, OTHER_RIDER;
 
         /** The refusal key of {@code message.guardvillagersgarrison.order.<key>} for a horse the player picked. */
         public String refusal() {
@@ -40,6 +42,7 @@ public final class HorseChoice {
                 case LEASHED -> "horse_leashed";
                 case NOT_USABLE -> "horse_not_yours";
                 case TAKEN -> "horse_taken";
+                case OTHER_RIDER -> "horse_other_rider";
             };
         }
     }
@@ -119,6 +122,10 @@ public final class HorseChoice {
         // Only a guard the player may command shares its camel; anyone else's stays ridden.
         if (backSeatFree(guard, horse, player) && horse.getFirstPassenger() instanceof Guard front
                 && player != null && Authority.allowed((ServerPlayer) player, front) == 0) return Exclusion.RIDDEN;
+        // Behind a guard: same owner and same settlement, else the order would hand one side's duty to the other.
+        // The driver that is expected back sits in front again, so it is no back seat guest.
+        if (backSeatFree(guard, horse, player) && horse.getFirstPassenger() instanceof Guard front && !Seats.expectedBack(guard, horse)
+                && !HandOver.compatible(guard.getData(ModAttachments.GUARD_DUTY), front.getData(ModAttachments.GUARD_DUTY))) return Exclusion.OTHER_RIDER;
         if (takenByOther(guard, horse)) return Exclusion.TAKEN;
         return null;
     }
@@ -171,17 +178,12 @@ public final class HorseChoice {
         for (AbstractHorse horse : level.getEntitiesOfClass(AbstractHorse.class, box)) {
             boolean backSeat = backSeatFree(guard, horse, player);
             Exclusion exclusion = exclusion(guard, horse, player);
-            // The Mount card only uses the back seat behind a guard of the same owner, or behind the ordering player.
-            if (exclusion == null && backSeat && horse.getFirstPassenger() instanceof Guard front && !sameOwner(guard, front)) exclusion = Exclusion.RIDDEN;
+            // The Mount card only uses the back seat behind a guard it may sit behind (rule B), or behind the ordering player.
+            if (exclusion == null && backSeat && horse.getFirstPassenger() instanceof Guard front && !HandOver.compatible(guard.getData(ModAttachments.GUARD_DUTY), front.getData(ModAttachments.GUARD_DUTY)) && !Seats.expectedBack(guard, horse)) exclusion = Exclusion.OTHER_RIDER;
             out.add(new Candidate(horse.getUUID(), Math.sqrt(horse.distanceToSqr(guard)),
                     horse.getUUID().equals(linked), exclusion, backSeat));
         }
         return out;
-    }
-
-    private static boolean sameOwner(Guard a, Guard b) {
-        var owner = a.getData(ModAttachments.GUARD_DUTY).owner();
-        return owner.isPresent() && owner.equals(b.getData(ModAttachments.GUARD_DUTY).owner());
     }
 
     /** Looks the chosen horse up again (it may have gone since the order); loaded chunks only. */

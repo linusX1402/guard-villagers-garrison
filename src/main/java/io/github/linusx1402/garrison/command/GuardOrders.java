@@ -144,7 +144,8 @@ public final class GuardOrders {
     /** Wish first: the unseat detection in MountEvents treats a dismount with wantsMount still set as an unordered one. */
     private static void leaveMount(Guard guard) {
         // The guard behind a driver that leaves takes over at once, with the duty.
-        Optional<Guard> successor = Seats.isGunner(guard) ? Optional.empty() : Seats.partner(guard);
+        // Also a driver on foot inside its remount window: the gunner steering for it takes over now.
+        Optional<Guard> successor = Seats.isGunner(guard) ? Optional.<Guard>empty() : Seats.partner(guard).or(() -> PairOrders.steeringFor(guard));
         guard.setData(ModAttachments.MOUNT, Mounts.link(guard).withWants(false).withUnseatedAt(0L));
         if (guard.getVehicle() != null && Seats.ridesLinkedMount(guard)) guard.stopRiding();
         // After the dismount (the unseat check reads the flag before): no seat any more.
@@ -470,11 +471,14 @@ public final class GuardOrders {
     public static Result release(ServerPlayer player, Guard guard) {
         Result check = check(player, guard, Order.RELEASE);
         if (!check.success()) return check;
-        Optional<Guard> partner = Seats.partner(guard);
+        Optional<Guard> partner = Seats.pairOf(guard);
         if (partner.isPresent()) {
             Result other = check(player, partner.get(), Order.RELEASE);
             if (!other.success()) return other;
-            clearAll(partner.get());
+            boolean room = roomForPair(guard, partner.get());
+            clearAll(partner.get(), room);
+            clearAll(guard, room);
+            return Result.OK;
         }
         clearAll(guard);
         return Result.OK;
@@ -483,10 +487,28 @@ public final class GuardOrders {
     /** Operator command path: no player authority, the caller has checked the command permission level. */
     public static boolean adminRelease(Guard guard) {
         if (!loaded(guard)) return false;
-        Optional<Guard> partner = Seats.partner(guard);
-        if (partner.isPresent() && loaded(partner.get())) clearAll(partner.get());
-        clearAll(guard);
+        Optional<Guard> partner = Seats.pairOf(guard);
+        if (partner.isPresent() && loaded(partner.get())) {
+            boolean room = roomForPair(guard, partner.get());
+            clearAll(partner.get(), room);
+            clearAll(guard, room);
+        } else clearAll(guard);
         return true;
+    }
+
+    /**
+     * Whether a released pair may go back to its origin together: both have the same origin and it has room for the one or
+     * two of them that are not members yet. Otherwise neither goes there, so the two never end in different states.
+     */
+    private static boolean roomForPair(Guard a, Guard b) {
+        GuardDuty da = a.getData(ModAttachments.GUARD_DUTY);
+        GuardDuty db = b.getData(ModAttachments.GUARD_DUTY);
+        if (da.membership().origin().isEmpty() || !da.membership().origin().equals(db.membership().origin())) return false;
+        GarrisonData data = GarrisonData.get(a.level().getServer());
+        Optional<Settlement> origin = da.membership().origin().flatMap(data::settlement);
+        if (origin.isEmpty()) return false;
+        int joining = (Memberships.isMemberOf(da, origin.get().id()) ? 0 : 1) + (Memberships.isMemberOf(db, origin.get().id()) ? 0 : 1);
+        return Caps.members(data, origin.get()) + joining <= io.github.linusx1402.garrison.rules.SettlementCaps.capFor(origin.get());
     }
 
     /**
@@ -561,8 +583,12 @@ public final class GuardOrders {
      */
     private static @Nullable Result viaDriver(ServerPlayer player, Guard guard, Order order,
                                               java.util.function.Function<Guard, Result> again) {
-        Optional<Guard> partner = Seats.partner(guard);
-        if (partner.isEmpty()) return null;
+        Optional<Guard> partner = Seats.pairOf(guard);
+        if (partner.isEmpty()) {
+            // Steering for a driver that cannot be found: nobody is coming back, so it drives and takes the order itself.
+            if (Seats.steersForDriver(guard)) PairOrders.promote(guard);
+            return null;
+        }
         Result mine = check(player, guard, order);
         if (!mine.success()) return mine;
         Result other = check(player, partner.get(), order);
@@ -587,11 +613,16 @@ public final class GuardOrders {
      * settlement that has no origin to go to; anything else becomes a stray that keeps its origin. No refund.
      */
     private static void clearAll(Guard guard) {
+        clearAll(guard, null);
+    }
+
+    /** {@code pairRoom}: the answer of {@link #roomForPair} for a pair released together, null for a single guard. */
+    private static void clearAll(Guard guard, @Nullable Boolean pairRoom) {
         // A release never dismounts: a guard on its own horse keeps it and still wants it, so an unseat later is
         // remounted. A guard on foot stops wanting a mount (a pending remount or Mount order ends here).
         DutyState.of(guard).setMountTarget(null);
         MountLink link = Mounts.link(guard);
-        if (!Mounts.ridesOwnMount(guard)) link = link.withWants(false);
+        if (!Seats.ridesLinkedMount(guard)) link = link.withWants(false);
         guard.setData(ModAttachments.MOUNT, link.withUnseatedAt(0L));
         endFollowing(guard);
         GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
@@ -602,7 +633,7 @@ public final class GuardOrders {
         boolean memberOfOrigin = origin.isPresent() && Memberships.isMemberOf(before, origin.get().id());
         ReleaseRule.Target target = ReleaseRule.target(origin.isPresent(),
                 origin.isPresent() && origin.get().dimension().equals(guard.level().dimension()),
-                origin.isPresent() && Caps.settlementRoom(data, origin.get()), memberOfOrigin, Memberships.isMember(data, before));
+                origin.isPresent() && (pairRoom != null ? pairRoom : Caps.settlementRoom(data, origin.get())), memberOfOrigin, Memberships.isMember(data, before));
         Membership next = switch (target) {
             case ORIGIN -> membership.left().joined(origin.get().id(), Rosters.now(server));
             case STAY_MEMBER -> membership;

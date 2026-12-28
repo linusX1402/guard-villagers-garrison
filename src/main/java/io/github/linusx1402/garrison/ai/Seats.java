@@ -1,6 +1,8 @@
 package io.github.linusx1402.garrison.ai;
 
 import com.google.common.collect.ImmutableList;
+import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.model.MountLink;
 import io.github.linusx1402.garrison.mixin.server.EntityPassengersAccessor;
 import java.util.ArrayList;
 import java.util.List;
@@ -46,6 +48,32 @@ public final class Seats {
         return ridesLinkedMount(guard) && guard.getVehicle().getFirstPassenger() == guard && Mounts.link(guard).gunner();
     }
 
+    /**
+     * THE rule for a driver that is expected back (the one place that defines it): a loaded, living guard linked to this
+     * mount, not seated on it, meant for the front (gunner flag off), that still wants it and has an open unseat window.
+     */
+    public static boolean expectedBack(Guard guard, Entity mount) {
+        if (!guard.isAlive() || guard.isRemoved() || guard.getVehicle() == mount) return false;
+        MountLink link = Mounts.link(guard);
+        return !link.gunner() && link.wantsMount() && link.unseatedAt() > 0 && link.horse().filter(mount.getUUID()::equals).isPresent();
+    }
+
+    /** The guard expected back to this mount, if one is loaded near it (see {@link #expectedBack}). */
+    public static Optional<Guard> absentDriver(Entity mount) {
+        double radius = Math.max(64.0, 2.0 * GarrisonConfig.MOUNT_SEARCH_RADIUS.get());
+        for (Guard other : mount.level().getEntitiesOfClass(Guard.class, mount.getBoundingBox().inflate(radius))) {
+            if (expectedBack(other, mount)) return Optional.of(other);
+        }
+        return Optional.empty();
+    }
+
+    /** The other guard of the pair: the one sharing the mount, or for a gunner steering the driver that is expected back. */
+    public static Optional<Guard> pairOf(Guard guard) {
+        Optional<Guard> partner = partner(guard);
+        if (partner.isPresent() || !steersForDriver(guard)) return partner;
+        return absentDriver(guard.getVehicle());
+    }
+
     /** The other guard on the same mount, if both ride it as their linked mount. */
     public static Optional<Guard> partner(Guard guard) {
         if (!ridesLinkedMount(guard)) return Optional.empty();
@@ -57,10 +85,11 @@ public final class Seats {
 
     /**
      * The guard that takes the orders of this one's mount: the guard in front. The guard itself on foot, when alone, or
-     * behind a player. A gunner steering during the driver's remount window is in front and so counts as itself.
+     * behind a player. A gunner steering during the driver's remount window passes it on to that driver, when loaded.
      */
     public static Guard driverOf(Guard guard) {
         if (!ridesLinkedMount(guard)) return guard;
+        if (steersForDriver(guard)) return absentDriver(guard.getVehicle()).orElse(guard);
         return driver(guard.getVehicle()).filter(Seats::ridesLinkedMount).orElse(guard);
     }
 

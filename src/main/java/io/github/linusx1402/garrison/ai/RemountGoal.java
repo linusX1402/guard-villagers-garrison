@@ -110,7 +110,7 @@ public final class RemountGoal extends Goal {
         if (!horse.isAlive() || horse.isRemoved() || !horse.isSaddled()) return null;
         // A driver needs it empty, or with only its own gunner steering; a gunner also takes it with one rider in front.
         int riders = horse.getPassengers().size();
-        boolean ownGunner = !link.gunner() && riders == 1 && horse.getFirstPassenger() instanceof Guard g && Seats.steersForDriver(g);
+        boolean ownGunner = riders == 1 && Seats.expectedBack(guard, horse) && horse.getFirstPassenger() instanceof Guard g && Seats.steersForDriver(g);
         if (riders > (link.gunner() ? 1 : 0) && !ownGunner) return null;
         double radius = GarrisonConfig.REMOUNT_RADIUS.get();
         return guard.distanceToSqr(horse) <= radius * radius ? horse : null;
@@ -123,6 +123,11 @@ public final class RemountGoal extends Goal {
     static void expire(Guard guard) {
         MountLink link = Mounts.link(guard);
         if (!link.wantsMount() || link.unseatedAt() <= 0) return;
+        // After a dimension change the riders are put back on: seated on its camel the guard has nothing to remount.
+        if (Seats.ridesLinkedMount(guard)) {
+            guard.setData(ModAttachments.MOUNT, link.withUnseatedAt(0L));
+            return;
+        }
         long now = guard.level().getGameTime();
         String why = null;
         if (!RemountRules.inWindow(now, link.unseatedAt(), GarrisonConfig.REMOUNT_TIMEOUT_TICKS.get())) why = "window passed";
