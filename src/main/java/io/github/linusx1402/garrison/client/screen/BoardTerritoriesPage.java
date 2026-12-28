@@ -47,7 +47,8 @@ final class BoardTerritoriesPage {
     static void build(BoardContext c) {
         Host host = c.host();
         BoardSnapshot s = c.snap();
-        boolean commander = s.rank().commander();
+        boolean commander = s.access().viewerManages();
+        boolean owned = s.access().claim() == io.github.linusx1402.garrison.rules.ClaimState.OWNED;
         int cx = c.x();
         int listW = c.listW();
         int y = c.top();
@@ -66,7 +67,7 @@ final class BoardTerritoriesPage {
             c.createName = "";
         });
         createButton.active = commander;
-        if (!commander) createButton.whyNot(Component.translatable(K + "need_rank"));
+        if (!commander) createButton.whyNot(Component.translatable(K + (owned ? "need_manager" : "need_rank")));
         host.add(createButton);
         y += Ui.ROW_PITCH + 4;
         // The map goes under the list when the column has room for a useful one; otherwise it stays in the details.

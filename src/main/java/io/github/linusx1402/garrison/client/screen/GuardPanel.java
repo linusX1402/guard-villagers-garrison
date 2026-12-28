@@ -215,6 +215,9 @@ final class GuardPanel {
     }
 
     static Component territoryName(GuardEntry guard, List<TerritoryEntry> territories) {
+        if (territories.isEmpty() && guard.territoryId().isPresent() && !guard.status().assignment().place().isEmpty()) {
+            return Component.literal(guard.status().assignment().place());
+        }
         return territoryName(guard.territoryId(), territories);
     }
 

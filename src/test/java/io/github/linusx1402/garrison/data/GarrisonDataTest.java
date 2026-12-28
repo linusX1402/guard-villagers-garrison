@@ -703,4 +703,27 @@ class GarrisonDataTest {
         var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow().getAsJsonObject();
         assertTrue(!json.has("settlement_access") || json.getAsJsonArray("settlement_access").isEmpty());
     }
+
+    /** Missing test 9: a save from before settlement ownership (territories with owner_id, trust lists, no settlement_access) loads whole. */
+    @Test
+    void oldSaveWithTerritoriesOwnerIdAndTrustListsLoadsUnowned() {
+        GarrisonData data = new GarrisonData();
+        Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(5, 64, -5), RADIUS);
+        UUID player = UUID.randomUUID();
+        UUID friend = UUID.randomUUID();
+        Territory t = Territory.create(UUID.randomUUID(), "Gate", s.id());
+        data.putTerritory(t);
+        data.updateStanding(player, p -> p.withCommander(true).withTrusted(friend, true));
+
+        var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow().getAsJsonObject();
+        json.remove("settlement_access");
+        json.getAsJsonArray("territories").forEach(e -> e.getAsJsonObject().addProperty("owner_id", player.toString()));
+
+        GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(data.settlements(), back.settlements());
+        assertEquals(List.of(t), List.copyOf(back.territoriesOf(s.id())));
+        assertTrue(back.standing(player).commander());
+        assertTrue(back.standing(player).trusts(friend));
+        assertTrue(back.access(s.id()).owner().isEmpty(), "the settlement starts unowned");
+    }
 }

@@ -98,7 +98,9 @@ public final class SnapshotFactory {
 
     public static GuardOrdersSnapshot orders(ServerPlayer player, Guard guard) {
         GarrisonData data = GarrisonData.get(guard.level().getServer());
+        boolean mayAssign = CommandPolicy.Order.ASSIGN.in(Authority.allowed(player, guard));
         List<TerritoryEntry> territories = Memberships.actingSettlement(data, guard)
+                .filter(s -> mayAssign)
                 .map(s -> territories(player, data, s, stuckMarks(settlementGuards(guard.level().getServer(), data, s))))
                 .orElse(List.of());
         return new GuardOrdersSnapshot(entry(player, guard, data), territories);
@@ -118,7 +120,7 @@ public final class SnapshotFactory {
         List<Assigned> assigned = new ArrayList<>(camp.camp().map(c -> assigned(level.getServer(), data.ownedGuards(player.getUUID()),
                 List.of(c.view(player.getUUID())), c.id())).orElse(List.of()));
         OrdersTerritoryPayload campOnly = camp.camp().isEmpty() ? OrdersTerritoryPayload.EMPTY : OrdersTerritoryPayload.campOnly(camp, assigned);
-        if (camp.drawsCamp() || !data.standing(player.getUUID()).commander()) return campOnly;
+        if (camp.drawsCamp()) return campOnly;
 
         UUID activeId = stack.get(ModDataComponents.ACTIVE_TERRITORY.get());
         Optional<Settlement> settlement;
@@ -129,7 +131,7 @@ public final class SnapshotFactory {
                     .filter(s -> s.dimension().equals(level.dimension()));
             if (settlement.isEmpty()) return campOnly;
         }
-        if (settlement.isEmpty()) return campOnly;
+        if (settlement.isEmpty() || !Authority.manages(player, settlement.get().id())) return campOnly;
         List<Territory> territories = List.copyOf(data.territoriesOf(settlement.get().id()));
         assigned.addAll(assigned(level.getServer(), data.members(settlement.get().id()), territories, null));
         return new OrdersTerritoryPayload(Optional.ofNullable(activeId), territories,

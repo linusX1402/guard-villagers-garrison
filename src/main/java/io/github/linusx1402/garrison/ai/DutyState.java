@@ -360,7 +360,7 @@ public final class DutyState {
      * rule, the guard's own player included. Trust removal ends it at once for loaded guards; this catches guards that
      * were unloaded at that moment.
      */
-    private static void endRevokedFollow(Guard guard, GarrisonData data) {
+    public static void endRevokedFollow(Guard guard, GarrisonData data) {
         if (!guard.isFollowing()) return;
         GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
         if (duty.leader().isEmpty()) return;

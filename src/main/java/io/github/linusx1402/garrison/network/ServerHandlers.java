@@ -673,9 +673,9 @@ public final class ServerHandlers {
     }
 
     /** Whether the held scroll shows this settlement: a ranked holder, with it the active territory's or the one the player stands in. */
-    private static boolean scrollShows(ServerPlayer player, GarrisonData data, Settlement settlement) {
+    public static boolean scrollShows(ServerPlayer player, GarrisonData data, Settlement settlement) {
         net.minecraft.world.item.ItemStack stack = TerritoryService.heldOrders(player);
-        if (stack.isEmpty() || !data.standing(player.getUUID()).commander()) return false;
+        if (stack.isEmpty() || !Authority.manages(player, settlement.id())) return false;
         // As SnapshotFactory.orders: no territories while the scroll has the camp selected.
         if (stack.has(io.github.linusx1402.garrison.registry.ModDataComponents.ACTIVE_CAMP.get())) return false;
         UUID activeId = stack.get(io.github.linusx1402.garrison.registry.ModDataComponents.ACTIVE_TERRITORY.get());
