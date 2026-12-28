@@ -233,6 +233,7 @@ public final class RetreatState {
     /** Every target goal left running would remember the dropped enemy and block new targets (as {@link LeashGoal} does). */
     private static void dropTarget(Guard guard) {
         List.copyOf(guard.targetSelector.getAvailableGoals()).forEach(WrappedGoal::stop);
+        TargetingGoals.forget(guard);
         guard.setTarget(null);
         guard.getNavigation().stop();
     }
