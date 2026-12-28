@@ -1,8 +1,12 @@
 package io.github.linusx1402.garrison.rules;
 
 public final class LeashMath {
-    /** While returning, a guard still defends itself against targets this close. */
+    /** A guard always defends itself against targets this close, wherever it is. */
     public static final double SELF_DEFENCE_RANGE = 3.0;
+    /** Enemies this close to the guard are fought a bit beyond the chase limit too, so it does not walk past them or break off. */
+    public static final double CLOSE_RANGE = 8.0;
+    /** How far beyond the chase limit (plus reach) that goes; further out an enemy could lure the guard away. */
+    public static final double CLOSE_EXTRA = 8.0;
 
     private LeashMath() {}
 
@@ -11,11 +15,14 @@ public final class LeashMath {
         return distanceToZone > chaseLimit;
     }
 
-    public static boolean mayTarget(double targetDistanceToZone, double chaseLimit, double weaponReach,
-                                    boolean returning, double targetDistanceToGuard) {
-        if (returning) {
-            return targetDistanceToZone <= 0 || targetDistanceToGuard <= SELF_DEFENCE_RANGE;
-        }
-        return targetDistanceToZone <= chaseLimit + weaponReach;
+    /**
+     * Whether a guard with a zone may fight this target. It depends on where the enemy is, not on whether the guard is on its
+     * way back: a guard that had left its post ignored everything until it stood there again.
+     */
+    public static boolean mayTarget(double targetDistanceToZone, double chaseLimit, double weaponReach, double targetDistanceToGuard) {
+        double limit = chaseLimit + weaponReach;
+        return targetDistanceToZone <= limit
+                || targetDistanceToGuard <= SELF_DEFENCE_RANGE
+                || targetDistanceToGuard <= CLOSE_RANGE && targetDistanceToZone <= limit + CLOSE_EXTRA;
     }
 }

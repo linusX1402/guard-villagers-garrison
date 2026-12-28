@@ -1,0 +1,137 @@
+package io.github.linusx1402.garrison.rules;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.linusx1402.garrison.rules.RetreatRules.Candidate;
+import io.github.linusx1402.garrison.rules.RetreatRules.End;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class RetreatRulesTest {
+    private static boolean start(float hp, boolean fight, boolean blocked, long now, long noStart, boolean enabled) {
+        return RetreatRules.shouldStart(enabled, hp, 20, 30, fight, blocked, now, noStart);
+    }
+
+    @Test
+    void startsOnlyBelowTheLimitInAFight() {
+        assertTrue(start(5, true, false, 100, 0, true));
+        assertFalse(start(6, true, false, 100, 0, true), "30% of 20 is 6: the limit itself does not start");
+        assertFalse(start(5, false, false, 100, 0, true), "hurt outside a fight");
+        assertFalse(start(5, true, true, 100, 0, true), "post, screen, follow, mount");
+        assertFalse(start(5, true, false, 100, 0, false), "disabled");
+        assertFalse(start(5, true, false, 100, 101, true), "gave up lately");
+        assertTrue(start(5, true, false, 101, 101, true));
+    }
+
+    @Test
+    void returnIsAlwaysAboveStart() {
+        assertEquals(70, RetreatRules.effectiveReturn(30, 70));
+        assertEquals(31, RetreatRules.effectiveReturn(30, 10));
+        assertEquals(31, RetreatRules.effectiveReturn(30, 30));
+        assertEquals(91, RetreatRules.effectiveReturn(90, 50));
+        assertEquals(100, RetreatRules.effectiveReturn(100, 100));
+    }
+
+    @Test
+    void hysteresisKeepsRetreatingBetweenTheLimits() {
+        // 50% is above the start limit but below the return limit: no end yet.
+        assertEquals(End.NONE, RetreatRules.end(10, 20, 30, 70, 100, -1, 50, 90, 30));
+        assertEquals(End.HEALED, RetreatRules.end(14, 20, 30, 70, 100, -1, 50, 90, 30));
+    }
+
+    @Test
+    void givesUpAfterTheTimeoutInDanger() {
+        assertEquals(End.NONE, RetreatRules.end(2, 20, 30, 70, 600, 1, -1, 0, 30));
+        assertEquals(End.GAVE_UP, RetreatRules.end(2, 20, 30, 70, 601, 1, -1, 0, 30));
+        assertEquals(End.NONE, RetreatRules.end(2, 20, 30, 70, 100_000, -1, -1, 0, 30), "neither timer runs");
+    }
+
+    @Test
+    void stallsWhenSafeAndNotHealing() {
+        assertEquals(End.NONE, RetreatRules.end(2, 20, 30, 70, 1000, -1, 0, 0, 30));
+        assertEquals(End.STALLED, RetreatRules.end(2, 20, 30, 70, 1200, -1, 0, 0, 30));
+        assertEquals(End.NONE, RetreatRules.end(2, 20, 30, 70, 1200, -1, 0, 100, 30), "health rose at 100");
+        assertEquals(End.NONE, RetreatRules.end(2, 20, 30, 70, 1300, -1, 200, 0, 30), "safe only since 200");
+    }
+
+    @Test
+    void safeNeedsNoRecentHitAndNoThreatNear() {
+        assertTrue(RetreatRules.safe(false, -1));
+        assertTrue(RetreatRules.safe(false, 16.5));
+        assertFalse(RetreatRules.safe(false, 16));
+        assertFalse(RetreatRules.safe(true, 40));
+        assertTrue(RetreatRules.hurtRecently(150, 100, true));
+        assertFalse(RetreatRules.hurtRecently(200, 100, true));
+        assertFalse(RetreatRules.hurtRecently(110, 100, false));
+    }
+
+    @Test
+    void refugesRankByGroupThenDistance() {
+        double none = Double.POSITIVE_INFINITY;
+        List<Candidate> c = List.of(new Candidate(RetreatRules.GUARD, 5, none), new Candidate(RetreatRules.BELL, 10, none),
+                new Candidate(RetreatRules.CLERIC, 30, none), new Candidate(RetreatRules.CLERIC, 20, none));
+        assertEquals(List.of(3, 2, 1, 0), RetreatRules.rank(c, 48));
+    }
+
+    @Test
+    void refugesAreSkippedWhenTooFarOrBehindTheEnemy() {
+        List<Candidate> c = List.of(new Candidate(RetreatRules.CLERIC, 10, 4), new Candidate(RetreatRules.BELL, 60, 100),
+                new Candidate(RetreatRules.GUARD, 12, 12));
+        assertEquals(List.of(2), RetreatRules.rank(c, 48), "cleric behind the enemy, bell too far; equal distance is fine");
+        assertEquals(List.of(), RetreatRules.rank(List.of(), 48));
+    }
+
+    @Test
+    void aRefugeWithTheEnemyAtItIsNoRefuge() {
+        assertFalse(RetreatRules.usable(new Candidate(RetreatRules.BELL, 4, 11), 48), "arrived 4 blocks from the bell, the enemy may be 7 from the guard");
+        assertTrue(RetreatRules.usable(new Candidate(RetreatRules.BELL, 4, 12), 48));
+    }
+
+    @Test
+    void onlyAnEnemyInBetweenCutsOffARefuge() {
+        assertTrue(RetreatRules.cutOff(new Candidate(RetreatRules.BELL, 10, 5)));
+        assertFalse(RetreatRules.cutOff(new Candidate(RetreatRules.BELL, 5, 7)), "the enemy at its heels");
+    }
+
+    @Test
+    void aSafeFollowerCatchesUpWithoutFlicker() {
+        assertFalse(RetreatRules.followsLeader(false, 40, false), "not while in danger");
+        assertFalse(RetreatRules.followsLeader(true, 9, false));
+        assertTrue(RetreatRules.followsLeader(true, 11, false));
+        assertTrue(RetreatRules.followsLeader(true, 9, true));
+        assertFalse(RetreatRules.followsLeader(true, 6, true));
+    }
+
+    @Test
+    void atMostFourRefugesAreTried() {
+        List<Candidate> c = new java.util.ArrayList<>();
+        for (int i = 0; i < 9; i++) c.add(new Candidate(RetreatRules.GUARD, 10 + i, 100));
+        assertEquals(List.of(0, 1, 2, 3), RetreatRules.rank(c, 48));
+    }
+
+    @Test
+    void movingRefugesAndArrival() {
+        assertFalse(RetreatRules.refugeMoved(4));
+        assertTrue(RetreatRules.refugeMoved(4.1));
+        assertTrue(RetreatRules.arrived(4));
+        assertFalse(RetreatRules.arrived(4.5));
+        assertTrue(RetreatRules.threatBreaksRest(true, 7.9));
+        assertFalse(RetreatRules.threatBreaksRest(true, 8));
+        assertFalse(RetreatRules.threatBreaksRest(false, 2));
+        assertFalse(RetreatRules.threatBreaksRest(true, -1));
+    }
+
+    @Test
+    void corneredNeedsReachAndThreeFailures() {
+        assertTrue(RetreatRules.cornered(3, 3));
+        assertFalse(RetreatRules.cornered(3.1, 3));
+        assertFalse(RetreatRules.cornered(2, 2));
+        assertFalse(RetreatRules.cornered(-1, 5));
+        assertTrue(RetreatRules.corneredOver(false, -1, 0));
+        assertFalse(RetreatRules.corneredOver(true, -1, 100));
+        assertFalse(RetreatRules.corneredOver(true, 100, 139));
+        assertTrue(RetreatRules.corneredOver(true, 100, 140));
+    }
+}

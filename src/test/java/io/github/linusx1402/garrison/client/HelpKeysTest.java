@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 class HelpKeysTest {
     @Test
     void sectionOrderIsFixedAndKeysAreUnique() {
-        assertEquals(List.of("rank", "settlements", "ownership", "guards", "getting", "personal", "orders", "sending", "roles", "states", "trust", "enchantments", "about"), HelpKeys.ORDER);
+        assertEquals(List.of("rank", "settlements", "ownership", "guards", "getting", "personal", "orders", "sending", "mounted", "roles", "states", "trust", "enchantments", "about"), HelpKeys.ORDER);
         assertEquals(HelpKeys.ORDER.size(), new HashSet<>(HelpKeys.ORDER).size());
     }
 

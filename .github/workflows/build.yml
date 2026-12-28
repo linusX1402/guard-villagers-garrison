@@ -1,9 +1,10 @@
 name: Build
 
+# Every state of the code is tested once. There is no push trigger: a PR tests the merge result, which is what lands on
+# the branch. A successful run leaves a marker artifact named after the git tree (the exact file contents). A later PR
+# with the same tree, normally dev to main, finds the marker and skips the tests. A manual run always tests.
 on:
   pull_request:
-    branches: [dev, main]
-  push:
     branches: [dev, main]
   workflow_dispatch:
 
@@ -13,6 +14,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read # look up the marker artifacts
 
 jobs:
   build:
@@ -23,25 +25,50 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Markers from forks don't count, a fork PR could upload one without testing. If the lookup fails, the tests run.
+      - name: Check if this code was already tested
+        id: tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          marker="tested-$(git rev-parse 'HEAD^{tree}')"
+          echo "marker=$marker" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then exit 0; fi
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$marker&per_page=100" --jq "
+            [.artifacts[]
+              | select(.expired | not)
+              | select(.workflow_run.head_repository_id == $GITHUB_REPOSITORY_ID)
+              | .workflow_run.id][0] // empty") || run=""
+          if [ -n "$run" ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Same code already tested in $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run, tests skipped"
+          fi
+
       - uses: actions/setup-java@v6
+        if: steps.tested.outputs.found != 'true'
         with:
           distribution: temurin
           java-version: '25'
 
       - uses: gradle/actions/setup-gradle@v6
+        if: steps.tested.outputs.found != 'true'
 
       - name: Make gradlew executable
+        if: steps.tested.outputs.found != 'true'
         run: chmod +x gradlew
 
       # Compiles and runs the unit tests.
       - name: Build
+        if: steps.tested.outputs.found != 'true'
         run: ./gradlew build --no-daemon
 
       # Headless; a failing GameTest makes the server exit non-zero and fails the job.
       - name: GameTests
+        if: steps.tested.outputs.found != 'true'
         run: ./gradlew runGameTestServer --no-daemon
 
       - name: Upload mod jar
+        if: steps.tested.outputs.found != 'true'
         uses: actions/upload-artifact@v7
         with:
           name: guardvillagersgarrison-jar
@@ -50,6 +77,20 @@ jobs:
             !build/libs/*-sources.jar
             !build/libs/*-dev.jar
           if-no-files-found: error
+
+      - name: Write tested marker
+        if: steps.tested.outputs.found != 'true'
+        run: echo "$GITHUB_SHA" > "$RUNNER_TEMP/tested.txt"
+
+      - name: Upload tested marker
+        if: steps.tested.outputs.found != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.tested.outputs.marker }}
+          path: ${{ runner.temp }}/tested.txt
+          if-no-files-found: error
+          retention-days: 90
+          overwrite: true
 
       - name: Upload logs on failure
         if: failure()

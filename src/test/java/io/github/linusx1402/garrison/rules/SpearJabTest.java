@@ -7,6 +7,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 class SpearJabTest {
+    @Test
+    void guardsLowerTheSpearInHalfTheTime() {
+        assertEquals(6, SpearJab.setupTicks(12));
+        assertEquals(8, SpearJab.setupTicks(15));
+        assertEquals(0, SpearJab.shownTicks(0, 12));
+        assertEquals(12, SpearJab.shownTicks(6, 12));
+        assertEquals(26, SpearJab.shownTicks(20, 12));
+    }
+
+    @Test
+    void noChargeAtAnEnemyThatArrivesFirst() {
+        assertTrue(SpearJab.enoughTime(5.5, 1, 4, 0, 6));
+        assertTrue(SpearJab.enoughTime(5.5, 1, 4, -5.3, 6));
+        assertFalse(SpearJab.enoughTime(3, 1, 4, -5.3, 6));
+    }
+
     // Vanilla spears: damage threshold 4.6 blocks per second of relative speed, 0 attacker speed (wood to netherite).
     private static final double MIN_RELATIVE = 4.6;
 

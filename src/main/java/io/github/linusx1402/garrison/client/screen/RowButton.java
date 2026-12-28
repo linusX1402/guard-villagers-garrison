@@ -11,6 +11,7 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -20,6 +21,10 @@ import org.jspecify.annotations.Nullable;
  */
 final class RowButton extends Button.Plain {
     private static final int FOLLOW_ICON = 10;
+    private static final int MOUNT_ICON = 10;
+    private static final ItemStack SADDLE = new ItemStack(Items.SADDLE);
+    /** Washes out the saddle of a guard that is not loaded. */
+    private static final int MOUNT_GREY = 0xA0505050;
 
     private final Font font;
     private final List<Component> lines;
@@ -31,6 +36,7 @@ final class RowButton extends Button.Plain {
     private final int swatchColour;
     private final boolean dim;
     private final boolean following;
+    private final boolean mounted;
     private final boolean locked;
     private final boolean header;
 
@@ -46,6 +52,7 @@ final class RowButton extends Button.Plain {
         this.swatchColour = row.swatch();
         this.dim = row.dim();
         this.following = row.following();
+        this.mounted = row.mounted();
         this.locked = row.locked();
         this.header = row.header();
         Component all = Component.empty();
@@ -96,9 +103,24 @@ final class RowButton extends Button.Plain {
             graphics.blitSprite(GuiPipeline.TEXTURED, FollowMarkers.ICON, getX() + getWidth() - 3 - lockW - FOLLOW_ICON, single ? getY() + (getHeight() - FOLLOW_ICON) / 2 : getY() + 1, FOLLOW_ICON, FOLLOW_ICON);
             firstRoom -= FOLLOW_ICON + 3;
         }
+        int followW = following ? FOLLOW_ICON + 3 : 0;
+        if (mounted) {
+            // The saddle sits left of the follow icon.
+            int mx = getX() + getWidth() - 3 - lockW - followW - MOUNT_ICON;
+            int my = single ? getY() + (getHeight() - MOUNT_ICON) / 2 : getY() + 1;
+            var pose = graphics.pose();
+            pose.pushMatrix();
+            pose.translate(mx, my);
+            pose.scale(MOUNT_ICON / 16f, MOUNT_ICON / 16f);
+            graphics.item(SADDLE, 0, 0);
+            pose.popMatrix();
+            if (dim && !locked) graphics.fill(mx, my, mx + MOUNT_ICON, my + MOUNT_ICON, MOUNT_GREY);
+            followW += MOUNT_ICON + 3;
+            firstRoom -= MOUNT_ICON + 3;
+        }
         if (badge != null) {
             int bw = font.width(badge);
-            graphics.text(font, badge.getVisualOrderText(), getX() + getWidth() - 3 - lockW - bw - (following ? FOLLOW_ICON + 3 : 0), single ? textY() : getY() + 2, Theme.MUTED, false);
+            graphics.text(font, badge.getVisualOrderText(), getX() + getWidth() - 3 - lockW - bw - followW, single ? textY() : getY() + 2, Theme.MUTED, false);
             firstRoom -= bw + 4;
         }
         for (int i = 0; i < lines.size(); i++) {

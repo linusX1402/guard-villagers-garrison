@@ -72,7 +72,10 @@ final class SpearManeuver {
         Vec3 toTarget = target.position().subtract(guard.position()).multiply(1, 0, 1);
         double away = 0;
         if (toTarget.lengthSqr() > 1.0E-6) away = toTarget.normalize().dot(KineticWeapon.getMotion(target));
-        return SpearJab.reachesThreshold(speed, away, c.minSpeed(), c.minRelativeSpeed());
+        double distance = Math.sqrt(target.getBoundingBox().distanceToSqr(guard.getEyePosition()));
+        double near = guard.getAttackRangeWith(guard.getMainHandItem()).effectiveMinRange(guard);
+        return SpearJab.reachesThreshold(speed, away, c.minSpeed(), c.minRelativeSpeed())
+                && SpearJab.enoughTime(distance, near, speed, away, SpearJab.setupTicks(kinetic.delayTicks()));
     }
 
     /**
@@ -110,7 +113,7 @@ final class SpearManeuver {
                 engaged = false;
                 guard.stopUsingItem();
                 guard.getNavigation().stop();
-                double lookY = Math.clamp(guard.getEyeY(), target.getY(), target.getY() + target.getBbHeight());
+                double lookY = GuardSpearGoal.aimY(target);
                 guard.getLookControl().setLookAt(target.getX(), lookY, target.getZ(), 30.0F, 30.0F);
                 // Backwards at the strafe speed, the body still facing the enemy.
                 guard.getMoveControl().setWantedPosition(guard.getX(), guard.getY(), guard.getZ(), BACK_SPEED);
@@ -126,7 +129,7 @@ final class SpearManeuver {
                 engaged = false;
                 guard.stopUsingItem();
                 guard.getNavigation().stop();
-                yieldUntil = guard.level().getGameTime() + SpearFootwork.JAB_MIN;
+                yieldUntil = guard.level().getGameTime() + footwork.jabTicks();
                 return true;
             }
         }

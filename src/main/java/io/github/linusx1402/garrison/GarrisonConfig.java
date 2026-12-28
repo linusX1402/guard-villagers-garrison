@@ -22,7 +22,8 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.DoubleValue REWARD_TRADE;
     public static final ModConfigSpec.DoubleValue REWARD_HOSTILE_KILL;
     public static final ModConfigSpec.DoubleValue REWARD_CURE;
-    public static final ModConfigSpec.DoubleValue REWARD_RAID;
+    public static final ModConfigSpec.DoubleValue REWARD_RAID_FIRST;
+    public static final ModConfigSpec.DoubleValue REWARD_RAID_PER_LEVEL;
     public static final ModConfigSpec.DoubleValue PENALTY_HURT;
     public static final ModConfigSpec.DoubleValue PENALTY_KILL;
 
@@ -33,8 +34,9 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.DoubleValue RECOVERY_KILL;
     public static final ModConfigSpec.DoubleValue DECAY_CURE;
     public static final ModConfigSpec.DoubleValue RECOVERY_CURE;
-    public static final ModConfigSpec.DoubleValue DECAY_RAID;
-    public static final ModConfigSpec.DoubleValue RECOVERY_RAID;
+    public static final ModConfigSpec.DoubleValue DECAY_RAID_SAME_VILLAGE;
+    public static final ModConfigSpec.DoubleValue DECAY_RAID_ELSEWHERE;
+    public static final ModConfigSpec.DoubleValue RECOVERY_RAID_PER_DAY;
     public static final ModConfigSpec.DoubleValue DECAY_VILLAGE_HELP;
     public static final ModConfigSpec.DoubleValue RECOVERY_VILLAGE_HELP;
     public static final ModConfigSpec.DoubleValue DECAY_FLOOR;
@@ -47,6 +49,20 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue CHASE_HOME;
     public static final ModConfigSpec.IntValue CHASE_POST;
     public static final ModConfigSpec.IntValue CHASE_PATROL;
+    public static final ModConfigSpec.BooleanValue HELP_ENABLED;
+    public static final ModConfigSpec.IntValue HELP_RANGE;
+    public static final ModConfigSpec.IntValue HELP_MAX_HELPERS;
+    public static final ModConfigSpec.IntValue HELP_COOLDOWN_TICKS;
+    public static final ModConfigSpec.IntValue HELP_DURATION_TICKS;
+    public static final ModConfigSpec.IntValue HELP_ARRIVE_DISTANCE;
+    public static final ModConfigSpec.BooleanValue RETREAT_ENABLED;
+    public static final ModConfigSpec.IntValue RETREAT_BELOW_PERCENT;
+    public static final ModConfigSpec.IntValue RETREAT_RETURN_PERCENT;
+    public static final ModConfigSpec.IntValue RETREAT_MAX_DISTANCE;
+    public static final ModConfigSpec.IntValue RETREAT_GIVE_UP_SECONDS;
+    public static final ModConfigSpec.IntValue REPLENISH_MIN_DAYS;
+    public static final ModConfigSpec.IntValue REPLENISH_MAX_DAYS;
+    public static final ModConfigSpec.IntValue REPLENISH_CLEAR_RADIUS;
 
     // Distances
     public static final ModConfigSpec.IntValue HOME_RADIUS;
@@ -81,6 +97,17 @@ public final class GarrisonConfig {
 
     // Guard caps, recruiting, converting and strays
     public static final ModConfigSpec.IntValue SETTLEMENT_GUARD_CAP;
+    public static final ModConfigSpec.DoubleValue GUARD_HEALTH;
+    public static final ModConfigSpec.DoubleValue GUARD_HEALTH_HARD_BONUS;
+    public static final ModConfigSpec.IntValue REGEN_DELAY_SECONDS;
+    public static final ModConfigSpec.IntValue REGEN_INTERVAL_SECONDS;
+    public static final ModConfigSpec.IntValue CLERIC_RAID_HEAL_SECONDS;
+    public static final ModConfigSpec.IntValue BELL_BUFF_SECONDS;
+    public static final ModConfigSpec.IntValue BELL_BUFF_LEVEL;
+    public static final ModConfigSpec.IntValue BELL_BUFF_RADIUS;
+    public static final ModConfigSpec.IntValue BELL_BUFF_HOSTILE_RADIUS;
+    public static final ModConfigSpec.IntValue BELL_BUFF_COOLDOWN_SECONDS;
+    public static final ModConfigSpec.BooleanValue AVOID_PORTALS;
     public static final ModConfigSpec.IntValue PERSONAL_GUARD_CAP;
     public static final ModConfigSpec.DoubleValue RECRUIT_MIN_REPUTATION;
     public static final ModConfigSpec.IntValue RECRUIT_BASE_COST;
@@ -92,6 +119,8 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.DoubleValue CONVERT_MIN_REPUTATION;
     public static final ModConfigSpec.IntValue STRAY_SCAN_TICKS;
     public static final ModConfigSpec.IntValue STRAY_VILLAGE_RANGE;
+    public static final ModConfigSpec.IntValue FLETCHER_ARROWS_PER_DAY;
+    public static final ModConfigSpec.BooleanValue STORE_PICKUP;
 
     // Camp (Phase 4)
     public static final ModConfigSpec.IntValue CAMP_MAX_RADIUS;
@@ -119,7 +148,8 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue MOUNT_WALK_TIMEOUT_TICKS;
     public static final ModConfigSpec.IntValue REMOUNT_RADIUS;
     public static final ModConfigSpec.IntValue REMOUNT_TIMEOUT_TICKS;
-    public static final ModConfigSpec.DoubleValue MOUNTED_SPEED_BONUS;
+    public static final ModConfigSpec.DoubleValue MOUNTED_SPEED_FACTOR;
+    public static final ModConfigSpec.IntValue MOUNTED_RANGED_DISTANCE;
     public static final ModConfigSpec.IntValue MOUNTED_FOLLOW_START_DISTANCE;
     public static final ModConfigSpec.IntValue MOUNTED_FOLLOW_STOP_DISTANCE;
     public static final ModConfigSpec.IntValue MOUNTED_CATCH_UP_DISTANCE;
@@ -152,8 +182,10 @@ public final class GarrisonConfig {
                 .defineInRange("rewardHostileKill", 2.0, 0.0, 100.0);
         REWARD_CURE = key(b, "rewardCure").comment("Reputation for curing a zombie villager.")
                 .defineInRange("rewardCure", 15.0, 0.0, 500.0);
-        REWARD_RAID = key(b, "rewardRaid").comment("Reputation for winning a raid.")
-                .defineInRange("rewardRaid", 60.0, 0.0, 1000.0);
+        REWARD_RAID_FIRST = key(b, "rewardRaidFirst").comment("Reputation for winning a raid of Bad Omen level 1.")
+                .defineInRange("rewardRaidFirst", 40.0, 0.0, 1000.0);
+        REWARD_RAID_PER_LEVEL = key(b, "rewardRaidPerLevel").comment("Extra reputation for each further Bad Omen level of a raid won.")
+                .defineInRange("rewardRaidPerLevel", 15.0, 0.0, 500.0);
         PENALTY_HURT = key(b, "penaltyHurt").comment("Reputation lost for hurting a villager or guard (stored as a positive number).")
                 .defineInRange("penaltyHurt", 5.0, 0.0, 1000.0);
         PENALTY_KILL = key(b, "penaltyKill").comment("Reputation lost for killing a villager or guard (stored as a positive number).")
@@ -168,8 +200,10 @@ public final class GarrisonConfig {
         RECOVERY_KILL = recovery(b, "recoveryKill", 10.0);
         DECAY_CURE = decay(b, "decayCure", 0.70);
         RECOVERY_CURE = recovery(b, "recoveryCure", 1.0);
-        DECAY_RAID = decay(b, "decayRaid", 0.25);
-        RECOVERY_RAID = recovery(b, "recoveryRaid", 0.1);
+        DECAY_RAID_SAME_VILLAGE = decay(b, "decayRaidSameVillage", 0.5);
+        DECAY_RAID_ELSEWHERE = key(b, "decayRaidElsewhere").comment("Factor a won raid is multiplied by for each recent raid you won in ANOTHER village (a raid in the same village uses decayRaidSameVillage).")
+                .defineInRange("decayRaidElsewhere", 0.75, 0.0, 1.0);
+        RECOVERY_RAID_PER_DAY = recovery(b, "recoveryRaidPerDay", 0.2);
         DECAY_VILLAGE_HELP = decay(b, "decayVillageHelp", 0.99);
         RECOVERY_VILLAGE_HELP = recovery(b, "recoveryVillageHelp", 20.0);
         DECAY_FLOOR = key(b, "floor").comment("Smallest reward weight; rewards never drop below this fraction.")
@@ -186,6 +220,43 @@ public final class GarrisonConfig {
         CHASE_HOME = chase(b, "home", "Blocks beyond its home radius that a home guard chases a target.", 24);
         CHASE_POST = chase(b, "post", "Blocks from its post that a posted guard chases a target.", 8);
         CHASE_PATROL = chase(b, "patrol", "Blocks from its route that a patrolling guard chases a target.", 24);
+        b.pop();
+
+        enter(b, "help", "Guards of a settlement coming to help each other against a threat");
+        HELP_ENABLED = key(b, "enabled").comment("Home and area guards of a settlement go to help when a guard or villager of it is attacked.")
+                .define("enabled", true);
+        HELP_RANGE = key(b, "range").comment("Blocks from the threat within which guards answer a call for help, even past their normal chase limit.")
+                .defineInRange("range", 48, 8, 128);
+        HELP_MAX_HELPERS = key(b, "maxHelpers").comment("Most guards called to one fight (2 for one enemy, one more per further enemy).")
+                .defineInRange("maxHelpers", 6, 1, 12);
+        HELP_COOLDOWN_TICKS = key(b, "cooldownTicks").comment("Ticks before another call for help can be made for the same fight.")
+                .defineInRange("cooldownTicks", 100, 20, 2400);
+        HELP_DURATION_TICKS = key(b, "durationTicks").comment("Ticks after which a call for help ends, whether or not the guard arrived.")
+                .defineInRange("durationTicks", 600, 100, 6000);
+        HELP_ARRIVE_DISTANCE = key(b, "arriveDistance").comment("Blocks from the threat at which a helper counts as arrived and fights on its own.")
+                .defineInRange("arriveDistance", 16, 4, 32);
+        b.pop();
+
+        enter(b, "retreat", "Badly hurt guards falling back from a fight and coming back once healed");
+        RETREAT_ENABLED = key(b, "enabled").comment("Guards below the health limit run to a cleric, the bell or a healthy guard instead of fighting on.")
+                .define("enabled", true);
+        RETREAT_BELOW_PERCENT = key(b, "belowPercent").comment("A guard in a fight retreats once its health is below this percentage.")
+                .defineInRange("belowPercent", 30, 1, 90);
+        RETREAT_RETURN_PERCENT = key(b, "returnPercent").comment("A retreating guard goes back to its duty at this health percentage (at least one above belowPercent).")
+                .defineInRange("returnPercent", 70, 10, 100);
+        RETREAT_MAX_DISTANCE = key(b, "maxDistance").comment("Farthest blocks a guard runs to a cleric, the bell or a healthy guard.")
+                .defineInRange("maxDistance", 48, 8, 128);
+        RETREAT_GIVE_UP_SECONDS = key(b, "giveUpSeconds").comment("Seconds a guard may stay in danger while retreating before it gives up and fights; it does not retreat again for as long.")
+                .defineInRange("giveUpSeconds", 30, 5, 600);
+        b.pop();
+
+        enter(b, "replenish", "Guards of barracks, guard towers and armouries that died or were recruited come back");
+        REPLENISH_MIN_DAYS = key(b, "minDays").comment("Fewest in-game days until a village that lost a building guard gets one back (0 turns this off).")
+                .defineInRange("minDays", 1, 0, 30);
+        REPLENISH_MAX_DAYS = key(b, "maxDays").comment("Most in-game days until a village gets one back (0 turns this off; if below minDays the two swap).")
+                .defineInRange("maxDays", 2, 0, 30);
+        REPLENISH_CLEAR_RADIUS = key(b, "playerClearRadius").comment("A guard only appears when no player is within this many blocks of its spot (0 = no check).")
+                .defineInRange("playerClearRadius", 16, 0, 64);
         b.pop();
 
         enter(b, "distances", "Distances in blocks");
@@ -222,6 +293,8 @@ public final class GarrisonConfig {
         b.pop();
 
         enter(b, "duty", "Guards on duty: stuck guards, followers whose leader is gone, patrol routes, path searches");
+        AVOID_PORTALS = key(b, "avoidPortals").comment("Guards walk around nether portal blocks (except while following a player).")
+                .define("avoidPortals", true);
         STUCK_AFTER_FAILURES = key(b, "stuckAfterFailures").comment("Failed attempts to reach a post, home or area after which a guard stays where it is,",
                         "defends itself and is shown as stuck.")
                 .defineInRange("stuckAfterFailures", 5, 1, 100);
@@ -271,6 +344,14 @@ public final class GarrisonConfig {
                 .defineInRange("recruitMinReputation", 150.0, -10000.0, 10000.0);
         RECRUIT_BASE_COST = key(b, "recruitBaseCost").comment("Emeralds the first village guard recruited from a settlement costs. Taken from the player's inventory.")
                 .defineInRange("recruitBaseCost", 8, 0, 2304);
+        GUARD_HEALTH = key(b, "guardHealth").comment("Maximum health of a guard (30 = 15 hearts). Overrides the base mod's startup \"Guard health\" setting.")
+                .defineInRange("guardHealth", 30.0, 1.0, 1024.0);
+        GUARD_HEALTH_HARD_BONUS = key(b, "guardHealthHardBonus").comment("Extra maximum health of guards on Hard difficulty. 0 turns it off.")
+                .defineInRange("guardHealthHardBonus", 5.0, 0.0, 1024.0);
+        REGEN_DELAY_SECONDS = key(b, "regenDelaySeconds").comment("Seconds a guard must go without fighting before it starts to regenerate.")
+                .defineInRange("regenDelaySeconds", 30, 1, 600);
+        REGEN_INTERVAL_SECONDS = key(b, "regenIntervalSeconds").comment("Seconds between the single health points a resting guard regains. 0 turns regeneration off.")
+                .defineInRange("regenIntervalSeconds", 2, 0, 600);
         RECRUIT_COST_STEP = key(b, "recruitCostStep").comment("Extra emeralds per guard the player already owns that was recruited from the same settlement.")
                 .defineInRange("recruitCostStep", 4, 0, 576);
         STRAY_RECRUIT_COST = key(b, "strayRecruitCost").comment("Emeralds recruiting a stray costs (flat, no reputation needed). Taken from the player's inventory.",
@@ -291,6 +372,10 @@ public final class GarrisonConfig {
         STRAY_VILLAGE_RANGE = key(b, "strayVillageRange").comment("Blocks from a stray to a village centre within which the stray drifts toward that village (the nearest with room below its guard cap) and joins it.",
                         "Only while the stray is loaded; no chunk is loaded for it. 0 turns drifting off.")
                 .defineInRange("strayVillageRange", 512, 0, 4096);
+        FLETCHER_ARROWS_PER_DAY = key(b, "fletcherArrowsPerDay").comment("Tipped arrows a fletcher gives a ranged guard per day, put in the guard's pouch. 0 turns it off.")
+                .defineInRange("fletcherArrowsPerDay", 4, 0, 16);
+        STORE_PICKUP = key(b, "storePickup").comment("Guards pick up food and tipped arrows lying nearby and keep them in their pouch.")
+                .define("storePickup", true);
         b.pop();
 
         enter(b, "camp", "Each player's camp: one guard area and a few posts their personal guards can guard, in any dimension");
@@ -352,8 +437,11 @@ public final class GarrisonConfig {
                 .defineInRange("remountRadius", 6, 1, 32);
         REMOUNT_TIMEOUT_TICKS = key(b, "remountTimeoutTicks").comment("Ticks of the remount window after an unseat.")
                 .defineInRange("remountTimeoutTicks", 200, 1, 24000);
-        MOUNTED_SPEED_BONUS = key(b, "mountedSpeedBonus").comment("Extra horse speed on top of the base mod's compensator.")
-                .defineInRange("mountedSpeedBonus", 0.4, 0.0, 5.0);
+        MOUNTED_SPEED_FACTOR = key(b, "mountedSpeedFactor").comment("Speed of a mounted guard at full pace, as a multiple of what a player gets riding the same horse (1.0 = as fast as a player rides it).")
+                .defineInRange("mountedSpeedFactor", 1.0, 0.1, 3.0);
+        MOUNTED_RANGED_DISTANCE = key(b, "mountedRangedDistance").comment("Distance in blocks a mounted guard with a bow or crossbow tries to keep from all enemies around it.",
+                        "Never more than its shooting range.")
+                .defineInRange("mountedRangedDistance", 12, 3, 32);
         MOUNTED_FOLLOW_START_DISTANCE = key(b, "mountedFollowStartDistance").comment("A mounted guard starts following at this distance (blocks).")
                 .defineInRange("mountedFollowStartDistance", 10, 1, 128);
         MOUNTED_FOLLOW_STOP_DISTANCE = key(b, "mountedFollowStopDistance").comment("A mounted guard stops following at this distance (blocks).")
@@ -379,6 +467,22 @@ public final class GarrisonConfig {
         SPAWN_ARMOUR_ENCHANT_CHANCE = key(b, "spawnArmourEnchantChance").comment("Chance that the horse armour of a spawned village mounted guard carries one custom horse armour enchantment (level I). At most 5%.")
                 .defineInRange("spawnArmourEnchantChance", 0.05, 0.0, 0.05);
 
+        b.pop();
+
+        enter(b, "support", "Clerics in raids and the bell");
+        CLERIC_RAID_HEAL_SECONDS = key(b, "clericRaidHealSeconds").comment("During a raid a cleric heals a guard once per this many seconds, replacing the base mod's limit of 3 heals per day.",
+                        "0 keeps the base rules.")
+                .defineInRange("clericRaidHealSeconds", 15, 0, 600);
+        BELL_BUFF_SECONDS = key(b, "bellBuffSeconds").comment("Seconds of Resistance that guards near a rung bell get. Only during a raid or with hostile mobs near. 0 turns it off.")
+                .defineInRange("bellBuffSeconds", 15, 0, 600);
+        BELL_BUFF_LEVEL = key(b, "bellBuffLevel").comment("Level of the bell's Resistance effect (1 = Resistance I).")
+                .defineInRange("bellBuffLevel", 1, 1, 5);
+        BELL_BUFF_RADIUS = key(b, "bellBuffRadius").comment("Blocks around a rung bell within which guards get the effect.")
+                .defineInRange("bellBuffRadius", 48, 1, 128);
+        BELL_BUFF_HOSTILE_RADIUS = key(b, "bellBuffHostileRadius").comment("Outside a raid, a hostile mob must be within this many blocks of the bell for the effect to apply.")
+                .defineInRange("bellBuffHostileRadius", 32, 1, 128);
+        BELL_BUFF_COOLDOWN_SECONDS = key(b, "bellBuffCooldownSeconds").comment("Seconds before the same bell can give the effect again.")
+                .defineInRange("bellBuffCooldownSeconds", 60, 0, 3600);
         b.pop();
 
         SPEC = b.build();

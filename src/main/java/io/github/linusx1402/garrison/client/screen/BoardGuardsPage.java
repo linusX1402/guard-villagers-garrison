@@ -44,12 +44,13 @@ final class BoardGuardsPage {
         for (GuardEntry g : split.settlement()) rows.add(guardRow(c, g));
         for (RosterRow r : unloaded) {
             boolean selected = r.guard().equals(c.selectedUnloaded);
-            rows.add(ScrollList.Row.dimmed(GuardPanel.unloadedRowLines(r, s.territories()),
-                    GuardPanel.unloadedRowTooltip(r, s.territories()), selected, () -> {
+            List<Component> tooltip = new ArrayList<>(GuardPanel.unloadedRowTooltip(r, s.territories()));
+            if (r.mounted()) tooltip.add(GuardPanel.mountedLine(false));
+            rows.add(ScrollList.Row.dimmed(GuardPanel.unloadedRowLines(r, s.territories()), tooltip, selected, () -> {
                         c.selectedUnloaded = r.guard();
                         c.selectedGuard = null;
                         host.rebuildFromTop();
-                    }));
+                    }).mounted(r.mounted()));
         }
         if (!split.personal().isEmpty()) {
             rows.add(headerRow(personalHeader(host, split.personalCount(), headerRoom)));
@@ -115,8 +116,10 @@ final class BoardGuardsPage {
         ItemStack item = GuardPanel.noDuty(g) ? new ItemStack(Items.IRON_SWORD) : null;
         List<Component> tooltip = GuardPanel.rowTooltip(g, s.territories());
         boolean locked = !controllable(g);
+        boolean mounted = g.status().mounted();
+        if (mounted || locked) tooltip = new ArrayList<>(tooltip);
+        if (mounted) tooltip.add(GuardPanel.mountedLine(true));
         if (locked) {
-            tooltip = new ArrayList<>(tooltip);
             tooltip.add(Component.translatable(K + "guard_locked").withStyle(ChatFormatting.GRAY));
         }
         ScrollList.Row row = new ScrollList.Row(GuardPanel.rowLines(g, s.territories()), tooltip,
@@ -124,7 +127,7 @@ final class BoardGuardsPage {
                     c.selectedGuard = g.entityId();
                     c.selectedUnloaded = null;
                     host.rebuildFromTop();
-                }).following(GuardPanel.showsFollowIcon(g.status().follow().state()));
+                }).following(GuardPanel.showsFollowIcon(g.status().follow().state())).mounted(mounted);
         return locked ? row.asLocked() : row;
     }
 }

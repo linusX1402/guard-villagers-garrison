@@ -151,4 +151,14 @@ class RecruitRulesTest {
         assertEquals(Reason.OK, RecruitRules.check(RecruitRules.Target.VILLAGE, true, 500, 100, 0, 8, 100, 8, false));
         assertEquals(Reason.OK, RecruitRules.check(RecruitRules.Target.STRAY, false, 0, 0, 0, 8, 100, 8, false), "strays have no settlement");
     }
+
+    @Test
+    void mountSurchargeOnlyForPaidMountedRecruits() {
+        assertEquals(14, RecruitRules.withMountSurcharge(8, true, 6), "mounted pays on top");
+        assertEquals(8, RecruitRules.withMountSurcharge(8, false, 6), "a foot guard does not");
+        assertEquals(0, RecruitRules.withMountSurcharge(0, true, 6), "creative stays free");
+        assertEquals(8, RecruitRules.withMountSurcharge(8, true, 0), "surcharge off");
+        assertEquals(8, RecruitRules.withMountSurcharge(8, true, -3), "negative counts 0");
+        assertEquals(Integer.MAX_VALUE, RecruitRules.withMountSurcharge(Integer.MAX_VALUE - 1, true, 6), "no overflow");
+    }
 }

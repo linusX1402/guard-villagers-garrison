@@ -77,6 +77,9 @@ public final class GuardSpawns {
     public static final String MARKER = GarrisonMod.MOD_ID + ":guard_spawn";
     public static final ResourceKey<LootTable> BUILDING_GEAR =
             ResourceKey.create(Registries.LOOT_TABLE, Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "entities/building_guard"));
+    /** Armour only: 1% per slot for diamond, rolled over the building roll for guards of an armoury. */
+    public static final ResourceKey<LootTable> ARMOURY_GEAR =
+            ResourceKey.create(Registries.LOOT_TABLE, Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "entities/armoury_guard"));
     private static final ResourceKey<LootTable> MOUNTED_GEAR =
             ResourceKey.create(Registries.LOOT_TABLE, Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "entities/mounted_guard"));
     private static final ResourceKey<LootTable> MOUNTED_HORSE_GEAR =
@@ -95,7 +98,7 @@ public final class GuardSpawns {
             WorldGenLevel level, BlockPos position, Rotation rotation, BoundingBox chunkBB) {
         try {
             if (template.getNamespace().equals(GarrisonMod.MOD_ID)) {
-                buildingGuards(element, templates, level, position, rotation, chunkBB);
+                buildingGuards(element, templates, level, position, rotation, chunkBB, template.getPath().endsWith("/armoury"));
             } else if (template.getNamespace().equals(Identifier.DEFAULT_NAMESPACE) && TOWN_CENTRE.matcher(template.getPath()).matches()) {
                 villageGuards(element.getBoundingBox(templates, position, rotation), level, chunkBB);
             }
@@ -108,7 +111,7 @@ public final class GuardSpawns {
     // ------------------------------------------------------------------ garrison buildings
 
     private static void buildingGuards(SinglePoolElement element, StructureTemplateManager templates, WorldGenLevel level,
-            BlockPos position, Rotation rotation, BoundingBox chunkBB) {
+            BlockPos position, Rotation rotation, BoundingBox chunkBB, boolean armoury) {
         for (StructureTemplate.StructureBlockInfo marker : element.getDataMarkers(templates, position, rotation, true)) {
             if (marker.nbt() == null || !MARKER.equals(marker.nbt().getStringOr("metadata", ""))) continue;
             BlockPos pos = marker.pos();
@@ -116,7 +119,7 @@ public final class GuardSpawns {
             // The template's structure block is never placed; whatever stood here before goes.
             if (!level.getBlockState(pos).isAir()) level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
             RandomSource random = RandomSource.create(pos.asLong() ^ level.getSeed());
-            spawn(level, pos, random, true);
+            spawn(level, pos, random, true, armoury);
         }
     }
 
@@ -189,12 +192,34 @@ public final class GuardSpawns {
 
     /** Creates, initialises and adds one guard standing on {@code pos}; building guards get the better gear. */
     public static Guard spawn(WorldGenLevel level, BlockPos pos, RandomSource random, boolean buildingGear) {
+        return spawn(level, pos, random, buildingGear, false);
+    }
+
+    /** As above; {@code armoury} (only with building gear) gives the 1% diamond roll of an armoury guard. */
+    public static Guard spawn(WorldGenLevel level, BlockPos pos, RandomSource random, boolean buildingGear, boolean armoury) {
         Guard guard = createGuard(level, Vec3.atBottomCenterOf(pos), random.nextFloat() * 360f);
         if (guard == null) return null;
-        if (buildingGear) applyBuildingGear(guard, level.getLevel(), random.nextLong());
+        if (buildingGear) applyBuildingGear(guard, level.getLevel(), random.nextLong(), armoury);
         joinVillage(guard);
         level.addFreshEntityWithPassengers(guard);
         return guard;
+    }
+
+    /**
+     * A replacement for a lost building guard, on the live server thread: the gear of its building ({@code armoury} included, the
+     * building tag too), a name in the village style and membership of {@code settlement}. Its home and role come from the normal
+     * duty rules on its first ticks, as for a worldgen guard. Returns null if it could not be created.
+     */
+    public static Guard replacement(ServerLevel level, BlockPos pos, RandomSource random, boolean armoury,
+            io.github.linusx1402.garrison.model.Settlement settlement) {
+        Guard guard = createGuard(level, Vec3.atBottomCenterOf(pos), random.nextFloat() * 360f);
+        if (guard == null) return null;
+        applyBuildingGear(guard, level, random.nextLong(), armoury);
+        GuardDuties.initial(guard, io.github.linusx1402.garrison.settlement.Memberships.joined(GuardDuty.UNASSIGNED, settlement.id(),
+                io.github.linusx1402.garrison.ai.Rosters.now(level.getServer())));
+        io.github.linusx1402.garrison.naming.GuardNaming.nameIfUnnamed(guard);
+        level.addFreshEntityWithPassengers(guard);
+        return guard.isAddedToLevel() ? guard : null; // another mod may refuse it
     }
 
     /** What a mounted guard rides. */
@@ -288,9 +313,18 @@ public final class GuardSpawns {
         table.getRandomItems(params, seed);
     }
 
-    /** {@link #BUILDING_GEAR}, a ranged offhand and the building tag. */
+    /** {@link #BUILDING_GEAR}, a ranged offhand and the building tag; barracks and towers. */
     public static void applyBuildingGear(Guard guard, ServerLevel server, long seed) {
+        applyBuildingGear(guard, server, seed, false);
+    }
+
+    /**
+     * As above; with {@code armoury} each armour slot is then replaced by diamond with 1% ({@link #ARMOURY_GEAR}). Meant to be
+     * called with a plain flag, also for replacement guards outside worldgen.
+     */
+    public static void applyBuildingGear(Guard guard, ServerLevel server, long seed, boolean armoury) {
         applyGear(guard, server, BUILDING_GEAR, seed);
+        if (armoury) applyGear(guard, server, ARMOURY_GEAR, seed ^ 0x2545F4914F6CDD1DL);
         RangedOffhand.apply(guard, RandomSource.create(seed ^ 0x5DEECE66DL));
         guard.addTag(io.github.linusx1402.garrison.naming.GuardNaming.BUILDING_TAG);
     }

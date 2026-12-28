@@ -12,19 +12,23 @@ territory, and players who prove themselves to the villages earn the rank of com
 CurseForge page: coming soon.
 
 **Singleplayer and LAN only for now.** Guard Villagers 6.0.0 crashes dedicated servers at startup, with or without
-this add-on. We wait for a fix there. Guard Villagers and this add-on must be installed by everyone who joins, and the host and every player need the same version of this add-on (network protocol 7).
+this add-on. We wait for a fix there. Guard Villagers and this add-on must be installed by everyone who joins, and the host and every player need the same version of this add-on (network protocol 9).
 
 ## Features
 
 - Guards get a home, a post, a patrol or a territory.
+- Guards carry a pouch of four slots for food, tipped arrows and a spare shield.
+- Badly hurt guards fall back from a fight, heal and come back.
+- Lost guards of barracks, guard towers and armouries are replaced over time.
 - Earn reputation in villages, then the rank of commander.
 - Scribe's Desk block: standing, guards, territories, players (whitelist, blacklist, your trusted players), the settlement and an in-game guide.
 - Guard ownership: personal guards (yours, with a cap), settlement guards and strays. Recruit strays and village guards for emeralds; strays drift toward villages by themselves.
 - Personal Guards screen (key J): all your guards on one screen, even far away ones, with a map and a Recall all button.
 - Your own camp: set it up anywhere, in any dimension, and draw its area and posts with the Garrison Orders scroll.
-- Every settlement has a name: the name of a Waystones waystone in it (when that mod is installed), else a generated medieval name; its owner can rename it.
-- Guards get generated names, building guards an epithet.
+- Every settlement has a name: the name of a Waystones waystone in it (when that mod is installed), else a generated name that fits its biome; its owner can rename it.
+- Guards get generated names that fit the biome of their village, building guards also an epithet.
 - Garrison Orders scroll to draw areas, posts and patrol routes.
+- Mounted guards: horse and spear guards, a Mount order, and a plains village stable.
 - Map of each territory and a 3D guard preview in the guard screens.
 
 ## Enchantments
@@ -34,7 +38,7 @@ Nine new enchantments. They work for every wielder: players, guards and other mo
 - Brace (spear): extra damage when the target runs at you.
 - Impaling Charge (spear): makes the Brace bonus stronger.
 - Forceful (crossbow): faster bolts and arrows.
-- Heavy Draw (crossbow): slower to load, hits harder. Not with Quick Charge.
+- Heavy Draw (crossbow): slower to load, hits harder with steady damage and no critical hits. Not with Quick Charge.
 - Armour Piercing (crossbow): ignores some armour.
 - Concussive Guard (shield): a blocked melee hit stuns the attacker for a moment.
 - Galloping (horse armour): faster horse. Not with Leaping.
@@ -61,6 +65,8 @@ Versions look like `26.4.1-0.1.0`: the Minecraft version, a dash, then the mod's
 
 1. Earn reputation (100 by default): trade with villagers, cure zombie villagers, kill hostile mobs in a village, win raids.
    Repeating the same thing earns less for a while. Hurting villagers or guards costs reputation.
+   A won raid repeats per village: another raid in the same village pays only half as much (`decayRaidSameVillage` 0.5), each recent raid in a different village costs 25% less (`decayRaidElsewhere` 0.75). One raid fades after 5 in-game days (`recoveryRaidPerDay` 0.2).
+   A won raid pays by its Bad Omen level: 40, 55, 70, 85 or 100 for level I to V (`rewardRaidFirst` 40, `rewardRaidPerLevel` 15). Difficulty and kills do not change it.
 2. Complete one defence service: win a raid, or kill 25 hostile mobs inside settlements.
 3. Confirm the rank at a Scribe's Desk. It is permanent and counts everywhere.
 
@@ -70,7 +76,30 @@ Once everything is checked, a Confirm rank button appears there.
 To get a guard of your own, sneak and right-click a villager while holding a sword or crossbow. This needs 200 reputation (`convertMinReputation`) and a free personal guard slot (`personalGuardCap`, 8), creative mode included; otherwise the villager stays a villager and you keep the sword. A guard converted this way is your personal guard, and you can open its inventory right away. Recruiting village guards is covered in Guards, caps and recruiting below.
 Without the rank you can still tell your own guards to follow (the same card unfollows), stay or make a place their home. Commanders can also tell a village's own guards to stay, go home or guard one of that village's territories, but village guards never follow anyone. Strays take no orders, but anyone can recruit one.
 Ringing a village bell makes your nearby guards follow you; ringing it again sends them back to their duty. Village guards and guards that belong to another player ignore your bell.
+A rung bell also gives guards within 48 blocks Resistance I for 15 seconds, but only during a raid or with a hostile mob within 32 blocks of the bell. The same bell does this at most once a minute (`bellBuffSeconds`, `bellBuffLevel`, `bellBuffRadius`, `bellBuffHostileRadius`, `bellBuffCooldownSeconds`).
 Guards without orders stay around the village they belong to. Guards that belong to no village and no player wander like Guard Villagers guards.
+
+## Health, gear, raids and portals
+
+- **Health:** guards have 30 health (15 hearts) instead of 20, plus 5 more on Hard (`guardHealth`, `guardHealthHardBonus`). Guards of old worlds get the new health when they load, with their current health scaled to match. This replaces the base mod's "Guard health" setting.
+- **Recovery:** a guard that has not fought for 30 seconds regains 1 health every 2 seconds (`regenDelaySeconds`, `regenIntervalSeconds`). The base mod's slow regeneration keeps running.
+- **Gear:** a village guard has a 30% chance for each armour slot, mostly leather, then copper, chainmail and rarely iron. Guards of village buildings stay better armoured. Guards that spawn at an armoury have a 3% chance per slot for a diamond piece. Weapons and shields are unchanged.
+- **Clerics in raids:** while a raid is on, a cleric heals a guard every 15 seconds (`clericRaidHealSeconds`) instead of the base limit of 3 per day. Raid heals do not use up that daily limit.
+- **Nether portals:** guards walk around portal blocks on their own (patrols, duty, fights, returning), also on a horse, and do not slide into one while backing off or strafing (`avoidPortals`). Following a player still goes through, and being pushed, led or carried works as before. A horse cannot be posted where its body would touch a portal.
+
+## Guard pouch
+
+Every guard has a pouch of four slots that holds any item. It is on the guard's own screen, next to its gear, and follows the same rules: whoever may change the gear may change the pouch. Shift-click puts food, tipped or spectral arrows and healing potions straight into it.
+
+- **Food:** a hurt guard that is not fighting eats from the pouch with its main hand, then takes its weapon back. Guards with a shield eat too. Food that harms (spider eye, pufferfish, rotten flesh, raw chicken and the like) and chorus fruit are never eaten or collected, but you can store them.
+- **Tipped and spectral arrows:** guards with a bow or crossbow shoot them first, one per shot, then go back to their endless normal arrows. The same goes for such arrows in the off hand.
+- **Potions:** a guard drinks healing and regeneration potions only while [retreating](#retreating-from-a-fight).
+- **Spare shield:** a melee guard with an empty off hand puts on a shield from its pouch, also in the middle of a fight.
+- **Supplies from villagers:** a guard without food fetches 3 of the best from a farmer or fisherman nearby that has some, once a day: food they sell (free, their trades are not affected) or carry (taken out of their inventory). Fletchers give ranged guards up to 4 tipped arrows a day (`fletcherArrowsPerDay`): the kind they sell if they sell tipped arrows, otherwise the kind of the village's biome. A villager with nothing suitable is skipped.
+- **Picking up:** idle guards collect food and tipped arrows lying within 8 blocks, but never leave their assigned area for it (`storePickup`).
+- **Death:** everything in the pouch drops, also when a zombie or lightning turns the guard into something else. Only items with Curse of Vanishing are lost.
+
+Healing potions and everything else are only stored for now.
 
 ## Guards, caps and recruiting
 
@@ -85,7 +114,7 @@ The defaults below are configurable (section `guards` of the synced config); the
 - **Release:** needs the rank (operators: `/garrison release`). The guard goes back to the settlement it was recruited from if that still exists, is in the same world and has room; otherwise it becomes a stray. No emeralds are refunded.
 - **Who can order which guard:** village guards take orders from the owner and whitelisted players of an owned settlement (from commanders if nobody owns it), only inside their settlement, and never follow. Your own guards take simple orders from you without the rank, all orders with it; trusted players with the rank can order your personal guards too. Strays take no orders; they can only be recruited.
 - **What a guard card shows:** its settlement, its owner ("you" for yours) and, when it differs, the settlement it was recruited from.
-- **Names:** every guard gets a generated first name shortly after it appears; guards from garrison buildings also get an epithet, such as "Hendrik the Grim". A name you give (a name tag, or Rename, which needs the rank) or one from a villager-names mod always wins. If you clear a name, a generated one is given about 2 seconds later.
+- **Names:** every guard gets a generated first name shortly after it appears; guards from garrison buildings also get an epithet, such as "Hendrik the Grim". The names fit the biome of the guard's village, or of the place where it stands if it has none: Central European in plains and taiga, Northern in snowy biomes, Arabic in deserts, African in savannas and jungles. Guards that already have a name keep it. A name you give (a name tag, or Rename, which needs the rank) or one from a villager-names mod always wins. If you clear a name, a generated one is given about 2 seconds later.
 
 ## Personal Guards screen
 
@@ -112,7 +141,7 @@ Standing (reputation, rank and the next step), Guards (the list, orders and assi
 Players (settlement whitelist and blacklist, and the trust list of your personal guards), Settlement (its name, centre, shape reach and garrison) and Help. The overview's title is "<settlement> – Scribe's Desk". Each page has a back button. The Help page is an in-game guide: how to earn the rank, settlements and desks, the guard kinds and membership, getting and keeping guards (caps, recruiting, moving, release), the Garrison Orders scroll, guard roles and orders, what stuck or blocked guards mean, and trust. Place it in a village to manage that village, or anywhere else, such as a castle,
 to found a settlement of its own. A desk placed outside every settlement but within twice the settlement radius (192 blocks by default, see `settlementRadius`) of one asks first (founding needs the commander rank and a name you pick): join that settlement (the desk works as that settlement's desk, the settlement does not grow) or found a new one here. Closing the question decides nothing; the desk asks again the next time it is used. Breaking a desk never deletes its settlement, territories or name, and a desk placed again inside the settlement reconnects to it.
 
-Every settlement gets a name when it is registered, such as "Hohenbrück" or "Ober-Lindenau", made from original medieval word parts and not repeated in a world. With the [Waystones](https://www.curseforge.com/minecraft/mc-mods/waystones) mod installed (checked with Waystones 26.4.0.1), the name of the waystone nearest to the centre (within the settlement radius) is used instead; it is read again when a desk of the settlement opens. Only ordinary waystones count, and only once a player has named them: a freshly placed waystone has no name, and the generated one stays until it gets one. Colour codes are stripped. A name a commander gave always wins; clearing it brings the waystone's name back. Commanders can rename the settlement on the Settlement page; such a name always wins over a waystone, and an empty name goes back to the automatic one. Generated names and names a commander types are never taken by two settlements; a waystone's name is used as it is, so two settlements can show the same waystone name. The Settlement page also has a Dissolve button (commanders only, with a confirmation): the settlement and its territories are deleted and its guards are sorted out (see Settlements, Dissolving); the desks stay but no longer belong to anything, and the next use of such a desk asks again or founds a new settlement.
+Every settlement gets a name when it is registered, made from original word parts and not repeated in a world. Its style follows the biome at the centre: Central European in plains and taiga ("Hohenbrück", "Ober-Lindenau"), Northern in snowy biomes ("Stormhaug"), Arabic in deserts ("Bir Nur"), African in savannas and jungles ("Kijiji Baraka"). Settlements that already have a name keep it. With the [Waystones](https://www.curseforge.com/minecraft/mc-mods/waystones) mod installed (checked with Waystones 26.4.0.1), the name of the waystone nearest to the centre (within the settlement radius) is used instead; it is read again when a desk of the settlement opens. Only ordinary waystones count, and only once a player has named them: a freshly placed waystone has no name, and the generated one stays until it gets one. Colour codes are stripped. A name a commander gave always wins; clearing it brings the waystone's name back. Commanders can rename the settlement on the Settlement page; such a name always wins over a waystone, and an empty name goes back to the automatic one. Generated names and names a commander types are never taken by two settlements; a waystone's name is used as it is, so two settlements can show the same waystone name. The Settlement page also has a Dissolve button (commanders only, with a confirmation): the settlement and its territories are deleted and its guards are sorted out (see Settlements, Dissolving); the desks stay but no longer belong to anything, and the next use of such a desk asks again or founds a new settlement.
 
 The overview and the Standing page list your recent activity in that settlement: the last 8 events, such as trading, curing, killing hostile mobs, or hurting a villager, each with its reputation change and age. Repeats of the same kind within five minutes of play merge into one entry ("x3"). Only you see your own list, and operator commands do not appear in it.
 
@@ -140,6 +169,21 @@ A settlement can have an owner. Existing settlements, villages and desk settleme
 - **Transfer:** the owner hands the settlement to a whitelisted player who has the rank and is below the limit. It takes effect at once after a confirm click; the old owner becomes whitelisted.
 - **Guards another player moved in:** they stay under their own player, who can always take them out (the Take out card on the guard screen, no desk needed), release them and change their gear, also when blacklisted and without the rank. The owner and whitelisted players can do this too only when `managersMayRemoveGuards` is on; the guard then goes back to its own player and needs a free personal slot of theirs.
 
+## Mounted guards
+
+Guards can ride horses and fight with a spear. The defaults below are configurable (section `mounted` of the synced config); the in-game help (Mounted guards) shows the values of the current world.
+
+- **Where they come from:** villages with a horse pen holding a horse get a mounted guard when they are generated (`mountedGuardsInVillages`, `mountedGuardsPerVillage` 1), and your own guards can be ordered to mount. Recruiting a mounted guard costs 6 emeralds more (`recruitMountedSurcharge`). A recruited or released guard keeps its horse.
+- **Mount order:** the Mount card on a guard's screen sends it to the nearest usable horse within 16 blocks (`mountSearchRadius`): a tamed, saddled, adult horse that is yours, has no owner or belongs to a player who trusts you, and is not ridden, on somebody else's lead or taken by another guard. With the Garrison Orders scroll, select a guard and click such a horse; guard and horse must be within `scrollOrderRange` of you. Clicking a horse a guard rides counts as clicking that guard. Village guards cannot be told to mount.
+- **Only on command:** guards mount and dismount when told to. One knocked off its horse (for example by a spear lunge) gets back on by itself if the horse is within 6 blocks (`remountRadius`), for 10 seconds (`remountTimeoutTicks`, 200). After that, or if the horse dies, it fights on foot until ordered to mount again.
+- **Duties:** patrol, area and post. A duty is refused when a horse cannot do it; the horse path may be up to 1.5 times as long as on foot (`mountedDetourFactor`) plus 8 blocks per leg (`mountedDetourSlack`). After a refusal, Show blocking blocks marks what is in the way. Check for riders, on the desk's Territories page, tests a territory in advance.
+- **Following:** a mounted follower sets off at 10 blocks, stops at 5, hurries beyond 20 and is teleported with its horse beyond 32 (`mountedFollowStartDistance`, `mountedFollowStopDistance`, `mountedCatchUpDistance`, `mountedFollowTeleportDistance`).
+- **Horses** work like vanilla: nothing protects them, and the horse of a dead guard is an ordinary horse. A guard's spear lunge never hurts villagers, golems, guards or you.
+
+### Plains stable
+
+Plains villages can have a stable as a fourth garrison building. It counts towards the at most three garrison buildings of a village; its weight is `villageBuildings.stable` (3, about 20% of the garrison streets in plains; 0 removes it). It holds one mounted guard on top of the village's normal mounted guards, one loose untamed horse (tame and saddle it yourself), two villagers and a cat, and has its own loot. With `mounted.stableGuardMounted` off, it gets one guard on foot instead. Stables only appear in newly generated villages; other village styles have none yet.
+
 ## Guard kinds and membership
 
 Every guard is one of four kinds. The Guards page shows the kind on each row, and the in-game help (Guard kinds) says the same.
@@ -161,6 +205,15 @@ The Guards page lists a settlement's members even when they are not loaded: grey
 4. An unowned guard at home in a village becomes a village guard of it.
 5. An unowned guard assigned to a territory becomes a village guard of that territory's settlement.
 6. Every other unowned guard becomes a stray, including one at home in a desk settlement. Guards Garrison never touched (they have no saved duty) are strays too.
+
+## Replacing lost guards
+
+Guards of barracks, guard towers and armouries that die or are recruited come back. This also works for buildings in existing worlds. Town guards and mounted guards are not replaced.
+
+- **When:** one guard per village every 1 to 2 in-game days (`minDays`, `maxDays` in the section `replenish` of the synced config; 0 turns it off). The wait starts when the village notices the loss. A day here is 20 minutes of play; sleeping does not shorten it.
+- **Conditions:** a living villager in the village, no raid, a free spot in the building, no player within 16 blocks of it (`playerClearRadius`) and room below the village's guard cap. Otherwise the village tries again until it works. All its garrison buildings have to be loaded.
+- **The new guard** has the gear of its building and a name of its own, and belongs to the village.
+- **Older worlds:** a village waits one full interval first.
 
 ## Settlements
 
@@ -207,6 +260,28 @@ Craft the scroll shapeless from 2 paper, 1 string and 1 ink sac. Choose a territ
 A territory can have several separate areas. Its guards are area guards, post guards or patrols. They chase enemies a
 limited distance and then return.
 
+## Helping in a fight
+
+When a guard of a settlement goes for a hostile mob, or a hostile mob hurts a villager there, the nearest free guards of the same settlement come to help. The defaults below are configurable (section `help` of the synced config).
+
+- **Who comes:** home and area guards within 48 blocks (`range`), even past their usual chase limit. Post and patrol guards keep their duty, and guards that follow someone, were told to stay or already fight do not come.
+- **How many:** two for a single enemy and one more for each further enemy, up to 6 per fight (`maxHelpers`). Guard Villagers also sends nearby guards on its own, so more can show up.
+- **Afterwards** they go back to their home or area. A call ends after 30 seconds (`durationTicks`, 600), or when the enemy dies or gets away.
+- Attacks by players do not call for help. `enabled` turns the feature off.
+
+## Retreating from a fight
+
+A guard in a fight that drops below 30% health (`belowPercent`) retreats and goes back to its duty at 70% (`returnPercent`). The settings are in the section `retreat` of the synced config.
+
+- **Where to:** a cleric, else the bell, else a healthy guard, inside its settlement and at most 48 blocks away (`maxDistance`). It skips places the enemy is close to. If there is none, it backs away from the enemy.
+- **Following guards** fall back behind the player they follow and never run to a village. **Mounted guards** ride away on their horse.
+- **Guards on a post** do not retreat.
+- **On the way** it does not attack, shoot or answer calls for help. A guard with a shield backs away with the shield up while the enemy is within 6 blocks.
+- **Once safe** it drinks a healing or regeneration potion from its pouch, then eats. A guard that is safe but does not heal for a minute goes back to its duty.
+- **Cornered,** with an enemy in reach and no way out, it fights that enemy.
+- **Giving up:** a guard that does not get to safety within 30 seconds (`giveUpSeconds`) fights again and does not retreat for the same time.
+- `enabled` turns the feature off.
+
 ## Sending guards
 
 Hold the scroll in your main hand and right-click a guard to select it. The same works from the Select with scroll card on the guard screens.
@@ -228,7 +303,7 @@ Hold the scroll in your main hand and right-click a guard to select it. The same
 - **Stuck:** a guard that fails 5 times in a row to reach its post, area, route or home stays where it gave up, still defends, and tries again every 2 minutes. It is marked "Stuck" on the Guards page, in its orders and on the territory map.
 - **Blocked:** a post or route point with no floor or headroom is marked with a red cross on the map until it is repaired or moved.
 - **Leader gone:** a following guard whose leader logs out or leaves the dimension holds for 5 minutes, then goes back to its duty.
-- **Pulled away:** a guard led away on a lead, or dismounted from a boat or cart, farther than 160 blocks from its duty stays where it stands; closer it walks back.
+- **Pulled away:** a guard led away on a lead, or dismounted from a boat or cart (riding its own horse does not count as being a passenger), farther than 160 blocks from its duty stays where it stands; closer it walks back.
 - **Empty territories:** a territory with no area, post or route has nothing to guard; guards cannot be assigned to it. Route points may be at most 64 blocks apart (horizontal distance).
 
 These numbers are the defaults (`stuckAfterFailures`, `stuckRetryTicks`, `followHoldTimeoutTicks`, `maxReturnDistance`, `maxPatrolSpacing`); the in-game help shows the values of the current world.
@@ -248,7 +323,7 @@ All need operator permission (cheats in singleplayer).
 
 ## Configuration
 
-`config/guardvillagersgarrison-synced.toml`: reputation, rewards and how fast they shrink, service, chase distances, settlement size and shape reach, whether villages are detected automatically (`autoDetectVillages`), guard caps, recruiting and stray values, the camp, guard duty timings and the village buildings. The server sends these values to every player who joins, and the help shows them.
+`config/guardvillagersgarrison-synced.toml`: reputation, rewards and how fast they shrink, service, chase distances, settlement size and shape reach, whether villages are detected automatically (`autoDetectVillages`), guard caps, recruiting and stray values, the camp, guard duty timings, mounted guards and the village buildings. The server sends these values to every player who joins, and the help shows them.
 
 **Per-world copy.** Gameplay values live per world, in `<world>/syncedconfig/guardvillagersgarrison-synced.toml` (singleplayer: `saves/<world>/syncedconfig/`; a server: `<level-name>/syncedconfig/`). A world copies the global file the first time it starts with this version, so the global file is the template for new worlds. **After that the world keeps its own copy: editing the global file later does not reach it.** To change one world, edit its own file (with the game stopped) or use the config screen while in that singleplayer world. To apply a changed global file to an existing world, delete the world's copy; it is copied again at the next start. New options of later versions are added to existing copies with their defaults.
 
@@ -272,6 +347,17 @@ Values added since the first version, with their defaults:
 | `ownedSettlementLimit` | `settlements` | 3 | Settlements one player can own: founded, claimed or received (0 to 1000; operators setting an owner ignore it) |
 | `claimPrice` | `settlements` | 64 | Emeralds to claim an unowned settlement (0 to 2304; creative players pay nothing) |
 | `managersMayRemoveGuards` | `settlements` | false | Whether the owner and whitelisted players may take out or release guards other players moved in |
+| `rewardRaidFirst` / `rewardRaidPerLevel` | `reputation` | 40 / 15 | Reputation for a won raid of Bad Omen level I, and for each further level |
+| `guardHealth` / `guardHealthHardBonus` | `guards` | 30 / 5 | Maximum guard health, and the extra on Hard |
+| `regenDelaySeconds` / `regenIntervalSeconds` | `guards` | 30 / 2 | Seconds without fighting before regeneration, and seconds per regenerated health point (0 = off) |
+| `clericRaidHealSeconds` | `support` | 15 | Seconds between a cleric's heals during a raid (0 to 600) |
+| `bellBuffSeconds` / `bellBuffLevel` / `bellBuffRadius` | `support` | 15 / 1 / 48 | The bell's Resistance: duration, level, reach |
+| `bellBuffHostileRadius` / `bellBuffCooldownSeconds` | `support` | 32 / 60 | Hostile mob distance outside raids, cooldown per bell |
+| `avoidPortals` | `duty` | true | Guards walk around nether portal blocks |
+| `fletcherArrowsPerDay` | `guards` | 4 | Tipped arrows a ranged guard gets from a fletcher per day (0 to 16, 0 = off) |
+| `storePickup` | `guards` | true | Idle guards pick up food and tipped arrows for their pouch |
+
+`rewardRaid` was replaced by `rewardRaidFirst` and `rewardRaidPerLevel`. If you had changed `rewardRaid`, set the new keys again. `decayRaid` is now `decayRaidSameVillage` (default 0.5) and `recoveryRaid` is now `recoveryRaidPerDay` (default 0.2); set them again if you had changed the old ones.
 
 `config/guardvillagersgarrison-client.toml` (this client only): `highlightSeconds` (10, 1 to 60) and `followMarker` (true).
 
@@ -310,8 +396,9 @@ Guard Villagers is fetched from Modrinth Maven and is never bundled.
 
 ## CI
 
-`.github/workflows/build.yml` runs on every pull request to `dev` or `main` and on pushes to both, on a GitHub-hosted `ubuntu-latest` runner with JDK 25.
+`.github/workflows/build.yml` runs on every pull request to `dev` or `main`, on a GitHub-hosted `ubuntu-latest` runner with JDK 25.
 It runs `./gradlew build` (compile and unit tests), then `./gradlew runGameTestServer`; a failing GameTest fails the job.
+The same code is tested only once: if a run already passed with exactly the same files, a later pull request (normally `dev` to `main`) skips the tests and links to that run. Starting the workflow by hand always tests.
 The mod jar is attached to the run as the `guardvillagersgarrison-jar` artifact (Actions run page, "Artifacts"). On failure the run logs are uploaded as `gametest-logs`.
 `.github/workflows/pr-title.yml` checks that the pull request title is a Conventional Commit.
 

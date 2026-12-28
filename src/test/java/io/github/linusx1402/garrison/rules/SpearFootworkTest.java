@@ -24,9 +24,10 @@ class SpearFootworkTest {
     }
 
     @Test
-    void tooCloseStartsBackOff() {
+    void jabsWhenTheEnemyArrivesBeforeTheSpearIsReady() {
         SpearFootwork f = new SpearFootwork();
-        assertEquals(BACK_OFF, f.tick(false, 1.5, NEAR, true));
+        assertEquals(JAB, f.tick(false, 1.5, NEAR, true));
+        assertEquals(SpearFootwork.JAB_LIMIT, f.jabTicks());
     }
 
     @Test
@@ -52,11 +53,13 @@ class SpearFootworkTest {
     }
 
     @Test
-    void backOffTimesOutIntoJabWhenTheEnemyStaysOnTheGuard() {
+    void jabsSoonWhenTheEnemyKeepsUp() {
         SpearFootwork f = new SpearFootwork();
         f.tick(true, 3, NEAR, true);
-        for (int i = 0; i < SpearFootwork.BACK_OFF_LIMIT - 1; i++) f.tick(false, 2.2, NEAR, true);
+        assertEquals(SpearFootwork.JAB_MIN, f.jabTicks());
+        for (int i = 0; i < SpearFootwork.GAIN_CHECK - 1; i++) assertEquals(BACK_OFF, f.tick(false, 2.2, NEAR, true));
         assertEquals(JAB, f.tick(false, 2.2, NEAR, true));
+        assertEquals(SpearFootwork.JAB_LIMIT, f.jabTicks());
     }
 
     @Test

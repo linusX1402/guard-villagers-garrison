@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.ai.DutyState;
 import io.github.linusx1402.garrison.ai.GuardDuties;
+import io.github.linusx1402.garrison.ai.Mounts;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardKind;
@@ -30,7 +31,7 @@ import tallestegg.guardvillagers.common.entities.Guard;
 /**
  * Recruiting a village guard (spec Phase 3, "Village guards"): a player with {@code recruitMinReputation} reputation, a
  * free personal slot and the emeralds makes an unowned member their personal guard. No commander rank is needed. The
- * guard leaves its settlement (which gets no replacement) and remembers it as its origin. Recruiting a stray (spec
+ * guard leaves its settlement (only guards of garrison buildings are replaced later, see Replenisher) and remembers it as its origin. Recruiting a stray (spec
  * "Personal guards and strays") needs no reputation: a free personal slot and the flat {@code strayRecruitCost}; the
  * guard has no origin afterwards. A pending worldgen village guard is neither. The checks run in the order of
  * {@link RecruitRules#check}, here and in the snapshot alike.
@@ -81,6 +82,7 @@ public final class Recruiting {
                 GarrisonConfig.RECRUIT_COST_STEP.get(), GarrisonConfig.STRAY_RECRUIT_COST.get());
         if (cost > 0) cost = RecruitRules.costWithGear(cost, RecruitGear.pieces(guard), GarrisonConfig.RECRUIT_GEAR_ARMOUR_PERCENT.get(),
                 GarrisonConfig.RECRUIT_GEAR_WEAPON_PERCENT.get(), GarrisonConfig.RECRUIT_GEAR_OFFHAND_PERCENT.get());
+        cost = RecruitRules.withMountSurcharge(cost, Mounts.ridesOwnMount(guard), GarrisonConfig.RECRUIT_MOUNTED_SURCHARGE.get());
         int emeralds = emeralds(player);
         double reputation = data.standing(player.getUUID()).reputation();
         // A stray needs no reputation: the card carries 0 so nothing reads as a reputation requirement.

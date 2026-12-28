@@ -533,7 +533,7 @@ final class GuardPanel {
         InkText name = new InkText(font, x, y, nameW, shown.copy().withStyle(ChatFormatting.BOLD)).maxLines(1);
         if (shown != full) name.setTooltip(Tooltip.create(full));
         host.add(name);
-        if (mounted) host.add(new MountIcon(x + w - MOUNT_ICON, y - 3, Component.translatable(K + "status.mounted")));
+        if (mounted) host.add(new MountIcon(x + w - MOUNT_ICON, y, Component.translatable(K + "status.mounted")));
         y += name.getHeight() + 2;
 
         // A guard without territory has "home" or no role at all; neither is a duty, so say so instead of "Home".
@@ -551,11 +551,13 @@ final class GuardPanel {
         boolean sameLine = x + w - barX >= HEALTH_MIN_W;
         Ui.text(host, tx, y, roleW, roleText);
         if (!sameLine) y += 11;
-        double max = Math.max(1, guard.maxHealth());
-        Component hp = Component.translatable(K + "health", Ui.number(guard.health()), Ui.number(guard.maxHealth()));
         int barW = sameLine ? x + w - barX : w;
-        host.add(new ProgressBar(font, sameLine ? barX : x, y - (sameLine ? 1 : 0), barW, 10, guard.health() / max, hp,
-                Component.translatable(K + "health_narration", Ui.number(guard.health()), Ui.number(guard.maxHealth()))));
+        int id = guard.entityId();
+        float snapHp = guard.health(), snapMax = guard.maxHealth();
+        host.add(new ProgressBar(font, sameLine ? barX : x, y - (sameLine ? 1 : 0), barW, 10,
+                () -> LiveHealth.health(id, snapHp) / Math.max(1f, LiveHealth.maxHealth(id, snapMax)),
+                () -> Component.translatable(K + "health", Ui.number(LiveHealth.health(id, snapHp)), Ui.number(LiveHealth.maxHealth(id, snapMax))),
+                () -> Component.translatable(K + "health_narration", Ui.number(LiveHealth.health(id, snapHp)), Ui.number(LiveHealth.maxHealth(id, snapMax)))));
         y += 13;
 
         y = Ui.text(host, x, y, w, kindName(guard.status().kind()), Theme.MUTED);
@@ -599,7 +601,13 @@ final class GuardPanel {
         }
     }
 
-    private static final int MOUNT_ICON = 16;
+    /** The list tooltip line of a mounted guard; for one that is not loaded it is what the roster last saw. */
+    static Component mountedLine(boolean loaded) {
+        return Component.translatable(K + (loaded ? "status.mounted" : "status.mounted_unloaded"));
+    }
+
+    /** As tall as the name line: a taller icon would stick out of the content area, and a widget that does is hidden. */
+    private static final int MOUNT_ICON = 11;
 
     /** A saddle item that only shows (and narrates) its tooltip text: the guard rides its own mount. */
     private static final class MountIcon extends AbstractWidget {
@@ -613,7 +621,11 @@ final class GuardPanel {
 
         @Override
         protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
-            graphics.item(stack, getX(), getY());
+            graphics.pose().pushMatrix();
+            graphics.pose().translate(getX(), getY());
+            graphics.pose().scale(MOUNT_ICON / 16F, MOUNT_ICON / 16F);
+            graphics.item(stack, 0, 0);
+            graphics.pose().popMatrix();
         }
 
         @Override

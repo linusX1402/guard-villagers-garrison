@@ -19,6 +19,7 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jspecify.annotations.Nullable;
@@ -82,19 +83,21 @@ public final class StrayDriftGoal extends Goal {
 
     /**
      * A stray that may drift: no owner, a member of no existing settlement, not a pending worldgen guard (it waits for
-     * its own village), no duty of its own, and free: not leashed, riding, following, fighting, patrolling for the base
+     * its own village), no duty of its own, and free: not leashed (nor its horse), riding anything but its own mount, following, fighting, patrolling for the base
      * mod or talking to a player.
      */
     static boolean drifts(Guard guard, GarrisonData data) {
         GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
         return duty.owner().isEmpty() && !duty.membership().pendingVillage() && !Memberships.isMember(data, duty)
                 && duty.role() == GuardRole.UNASSIGNED && duty.leader().isEmpty()
-                && !guard.isLeashed() && !guard.isPassenger() && !guard.isFollowing() && guard.getTarget() == null
+                && !guard.isLeashed() && (!guard.isPassenger() || Mounts.ridesOwnMount(guard))
+                && !(guard.getVehicle() instanceof Mob horse && horse.isLeashed()) && !guard.isFollowing() && guard.getTarget() == null
                 && !guard.isPatrolling() && !guard.interacting;
     }
 
     @Override
     public boolean canUse() {
+        if (RetreatState.isRetreating(guard)) return false;
         if (!(guard.level() instanceof ServerLevel level)) return false;
         GarrisonData data = GarrisonData.get(level.getServer());
         if (!drifts(guard, data)) {
@@ -151,7 +154,7 @@ public final class StrayDriftGoal extends Goal {
         }
         if (now < pauseUntil) return;
         // Ground navigation refuses to plan in mid-air.
-        if (!guard.onGround() && !guard.isInLiquid()) return;
+        if (!guard.onGround() && !guard.isInLiquid() && !guard.isPassenger()) return;
         if (!turn.take(now, guard.getId(), DutyGoal.budget(level.dimension()), GarrisonConfig.MAX_PATH_SEARCHES_PER_TICK.get())) return;
         BlockPos here = guard.blockPosition();
         DriftMath.Point next = DriftMath.next(guard.getRandom(), here.getX() + 0.5, here.getZ() + 0.5,

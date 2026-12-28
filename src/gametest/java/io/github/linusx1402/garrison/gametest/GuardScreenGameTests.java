@@ -11,6 +11,7 @@ import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.network.GarrisonNetwork;
 import io.github.linusx1402.garrison.network.GuardScreens;
 import io.github.linusx1402.garrison.registry.ModAttachments;
+import io.github.linusx1402.garrison.registry.ModItems;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -21,6 +22,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -48,7 +50,7 @@ import tallestegg.guardvillagers.common.entities.Guard;
  */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
 public final class GuardScreenGameTests {
-    private static final int HEAD = 0, MAINHAND = 4, OFFHAND = 5, INVENTORY_FIRST = 6;
+    private static final int HEAD = 0, MAINHAND = 4, OFFHAND = 5, INVENTORY_FIRST = 10;
 
     private GuardScreenGameTests() {}
 
@@ -64,6 +66,7 @@ public final class GuardScreenGameTests {
         register(event, "guard_screen_viewer_holds_guard", GuardScreenGameTests::viewerHolds);
         register(event, "guard_screen_edit_flag_is_live", GuardScreenGameTests::editFlagLive);
         register(event, "guard_screen_leash_gestures", GuardScreenGameTests::leashGestures);
+        register(event, "guard_screen_mount_click", GuardScreenGameTests::mountClick);
         register(event, "guard_screen_join_clears_interacting", GuardScreenGameTests::joinClearsInteracting);
     }
 
@@ -335,8 +338,8 @@ public final class GuardScreenGameTests {
         helper.succeed();
     }
 
-    private static boolean consumed(ServerPlayer player, Guard guard) {
-        var event = new PlayerInteractEvent.EntityInteract(player, InteractionHand.MAIN_HAND, guard, Vec3.ZERO);
+    private static boolean consumed(ServerPlayer player, Entity target) {
+        var event = new PlayerInteractEvent.EntityInteract(player, InteractionHand.MAIN_HAND, target, Vec3.ZERO);
         NeoForge.EVENT_BUS.post(event);
         return event.isCanceled();
     }
@@ -356,6 +359,35 @@ public final class GuardScreenGameTests {
         guard.dropLeash();
         other.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SHEARS));
         helper.assertTrue(consumed(other, guard), "shears on an unleashed guard open the screen");
+        helper.succeed();
+    }
+
+    /** The horse a guard rides counts as that guard: screen, scroll selection, lead passthrough; a free horse stays vanilla. */
+    private static void mountClick(GameTestHelper helper) {
+        ServerPlayer owner = player(helper);
+        Guard guard = guard(helper, ownedBy(owner));
+        var horse = helper.spawn(EntityTypes.HORSE, new BlockPos(2, 1, 2));
+        var free = helper.spawn(EntityTypes.HORSE, new BlockPos(3, 1, 2));
+        horse.setNoAi(true);
+        free.setNoAi(true);
+        guard.startRiding(horse, true, true);
+
+        owner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        helper.assertFalse(consumed(owner, free), "a horse without a guard keeps the vanilla click");
+        helper.assertFalse(owner.containerMenu instanceof GuardMenu, "and opens no guard screen");
+        owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.LEAD));
+        helper.assertFalse(consumed(owner, horse), "a lead passes through to the horse");
+        owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.NAME_TAG));
+        helper.assertFalse(consumed(owner, horse), "a name tag passes through to the horse");
+        owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.HORSE_SPAWN_EGG));
+        helper.assertFalse(consumed(owner, horse), "a spawn egg passes through to the horse");
+        owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.ORDERS_SCROLL.get()));
+        helper.assertTrue(consumed(owner, horse), "with the scroll the click selects and is consumed");
+        helper.assertFalse(owner.containerMenu instanceof GuardMenu, "selecting opens no screen");
+        owner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        helper.assertTrue(consumed(owner, horse), "the click on the ridden horse is consumed");
+        helper.assertTrue(owner.containerMenu instanceof GuardMenu, "and opens the rider's guard screen");
+        helper.assertFalse(owner.isPassenger(), "the player does not mount the horse");
         helper.succeed();
     }
 

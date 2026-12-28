@@ -39,7 +39,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
-import net.minecraft.stats.Stats;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -216,7 +215,11 @@ public final class ReleaseGameTests {
                                 && duty(areaGuard).home().orElseThrow().pos().equals(areaGuard.blockPosition()), "its home is here: " + duty(areaGuard));
                         hero.setPos(at(2, 0).getX() + 0.5, centre.getY(), at(2, 0).getZ() + 0.5);
                         check(!board(hero, new BoardAction.ConfirmRank()) && !board(hero, new BoardAction.CreateTerritory("Early")), "nothing to confirm yet");
-                        hero.awardStat(Stats.RAID_WIN);
+                        // Raids pay only through RaidWinMixin -> onRaidWin. Omen III pays 40 + 2 * 15 = 70, so the trade and the
+                        // defence below reach the threshold of 100 in a few repeats despite their decay.
+                        net.minecraft.world.entity.raid.Raid won = new net.minecraft.world.entity.raid.Raid(centre, net.minecraft.world.Difficulty.NORMAL);
+                        won.setRaidOmenLevel(3);
+                        io.github.linusx1402.garrison.reputation.ReputationEvents.onRaidWin(hero, won);
                         check(data().standing(hero.getUUID()).raidWon() && !board(hero, new BoardAction.ConfirmRank()), "one raid is service, but not enough reputation");
                     })
                     .thenWaitUntil(() -> {

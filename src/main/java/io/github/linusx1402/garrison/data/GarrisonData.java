@@ -23,6 +23,8 @@ import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.SettlementAccess;
 import io.github.linusx1402.garrison.model.SettlementKind;
 import io.github.linusx1402.garrison.model.SettlementName;
+import io.github.linusx1402.garrison.naming.NameStyle;
+import io.github.linusx1402.garrison.naming.NameStyles;
 import io.github.linusx1402.garrison.settlement.SettlementNames;
 import io.github.linusx1402.garrison.model.Tombstone;
 import io.github.linusx1402.garrison.model.Territory;
@@ -42,9 +44,11 @@ import net.minecraft.core.UUIDUtil;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
 /** Settlements, territories and player standings. One per world: the server's storage is the overworld's. */
@@ -162,6 +166,8 @@ public final class GarrisonData extends SavedData {
     private final Map<UUID, Tombstone> tombstones = new LinkedHashMap<>();
     /** Names per settlement id; every registered settlement has one (DECISIONS.md, Settlements). */
     private final Map<UUID, SettlementName> names = new LinkedHashMap<>();
+    /** Set by {@link #get}; only used to read the biome of a new settlement. Not saved. */
+    private @Nullable MinecraftServer server;
     /** Boards that joined a settlement from outside its radius, by board position (DECISIONS.md, Settlements). */
     private final Map<GlobalPos, UUID> bindings = new LinkedHashMap<>();
     /** Centres of dissolved villages, oldest first (DECISIONS.md, Settlements). */
@@ -227,7 +233,7 @@ public final class GarrisonData extends SavedData {
         boolean named = false;
         for (Settlement s : this.settlements.values()) {
             if (!this.names.containsKey(s.id())) {
-                assignGeneratedName(s.id());
+                assignGeneratedName(s.id(), NameStyle.CENTRAL);
                 named = true;
             }
         }
@@ -246,7 +252,9 @@ public final class GarrisonData extends SavedData {
     }
 
     public static GarrisonData get(MinecraftServer server) {
-        return server.getDataStorage().computeIfAbsent(TYPE);
+        GarrisonData data = server.getDataStorage().computeIfAbsent(TYPE);
+        data.server = server;
+        return data;
     }
 
     public Optional<Settlement> settlementAt(ResourceKey<Level> dimension, BlockPos pos) {
@@ -274,19 +282,26 @@ public final class GarrisonData extends SavedData {
         Settlement created = new Settlement(UUID.randomUUID(), kind, dimension, center.immutable());
         settlements.put(created.id(), created);
         index.add(created);
-        assignGeneratedName(created.id());
+        assignGeneratedName(created.id(), styleAt(dimension, center));
         setDirty();
         return created;
     }
 
     // ---- settlement names -----------------------------------------------------------------------------------
 
-    private void assignGeneratedName(UUID id) {
-        names.put(id, SettlementName.generated(SettlementNames.unique(id, key -> nameTaken(key, id))));
+    /** Style of a new settlement: the biome at its centre; central when there is no server or level (unit tests). */
+    private NameStyle styleAt(ResourceKey<Level> dimension, BlockPos center) {
+        ServerLevel level = server == null ? null : server.getLevel(dimension);
+        return level == null ? NameStyle.CENTRAL
+                : NameStyles.ofSettlement(level, center);
+    }
+
+    private void assignGeneratedName(UUID id, NameStyle style) {
+        names.put(id, SettlementName.generated(SettlementNames.unique(id, style, key -> nameTaken(key, id))));
     }
 
     /** True when a settlement other than {@code except} shows a name with this {@link Names#key}. */
-    public boolean nameTaken(String key, @org.jetbrains.annotations.Nullable UUID except) {
+    public boolean nameTaken(String key, @Nullable UUID except) {
         for (Map.Entry<UUID, SettlementName> e : names.entrySet()) {
             if (!e.getKey().equals(except) && Names.key(e.getValue().name()).equals(key)) return true;
         }

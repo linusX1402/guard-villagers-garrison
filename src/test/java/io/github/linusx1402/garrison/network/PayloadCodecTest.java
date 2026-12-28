@@ -613,10 +613,16 @@ class PayloadCodecTest {
         RosterRow row = new RosterRow(A, "Ulf", "Alex", GuardKind.VILLAGE, GuardRole.POST, Optional.of(B),
                 GlobalPos.of(Level.OVERWORLD, BlockPos.ZERO), false, true, POSTED);
         assertEquals(row, roundTrip(RosterRow.STREAM_CODEC, row));
+        RosterRow rider = new RosterRow(A, "Ulf", "Alex", GuardKind.VILLAGE, GuardRole.POST, Optional.of(B),
+                GlobalPos.of(Level.OVERWORLD, BlockPos.ZERO), false, true, POSTED, true);
+        assertEquals(rider, roundTrip(RosterRow.STREAM_CODEC, rider));
         PersonalRow p = personalRow(3, false);
         PersonalRow posted = new PersonalRow(p.guard(), p.entityId(), p.name(), p.kind(), p.role(), p.place(), p.lastPos(), p.loaded(),
                 p.distance(), p.stuck(), p.follow(), p.savedFollowing(), p.maySimple(), p.mayFull(), p.settlementName(), p.mayMoveOut(), POSTED);
         assertEquals(posted, roundTrip(PersonalRow.STREAM_CODEC, posted));
+        PersonalRow mounted = new PersonalRow(p.guard(), p.entityId(), p.name(), p.kind(), p.role(), p.place(), p.lastPos(), p.loaded(),
+                p.distance(), p.stuck(), p.follow(), p.savedFollowing(), p.maySimple(), p.mayFull(), p.settlementName(), p.mayMoveOut(), POSTED, true);
+        assertEquals(mounted, roundTrip(PersonalRow.STREAM_CODEC, mounted));
     }
 
     @Test

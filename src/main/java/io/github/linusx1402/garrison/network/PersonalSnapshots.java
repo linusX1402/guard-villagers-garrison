@@ -77,7 +77,7 @@ public final class PersonalSnapshots {
             String settlement = e.settlement().filter(id -> data.settlement(id).isPresent()).map(data::name).orElse("");
             return new PersonalRow(e.guard(), -1, e.name(), e.kind(), e.role(), place, e.lastPos(), false,
                     distance(here, e.lastPos()), e.stuck(), FollowState.NONE, e.following(), false, false, settlement, false,
-                    new GuardAssignment(e.post(), e.route(), data.guardNumber(e.guard()), e.home(), place));
+                    new GuardAssignment(e.post(), e.route(), data.guardNumber(e.guard()), e.home(), place), e.mounted());
         }
         Guard g = live.get();
         GuardDuty duty = g.getData(ModAttachments.GUARD_DUTY);
@@ -90,7 +90,8 @@ public final class PersonalSnapshots {
         return new PersonalRow(g.getUUID(), g.getId(), g.hasCustomName() ? g.getCustomName().getString() : "", kind, duty.role(), place,
                 at, true, distance(here, at), DutyState.of(g).isStuck(), FollowStates.of(g, player), g.isFollowing(),
                 (orders & CommandPolicy.SIMPLE_ORDERS) != 0, (orders & CommandPolicy.FULL_ORDERS) != 0, settlement, moveOut,
-                new GuardAssignment(duty.postId(), duty.routeId(), data.guardNumber(g.getUUID()), duty.home(), place));
+                new GuardAssignment(duty.postId(), duty.routeId(), data.guardNumber(g.getUUID()), duty.home(), place),
+                io.github.linusx1402.garrison.ai.Mounts.ridesOwnMount(g));
     }
 
     /** Horizontal blocks when both are in the same dimension, else -1. */

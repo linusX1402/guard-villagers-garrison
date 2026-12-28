@@ -58,11 +58,16 @@ final class GuardRepairGoal extends Goal {
         return stack.isDamageableItem() && RepairRules.needsRepair(stack.getDamageValue(), stack.getMaxDamage(), threshold);
     }
 
+    /** The live stack in a hand; the main weapon also while the guard eats with that hand on the way to the grindstone. */
+    private ItemStack held(InteractionHand hand) {
+        return hand == InteractionHand.MAIN_HAND ? MainHandMeal.effectiveMainHand(guard) : guard.getItemInHand(hand);
+    }
+
     /** True when the item takes part in repairs: a weapon in a hand or a worn armour piece, and worn out. */
     private boolean anythingWorn() {
         double threshold = GarrisonConfig.GUARD_REPAIR_THRESHOLD.get();
         for (InteractionHand hand : InteractionHand.values()) {
-            ItemStack stack = guard.getItemInHand(hand);
+            ItemStack stack = held(hand);
             if (isWeapon(stack) && worn(stack, threshold)) return true;
         }
         for (EquipmentSlot slot : WORN) if (worn(guard.getItemBySlot(slot), threshold)) return true;
@@ -71,6 +76,7 @@ final class GuardRepairGoal extends Goal {
 
     @Override
     public boolean canUse() {
+        if (RetreatState.isRetreating(guard)) return false;
         if (!(guard.level() instanceof ServerLevel level) || !guard.isAlive()) return false;
         if ((guard.tickCount + guard.getId()) % CHECK_TICKS != 0) return false;
         long now = level.getGameTime();
@@ -132,7 +138,7 @@ final class GuardRepairGoal extends Goal {
         double threshold = GarrisonConfig.GUARD_REPAIR_THRESHOLD.get();
         double amount = GarrisonConfig.GUARD_REPAIR_AMOUNT.get();
         for (InteractionHand hand : InteractionHand.values()) {
-            ItemStack stack = guard.getItemInHand(hand);
+            ItemStack stack = held(hand);
             if (isWeapon(stack)) restore(stack, threshold, amount);
         }
         for (EquipmentSlot slot : WORN) restore(guard.getItemBySlot(slot), threshold, amount);

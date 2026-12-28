@@ -95,7 +95,8 @@ class LangKeysPresentTest {
             Matcher c = CONCAT.matcher(src);
             while (c.find()) {
                 String base = constants.get(c.group(1));
-                if (base != null && (base + c.group(2)).indexOf(' ') < 0) keys.add(base + c.group(2));
+                // A slash means a resource path ("data/.../epithets.txt"), never a translation key.
+                if (base != null && (base + c.group(2)).indexOf(' ') < 0 && (base + c.group(2)).indexOf('/') < 0) keys.add(base + c.group(2));
             }
             for (String key : keys) {
                 if (key.equals("garrison.") || key.endsWith(".")) {

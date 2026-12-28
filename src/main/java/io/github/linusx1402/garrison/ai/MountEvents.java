@@ -28,7 +28,7 @@ public final class MountEvents {
         if (!event.isDismounting() || event.getLevel().isClientSide() || event.isCanceled()) return;
         if (event.getEntityMounting() instanceof Guard guard && event.getEntityBeingMounted() instanceof AbstractHorse horse
                 && Mounts.link(guard).horse().filter(horse.getUUID()::equals).isPresent()) {
-            // Before the dismount: still on its own mount. Our own dismounts (order, release) cleared wantsMount first.
+            // Before the dismount: still on its own mount. Our own dismount (the Dismount order) cleared wantsMount first.
             MountLink link = Mounts.link(guard);
             if (link.wantsMount() && guard.isAlive() && horse.isAlive() && !horse.isRemoved() && Mounts.ridesOwnMount(guard)) {
                 guard.setData(ModAttachments.MOUNT, link.withUnseatedAt(guard.level().getGameTime()));

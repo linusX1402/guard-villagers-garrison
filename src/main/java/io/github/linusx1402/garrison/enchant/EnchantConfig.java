@@ -32,8 +32,8 @@ public final class EnchantConfig {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
 
         b.comment("Crossbow enchantments").push("crossbow");
-        FORCEFUL_VELOCITY_PER_LEVEL = b.comment("Forceful: extra bolt velocity per level, as a fraction (0.15 = +15% per level).")
-                .defineInRange("forcefulVelocityPerLevel", 0.15, 0.0, 2.0);
+        FORCEFUL_VELOCITY_PER_LEVEL = b.comment("Forceful: extra bolt velocity per level, as a fraction (0.20 = +20% per level).")
+                .defineInRange("forcefulVelocityPerLevel", 0.20, 0.0, 2.0);
         ARMOUR_PIERCING_PER_LEVEL = b.comment("Armour Piercing: armour points ignored per level.")
                 .defineInRange("armourPiercingPerLevel", 2.0, 0.0, 20.0);
         b.pop();

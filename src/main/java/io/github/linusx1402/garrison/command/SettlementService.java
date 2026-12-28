@@ -195,7 +195,7 @@ public final class SettlementService {
                 if (outcome == DissolveRule.Outcome.PERSONAL) {
                     data.putRoster(new RosterEntry(entry.guard(), entry.name(), entry.owner(), Optional.empty(), GuardRole.HOME,
                             Optional.empty(), entry.lastPos(), entry.lastSeen(), 0L, entry.stuck(), entry.following(), entry.origin(),
-                            Optional.empty(), Optional.empty(), Optional.of(centre)));
+                            Optional.empty(), Optional.empty(), Optional.of(centre), entry.mounted()));
                 } else {
                     data.removeRoster(entry.guard());
                 }

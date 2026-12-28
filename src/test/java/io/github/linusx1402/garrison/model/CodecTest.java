@@ -116,6 +116,12 @@ class CodecTest {
                 .withTrusted(B, true).withLastKnownName("Steve");
         roundTrip(PlayerStanding.CODEC, s);
         roundTrip(PlayerStanding.CODEC, PlayerStanding.EMPTY);
+        roundTrip(PlayerStanding.CODEC, s.withRaids(Map.of(A, new RepeatCounter(1.5, 5), B, new RepeatCounter(0.5, 7))));
+        // a standing saved before raids were counted per village has no such field and still loads
+        var old = PlayerStanding.CODEC.encodeStart(JsonOps.INSTANCE, s).getOrThrow().getAsJsonObject();
+        old.remove("raids_by_settlement");
+        assertEquals(s, PlayerStanding.CODEC.parse(JsonOps.INSTANCE, old).getOrThrow());
+        assertEquals(Map.of(), s.raidsBySettlement());
 
         GuardDuty d = GuardDuty.UNASSIGNED.withRole(GuardRole.POST).withCommander(Optional.of(A)).withLeader(Optional.of(B))
                 .withTerritoryId(Optional.of(A)).withPostId(Optional.of(B))

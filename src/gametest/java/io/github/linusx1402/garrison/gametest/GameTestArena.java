@@ -29,6 +29,7 @@ final class GameTestArena {
     private static int arenas;
 
     static void register(RegisterGameTestsEvent event, String name, int ticks, Consumer<GameTestArena> body) {
+        if (!GarrisonGameTests.selected(name)) return;
         Identifier id = Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, name);
         var env = event.registerEnvironment(id);
         event.registerTest(id, new GarrisonGameTests.LambdaTest(
@@ -42,6 +43,7 @@ final class GameTestArena {
 
     /** Like {@link #register}, with several arenas; the body runs once all of them tick. */
     static void register(RegisterGameTestsEvent event, String name, int ticks, int count, Consumer<List<GameTestArena>> body) {
+        if (!GarrisonGameTests.selected(name)) return;
         Identifier id = Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, name);
         var env = event.registerEnvironment(id);
         event.registerTest(id, new GarrisonGameTests.LambdaTest(

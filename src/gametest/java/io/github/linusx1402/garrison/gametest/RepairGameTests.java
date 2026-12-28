@@ -2,6 +2,8 @@ package io.github.linusx1402.garrison.gametest;
 
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.ai.MainHandMeal;
+import io.github.linusx1402.garrison.store.GuardStore;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -39,6 +41,7 @@ public final class RepairGameTests {
         M3aArena.register(event, "repair_not_with_target", 200, -96_000, Z, RepairGameTests::notWithTarget);
         M3aArena.register(event, "repair_check_due_while_falling", 400, -98_000, Z, RepairGameTests::dueWhileFalling);
         M3aArena.register(event, "repair_interrupted_walk_resumes", 500, -100_000, Z, RepairGameTests::interruptedResumes);
+        M3aArena.register(event, "repair_during_meal_repairs_stowed_weapon", 500, -102_000, Z, RepairGameTests::duringMeal);
     }
 
     private static Guard swordGuard(M3aArena a, int damage) {
@@ -68,6 +71,30 @@ public final class RepairGameTests {
                 a.finish();
             });
         });
+    }
+
+    /** A meal starts just before the guard reaches the grindstone: the stowed sword is repaired, not skipped for a whole cooldown. */
+    private static void duringMeal(M3aArena a) {
+        Guard guard = swordGuard(a, WORN);
+        GuardStore.of(guard).setItem(0, new ItemStack(Items.BREAD));
+        double x = a.ground(6, 0).getX() + 0.5;
+        eatWhenClose(a, guard, x, 250);
+        a.later(400, () -> {
+            a.check(GuardStore.of(guard).isEmpty(), "the bread was eaten (test setup)");
+            a.check(guard.getMainHandItem().is(Items.IRON_SWORD) && guard.getMainHandItem().getDamageValue() == REPAIRED,
+                    "the sword was repaired during the meal: " + guard.getMainHandItem() + ", damage " + guard.getMainHandItem().getDamageValue());
+            a.finish();
+        });
+    }
+
+    private static void eatWhenClose(M3aArena a, Guard guard, double x, int left) {
+        double distance = Math.abs(guard.getX() - x);
+        if (distance < 2.6) {
+            a.check(distance > 2.0, "caught before it arrived (test setup), distance " + distance);
+            a.check(MainHandMeal.begin(guard, 0), "the meal starts");
+        } else if (left > 0) {
+            a.later(1, () -> eatWhenClose(a, guard, x, left - 1));
+        }
     }
 
     private static void aboveThreshold(M3aArena a) {
