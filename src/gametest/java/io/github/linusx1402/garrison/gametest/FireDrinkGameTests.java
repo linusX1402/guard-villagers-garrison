@@ -147,6 +147,7 @@ public final class FireDrinkGameTests {
         Guard g = guard(a, fire());
         g.setHealth(g.getMaxHealth() * health);
         if (water) {
+            g.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.0); // it must not walk out of the water, where it would burn on
             block(a, g.blockPosition(), Blocks.WATER);
             keepBurning(a, g, fireTicks, 45);
         } else {
