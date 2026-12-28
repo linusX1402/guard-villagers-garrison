@@ -312,7 +312,7 @@ public final class SnapshotFactory {
         if (!move.shown()) move = Moving.takeOutOffer(player, guard, data);
         return new GuardEntry(guard.getId(), name, duty.role(), duty.territoryId(),
                 owner.map(c -> nameOf(player.level().getServer(), data, c)).orElse(""),
-                guard.getHealth(), guard.getMaxHealth(), relation,
+                GuardVitals.of(guard), relation,
                 (orders & CommandPolicy.SIMPLE_ORDERS) != 0, (orders & CommandPolicy.FULL_ORDERS) != 0,
                 DutyState.of(guard).isAway(), GuardEquipment.of(guard), duty.routeId(),
                 new GuardStatus(DutyState.of(guard).isStuck(), Authority.kindOf(data, duty), orders,

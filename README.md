@@ -17,7 +17,8 @@ this add-on. We wait for a fix there. Guard Villagers and this add-on must be in
 ## Features
 
 - Guards get a home, a post, a patrol or a territory.
-- Guards carry a pouch of four slots for food, tipped arrows and a spare shield.
+- Guards carry a pouch of four slots for food, potions, tipped arrows and a spare shield.
+- Guards pick sensible targets, send someone after witches and evokers, and drink potions before serious fights.
 - Badly hurt guards fall back from a fight, heal and come back.
 - Lost guards of barracks, guard towers and armouries are replaced over time.
 - Earn reputation in villages, then the rank of commander.
@@ -89,17 +90,29 @@ Guards without orders stay around the village they belong to. Guards that belong
 
 ## Guard pouch
 
-Every guard has a pouch of four slots that holds any item. It is on the guard's own screen, next to its gear, and follows the same rules: whoever may change the gear may change the pouch. Shift-click puts food, tipped or spectral arrows and healing potions straight into it.
+Every guard has a pouch of four slots that holds any item. It is on the guard's own screen, next to its gear, and follows the same rules: whoever may change the gear may change the pouch. Shift-click puts food, tipped or spectral arrows, totems of undying and the potions guards use straight into it.
 
-- **Food:** a hurt guard that is not fighting eats from the pouch with its main hand, then takes its weapon back. Guards with a shield eat too. Food that harms (spider eye, pufferfish, rotten flesh, raw chicken and the like) and chorus fruit are never eaten or collected, but you can store them.
+- **Food:** a hurt guard that is not fighting eats from the pouch with its main hand, then takes its weapon back. Guards with a shield eat too. Food that harms (spider eye, pufferfish, rotten flesh, raw chicken and the like) and chorus fruit are never eaten or collected, but you can store them. Golden apples come first, but one at a time: the guard eats the next one only when the regeneration has run out or the absorption is used up, and plain food in between.
 - **Tipped and spectral arrows:** guards with a bow or crossbow shoot them first, one per shot, then go back to their endless normal arrows. The same goes for such arrows in the off hand.
-- **Potions:** a guard drinks healing and regeneration potions only while [retreating](#retreating-from-a-fight).
+- **Potions:** a guard drinks healing and regeneration potions only while [retreating](#retreating-from-a-fight). Strength, swiftness and Turtle Master potions are for [serious fights](#fighting), fire resistance is for burning guards.
+- **Totem of undying:** saves the guard from a deadly hit, from its hands or its pouch.
 - **Spare shield:** a melee guard with an empty off hand puts on a shield from its pouch, also in the middle of a fight.
 - **Supplies from villagers:** a guard without food fetches 3 of the best from a farmer or fisherman nearby that has some, once a day: food they sell (free, their trades are not affected) or carry (taken out of their inventory). Fletchers give ranged guards up to 4 tipped arrows a day (`fletcherArrowsPerDay`): the kind they sell if they sell tipped arrows, otherwise the kind of the village's biome. A villager with nothing suitable is skipped.
 - **Picking up:** idle guards collect food and tipped arrows lying within 8 blocks, but never leave their assigned area for it (`storePickup`).
 - **Death:** everything in the pouch drops, also when a zombie or lightning turns the guard into something else. Only items with Curse of Vanishing are lost.
 
-Healing potions and everything else are only stored for now.
+Everything else is only stored for now.
+
+The guard screen shows the guard's health as hearts, with golden absorption hearts, and its active effects as icons under the preview. Hover over them for the exact numbers, the level and the time left.
+
+## Fighting
+
+The settings are in the section `combat` of the synced config. Each of the four can be turned off.
+
+- **Targets** (`targetSwitching`): ranged guards switch to an enemy that hits them or is clearly closer. Melee guards mostly stay on their enemy. Vexes come last when pillagers, vindicators or other dangers are around.
+- **Witches and evokers** (`casterFocus`): in a group fight one guard, or two in a big group, goes for each witch or evoker. Ranged guards go first, melee guards only if it is close. An enemy hitting that guard up close still gets its attention.
+- **Combat potions** (`combatPotions`): guards drink strength (melee only), swiftness or Turtle Master potions from their pouch while the enemy is still some blocks away. Outside a raid that takes at least 5 enemies, or a single witch, evoker or ravager. In a raid one enemy is enough, and guards drink more readily the higher the wave.
+- **Fire resistance** (`fireResistance`): a guard in lava or burning badly drinks it at once, even while it retreats.
 
 ## Guards, caps and recruiting
 
@@ -287,8 +300,8 @@ When a guard of a settlement goes for a hostile mob, or a hostile mob hurts a vi
 
 A guard in a fight that drops below 30% health (`belowPercent`) retreats and goes back to its duty at 70% (`returnPercent`). The settings are in the section `retreat` of the synced config.
 
-- **Where to:** a cleric, else the bell, else a healthy guard, inside its settlement and at most 48 blocks away (`maxDistance`). It skips places the enemy is close to. If there is none, it backs away from the enemy.
-- **Following guards** fall back behind the player they follow and never run to a village. **Mounted guards** ride away on their horse. The **back guard of a camel** stays on its seat, stops shooting and heals there.
+- **Where to:** healthy guards of its settlement or leader first, also those in a fight: it stops behind them, away from the enemy. Else a cleric, else the bell of its settlement. All at most 48 blocks away (`maxDistance`). It never runs through enemies. If there is nowhere to go, it backs away. Once safe, it walks on to a cleric or the bell.
+- **Following guards** fall back behind the player they follow, or to other guards if they cannot get there, and never run to a village. **Mounted guards** ride away on their horse. The **back guard of a camel** stays on its seat, stops shooting and heals there.
 - **Guards on a post** do not retreat.
 - **On the way** it does not attack, shoot or answer calls for help. A guard with a shield backs away with the shield up while the enemy is within 6 blocks.
 - **Once safe** it drinks a healing or regeneration potion from its pouch, then eats. A guard that is safe but does not heal for a minute goes back to its duty.

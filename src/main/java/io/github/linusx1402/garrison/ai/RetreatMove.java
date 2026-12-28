@@ -50,10 +50,21 @@ final class RetreatMove {
         private final long now;
         private boolean first = true;
         private boolean denied;
+        private final List<LivingEntity> enemies;
 
-        Searches(PathSchedule.Budget budget, long now) {
+        Searches(PathSchedule.Budget budget, long now, List<LivingEntity> enemies) {
             this.budget = budget;
             this.now = now;
+            this.enemies = enemies;
+        }
+
+        List<LivingEntity> enemies() {
+            return enemies;
+        }
+
+        /** True if {@code path} leads through enemies (see {@link RetreatRules#pathBlocked}). */
+        boolean blocked(Guard guard, @Nullable Path path) {
+            return path != null && pathBlocked(guard, path, enemies);
         }
 
         boolean next() {
@@ -82,9 +93,53 @@ final class RetreatMove {
                     Mth.lerp(part, here.getZ(), target.getZ()) + 0.5);
         }
         Path path = guard.getNavigation().createPath(step, 1);
-        if (path == null || path.getEndNode() == null) return null;
+        if (path == null || path.getEndNode() == null || searches.blocked(guard, path)) return null;
         if (path.canReach() && step == target) return path;
         return Math.sqrt(path.getEndNode().asBlockPos().distSqr(target)) <= left - LEG_PROGRESS ? path : null;
+    }
+
+    /** The unfinished rest of {@code path} (from the node the guard walks to) against {@code enemies}. */
+    static boolean pathBlocked(Guard guard, Path path, List<LivingEntity> enemies) {
+        if (enemies.isEmpty()) return false;
+        List<RetreatRules.Point> nodes = new ArrayList<>();
+        for (int i = Math.min(path.getNextNodeIndex(), path.getNodeCount()); i < path.getNodeCount(); i++) {
+            var n = path.getNode(i);
+            nodes.add(new RetreatRules.Point(n.x + 0.5, n.y, n.z + 0.5));
+        }
+        List<RetreatRules.Point> foes = new ArrayList<>();
+        for (LivingEntity e : enemies) foes.add(new RetreatRules.Point(e.getX(), e.getY(), e.getZ()));
+        return RetreatRules.pathBlocked(nodes, foes, new RetreatRules.Point(guard.getX(), guard.getY(), guard.getZ()));
+    }
+
+    /**
+     * Like {@link #towards}, and when the direct way leads through enemies a detour: a waypoint about 10 blocks to the left
+     * or right of the direct line (the side with fewer enemies first), from where the rest is planned later.
+     */
+    static @Nullable Path towardsAround(Guard guard, BlockPos target, Searches searches) {
+        Path direct = towards(guard, target, searches);
+        if (direct != null || searches.denied() || searches.enemies().isEmpty()) return direct;
+        Vec3 from = guard.position();
+        double dx = target.getX() + 0.5 - from.x;
+        double dz = target.getZ() + 0.5 - from.z;
+        double len = Math.sqrt(dx * dx + dz * dz);
+        if (len < 1.0E-3) return null;
+        double px = -dz / len * RetreatRules.DETOUR_SIDE;
+        double pz = dx / len * RetreatRules.DETOUR_SIDE;
+        double mx = from.x + dx * 0.5;
+        double mz = from.z + dz * 0.5;
+        List<BlockPos> sides = new ArrayList<>();
+        for (int s : new int[] {1, -1}) {
+            BlockPos w = BlockPos.containing(mx + px * s, from.y, mz + pz * s);
+            sides.add(guard.level().getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, w));
+        }
+        sides.sort(Comparator.comparingLong((BlockPos w) -> searches.enemies().stream()
+                .filter(e -> e.distanceToSqr(Vec3.atCenterOf(w)) <= 64).count()));
+        for (BlockPos w : sides) {
+            Path path = towards(guard, w, searches);
+            if (path != null) return path;
+            if (searches.denied()) return null;
+        }
+        return null;
     }
 
     /** True when the guard has only a few steps of its path left. */
@@ -118,6 +173,7 @@ final class RetreatMove {
         for (BlockPos pos : spots.subList(0, Math.min(AWAY_PATHS, spots.size()))) {
             if (!searches.next()) return null;
             Path path = guard.getNavigation().createPath(pos, 0);
+            if (searches.blocked(guard, path)) continue;
             // Farther than the search reaches (a horse's is shorter): the part it found is good if it leads away.
             if (path != null && path.getEndNode() != null && (path.canReach()
                     || Math.sqrt(threat.distanceToSqr(Vec3.atCenterOf(path.getEndNode().asBlockPos()))) >= guard.distanceTo(threat) + LEG_PROGRESS)) return path;

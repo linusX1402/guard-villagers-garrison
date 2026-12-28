@@ -1281,12 +1281,9 @@ public final class NetworkGameTests {
         long others = online.stream().filter(p -> !p.getUUID().equals(owner.getUUID())).count();
         a.check(PersonalSnapshots.of(owner).addable().size() == Math.min(others, NetLimits.TRUSTED_PLAYERS),
                 "every other online player is offered, up to the cap (mock players of other tests stay online): " + others);
-        ServerPlayer friend = online.stream().filter(p -> !p.getUUID().equals(owner.getUUID())).findFirst().orElse(null);
-        a.check(friend != null, "another player is online");
-        if (friend != null) {
-            a.data().updateStanding(owner.getUUID(), s -> s.withTrusted(friend.getUUID(), true));
-            a.check(PersonalSnapshots.of(owner).addable().size() == Math.min(others - 1, NetLimits.TRUSTED_PLAYERS), "a trusted player is no longer offered");
-        }
+        // This test's own player: mock players left by other tests may share one id (store_menu_two_editors), which would drop two names.
+        a.data().updateStanding(owner.getUUID(), s -> s.withTrusted(rankless.getUUID(), true));
+        a.check(PersonalSnapshots.of(owner).addable().size() == Math.min(others - 1, NetLimits.TRUSTED_PLAYERS), "a trusted player is no longer offered");
 
         accepted(a, box, "remove", () -> personal(owner, new PersonalAction.RemoveTrusted(offline)));
         a.check(!a.data().standing(owner.getUUID()).trusts(offline), "trust removed");

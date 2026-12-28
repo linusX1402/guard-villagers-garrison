@@ -16,7 +16,10 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.inventory.DataSlot;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -175,6 +178,19 @@ public final class GuardMenu extends AbstractContainerMenu {
             return equipment.isArmor();
         }
 
+        /** The same empty-slot sprites as the player inventory: one per armour piece, the shield for the off hand. */
+        @Override
+        public @Nullable Identifier getNoItemIcon() {
+            return switch (equipment) {
+                case HEAD -> InventoryMenu.EMPTY_ARMOR_SLOT_HELMET;
+                case CHEST -> InventoryMenu.EMPTY_ARMOR_SLOT_CHESTPLATE;
+                case LEGS -> InventoryMenu.EMPTY_ARMOR_SLOT_LEGGINGS;
+                case FEET -> InventoryMenu.EMPTY_ARMOR_SLOT_BOOTS;
+                case OFFHAND -> InventoryMenu.EMPTY_ARMOR_SLOT_SHIELD;
+                default -> null;
+            };
+        }
+
         @Override
         public boolean mayPlace(ItemStack stack) {
             Player viewer = viewer();
@@ -290,7 +306,9 @@ public final class GuardMenu extends AbstractContainerMenu {
 
     /** Arrows, food and healing potions go to the pouch before any hand slot, which would take them as gear. */
     private static boolean pouchFirst(ItemStack stack) {
-        return StoreUses.TIPPED_ARROW.matches(stack) || StoreUses.FOOD.matches(stack) || StoreUses.HEALING_POTION.matches(stack);
+        return StoreUses.TIPPED_ARROW.matches(stack) || StoreUses.FOOD.matches(stack) || StoreUses.HEALING_POTION.matches(stack)
+                || StoreUses.COMBAT_POTION.matches(stack) || StoreUses.FIRE_RESISTANCE_POTION.matches(stack)
+                || stack.has(DataComponents.DEATH_PROTECTION);
     }
 
     private boolean moveToGear(ItemStack stack) {

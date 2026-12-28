@@ -134,4 +134,81 @@ class RetreatRulesTest {
         assertFalse(RetreatRules.corneredOver(true, 100, 139));
         assertTrue(RetreatRules.corneredOver(true, 100, 140));
     }
+
+    private static final double INF = Double.POSITIVE_INFINITY;
+
+    private static RetreatRules.Point p(double x, double z) {
+        return new RetreatRules.Point(x, 0, z);
+    }
+
+    @Test
+    void whileFleeingHelpersComeBeforeClericAndBell() {
+        List<Candidate> c = List.of(new Candidate(RetreatRules.CLERIC, 5, INF), new Candidate(RetreatRules.BELL, 6, INF),
+                new Candidate(RetreatRules.GUARD, 30, INF));
+        assertEquals(List.of(2, 0, 1), RetreatRules.rank(c, 48, RetreatRules.Phase.FLEE));
+        assertEquals(List.of(0, 1, 2), RetreatRules.rank(c, 48, RetreatRules.Phase.REST), "safe: the old order");
+        assertEquals(List.of(0, 1, 2), RetreatRules.rank(c, 48), "the two-argument rank is the old order");
+    }
+
+    @Test
+    void aHelperNextToTheEnemyIsStillRanked() {
+        // Helpers are built with an infinite threat distance: the 12-block rule and cutOff do not apply to them.
+        assertEquals(List.of(0), RetreatRules.rank(List.of(new Candidate(RetreatRules.GUARD, 10, INF)), 48, RetreatRules.Phase.FLEE));
+        assertFalse(RetreatRules.cutOff(new Candidate(RetreatRules.GUARD, 10, INF)));
+    }
+
+    @Test
+    void helpersAreRankedByDistanceLessCompany() {
+        assertEquals(20, RetreatRules.helperScore(20, 0));
+        assertEquals(14, RetreatRules.helperScore(20, 2));
+        assertEquals(11, RetreatRules.helperScore(20, 3));
+        assertEquals(11, RetreatRules.helperScore(20, 9), "at most three count");
+        List<Candidate> c = List.of(new Candidate(RetreatRules.GUARD, RetreatRules.helperScore(15, 0), INF),
+                new Candidate(RetreatRules.GUARD, RetreatRules.helperScore(20, 3), INF));
+        assertEquals(List.of(1, 0), RetreatRules.rank(c, 48, RetreatRules.Phase.FLEE), "a group of three 5 blocks farther wins");
+    }
+
+    @Test
+    void theSpotBehindAHelperNeedsNoEnemyWithinFourBlocks() {
+        assertTrue(RetreatRules.helperSpotFree(-1));
+        assertTrue(RetreatRules.helperSpotFree(4.5));
+        assertFalse(RetreatRules.helperSpotFree(4));
+        assertFalse(RetreatRules.helperSpotFree(1));
+    }
+
+    @Test
+    void aPathThroughAnEnemyIsBlocked() {
+        List<RetreatRules.Point> path = List.of(p(2, 0), p(6, 0), p(10, 0));
+        assertTrue(RetreatRules.pathBlocked(path, List.of(p(8, 1)), p(0, 0)), "the node at 10 is 2.2 from the enemy at 8");
+        assertFalse(RetreatRules.pathBlocked(path, List.of(p(6, 6)), p(0, 0)), "6 blocks beside the path");
+        assertTrue(RetreatRules.pathBlocked(path, List.of(p(6, 4)), p(0, 0)), "4 blocks counts");
+        assertFalse(RetreatRules.pathBlocked(path, List.of(), p(0, 0)));
+    }
+
+    @Test
+    void aGuardNextToAnEnemyMayLeaveButNotWalkCloser() {
+        List<RetreatRules.Point> away = List.of(p(-2, 0), p(-5, 0), p(-9, 0));
+        assertFalse(RetreatRules.pathBlocked(away, List.of(p(1, 0)), p(0, 0)), "all nodes farther from the enemy than the guard");
+        List<RetreatRules.Point> past = List.of(p(1, 1), p(3, 1));
+        assertTrue(RetreatRules.pathBlocked(past, List.of(p(2, 0)), p(0, 0)), "a way past the enemy is not");
+        assertFalse(RetreatRules.pathBlocked(List.of(p(0, 3)), List.of(p(0, 1)), p(0, 0.5)), "not closer than now");
+    }
+
+    @Test
+    void enemiesFarAboveOrBelowAreIgnored() {
+        List<RetreatRules.Point> path = List.of(p(5, 0));
+        assertFalse(RetreatRules.pathBlocked(path, List.of(new RetreatRules.Point(5, 4.5, 1)), p(0, 0)));
+        assertTrue(RetreatRules.pathBlocked(path, List.of(new RetreatRules.Point(5, 4, 1)), p(0, 0)));
+        assertFalse(RetreatRules.pathBlocked(path, List.of(new RetreatRules.Point(5, -5, 1)), p(0, 0)));
+    }
+
+    @Test
+    void atAHelperTheGuardPlansAgainOnlyWhenNeededAndNotTooOften() {
+        assertFalse(RetreatRules.helperReplan(false, 2, 9, 100, false), "nothing changed");
+        assertTrue(RetreatRules.helperReplan(false, 4.1, -1, 100, false), "the helper moved more than 4 blocks");
+        assertFalse(RetreatRules.helperReplan(false, 4, -1, 100, false), "4 blocks is not more");
+        assertTrue(RetreatRules.helperReplan(false, 0, 4.9, 20, false), "an enemy within 5 blocks");
+        assertFalse(RetreatRules.helperReplan(false, 0, 4.9, 19, false), "at least 20 ticks between plans");
+        assertTrue(RetreatRules.helperReplan(true, 0, -1, 0, true), "hurried: at once");
+    }
 }

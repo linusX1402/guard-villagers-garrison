@@ -55,6 +55,10 @@ public final class ClientHooks {
         ClientCache.set(numbers);
     }
 
+    static void guardVitals(GuardVitalsPayload vitals) {
+        ClientCache.set(vitals);
+    }
+
     static void settlementBanner(SettlementBannerPayload banner) {
         LISTENERS.forEach(l -> l.onSettlementBanner(banner));
     }

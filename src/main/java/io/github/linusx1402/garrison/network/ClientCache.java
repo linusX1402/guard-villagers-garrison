@@ -19,7 +19,27 @@ public final class ClientCache {
     private static volatile Set<Integer> followers = Set.of();
     private static volatile Map<Integer, Integer> guardNumbers = Map.of();
 
+    private static volatile @Nullable VitalsEntry vitals;
+
+    /** The newest live vitals of the guard whose screen is open, and when (nanoTime) they arrived. */
+    public record VitalsEntry(GuardVitalsPayload payload, long receivedNanos) {}
+
     private ClientCache() {}
+
+    /** The live vitals for {@code entityId}, if the server sent some for it. */
+    public static Optional<VitalsEntry> vitals(int entityId) {
+        VitalsEntry v = vitals;
+        return v != null && v.payload().guardId() == entityId ? Optional.of(v) : Optional.empty();
+    }
+
+    /** Forget the live vitals; the guard screen calls this when it closes. */
+    public static void dropVitals() {
+        vitals = null;
+    }
+
+    static void set(GuardVitalsPayload value) {
+        vitals = new VitalsEntry(value, System.nanoTime());
+    }
 
     public static Optional<BoardViewPayload> board() {
         return Optional.ofNullable(board);
@@ -97,5 +117,6 @@ public final class ClientCache {
         focus = Optional.empty();
         followers = Set.of();
         guardNumbers = Map.of();
+        vitals = null;
     }
 }
