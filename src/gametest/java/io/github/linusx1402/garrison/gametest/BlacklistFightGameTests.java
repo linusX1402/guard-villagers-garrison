@@ -74,7 +74,10 @@ public final class BlacklistFightGameTests {
         UUID owner = UUID.randomUUID();
         ServerPlayer banned = survival(a, a.ground(2, 2));
         ServerPlayer other = survival(a, a.ground(3, 3));
-        a.data().setAccess(s.id(), SettlementAccess.NONE.withOwner(Optional.of(owner)).withBlacklisted(banned.getUUID()));
+        // Its own player: a crime of one kind counts once per player and tick, and the stray below uses up that of "banned".
+        ServerPlayer bannedToo = survival(a, a.ground(4, 4));
+        a.data().setAccess(s.id(), SettlementAccess.NONE.withOwner(Optional.of(owner)).withBlacklisted(banned.getUUID())
+                .withBlacklisted(bannedToo.getUUID()));
         double hurt = GarrisonConfig.PENALTY_HURT.get();
         double kill = GarrisonConfig.PENALTY_KILL.get();
 
@@ -100,12 +103,12 @@ public final class BlacklistFightGameTests {
         // PvP off: the blacklist changes nothing, so the penalties apply.
         pvp(a, false);
         try {
-            double beforeOff = rep(a, banned);
+            double beforeOff = rep(a, bannedToo);
             Guard third = member(a, s, a.ground(1, 2));
-            third.hurtServer(a.level, a.level.damageSources().playerAttack(banned), 1.0F);
-            a.check(Math.abs(beforeOff - rep(a, banned) - hurt) < 1e-9, "with PvP off a blacklisted fighter pays the hurt penalty");
-            third.die(a.level.damageSources().playerAttack(banned));
-            a.check(Math.abs(beforeOff - rep(a, banned) - hurt - kill) < 1e-9, "and the kill penalty");
+            third.hurtServer(a.level, a.level.damageSources().playerAttack(bannedToo), 1.0F);
+            a.check(Math.abs(beforeOff - rep(a, bannedToo) - hurt) < 1e-9, "with PvP off a blacklisted fighter pays the hurt penalty");
+            third.die(a.level.damageSources().playerAttack(bannedToo));
+            a.check(Math.abs(beforeOff - rep(a, bannedToo) - hurt - kill) < 1e-9, "and the kill penalty");
         } finally {
             pvp(a, true);
         }
