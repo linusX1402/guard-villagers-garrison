@@ -118,7 +118,8 @@ public final class ArmouryVillagerGameTests {
             helper.assertTrue(v.isPersistenceRequired(), what + ": villager is not persistent");
         }
         int guards = level.getEntitiesOfClass(Guard.class, AABB.of(box.inflatedBy(2))).size();
-        helper.assertTrue(guards == 2, what + " should still have its 2 guards, has " + guards);
+        int wanted = what.startsWith("plains") ? 3 : 2; // the plains armoury has 3 guard markers
+        helper.assertTrue(guards == wanted, what + " should still have its " + wanted + " guards, has " + guards);
     }
 
     private static List<Villager> villagers(ServerLevel level, BoundingBox box) {

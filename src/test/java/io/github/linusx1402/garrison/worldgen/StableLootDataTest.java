@@ -168,11 +168,14 @@ class StableLootDataTest {
         Map<String, Integer> weights = weights(pool);
         int total = weights.values().stream().mapToInt(Integer::intValue).sum();
         assertEquals(400, total);
-        assertEquals(12, weights.get("book")); // 3%
-        assertEquals(20, weights.get("splash_potion")); // 5%, two potions
-        assertEquals(20, weights.get("emerald")); // 5%
-        assertEquals(180, weights.get("empty")); // 45%
-        assertEquals(168, total - 12 - 20 - 20 - 180); // 42% clutter
+        assertEquals(24, weights.get("book")); // 6%
+        assertEquals(32, weights.get("splash_potion")); // 8%, two potions
+        assertEquals(48, weights.get("emerald")); // 12%
+        assertEquals(32, weights.get("gold_nugget")); // 8%
+        assertEquals(20, weights.get("iron_ingot")); // 5%
+        assertEquals(12, weights.get("gold_ingot")); // 3%
+        assertEquals(80, weights.get("empty")); // 20%
+        assertEquals(152, total - 24 - 32 - 48 - 32 - 20 - 12 - 80); // 38% clutter
         int strength = 0, swiftness = 0;
         for (JsonElement element : pool.getAsJsonArray("entries")) {
             JsonObject entry = element.getAsJsonObject();
@@ -181,7 +184,7 @@ class StableLootDataTest {
             if (potion.equals("minecraft:strength")) strength += entry.get("weight").getAsInt();
             if (potion.equals("minecraft:swiftness")) swiftness += entry.get("weight").getAsInt();
         }
-        assertEquals(10, strength);
-        assertEquals(10, swiftness);
+        assertEquals(16, strength);
+        assertEquals(16, swiftness);
     }
 }

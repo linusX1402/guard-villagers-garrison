@@ -23,7 +23,7 @@
       "element": {
         "element_type": "minecraft:legacy_single_pool_element",
         "location": "guardvillagersgarrison:village/plains/armoury",
-        "processors": "minecraft:mossify_10_percent",
+        "processors": "guardvillagersgarrison:armoury_plains",
         "projection": "rigid"
       },
       "weight": 1
