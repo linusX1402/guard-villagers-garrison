@@ -77,7 +77,11 @@ final class M3aArena {
     boolean ready() {
         for (BlockPos p : forced) {
             for (int x = -16; x <= 16; x += 16) {
-                for (int z = -16; z <= 16; z += 16) if (!level.isPositionEntityTicking(p.offset(x, 0, z))) return false;
+                for (int z = -16; z <= 16; z += 16) {
+                    // a ticking chunk can still be waiting for its entities, which load on another thread
+                    BlockPos at = p.offset(x, 0, z);
+                    if (!level.isPositionEntityTicking(at) || !level.areEntitiesLoaded(net.minecraft.world.level.ChunkPos.pack(at))) return false;
+                }
             }
         }
         return true;

@@ -85,8 +85,7 @@ public final class ReplenishGameTests {
     private static int slot;
 
     private static void reg(RegisterGameTestsEvent event, String name, int ticks, Consumer<M3aArena> body) {
-        // The entities of the arena's chunks load a little after the chunks; until then a building's guards are unknown.
-        M3aArena.register(event, name, ticks + 20, -2_000 * slot++, Z, a -> a.later(20, () -> body.accept(a)));
+        M3aArena.register(event, name, ticks, -2_000 * slot++, Z, body);
     }
 
     // ------------------------------------------------------------------ fixture
@@ -101,12 +100,28 @@ public final class ReplenishGameTests {
         Village(M3aArena a) {
             this.a = a;
             this.origin = a.ground(0, 0);
-            this.settlement = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), origin);
+            this.settlement = settlementScannedLate(a, origin);
             a.onRelease(() -> {
                 chunk().setAllStarts(new HashMap<>());
                 a.data().removeSettlement(settlement.id());
-                Replenishing.get(a.level.getServer()).retainOnly(Set.of());
+                // only this one: other tests of this class may be running
+                Set<UUID> others = new HashSet<>();
+                a.data().settlements().forEach(s -> others.add(s.id()));
+                Replenishing.get(a.level.getServer()).retainOnly(others);
             });
+        }
+
+        /**
+         * A settlement whose next scan by the real server tick is over 140 ticks away. The tests pass their own times to the scan,
+         * so a real one in between would see a timer that is long over and spawn a guard. The id decides the tick.
+         */
+        private static Settlement settlementScannedLate(M3aArena a, BlockPos origin) {
+            while (true) {
+                Settlement s = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), origin);
+                int sinceScan = Math.floorMod(Rosters.now(a.level.getServer()) + s.id().hashCode(), Replenisher.SCAN_TICKS);
+                if (sinceScan >= 1 && sinceScan < 60) return s;
+                a.data().removeSettlement(s.id());
+            }
         }
 
         ChunkAccess chunk() {
