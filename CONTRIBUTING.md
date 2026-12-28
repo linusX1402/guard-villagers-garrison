@@ -31,7 +31,7 @@ Needs JDK 25.
 
 ```
 ./gradlew build              # jar in build/libs, runs unit tests
-./gradlew runGameTestServer  # game tests (sources in src/gametest, not in the jar)
+./gradlew runGameTests       # all game tests (sources in src/gametest, not in the jar)
 ./gradlew runClient
 ```
 
