@@ -49,6 +49,13 @@ public sealed interface GuardAction {
      */
     record MountHorse(UUID horse) implements GuardAction {}
 
+    /**
+     * Takes a settlement member out at the guard itself, no desk needed: it goes back to its own player as a personal
+     * guard, waiting where it stands. The server checks who may do it (the guard's own player, or a manager when the
+     * config allows).
+     */
+    record MoveOut() implements GuardAction {}
+
     StreamCodec<ByteBuf, GuardAction> STREAM_CODEC = ActionCodecs.byTag(
             a -> switch (a) {
                 case Follow x -> 0;
@@ -64,6 +71,7 @@ public sealed interface GuardAction {
                 case Mount x -> 10;
                 case Dismount x -> 11;
                 case MountHorse x -> 12;
+                case MoveOut x -> 13;
             },
             StreamCodec.<ByteBuf, Follow>unit(new Follow()),
             StreamCodec.<ByteBuf, StopFollowing>unit(new StopFollowing()),
@@ -78,5 +86,6 @@ public sealed interface GuardAction {
             StreamCodec.composite(BlockPos.STREAM_CODEC, MoveHome::pos, MoveHome::new),
             StreamCodec.<ByteBuf, Mount>unit(new Mount()),
             StreamCodec.<ByteBuf, Dismount>unit(new Dismount()),
-            StreamCodec.composite(UUIDUtil.STREAM_CODEC, MountHorse::horse, MountHorse::new));
+            StreamCodec.composite(UUIDUtil.STREAM_CODEC, MountHorse::horse, MountHorse::new),
+            StreamCodec.<ByteBuf, MoveOut>unit(new MoveOut()));
 }

@@ -25,7 +25,9 @@ public final class MoveRules {
 
     /** Why a move can or cannot happen now, for a guard the viewer owns. */
     public enum Reason {
-        OK, TOO_FAR, FULL, NO_SLOT;
+        OK, TOO_FAR, FULL, NO_SLOT,
+        /** An owned settlement takes guards from its managers only. Appended: the codec follows the ordinal. */
+        NOT_MANAGER;
 
         public static final StreamCodec<ByteBuf, Reason> STREAM_CODEC = ByteBufCodecs.idMapper(i -> {
             Reason[] all = values();
@@ -39,6 +41,12 @@ public final class MoveRules {
         if (!near) return Reason.TOO_FAR;
         if (!SettlementCaps.hasRoom(members, settlementCap)) return Reason.FULL;
         return Reason.OK;
+    }
+
+    /** {@link #moveIn(boolean, int, int)} after the settlement rule: an owned settlement takes guards from its managers only. */
+    public static Reason moveIn(boolean mayMoveIn, boolean near, int members, int settlementCap) {
+        if (!mayMoveIn) return Reason.NOT_MANAGER;
+        return moveIn(near, members, settlementCap);
     }
 
     /** Moving an own member out: the owner needs a free personal slot (also refused while over the cap). */

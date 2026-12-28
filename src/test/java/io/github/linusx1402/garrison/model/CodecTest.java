@@ -38,7 +38,7 @@ class CodecTest {
     }
 
     private static Territory sampleTerritory() {
-        return new Territory(A, "North wall", B, A,
+        return new Territory(A, "North wall", B,
                 List.of(new AreaEntry(A, RectArea.of(-3, 60, -9, 4, 70, 8)),
                         new AreaEntry(B, CircleArea.of(-100, 50, 12, 55, 80))),
                 List.of(new Post(A, new BlockPos(-1, 64, 3))),
@@ -173,6 +173,7 @@ class CodecTest {
         assertEquals(loaded, Territory.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow(), "same id on every load");
         var saved = Territory.CODEC.encodeStart(JsonOps.INSTANCE, loaded).getOrThrow().getAsJsonObject();
         assertFalse(saved.has("patrol"), "saved in the new shape");
+        assertFalse(saved.has("owner_id"), "the old owner key is read and ignored, never written");
         assertEquals(loaded, Territory.CODEC.parse(JsonOps.INSTANCE, saved).getOrThrow());
 
         var empty = new com.google.gson.JsonObject();

@@ -139,7 +139,7 @@ public final class RetreatGameTests {
 
     private static void postGuard(M3aArena a) {
         Settlement s = HelpingGameTests.settlement(a);
-        Territory t = Territory.create(UUID.randomUUID(), "Test", s.id(), UUID.randomUUID())
+        Territory t = Territory.create(UUID.randomUUID(), "Test", s.id())
                 .withPosts(List.of(new Post(UUID.randomUUID(), a.ground(0, 0))));
         a.data().putTerritory(t);
         a.onRelease(() -> a.data().removeTerritory(t.id()));

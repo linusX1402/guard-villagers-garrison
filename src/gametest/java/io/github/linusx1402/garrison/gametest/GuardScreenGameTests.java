@@ -192,15 +192,15 @@ public final class GuardScreenGameTests {
         helper.succeed();
     }
 
-    /** Settlement guard: its territory owner and that owner's trusted friend edit it; a stranger does not. */
+    /** Settlement guard: the settlement owner, a whitelisted player and the guard's own player edit it; a stranger does not. */
     private static void settlementAccess(GameTestHelper helper) {
         Settlement settlement = settlement(helper);
         ServerPlayer guardOwner = player(helper);
         ServerPlayer territoryOwner = player(helper);
         ServerPlayer friend = player(helper);
         ServerPlayer stranger = player(helper);
-        data(helper).updateStanding(territoryOwner.getUUID(), s -> s.withTrusted(friend.getUUID(), true));
-        data(helper).putTerritory(Territory.create(UUID.randomUUID(), "T", settlement.id(), territoryOwner.getUUID()));
+        data(helper).setAccess(settlement.id(), io.github.linusx1402.garrison.model.SettlementAccess.NONE.withOwner(Optional.of(territoryOwner.getUUID())).withWhitelisted(friend.getUUID()));
+        data(helper).putTerritory(Territory.create(UUID.randomUUID(), "T", settlement.id()));
         Guard guard = guard(helper, memberOf(ownedBy(guardOwner), settlement));
 
         for (ServerPlayer editor : new ServerPlayer[] {territoryOwner, friend, guardOwner}) {

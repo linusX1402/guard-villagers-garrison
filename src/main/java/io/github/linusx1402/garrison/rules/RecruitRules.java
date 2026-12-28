@@ -15,7 +15,9 @@ public final class RecruitRules {
 
     /** Why a guard can or cannot be recruited, in the order the checks run. {@link #NONE}: no Recruit button at all. */
     public enum Reason {
-        NONE, OK, NOT_RECRUITABLE, NO_REPUTATION, NO_SLOT, NO_EMERALDS;
+        NONE, OK, NOT_RECRUITABLE, NO_REPUTATION, NO_SLOT, NO_EMERALDS,
+        /** A village guard of an owned settlement is recruited by its managers only. Appended: the codec follows the ordinal. */
+        NOT_MANAGER;
 
         public static final StreamCodec<ByteBuf, Reason> STREAM_CODEC = ByteBufCodecs.idMapper(i -> {
             Reason[] all = values();
@@ -112,6 +114,13 @@ public final class RecruitRules {
         if (personal >= personalCap) return Reason.NO_SLOT;
         if (!creative && emeralds < cost) return Reason.NO_EMERALDS;
         return Reason.OK;
+    }
+
+    /** {@link #check(Target, double, double, int, int, int, int, boolean)} after the settlement rule for village guards. */
+    public static Reason check(Target target, boolean mayRecruitHere, double reputation, double minReputation, int personal,
+                               int personalCap, int emeralds, int cost, boolean creative) {
+        if (target == Target.VILLAGE && !mayRecruitHere) return Reason.NOT_MANAGER;
+        return check(target, reputation, minReputation, personal, personalCap, emeralds, cost, creative);
     }
 
     /** {@link #check(Target, double, double, int, int, int, int, boolean)} for a village guard or nothing. */

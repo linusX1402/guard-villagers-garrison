@@ -181,7 +181,7 @@ public final class M2IntegrationGameTests {
     private static void followWithPost(Arena a) {
         ServerPlayer player = commanderAt(a, a.at(24, 0));
         Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.centre);
-        Territory t = Territory.create(UUID.randomUUID(), "Test", s.id(), player.getUUID())
+        Territory t = Territory.create(UUID.randomUUID(), "Test", s.id())
                 .withPosts(List.of(new Post(UUID.randomUUID(), a.centre)));
         a.data().putTerritory(t);
         GuardDuty post = GuardDuty.UNASSIGNED.withRole(GuardRole.POST).withTerritoryId(Optional.of(t.id()))
@@ -192,6 +192,8 @@ public final class M2IntegrationGameTests {
     private static void place(Arena a, BlockPos pos) {
         ModBlocks.GARRISON_BOARD.get().setPlacedBy(a.level, pos, ModBlocks.GARRISON_BOARD.get().defaultBlockState(), null,
                 new ItemStack(ModItems.GARRISON_BOARD.get()));
+        // Placing alone founds nothing now; the helper founds like an answered prompt would.
+        io.github.linusx1402.garrison.block.GarrisonBoardBlock.resolveSettlement(a.level, pos);
     }
 
     private static void boardInVillage(Arena a) {

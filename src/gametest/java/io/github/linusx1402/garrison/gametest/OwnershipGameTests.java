@@ -1,0 +1,411 @@
+package io.github.linusx1402.garrison.gametest;
+
+import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.command.OwnershipService;
+import io.github.linusx1402.garrison.command.Recruiting;
+import io.github.linusx1402.garrison.data.GarrisonData;
+import io.github.linusx1402.garrison.model.Settlement;
+import io.github.linusx1402.garrison.model.SettlementAccess;
+import io.github.linusx1402.garrison.model.SettlementKind;
+import io.github.linusx1402.garrison.network.ActionResultPayload;
+import io.github.linusx1402.garrison.network.AccessView;
+import io.github.linusx1402.garrison.network.BoardAction;
+import io.github.linusx1402.garrison.network.BoardActionPayload;
+import io.github.linusx1402.garrison.network.BoardClosedPayload;
+import io.github.linusx1402.garrison.network.BoardPromptAnswerPayload;
+import io.github.linusx1402.garrison.network.BoardViewPayload;
+import io.github.linusx1402.garrison.network.GarrisonNetwork;
+import io.github.linusx1402.garrison.network.NetLimits;
+import io.github.linusx1402.garrison.network.PersonalAction;
+import io.github.linusx1402.garrison.network.PersonalActionPayload;
+import io.github.linusx1402.garrison.network.ServerHandlers;
+import io.github.linusx1402.garrison.network.SnapshotFactory;
+import io.github.linusx1402.garrison.registry.ModBlocks;
+import io.github.linusx1402.garrison.rules.ClaimState;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.RegisterGameTestsEvent;
+
+/**
+ * Multiplayer expansion (M2-S2): claiming, transfer, the whitelist and blacklist, the access view of the board snapshot
+ * and the desk refusal for blacklisted players. Every rule is checked through the server entry points.
+ */
+// Dedicated-server dist only: the integrated server of runClient would otherwise sync these tests to the client and fail the join.
+@EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
+public final class OwnershipGameTests {
+    private static final int Z = -140_000;
+    private static final String KEY = "message.guardvillagersgarrison.ownership.";
+    private static final String NET = "message.guardvillagersgarrison.net.";
+
+    private OwnershipGameTests() {}
+
+    @SubscribeEvent
+    static void onRegisterGameTests(RegisterGameTestsEvent event) {
+        M3aArena.register(event, "ownership_claim_rules", 100, -90_000, Z, OwnershipGameTests::claimRules);
+        M3aArena.register(event, "ownership_claim_creative_and_packet", 100, -92_000, Z, OwnershipGameTests::claimCreativeAndPacket);
+        M3aArena.register(event, "ownership_transfer", 100, -94_000, Z, OwnershipGameTests::transfer);
+        M3aArena.register(event, "ownership_lists", 100, -96_000, Z, OwnershipGameTests::lists);
+        M3aArena.register(event, "ownership_list_edits_owner_only", 100, -98_000, Z, OwnershipGameTests::listEditsOwnerOnly);
+        M3aArena.register(event, "ownership_blacklisted_desk", 100, -100_000, Z, OwnershipGameTests::blacklistedDesk);
+        M3aArena.register(event, "ownership_access_view", 100, -102_000, Z, OwnershipGameTests::accessView);
+    }
+
+    // ---- helpers --------------------------------------------------------------------------------------------
+
+    private static Settlement settlement(M3aArena a, BlockPos centre) {
+        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), centre, 1);
+        a.onRelease(() -> a.data().removeSettlement(s.id()));
+        return s;
+    }
+
+    private static BlockPos board(M3aArena a, Settlement s, BlockPos pos) {
+        a.level.setBlock(pos, ModBlocks.GARRISON_BOARD.get().defaultBlockState(), 3);
+        a.data().bind(a.level.dimension(), pos, s.id());
+        a.onRelease(() -> a.level.removeBlock(pos, false));
+        return pos;
+    }
+
+    private static ServerPlayer player(M3aArena a, BlockPos near, boolean rank, GameType mode, List<CustomPacketPayload> inbox) {
+        ServerPlayer p;
+        if (mode == GameType.SURVIVAL) {
+            // The in-level mock is always creative (pays and is checked as creative); only the free one can be a survival player.
+            p = (ServerPlayer) a.helper.makeMockServerPlayer(GameType.SURVIVAL);
+            p.setPos(near.getX() + 1.5, near.getY(), near.getZ() + 0.5);
+            if (rank) a.data().updateStanding(p.getUUID(), s -> s.withCommander(true));
+        } else {
+            p = a.player(near, rank);
+            p.setGameMode(mode);
+        }
+        p.getInventory().clearContent();
+        if (inbox != null) GarrisonNetwork.intercept(p.getUUID(), inbox::add);
+        return p;
+    }
+
+    private static void give(ServerPlayer p, int emeralds) {
+        if (emeralds > 0) p.getInventory().add(new ItemStack(Items.EMERALD, emeralds));
+    }
+
+    private static void own(M3aArena a, Settlement s, UUID owner) {
+        a.data().setAccess(s.id(), a.data().access(s.id()).withOwner(Optional.of(owner)));
+    }
+
+    private static SettlementAccess access(M3aArena a, Settlement s) {
+        return a.data().access(s.id());
+    }
+
+    private static String key(Component message) {
+        return message != null && message.getContents() instanceof TranslatableContents t ? t.getKey() : "?";
+    }
+
+    private static String refusal(io.github.linusx1402.garrison.command.GuardOrders.Result r) {
+        return r.success() ? "ok" : key(r.refusal());
+    }
+
+    private static String lastResult(List<CustomPacketPayload> inbox) {
+        for (int i = inbox.size() - 1; i >= 0; i--) {
+            if (inbox.get(i) instanceof ActionResultPayload r) return r.success() ? "ok" : key(r.message());
+        }
+        return "none";
+    }
+
+    private static BoardViewPayload lastView(List<CustomPacketPayload> inbox) {
+        for (int i = inbox.size() - 1; i >= 0; i--) if (inbox.get(i) instanceof BoardViewPayload v) return v;
+        return null;
+    }
+
+    private static boolean sawClose(List<CustomPacketPayload> inbox) {
+        return inbox.stream().anyMatch(p -> p instanceof BoardClosedPayload);
+    }
+
+    /** A player the world knows by name only (offline): a standing with a last known name, optionally the rank. */
+    private static UUID known(M3aArena a, String name, boolean rank) {
+        UUID id = UUID.randomUUID();
+        a.data().updateStanding(id, s -> s.withLastKnownName(name).withCommander(rank));
+        return id;
+    }
+
+    // ---- claim ----------------------------------------------------------------------------------------------
+
+    private static void claimRules(M3aArena a) {
+        int price = GarrisonConfig.CLAIM_PRICE.get();
+        int limit = GarrisonConfig.OWNED_SETTLEMENT_LIMIT.get();
+        Settlement s = settlement(a, a.ground(0, 0));
+        BlockPos near = a.ground(1, 1);
+
+        ServerPlayer noRank = player(a, near, false, GameType.SURVIVAL, null);
+        give(noRank, price + 5);
+        a.check((KEY + "claim_no_rank").equals(refusal(OwnershipService.claim(noRank, s))), "no rank is refused");
+        a.check(access(a, s).owner().isEmpty() && Recruiting.emeralds(noRank) == price + 5, "no rank: still unowned and unpaid");
+        a.check(OwnershipService.claimState(noRank, s.id()) == ClaimState.NO_RANK, "claim state NO_RANK");
+
+        ServerPlayer poor = player(a, near, true, GameType.SURVIVAL, null);
+        give(poor, price - 1);
+        a.check((KEY + "claim_emeralds").equals(refusal(OwnershipService.claim(poor, s))), "too few emeralds are refused");
+        a.check(access(a, s).owner().isEmpty() && Recruiting.emeralds(poor) == price - 1, "too few: unowned and nothing taken");
+        a.check(OwnershipService.claimState(poor, s.id()) == ClaimState.NO_EMERALDS, "claim state NO_EMERALDS");
+
+        ServerPlayer first = player(a, near, true, GameType.SURVIVAL, null);
+        give(first, price + 5);
+        a.check(OwnershipService.claimState(first, s.id()) == ClaimState.OK, "claim state OK");
+        a.check(OwnershipService.claim(first, s).success(), "a commander with the price claims");
+        a.check(access(a, s).owner().equals(Optional.of(first.getUUID())), "the claimer owns it");
+        a.check(Recruiting.emeralds(first) == 5, "exactly the price was taken: " + Recruiting.emeralds(first));
+
+        // A second claimer is refused and pays nothing, as is the owner claiming again.
+        ServerPlayer second = player(a, near, true, GameType.SURVIVAL, null);
+        give(second, price + 5);
+        a.check((KEY + "claim_owned").equals(refusal(OwnershipService.claim(second, s))), "a second claim is refused");
+        a.check(Recruiting.emeralds(second) == price + 5 && access(a, s).owner().equals(Optional.of(first.getUUID())), "unpaid, owner unchanged");
+        a.check(OwnershipService.claimState(second, s.id()) == ClaimState.OWNED, "claim state OWNED");
+        give(first, price);
+        a.check(!OwnershipService.claim(first, s).success() && Recruiting.emeralds(first) == price + 5, "the owner cannot pay twice");
+
+        // The limit counts every owned settlement and refuses before anything is taken.
+        ServerPlayer rich = player(a, near, true, GameType.SURVIVAL, null);
+        give(rich, price + 5);
+        for (int i = 0; i < limit; i++) own(a, settlement(a, a.ground(200 + 200 * i, 200)), rich.getUUID());
+        Settlement fresh = settlement(a, a.ground(0, 400));
+        a.check((KEY + "claim_limit").equals(refusal(OwnershipService.claim(rich, fresh))), "at the limit a claim is refused");
+        a.check(access(a, fresh).owner().isEmpty() && Recruiting.emeralds(rich) == price + 5, "at the limit: nothing taken");
+        a.check(OwnershipService.claimState(rich, fresh.id()) == ClaimState.LIMIT, "claim state LIMIT");
+        a.finish();
+    }
+
+    private static void claimCreativeAndPacket(M3aArena a) {
+        int price = GarrisonConfig.CLAIM_PRICE.get();
+        Settlement s = settlement(a, a.ground(0, 0));
+        BlockPos boardPos = board(a, s, a.ground(0, 0));
+        List<CustomPacketPayload> inbox = new ArrayList<>();
+        ServerPlayer creative = player(a, a.ground(1, 1), true, GameType.CREATIVE, inbox);
+        a.check(OwnershipService.price(creative) == 0 && OwnershipService.claimState(creative, s.id()) == ClaimState.OK, "creative pays nothing");
+
+        // Through the packet: the answer is a fresh view that names the owner and no longer offers a claim.
+        ServerHandlers.onBoardAction(creative, new BoardActionPayload(boardPos, new BoardAction.Claim()));
+        a.check("ok".equals(lastResult(inbox)), "the claim packet succeeds: " + lastResult(inbox));
+        a.check(access(a, s).owner().equals(Optional.of(creative.getUUID())) && Recruiting.emeralds(creative) == 0, "owned, nothing taken");
+        BoardViewPayload view = lastView(inbox);
+        a.check(view != null && view.snapshot().access().viewerIsOwner() && view.snapshot().access().claim() == ClaimState.OWNED
+                && view.snapshot().access().price() == 0, "the view shows the owner");
+
+        // A stranger's packet is refused and changes nothing.
+        List<CustomPacketPayload> inbox2 = new ArrayList<>();
+        ServerPlayer late = player(a, a.ground(2, 1), true, GameType.SURVIVAL, inbox2);
+        give(late, price);
+        ServerHandlers.onBoardAction(late, new BoardActionPayload(boardPos, new BoardAction.Claim()));
+        a.check((KEY + "claim_owned").equals(lastResult(inbox2)) && Recruiting.emeralds(late) == price, "a late claim packet is refused and unpaid");
+        a.finish();
+    }
+
+    // ---- transfer -------------------------------------------------------------------------------------------
+
+    private static void transfer(M3aArena a) {
+        int limit = GarrisonConfig.OWNED_SETTLEMENT_LIMIT.get();
+        Settlement s = settlement(a, a.ground(0, 0));
+        ServerPlayer owner = player(a, a.ground(1, 1), true, GameType.SURVIVAL, null);
+        own(a, s, owner.getUUID());
+        UUID heir = known(a, "HeirT", true);
+        UUID stranger = known(a, "StrangerT", true);
+        UUID noRank = known(a, "PlainT", false);
+        UUID full = known(a, "FullT", true);
+        for (UUID id : new UUID[] {heir, noRank, full}) a.data().setAccess(s.id(), access(a, s).withWhitelisted(id));
+        for (int i = 0; i < limit; i++) own(a, settlement(a, a.ground(200 + 200 * i, 200)), full);
+
+        a.check((KEY + "transfer_not_whitelisted").equals(refusal(OwnershipService.transfer(owner, s, stranger))), "not whitelisted is refused");
+        a.check((KEY + "transfer_no_rank").equals(refusal(OwnershipService.transfer(owner, s, noRank))), "without the rank is refused");
+        a.check((KEY + "transfer_limit").equals(refusal(OwnershipService.transfer(owner, s, full))), "at the limit is refused");
+        a.check(access(a, s).owner().equals(Optional.of(owner.getUUID())), "refusals change nothing");
+
+        ServerPlayer manager = player(a, a.ground(2, 1), true, GameType.SURVIVAL, null);
+        a.data().setAccess(s.id(), access(a, s).withWhitelisted(manager.getUUID()));
+        a.check((KEY + "only_owner").equals(refusal(OwnershipService.transfer(manager, s, heir))), "a whitelisted manager cannot transfer");
+        a.check(access(a, s).owner().equals(Optional.of(owner.getUUID())), "still the owner's");
+
+        a.check(OwnershipService.transfer(owner, s, heir).success(), "owner hands over to an offline whitelisted commander");
+        SettlementAccess after = access(a, s);
+        a.check(after.owner().equals(Optional.of(heir)), "the heir owns it");
+        a.check(!after.whitelist().contains(heir) && after.whitelist().contains(owner.getUUID()), "heir left the whitelist, old owner joined it");
+        a.check(a.data().ownedCount(heir) == 1 && a.data().ownedCount(owner.getUUID()) == 0, "owned counts follow");
+        a.check((KEY + "only_owner").equals(refusal(OwnershipService.transfer(owner, s, manager.getUUID()))), "the old owner may not transfer again");
+        a.check(a.data().ownedCount(owner.getUUID()) == 0, "and the old owner can claim or found again (count freed)");
+        a.finish();
+    }
+
+    // ---- lists ----------------------------------------------------------------------------------------------
+
+    private static void lists(M3aArena a) {
+        Settlement s = settlement(a, a.ground(0, 0));
+        ServerPlayer owner = player(a, a.ground(1, 1), true, GameType.SURVIVAL, null);
+        a.data().updateStanding(owner.getUUID(), st -> st.withLastKnownName("BossL"));
+        UUID ghost = known(a, "GhostL", false);
+        UUID twinA = known(a, "TwinL", false);
+        UUID twinB = known(a, "TwinL", false);
+
+        // Unowned settlements have no lists.
+        a.check((KEY + "not_owned").equals(refusal(OwnershipService.addToList(owner, s, "GhostL", false))), "an unowned settlement has no lists");
+        a.check((KEY + "not_owned").equals(refusal(OwnershipService.removeFromList(owner, s, ghost, false))), "nor can they be edited");
+        own(a, s, owner.getUUID());
+
+        a.check(OwnershipService.addToList(owner, s, "ghostL", false).success(), "an offline known name goes on the whitelist (any case)");
+        a.check(access(a, s).whitelist().contains(ghost), "whitelisted");
+        a.check((KEY + "already").equals(refusal(OwnershipService.addToList(owner, s, "GhostL", false))), "twice is refused");
+        a.check((KEY + "unknown_player").equals(refusal(OwnershipService.addToList(owner, s, "Nobody", false))), "an unknown name is refused");
+        a.check((KEY + "bad_name").equals(refusal(OwnershipService.addToList(owner, s, "  ", false))), "a blank name is refused");
+        a.check((KEY + "ambiguous").equals(refusal(OwnershipService.addToList(owner, s, "TwinL", true))), "an ambiguous name is refused");
+        a.check((KEY + "self").equals(refusal(OwnershipService.addToList(owner, s, "BossL", true))), "the owner cannot list themselves");
+        a.check(access(a, s).blacklist().isEmpty() && access(a, s).whitelist().size() == 1, "refusals changed nothing");
+
+        // Adding to one list removes from the other, both ways.
+        a.check(OwnershipService.addToList(owner, s, "GhostL", true).success(), "blacklisting a whitelisted player works");
+        a.check(access(a, s).blacklist().contains(ghost) && !access(a, s).whitelist().contains(ghost), "moved to the blacklist");
+        a.check(OwnershipService.addToList(owner, s, "GhostL", false).success() && access(a, s).whitelist().contains(ghost)
+                && !access(a, s).blacklist().contains(ghost), "and back to the whitelist");
+
+        // Removing.
+        a.check((KEY + "not_listed").equals(refusal(OwnershipService.removeFromList(owner, s, ghost, true))), "removing from the wrong list is refused");
+        a.check(OwnershipService.removeFromList(owner, s, ghost, false).success() && !access(a, s).whitelist().contains(ghost), "removal works");
+
+        // The cap: a full list refuses (the model returns the same object, the service says why).
+        List<UUID> fill = new ArrayList<>();
+        for (int i = 0; i < NetLimits.TRUSTED_PLAYERS; i++) fill.add(UUID.randomUUID());
+        SettlementAccess filled = access(a, s);
+        for (UUID id : fill) filled = filled.withWhitelisted(id);
+        a.data().setAccess(s.id(), filled);
+        a.check((KEY + "full").equals(refusal(OwnershipService.addToList(owner, s, "GhostL", false))), "a full whitelist refuses");
+        a.check(!access(a, s).whitelist().contains(ghost) && access(a, s).whitelist().size() == NetLimits.TRUSTED_PLAYERS, "and stays as it was");
+        a.check(OwnershipService.addToList(owner, s, "GhostL", true).success(), "the other list is separate");
+        a.check(twinA != null && twinB != null, "twins exist");
+        a.finish();
+    }
+
+    private static void listEditsOwnerOnly(M3aArena a) {
+        Settlement s = settlement(a, a.ground(0, 0));
+        ServerPlayer owner = player(a, a.ground(1, 1), true, GameType.SURVIVAL, null);
+        ServerPlayer manager = player(a, a.ground(2, 1), true, GameType.SURVIVAL, null);
+        ServerPlayer stranger = player(a, a.ground(3, 1), true, GameType.SURVIVAL, null);
+        UUID ghost = known(a, "GhostE", false);
+        UUID banned = known(a, "BannedE", false);
+        own(a, s, owner.getUUID());
+        a.data().setAccess(s.id(), access(a, s).withWhitelisted(manager.getUUID()).withBlacklisted(banned));
+        SettlementAccess before = access(a, s);
+
+        for (ServerPlayer p : new ServerPlayer[] {manager, stranger}) {
+            a.check((KEY + "only_owner").equals(refusal(OwnershipService.addToList(p, s, "GhostE", false))), "add to whitelist: owner only");
+            a.check((KEY + "only_owner").equals(refusal(OwnershipService.addToList(p, s, "GhostE", true))), "add to blacklist: owner only");
+            a.check((KEY + "only_owner").equals(refusal(OwnershipService.removeFromList(p, s, banned, true))), "remove from blacklist: owner only");
+            a.check((KEY + "only_owner").equals(refusal(OwnershipService.removeFromList(p, s, manager.getUUID(), false))), "remove from whitelist: owner only");
+        }
+        a.check(access(a, s).equals(before) && !access(a, s).whitelist().contains(ghost), "the lists are untouched");
+
+        // The same through the board packet: a manager's edit is refused.
+        BlockPos boardPos = board(a, s, a.ground(0, 0));
+        List<CustomPacketPayload> inbox = new ArrayList<>();
+        GarrisonNetwork.intercept(manager.getUUID(), inbox::add);
+        ServerHandlers.onBoardAction(manager, new BoardActionPayload(boardPos, new BoardAction.ListAdd("GhostE", true)));
+        a.check((KEY + "only_owner").equals(lastResult(inbox)) && access(a, s).equals(before), "a manager's packet is refused");
+        a.finish();
+    }
+
+    // ---- blacklisted desk -----------------------------------------------------------------------------------
+
+    private static void blacklistedDesk(M3aArena a) {
+        Settlement s = settlement(a, a.ground(0, 0));
+        BlockPos boardPos = board(a, s, a.ground(0, 0));
+        List<CustomPacketPayload> ownerBox = new ArrayList<>();
+        List<CustomPacketPayload> box = new ArrayList<>();
+        ServerPlayer owner = player(a, a.ground(1, 1), true, GameType.CREATIVE, ownerBox);
+        ServerPlayer banned = player(a, a.ground(2, 1), true, GameType.CREATIVE, box);
+        a.data().updateStanding(banned.getUUID(), st -> st.withLastKnownName("BannedD"));
+        own(a, s, owner.getUUID());
+
+        // Before: the desk works and is tracked as open.
+        ServerHandlers.openBoard(banned, boardPos);
+        a.check(lastView(box) != null && lastView(box).open(), "an ordinary player opens the desk");
+
+        // Blacklisting closes the open desk at once.
+        box.clear();
+        ServerHandlers.onBoardAction(owner, new BoardActionPayload(boardPos, new BoardAction.ListAdd("BannedD", true)));
+        a.check("ok".equals(lastResult(ownerBox)) && access(a, s).blacklist().contains(banned.getUUID()), "the owner blacklists them: " + lastResult(ownerBox));
+        a.check(sawClose(box), "their open desk was closed");
+
+        // Every desk path is refused.
+        String refused = NET + "blacklisted";
+        box.clear();
+        ServerHandlers.openBoard(banned, boardPos);
+        a.check(refused.equals(lastResult(box)) && lastView(box) == null, "open is refused");
+        for (BoardAction action : List.of(new BoardAction.Refresh(), new BoardAction.CreateTerritory("North"), new BoardAction.MoveIn(1),
+                new BoardAction.AddTrust("GhostD"), new BoardAction.Claim(), new BoardAction.ListAdd("GhostD", false))) {
+            box.clear();
+            ServerHandlers.onBoardAction(banned, new BoardActionPayload(boardPos, action));
+            a.check(refused.equals(lastResult(box)) && lastView(box) == null, action.getClass().getSimpleName() + " is refused");
+        }
+        box.clear();
+        ServerHandlers.onPromptAnswer(banned, new BoardPromptAnswerPayload(boardPos, Optional.empty(), false, "Mine"));
+        a.check(refused.equals(lastResult(box)) && lastView(box) == null, "a prompt answer on a bound desk is refused");
+        box.clear();
+        ServerHandlers.onPersonalAction(banned, new PersonalActionPayload(new PersonalAction.MoveIn(UUID.randomUUID(), boardPos)));
+        a.check(refused.equals(lastResult(box)), "moving a guard in through the personal screen is refused: " + lastResult(box));
+        a.check(access(a, s).owner().equals(Optional.of(owner.getUUID())) && a.data().territoriesOf(s.id()).isEmpty(), "nothing changed");
+
+        // Taken off the list they can use it again.
+        a.check(OwnershipService.removeFromList(owner, s, banned.getUUID(), true).success(), "removed from the blacklist");
+        box.clear();
+        ServerHandlers.openBoard(banned, boardPos);
+        a.check(lastView(box) != null, "the desk opens again");
+        a.finish();
+    }
+
+    // ---- access view ----------------------------------------------------------------------------------------
+
+    private static void accessView(M3aArena a) {
+        int limit = GarrisonConfig.OWNED_SETTLEMENT_LIMIT.get();
+        Settlement s = settlement(a, a.ground(0, 0));
+        ServerPlayer owner = player(a, a.ground(1, 1), true, GameType.SURVIVAL, null);
+        ServerPlayer manager = player(a, a.ground(2, 1), true, GameType.SURVIVAL, null);
+        ServerPlayer stranger = player(a, a.ground(3, 1), true, GameType.SURVIVAL, null);
+        a.data().updateStanding(owner.getUUID(), st -> st.withLastKnownName("BossV"));
+        UUID heir = known(a, "HeirV", true);
+        UUID plain = known(a, "PlainV", false);
+        UUID banned = known(a, "BannedV", false);
+
+        AccessView open = SnapshotFactory.board(stranger, a.level, s).access();
+        a.check(open.ownerName().isEmpty() && !open.viewerIsOwner() && open.whitelist().isEmpty() && open.claim() == ClaimState.NO_EMERALDS, "unowned: no owner, no lists, claim state for the viewer");
+        a.check(open.viewerManages(), "unowned: a commander manages");
+
+        own(a, s, owner.getUUID());
+        a.data().setAccess(s.id(), access(a, s).withWhitelisted(manager.getUUID()).withWhitelisted(heir).withWhitelisted(plain).withBlacklisted(banned));
+        AccessView mine = SnapshotFactory.board(owner, a.level, s).access();
+        a.check("BossV".equals(mine.ownerName()) && mine.viewerIsOwner() && mine.viewerManages() && mine.mayRenameOrDissolve(), "owner view");
+        a.check(mine.claim() == ClaimState.OWNED, "owned: no claim");
+        a.check(mine.whitelist().size() == 3 && mine.blacklist().size() == 1 && "BannedV".equals(mine.blacklist().get(0).name()), "owner sees both lists with names");
+        a.check(mine.transferTargets().stream().anyMatch(e -> e.player().equals(heir)) && mine.transferTargets().stream().noneMatch(e -> e.player().equals(plain)),
+                "transfer targets are whitelisted commanders below the limit");
+        for (int i = 0; i < limit; i++) own(a, settlement(a, a.ground(200 + 200 * i, 200)), heir);
+        a.check(SnapshotFactory.board(owner, a.level, s).access().transferTargets().stream().noneMatch(e -> e.player().equals(heir)), "a target at the limit drops out");
+
+        AccessView manager1 = SnapshotFactory.board(manager, a.level, s).access();
+        a.check(manager1.viewerManages() && !manager1.viewerIsOwner() && !manager1.mayRenameOrDissolve() && manager1.whitelist().size() == 3
+                && manager1.addable().isEmpty() && manager1.transferTargets().isEmpty(), "a whitelisted player manages and reads the lists, nothing more");
+        AccessView outsider = SnapshotFactory.board(stranger, a.level, s).access();
+        a.check(!outsider.viewerManages() && outsider.whitelist().isEmpty() && outsider.blacklist().isEmpty() && "BossV".equals(outsider.ownerName()),
+                "a stranger sees the owner only");
+
+        // Removing a manager from the whitelist changes what their next view says.
+        a.check(OwnershipService.removeFromList(owner, s, manager.getUUID(), false).success(), "whitelist removal");
+        a.check(!SnapshotFactory.board(manager, a.level, s).access().viewerManages(), "their views no longer say they manage");
+        a.finish();
+    }
+}

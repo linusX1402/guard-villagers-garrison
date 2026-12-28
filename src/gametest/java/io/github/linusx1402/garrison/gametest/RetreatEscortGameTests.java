@@ -145,7 +145,8 @@ public final class RetreatEscortGameTests {
         GarrisonConfig.RETREAT_MAX_DISTANCE.set(8);
         a.onRelease(() -> GarrisonConfig.RETREAT_MAX_DISTANCE.set(GarrisonConfig.RETREAT_MAX_DISTANCE.getDefault()));
         Settlement s = HelpingGameTests.settlement(a);
-        ServerPlayer player = a.player(a.ground(0, 28), false);
+        // Behind the zombie: the guard flees in a partly random direction and must never end up near the player.
+        ServerPlayer player = a.player(a.ground(28, 0), false);
         Guard guard = follower(a, s, player, a.ground(0, 0));
         Zombie zombie = foe(a, 8, 0, guard);
         double start = guard.distanceTo(zombie);

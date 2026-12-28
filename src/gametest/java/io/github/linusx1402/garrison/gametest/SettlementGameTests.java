@@ -4,6 +4,10 @@ import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
 import io.github.linusx1402.garrison.command.GuardOrders;
+import io.github.linusx1402.garrison.command.Authority;
+import io.github.linusx1402.garrison.command.SettlementService;
+import io.github.linusx1402.garrison.model.SettlementAccess;
+import java.util.Optional;
 import io.github.linusx1402.garrison.command.TerritoryService;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.*;
@@ -53,6 +57,7 @@ public final class SettlementGameTests {
         register(event, "settlement_far_shapes_in_snapshot_and_route_extend", SettlementGameTests::farShapes);
         register(event, "settlement_auto_detect_off", SettlementGameTests::autoDetectOff);
         register(event, "settlement_rename_at_board", SettlementGameTests::renameAtBoard);
+        register(event, "settlement_ownership_rights", SettlementGameTests::ownershipRights);
         register(event, "settlement_names_without_waystones", SettlementGameTests::namesWithoutWaystones);
     }
 
@@ -123,7 +128,7 @@ public final class SettlementGameTests {
         }
 
         Territory territory(Settlement in, ServerPlayer owner) {
-            Territory t = Territory.create(UUID.randomUUID(), "T", in.id(), owner.getUUID());
+            Territory t = Territory.create(UUID.randomUUID(), "T", in.id());
             data().putTerritory(t);
             return t;
         }
@@ -188,7 +193,7 @@ public final class SettlementGameTests {
         UUID routeId = UUID.randomUUID();
         BlockPos near = a.at(100, 0);
         BlockPos far = a.at(150, 0);
-        Territory t = Territory.create(UUID.randomUUID(), "Far", s.id(), p.getUUID())
+        Territory t = Territory.create(UUID.randomUUID(), "Far", s.id())
                 .withPosts(List.of(new Post(postId, far, "Far")))
                 .withRoutes(List.of(new PatrolRoute(routeId, "Road", List.of(near, far))));
         a.data().putTerritory(t);
@@ -269,12 +274,15 @@ public final class SettlementGameTests {
         stranger.setPos(a.centre.getX() + 2.5, a.centre.getY(), a.centre.getZ() + 0.5);
         List<CustomPacketPayload> strangerInbox = new ArrayList<>();
         GarrisonNetwork.intercept(stranger.getUUID(), strangerInbox::add);
-        rename(a, stranger, strangerInbox, "Rabenfels", SETTLEMENT + "no_rank", "without the rank");
+        rename(a, stranger, strangerInbox, "Rabenfels", SETTLEMENT + "only_operators", "unowned: a stranger may not");
         a.check(generated.equals(a.data().name(s.id())), "a refusal changes nothing");
 
         ServerPlayer commander = a.player(a.at(2, 1));
         List<CustomPacketPayload> inbox = new ArrayList<>();
         GarrisonNetwork.intercept(commander.getUUID(), inbox::add);
+        rename(a, commander, inbox, "Rabenfels", SETTLEMENT + "only_operators", "unowned: even a commander may not rename");
+        a.data().setAccess(s.id(), io.github.linusx1402.garrison.model.SettlementAccess.NONE.withOwner(java.util.Optional.of(commander.getUUID())));
+        rename(a, stranger, strangerInbox, "Rabenfels", SETTLEMENT + "only_owner", "owned: only the owner");
         rename(a, commander, inbox, "Bad\u0001Name", SETTLEMENT + "bad_name", "a control character");
         rename(a, commander, inbox, "\u00a7cRed", SETTLEMENT + "bad_name", "a section sign");
         a.data().setCustomName(other.id(), "Burg Eisenwacht");
@@ -295,6 +303,36 @@ public final class SettlementGameTests {
         a.check(generated.equals(a.data().name(s.id())) && a.data().names(s.id()).source() == NameSource.GENERATED,
                 "blank goes back to the generated name: " + a.data().name(s.id()));
         a.data().setCustomName(other.id(), "");
+        a.succeed();
+    }
+
+    /** Owned: owner and whitelisted (no rank) edit territories, a stranger commander does not; only the owner renames. */
+    private static void ownershipRights(Arena a) {
+        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.centre);
+        a.pad(a.centre);
+        ServerPlayer owner = a.player(a.at(1, 1));
+        ServerPlayer friend = a.helper.makeMockServerPlayerInLevel();
+        friend.setPos(a.centre.getX() + 2.5, a.centre.getY(), a.centre.getZ() + 0.5);
+        ServerPlayer stranger = a.player(a.at(2, 2));
+        a.check(!a.data().standing(friend.getUUID()).commander(), "the whitelisted player has no rank");
+
+        // Unowned: the rank decides for territories; a commander may not rename, a rankless player may not create.
+        a.check(TerritoryService.create(owner, s, "Open").result().success(), "unowned: a commander creates a territory");
+        a.check(!TerritoryService.create(friend, s, "No").result().success(), "unowned: no rank, no territory");
+        a.check(key(SettlementService.rename(owner, s, "Newname")).endsWith("only_operators"), "unowned: a commander may not rename");
+
+        a.data().setAccess(s.id(), SettlementAccess.NONE.withOwner(Optional.of(owner.getUUID())).withWhitelisted(friend.getUUID()));
+        Territory t = a.data().territoriesOf(s.id()).iterator().next();
+        a.check(Authority.mayEditTerritory(owner, t), "the owner edits");
+        a.check(Authority.mayEditTerritory(friend, t), "a whitelisted player without rank edits");
+        a.check(!Authority.mayEditTerritory(stranger, t), "a stranger commander does not");
+        a.check(TerritoryService.create(friend, s, "Friend").result().success(), "the whitelisted player creates");
+        a.check(!TerritoryService.create(stranger, s, "Nope").result().success(), "the stranger commander cannot create");
+        a.check(TerritoryService.rename(friend, t.id(), "Renamed").success() && !TerritoryService.rename(stranger, t.id(), "Hijack").success(), "rename: friend yes, stranger no");
+
+        a.check(key(SettlementService.rename(friend, s, "Friendname")).endsWith("only_owner"), "a whitelisted player may not rename the settlement");
+        a.check(key(SettlementService.rename(stranger, s, "Strangername")).endsWith("only_owner"), "a stranger may not rename the settlement");
+        a.check(SettlementService.rename(owner, s, "Ownername").success(), "the owner renames");
         a.succeed();
     }
 

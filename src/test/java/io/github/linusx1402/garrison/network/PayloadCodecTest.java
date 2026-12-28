@@ -90,7 +90,7 @@ class PayloadCodecTest {
     }
 
     private static Territory territory(int n) {
-        return new Territory(UUID.randomUUID(), "T" + n, A, B,
+        return new Territory(UUID.randomUUID(), "T" + n, A,
                 List.of(new AreaEntry(A, RectArea.of(0, 60, 0, 10, 70, 10)), new AreaEntry(B, CircleArea.of(5, 5, 12, 60, 70))),
                 List.of(new Post(A, new BlockPos(1, 64, 1), "Gate")),
                 List.of(new io.github.linusx1402.garrison.model.PatrolRoute(A, "Wall", List.of(new BlockPos(2, 64, 2), new BlockPos(5, 64, 2)), Optional.of(0))));
@@ -98,13 +98,18 @@ class PayloadCodecTest {
 
     @Test
     void boardPromptPayloadsRoundTrip() {
-        BoardPromptPayload prompt = new BoardPromptPayload(new BlockPos(150, -3, 7), A, "Ä".repeat(32), 150);
+        BoardPromptPayload prompt = new BoardPromptPayload(new BlockPos(150, -3, 7), Optional.of(A), "Ä".repeat(32), 150,
+                io.github.linusx1402.garrison.rules.FoundState.OK, 3);
         assertEquals(prompt, roundTrip(BoardPromptPayload.STREAM_CODEC, prompt));
-        BoardPromptPayload plain = new BoardPromptPayload(BlockPos.ZERO, B, "Hohenbrück", 0);
-        assertEquals(plain, roundTrip(BoardPromptPayload.STREAM_CODEC, plain));
+        for (var state : io.github.linusx1402.garrison.rules.FoundState.values()) {
+            BoardPromptPayload plain = new BoardPromptPayload(BlockPos.ZERO, Optional.empty(), "", 0, state, 0);
+            assertEquals(plain, roundTrip(BoardPromptPayload.STREAM_CODEC, plain));
+        }
         for (boolean join : new boolean[] {true, false}) {
-            BoardPromptAnswerPayload answer = new BoardPromptAnswerPayload(new BlockPos(-1, 64, 2), A, join);
-            assertEquals(answer, roundTrip(BoardPromptAnswerPayload.STREAM_CODEC, answer));
+            for (Optional<UUID> candidate : List.of(Optional.of(A), Optional.<UUID>empty())) {
+                BoardPromptAnswerPayload answer = new BoardPromptAnswerPayload(new BlockPos(-1, 64, 2), candidate, join, "Hohenbrück");
+                assertEquals(answer, roundTrip(BoardPromptAnswerPayload.STREAM_CODEC, answer));
+            }
         }
         BoardClosedPayload closed = new BoardClosedPayload(new BlockPos(-5, 70, 12));
         assertEquals(closed, roundTrip(BoardClosedPayload.STREAM_CODEC, closed));
@@ -116,7 +121,9 @@ class PayloadCodecTest {
                 new BoardAction.RenameTerritory(A, "x".repeat(32)), new BoardAction.DeleteTerritory(A),
                 new BoardAction.SelectTerritory(B), new BoardAction.AddTrust("Steve"), new BoardAction.RemoveTrust(A),
                 new BoardAction.Refresh(), new BoardAction.RenameSettlement("Weißenfels"), new BoardAction.RenameSettlement(""),
-                new BoardAction.DissolveSettlement(B), new BoardAction.MoveIn(42), new BoardAction.MoveOut(-7), new BoardAction.MoveIn(Integer.MAX_VALUE), new BoardAction.UnassignOffline(A))) {
+                new BoardAction.DissolveSettlement(B), new BoardAction.MoveIn(42), new BoardAction.MoveOut(-7), new BoardAction.MoveIn(Integer.MAX_VALUE), new BoardAction.UnassignOffline(A),
+                new BoardAction.Claim(), new BoardAction.Transfer(B), new BoardAction.ListAdd("Steve", false), new BoardAction.ListAdd("Alex", true),
+                new BoardAction.ListRemove(A, false), new BoardAction.ListRemove(B, true))) {
             assertEquals(new BoardActionPayload(new BlockPos(1, -2, 3), a),
                     roundTrip(BoardActionPayload.STREAM_CODEC, new BoardActionPayload(new BlockPos(1, -2, 3), a)));
         }
@@ -130,7 +137,7 @@ class PayloadCodecTest {
                 new GuardAction.Assign(A, GuardRole.PATROL, Optional.empty(), Optional.of(B)),
                 new GuardAction.Assign(A, GuardRole.PATROL, Optional.empty(), Optional.empty()), new GuardAction.Rename("Bob"), new GuardAction.Release(), new GuardAction.Recruit(),
                 new GuardAction.Unassign(), new GuardAction.MoveHome(new BlockPos(-3, 70, 12)), new GuardAction.Mount(),
-                new GuardAction.Dismount(), new GuardAction.MountHorse(A))) {
+                new GuardAction.Dismount(), new GuardAction.MountHorse(A), new GuardAction.MoveOut())) {
             for (Optional<BlockPos> board : List.of(Optional.<BlockPos>empty(), Optional.of(new BlockPos(5, 6, 7)))) {
                 GuardActionPayload p = new GuardActionPayload(77, board, a);
                 assertEquals(p, roundTrip(GuardActionPayload.STREAM_CODEC, p));
@@ -140,15 +147,15 @@ class PayloadCodecTest {
 
     @Test
     void mountActionsHaveTheirFixedTags() {
-        for (var e : java.util.Map.<GuardAction, Integer>of(new GuardAction.Mount(), 10, new GuardAction.Dismount(), 11).entrySet()) {
+        for (var e : java.util.Map.<GuardAction, Integer>of(new GuardAction.Mount(), 10, new GuardAction.Dismount(), 11, new GuardAction.MoveOut(), 13).entrySet()) {
             ByteBuf buf = Unpooled.buffer();
             GuardAction.STREAM_CODEC.encode(buf, e.getKey());
             assertEquals(e.getValue(), buf.readUnsignedByte(), "tag of " + e.getKey());
             assertEquals(0, buf.readableBytes(), "a unit action has no body");
         }
         ByteBuf unknown = Unpooled.buffer();
-        unknown.writeByte(13);
-        assertThrows(DecoderException.class, () -> GuardAction.STREAM_CODEC.decode(unknown), "tag 13 is free, not defined");
+        unknown.writeByte(14);
+        assertThrows(DecoderException.class, () -> GuardAction.STREAM_CODEC.decode(unknown), "tag 14 is free, not defined");
     }
 
     @Test
@@ -416,6 +423,42 @@ class PayloadCodecTest {
     }
 
     @Test
+    void boardActionTagsAreStable() {
+        io.netty.buffer.ByteBuf buf = io.netty.buffer.Unpooled.buffer();
+        BoardAction.STREAM_CODEC.encode(buf, new BoardAction.UnassignOffline(A));
+        assertEquals(12, buf.readUnsignedByte());
+        for (int tag = 13; tag <= 16; tag++) {
+            BoardAction action = switch (tag) {
+                case 13 -> new BoardAction.Claim();
+                case 14 -> new BoardAction.Transfer(A);
+                case 15 -> new BoardAction.ListAdd("Steve", true);
+                default -> new BoardAction.ListRemove(B, false);
+            };
+            io.netty.buffer.ByteBuf b = io.netty.buffer.Unpooled.buffer();
+            BoardAction.STREAM_CODEC.encode(b, action);
+            assertEquals(tag, b.readUnsignedByte());
+        }
+        io.netty.buffer.ByteBuf bad = io.netty.buffer.Unpooled.buffer();
+        bad.writeByte(17);
+        assertThrows(DecoderException.class, () -> BoardAction.STREAM_CODEC.decode(bad));
+    }
+
+    @Test
+    void boardSnapshotWithAccessRoundTrips() {
+        BoardSnapshot plain = new BoardSnapshot(new RankProgress(1, 100, 0, 25, false, false, false, 150, 200), A, SettlementKind.VILLAGE,
+                BlockPos.ZERO, List.of(), false, Optional.empty(), List.of(), List.of(), List.of(), new SettlementInfo(128));
+        assertEquals(io.github.linusx1402.garrison.network.AccessView.NONE, plain.access());
+        assertEquals(plain, roundTripReg(BoardSnapshot.STREAM_CODEC, plain));
+        for (io.github.linusx1402.garrison.rules.ClaimState claim : io.github.linusx1402.garrison.rules.ClaimState.values()) {
+            io.github.linusx1402.garrison.network.AccessView view = new io.github.linusx1402.garrison.network.AccessView("Alex", true, true, true, claim, 64,
+                    List.of(new TrustEntry(A, "Bob")), List.of(new TrustEntry(B, "")), List.of("Steve", "Zed"), List.of(new TrustEntry(A, "Bob")));
+            BoardSnapshot with = new BoardSnapshot(plain.rank(), A, SettlementKind.BOARD, BlockPos.ZERO, List.of(), true, Optional.of(B),
+                    List.of(), List.of(), List.of(), new SettlementInfo(192), MembersInfo.NONE, view);
+            assertEquals(with, roundTripReg(BoardSnapshot.STREAM_CODEC, with));
+        }
+    }
+
+    @Test
     void actionResultRoundTrips() {
         ActionResultPayload result = new ActionResultPayload(false, Component.translatable("message.guardvillagersgarrison.net.too_far"));
         assertEquals(result, roundTrip(ActionResultPayload.STREAM_CODEC, result));
@@ -443,7 +486,6 @@ class PayloadCodecTest {
         Territory.STREAM_CODEC.apply(ByteBufCodecs.list(1)); // codec exists
         UUIDStub.write(t);
         ByteBufCodecs.stringUtf8(32).encode(t, "T");
-        UUIDStub.write(t);
         UUIDStub.write(t);
         ByteBufCodecs.VAR_INT.encode(t, 0);
         ByteBufCodecs.VAR_INT.encode(t, 0);
@@ -670,7 +712,7 @@ class PayloadCodecTest {
         PersonalActionPayload noPost = new PersonalActionPayload(new PersonalAction.GuardCamp(A, Optional.empty()));
         assertEquals(noPost, roundTrip(PersonalActionPayload.STREAM_CODEC, noPost));
         ByteBuf unknown = Unpooled.buffer();
-        unknown.writeByte(13);
+        unknown.writeByte(14);
         assertThrows(DecoderException.class, () -> PersonalAction.STREAM_CODEC.decode(unknown));
         ByteBuf longName = Unpooled.buffer();
         longName.writeByte(8);

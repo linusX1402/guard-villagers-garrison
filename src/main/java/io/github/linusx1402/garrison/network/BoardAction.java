@@ -39,6 +39,18 @@ public sealed interface BoardAction {
     /** Unassigns a member of the board's settlement that is not loaded, by guard UUID (the roster names it). */
     record UnassignOffline(UUID guard) implements BoardAction {}
 
+    /** Claims the board's unowned settlement for the sender (rank, limit and price are checked on the server). */
+    record Claim() implements BoardAction {}
+
+    /** Owner only: hands the settlement to a whitelisted player. */
+    record Transfer(UUID player) implements BoardAction {}
+
+    /** Owner only: puts a player (online, or known to this world) on the whitelist or, with {@code blacklist}, the blacklist. */
+    record ListAdd(String name, boolean blacklist) implements BoardAction {}
+
+    /** Owner only: takes a player off the whitelist or the blacklist. */
+    record ListRemove(UUID player, boolean blacklist) implements BoardAction {}
+
     /** Asks for a fresh snapshot. */
     record Refresh() implements BoardAction {}
 
@@ -57,6 +69,10 @@ public sealed interface BoardAction {
                 case MoveIn x -> 10;
                 case MoveOut x -> 11;
                 case UnassignOffline x -> 12;
+                case Claim x -> 13;
+                case Transfer x -> 14;
+                case ListAdd x -> 15;
+                case ListRemove x -> 16;
             },
             StreamCodec.<ByteBuf, ConfirmRank>unit(new ConfirmRank()),
             StreamCodec.composite(ActionCodecs.NAME, CreateTerritory::name, CreateTerritory::new),
@@ -70,5 +86,9 @@ public sealed interface BoardAction {
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, DissolveSettlement::settlement, DissolveSettlement::new),
             StreamCodec.composite(ByteBufCodecs.VAR_INT, MoveIn::entityId, MoveIn::new),
             StreamCodec.composite(ByteBufCodecs.VAR_INT, MoveOut::entityId, MoveOut::new),
-            StreamCodec.composite(UUIDUtil.STREAM_CODEC, UnassignOffline::guard, UnassignOffline::new));
+            StreamCodec.composite(UUIDUtil.STREAM_CODEC, UnassignOffline::guard, UnassignOffline::new),
+            StreamCodec.<ByteBuf, Claim>unit(new Claim()),
+            StreamCodec.composite(UUIDUtil.STREAM_CODEC, Transfer::player, Transfer::new),
+            StreamCodec.composite(ActionCodecs.NAME, ListAdd::name, ByteBufCodecs.BOOL, ListAdd::blacklist, ListAdd::new),
+            StreamCodec.composite(UUIDUtil.STREAM_CODEC, ListRemove::player, ByteBufCodecs.BOOL, ListRemove::blacklist, ListRemove::new));
 }

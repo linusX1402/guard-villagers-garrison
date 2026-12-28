@@ -19,7 +19,7 @@ class TerritoryNamesTest {
     }
 
     private static Territory territory(List<AreaEntry> areas, List<Post> posts, List<PatrolRoute> routes) {
-        return new Territory(T, "Gate", T, T, areas, posts, routes);
+        return new Territory(T, "Gate", T, areas, posts, routes);
     }
 
     @Test

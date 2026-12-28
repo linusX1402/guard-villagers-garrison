@@ -70,6 +70,9 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue VILLAGE_SHAPE_MARGIN;
     public static final ModConfigSpec.IntValue BOARD_SHAPE_REACH;
     public static final ModConfigSpec.BooleanValue AUTO_DETECT_VILLAGES;
+    public static final ModConfigSpec.IntValue OWNED_SETTLEMENT_LIMIT;
+    public static final ModConfigSpec.IntValue CLAIM_PRICE;
+    public static final ModConfigSpec.BooleanValue MANAGERS_MAY_REMOVE_GUARDS;
     public static final ModConfigSpec.IntValue MAX_RETURN_DISTANCE;
     public static final ModConfigSpec.IntValue SCROLL_ORDER_RANGE;
     public static final ModConfigSpec.IntValue CROSSBOW_RANGE;
@@ -280,6 +283,13 @@ public final class GarrisonConfig {
         AUTO_DETECT_VILLAGES = key(b, "autoDetectVillages").comment("Whether villages are registered automatically when guards or reputation first meet them.",
                         "When false only already known settlements are used; a village is then only registered when a player uses a Scribe's Desk in it.")
                 .define("autoDetectVillages", true);
+        OWNED_SETTLEMENT_LIMIT = key(b, "ownedSettlementLimit").comment("Most settlements one player can own (founded, claimed or received by transfer). Operators setting an owner ignore it.")
+                .defineInRange("ownedSettlementLimit", 3, 0, 1000);
+        CLAIM_PRICE = key(b, "claimPrice").comment("Emeralds claiming an unowned settlement costs. Taken from the player's inventory; creative players pay nothing.")
+                .defineInRange("claimPrice", 64, 0, 2304);
+        MANAGERS_MAY_REMOVE_GUARDS = key(b, "managersMayRemoveGuards").comment("Whether the owner and whitelisted players may take out or release a guard another player moved into the settlement.",
+                        "Off: only the guard's own player can. On: the guard then goes back to its own player under the normal personal-slot rule.")
+                .define("managersMayRemoveGuards", false);
         b.pop();
 
         enter(b, "duty", "Guards on duty: stuck guards, followers whose leader is gone, patrol routes, path searches");

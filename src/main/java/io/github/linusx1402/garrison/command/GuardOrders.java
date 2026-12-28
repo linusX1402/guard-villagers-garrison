@@ -440,15 +440,6 @@ public final class GuardOrders {
         return true;
     }
 
-    /**
-     * Records who leads a guard whose following the base mod is about to toggle (bell, follow button).
-     * The base mod performs the toggle itself, so only the duty is touched here.
-     */
-    static void recordBaseToggle(Guard guard, ServerPlayer player, boolean willFollow) {
-        if (willFollow) guard.setPatrolling(false);
-        update(guard, d -> d.withLeader(willFollow ? Optional.of(player.getUUID()) : Optional.empty()));
-    }
-
     /** The leader lost the commander's trust: stop at once, without any order from a player. */
     public static void endUntrustedFollow(Guard guard) {
         endFollowing(guard);
