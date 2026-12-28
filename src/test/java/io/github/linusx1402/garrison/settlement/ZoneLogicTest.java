@@ -59,11 +59,13 @@ class ZoneLogicTest {
 
     @Test
     void bannerCooldownPerSettlement() {
-        Map<String, Long> shown = new HashMap<>();
-        assertTrue(ZoneLogic.bannerAllowed(shown, "a", 0));
-        assertFalse(ZoneLogic.bannerAllowed(shown, "a", 1199));
-        assertTrue(ZoneLogic.bannerAllowed(shown, "b", 100));
-        assertTrue(ZoneLogic.bannerAllowed(shown, "a", 1200));
-        assertFalse(ZoneLogic.bannerAllowed(shown, "a", 1300));
+        Map<String, Long> left = new HashMap<>();
+        assertTrue(ZoneLogic.bannerAllowed(left, "a", 0), "first visit");
+        left.put("a", 5000L);
+        assertFalse(ZoneLogic.bannerAllowed(left, "a", 6199), "back within a minute, however long the visit was");
+        assertTrue(left.isEmpty(), "entering clears the timer");
+        left.put("a", 7000L);
+        assertTrue(ZoneLogic.bannerAllowed(left, "b", 7100), "another settlement");
+        assertTrue(ZoneLogic.bannerAllowed(left, "a", 8200), "a full minute away");
     }
 }

@@ -219,7 +219,7 @@ public final class GuardScreenGameTests {
         helper.succeed();
     }
 
-    /** Trust gives orders on a personal guard, not gear access. */
+    /** Trust gives gear access to a personal guard too; it ends with the trust. */
     private static void trustedPersonal(GameTestHelper helper) {
         ServerPlayer owner = player(helper);
         ServerPlayer friend = player(helper);
@@ -228,7 +228,11 @@ public final class GuardScreenGameTests {
         GuardMenu menu = menuOf(helper, friend, guard);
         menu.setCarried(new ItemStack(Items.DIAMOND_SWORD));
         click(menu, friend, MAINHAND, 0, ContainerInput.PICKUP);
-        helper.assertTrue(guard.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.IRON_SWORD), "a trusted friend cannot change a personal guard's gear");
+        helper.assertTrue(guard.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.DIAMOND_SWORD), "a trusted friend changes a personal guard's gear");
+        data(helper).updateStanding(owner.getUUID(), s -> s.withTrusted(friend.getUUID(), false));
+        menu.setCarried(new ItemStack(Items.STONE_SWORD));
+        click(menu, friend, MAINHAND, 0, ContainerInput.PICKUP);
+        helper.assertTrue(guard.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.DIAMOND_SWORD), "not any more once the trust is gone, even in an open menu");
         helper.succeed();
     }
 

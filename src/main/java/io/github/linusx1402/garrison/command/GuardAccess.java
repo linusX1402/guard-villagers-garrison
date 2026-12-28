@@ -23,6 +23,7 @@ public final class GuardAccess {
         GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
         GuardKind kind = Authority.kindOf(data, duty);
         Optional<UUID> owner = duty.owner();
+        boolean trusted = owner.isPresent() && data.standing(owner.get()).trusts(player.getUUID());
         boolean manages = false;
         boolean owned = false;
         if (kind == GuardKind.SETTLEMENT_OWNED || kind == GuardKind.VILLAGE) {
@@ -32,6 +33,6 @@ public final class GuardAccess {
                 manages = Authority.manages(player, settlement.get().id());
             }
         }
-        return GearAccessRule.mayEdit(kind, player.getUUID(), owner, manages, owned);
+        return GearAccessRule.mayEdit(kind, player.getUUID(), owner, trusted, manages, owned);
     }
 }

@@ -46,7 +46,8 @@ public final class SettlementZones {
         UUID hostile;
         Zone hostileZone = Zone.NONE;
         long lastWarn = Long.MIN_VALUE / 2;
-        final Map<UUID, Long> bannerShown = new HashMap<>();
+        /** When the player left the inside of a settlement; the entry goes when they enter it again. */
+        final Map<UUID, Long> left = new HashMap<>();
     }
 
     private static final Map<UUID, State> STATES = new HashMap<>();
@@ -79,10 +80,12 @@ public final class SettlementZones {
         Zone zone = found == null ? Zone.NONE : found.zone();
         UUID id = found == null ? null : found.id().id();
         boolean enteredInside = zone == Zone.INSIDE && !(state.zone == Zone.INSIDE && id.equals(state.settlement));
+        boolean leftInside = state.zone == Zone.INSIDE && !(zone == Zone.INSIDE && state.settlement.equals(id));
+        if (leftInside) state.left.put(state.settlement, now);
         state.zone = zone;
         state.settlement = id;
 
-        if (enteredInside && player.gameMode() != GameType.SPECTATOR && ZoneLogic.bannerAllowed(state.bannerShown, id, now)) {
+        if (enteredInside && ZoneLogic.bannerAllowed(state.left, id, now) && player.gameMode() != GameType.SPECTATOR) {
             GarrisonNetwork.send(player, new SettlementBannerPayload(data.name(id), found.id().kind(), SnapshotFactory.ownerNameOf(server, data, id)));
         }
         warn(data, level, player, state, candidates, now);
@@ -122,11 +125,6 @@ public final class SettlementZones {
 
     @SubscribeEvent
     static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        STATES.remove(event.getEntity().getUUID());
-    }
-
-    @SubscribeEvent
-    static void onDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
         STATES.remove(event.getEntity().getUUID());
     }
 

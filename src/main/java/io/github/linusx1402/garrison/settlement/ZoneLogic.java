@@ -8,7 +8,7 @@ import org.jetbrains.annotations.Nullable;
 public final class ZoneLogic {
     /** Ticks between two warnings while a player stays in the outskirts (10 seconds). */
     public static final int WARN_INTERVAL = 200;
-    /** Ticks before the banner of the same settlement shows again (60 seconds). */
+    /** Ticks a player must have been away before the banner of the same settlement shows again (60 seconds). */
     public static final int BANNER_COOLDOWN = 1200;
 
     public enum Zone { NONE, OUTSKIRTS, INSIDE }
@@ -46,11 +46,9 @@ public final class ZoneLogic {
         return entered || now - lastWarn >= WARN_INTERVAL;
     }
 
-    /** True (and remembers {@code now}) when the banner of {@code id} was not shown within {@link #BANNER_COOLDOWN} ticks. */
-    public static <T> boolean bannerAllowed(Map<T, Long> shown, T id, long now) {
-        Long last = shown.get(id);
-        if (last != null && now - last < BANNER_COOLDOWN) return false;
-        shown.put(id, now);
-        return true;
+    /** On entering {@code id}: true unless the player left it less than {@link #BANNER_COOLDOWN} ticks ago. Clears that timer. */
+    public static <T> boolean bannerAllowed(Map<T, Long> left, T id, long now) {
+        Long since = left.remove(id);
+        return since == null || now - since >= BANNER_COOLDOWN;
     }
 }

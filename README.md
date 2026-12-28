@@ -112,7 +112,7 @@ The defaults below are configurable (section `guards` of the synced config); the
 - **Converting a villager:** sneak + right-click it with a sword or crossbow; needs 200 reputation (`convertMinReputation`) and a free personal slot. The guard is your personal guard.
 - **Move in and out:** at a settlement's desk its owner moves a personal guard in (the settlement needs room; the guard stays yours) and out again (needs a free personal slot). No rank is needed.
 - **Release:** needs the rank (operators: `/garrison release`). The guard goes back to the settlement it was recruited from if that still exists, is in the same world and has room; otherwise it becomes a stray. No emeralds are refunded.
-- **Who can order which guard:** village guards take orders from the owner and whitelisted players of an owned settlement (from commanders if nobody owns it), only inside their settlement, and never follow. Your own guards take simple orders from you without the rank, all orders with it; trusted players with the rank can order your personal guards too. Strays take no orders; they can only be recruited.
+- **Who can order which guard:** village guards take orders from the owner and whitelisted players of an owned settlement (from commanders if nobody owns it), only inside their settlement, and never follow. Your own guards take simple orders from you without the rank, all orders with it; players you trust can order your personal guards and change their gear, without the rank. Strays take no orders; they can only be recruited.
 - **What a guard card shows:** its settlement, its owner ("you" for yours) and, when it differs, the settlement it was recruited from.
 - **Names:** every guard gets a generated first name shortly after it appears; guards from garrison buildings also get an epithet, such as "Hendrik the Grim". The names fit the biome of the guard's village, or of the place where it stands if it has none: Central European in plains and taiga, Northern in snowy biomes, Arabic in deserts, African in savannas and jungles. Guards that already have a name keep it. A name you give (a name tag, or Rename, which needs the rank) or one from a villager-names mod always wins. If you clear a name, a generated one is given about 2 seconds later.
 
@@ -155,7 +155,7 @@ The Territories page lists each territory's marked places in three folding group
 
 The Territories page also shows a map of the selected territory (all territories when none is selected): areas, guard posts, every patrol route with its closing line, the settlement centre and you, with tooltips and a legend. It is read-only; use the Garrison Orders scroll to change a territory. Scroll down to see it; it appears once it fits fully on screen.
 
-Players you trust (the Trusted players button of the guards screen, or the My guards tab of the Players page) may command all your personal guards. They need the rank too. Trust gives no rights in a settlement; the settlement whitelist does (see Ownership).
+Players you trust (the Trusted players button of the guards screen, or the My guards tab of the Players page) may command all your personal guards and change their gear, without the rank. Only you can dismiss them. Trust gives no rights in a settlement; the settlement whitelist does (see Ownership).
 
 ## Ownership
 

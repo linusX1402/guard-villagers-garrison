@@ -46,7 +46,7 @@ public final class SettlementZoneGameTests {
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         M3aArena.register(event, "zone_warning_outskirts_then_inside", 400, -90_000, Z, SettlementZoneGameTests::warningAndNoAttack);
         M3aArena.register(event, "zone_no_warning_cases", 300, -92_000, Z, SettlementZoneGameTests::noWarning);
-        M3aArena.register(event, "zone_banner_once", 300, -94_000, Z, SettlementZoneGameTests::bannerOnce);
+        M3aArena.register(event, "zone_banner_once", 1700, -94_000, Z, SettlementZoneGameTests::bannerOnce);
         M3aArena.register(event, "zone_warning_overlapping_settlements", 200, -96_000, Z, SettlementZoneGameTests::overlapping);
     }
 
@@ -172,7 +172,15 @@ public final class SettlementZoneGameTests {
         move(p, a, radius - 20);
         SettlementZones.refresh(a.level.getServer());
         a.check(got.size() == 1, "no second banner within a minute: " + got.size());
-        a.finish();
+        // The minute counts from leaving, not from the last banner: a long visit does not use it up.
+        a.later(1250, () -> {
+            move(p, a, radius + 10);
+            SettlementZones.refresh(a.level.getServer());
+            move(p, a, radius - 20);
+            SettlementZones.refresh(a.level.getServer());
+            a.check(got.size() == 1, "no banner after a long visit and a short trip outside: " + got.size());
+            a.finish();
+        });
     }
 
     /** Standing inside a friendly settlement does not hide the warning of a hostile neighbour whose outskirts overlap it. */
