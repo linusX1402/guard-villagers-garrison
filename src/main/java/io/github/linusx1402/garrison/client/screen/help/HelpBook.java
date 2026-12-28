@@ -194,13 +194,10 @@ public final class HelpBook {
 
     private static int ownership(Host host, HelpContext c, int x, int y, int w) {
         y = Ui.text(host, x, y, w, Component.translatable(K + "ownership.what"));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "ownership.found", c.ownedLimit()));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "ownership.claim", c.claimPrice()));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "ownership.who"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "ownership.get", c.ownedLimit(), c.claimPrice()));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "ownership.owner"));
         y = Ui.text(host, x, y, w, Component.translatable(K + "ownership.lists"));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "ownership.transfer"));
-        y = Ui.text(host, x, y, w, Component.translatable(K + (c.managersMayRemoveGuards() ? "ownership.takeout_on" : "ownership.takeout_off")));
-        return Ui.text(host, x, y, w, Component.translatable(K + "ownership.unowned"));
+        return Ui.text(host, x, y, w, Component.translatable(K + (c.managersMayRemoveGuards() ? "ownership.takeout_on" : "ownership.takeout_off")));
     }
 
     private static int trust(Host host, HelpContext c, int x, int y, int w) {
