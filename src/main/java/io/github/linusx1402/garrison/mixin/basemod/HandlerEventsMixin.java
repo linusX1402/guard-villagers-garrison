@@ -4,7 +4,6 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import io.github.linusx1402.garrison.ai.GuardDuties;
-import io.github.linusx1402.garrison.command.Gates;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import java.util.Optional;
@@ -18,7 +17,7 @@ import tallestegg.guardvillagers.GuardVillagers;
 import tallestegg.guardvillagers.HandlerEvents;
 import tallestegg.guardvillagers.common.entities.Guard;
 
-/** Why: the base mod stores no recruiter, and its bell toggles every guard nearby, whoever owns it. */
+/** Why: the base mod stores no recruiter, and its bell toggles every guard nearby, whoever owns it. Guards ignore the bell. */
 @Mixin(HandlerEvents.class)
 public abstract class HandlerEventsMixin {
     /** The villager is converted; remember the converting player as commander before the guard enters the world. */
@@ -33,15 +32,14 @@ public abstract class HandlerEventsMixin {
     }
 
     /**
-     * The bell loop asks {@code canFollow} once per guard. Both overloads of onEntityInteract share a name, so the
-     * descriptor is spelled out. The client keeps the original answer.
+     * The bell loop asks {@code canFollow} once per guard and toggles following after a true answer. Guards ignore the bell
+     * (on both sides, so the client does not predict a toggle either); the bell's other effects are untouched. Both overloads
+     * of onEntityInteract share a name, so the descriptor is spelled out.
      */
     @WrapOperation(
             method = "onEntityInteract(Lnet/neoforged/neoforge/event/entity/player/PlayerInteractEvent$RightClickBlock;)V",
             at = @At(value = "INVOKE", target = "Ltallestegg/guardvillagers/GuardVillagers;canFollow(Lnet/minecraft/world/entity/player/Player;)Z"))
-    private static boolean garrison$bellGate(Player player, Operation<Boolean> original, @Local Guard guard) {
-        boolean base = original.call(player);
-        if (player.level().isClientSide()) return base;
-        return Gates.bellMayFollow(player, guard, base);
+    private static boolean garrison$bellGate(Player player, Operation<Boolean> original) {
+        return false;
     }
 }

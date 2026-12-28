@@ -75,7 +75,7 @@ Once everything is checked, a Confirm rank button appears there.
 
 To get a guard of your own, sneak and right-click a villager while holding a sword or crossbow. This needs 200 reputation (`convertMinReputation`) and a free personal guard slot (`personalGuardCap`, 8), creative mode included; otherwise the villager stays a villager and you keep the sword. A guard converted this way is your personal guard, and you can open its inventory right away. Recruiting village guards is covered in Guards, caps and recruiting below.
 Without the rank you can still tell your own guards to follow (the same card unfollows), stay or make a place their home. If you manage a settlement (owner or whitelisted, or any commander if nobody owns it) you can also tell its own village guards to stay, go home or guard one of that village's territories, but village guards never follow anyone. Strays take no orders, but anyone can recruit one.
-Ringing a village bell makes every nearby guard you manage follow you, including guards other players moved into a settlement you manage; ringing it again sends them back to their duty. Village guards never follow.
+Guards ignore village bells: ringing one never makes a guard follow or stop following (use the Follow card on the guard's screen).
 A rung bell also gives guards within 48 blocks Resistance I for 15 seconds, but only during a raid or with a hostile mob within 32 blocks of the bell. The same bell does this at most once a minute (`bellBuffSeconds`, `bellBuffLevel`, `bellBuffRadius`, `bellBuffHostileRadius`, `bellBuffCooldownSeconds`).
 Guards without orders stay around the village they belong to. Guards that belong to no village and no player wander like Guard Villagers guards.
 

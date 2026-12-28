@@ -180,14 +180,6 @@ public final class CapsAuthorityGameTests {
         }
         a.check(duty(stray).equals(GuardDuty.UNASSIGNED) && !stray.hasCustomName(), "the stray is untouched: " + duty(stray));
 
-        ServerPlayer hero = a.player(a.ground(2, 2), false);
-        a.check(Gates.bellMayFollow(hero, stray, true), "the bell's base route still calls a stray");
-        a.check(duty(stray).leader().isEmpty() && duty(stray).owner().isEmpty(), "base route: nobody becomes leader or owner");
-        a.check(!Gates.bellMayFollow(hero, stray, false), "without the base check the stray does not answer");
-
-        Guard village = guard(a, a.ground(4, 2), memberOf(s));
-        a.check(!Gates.bellMayFollow(hero, village, true) && !village.isFollowing(), "a village guard ignores the bell");
-        a.check(!Gates.bellMayFollow(commander, village, true), "also a commander's bell");
         a.finish();
     }
 

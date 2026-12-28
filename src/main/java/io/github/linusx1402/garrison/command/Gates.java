@@ -24,33 +24,13 @@ public final class Gates {
     enum FollowRoute { ORDERS, BASE, DENY }
 
     static FollowRoute routeFollow(ServerPlayer player, Guard guard, boolean baseAllows) {
-        // The base route does not check the mode, and a bell or an open menu outlives a mode change.
+        // The base route does not check the mode, and an open menu outlives a mode change.
         if (!Authority.isActing(player)) return FollowRoute.DENY;
         if (Authority.mayOrder(player, guard, Order.FOLLOW)) return FollowRoute.ORDERS;
         // Only strays keep the base behaviour: whoever passes the base check (Hero of the Village) may call them.
-        // Village guards stay in their village, so they ignore the bell and the follow button.
+        // Village guards stay in their village, so they ignore the follow button.
         if (baseAllows && Authority.kindOf(guard) == GuardKind.STRAY) return FollowRoute.BASE;
         return FollowRoute.DENY;
-    }
-
-    /**
-     * Bell: replaces the result of the base {@code canFollow} for one guard. The base mod toggles following right
-     * after a true result, so the leader is recorded to match that toggle.
-     */
-    public static boolean bellMayFollow(Player player, Guard guard, boolean baseAllows) {
-        if (!(player instanceof ServerPlayer serverPlayer)) return baseAllows;
-        if (!GuardOrders.loaded(guard)) return false;
-        return switch (routeFollow(serverPlayer, guard, baseAllows)) {
-            case ORDERS -> {
-                GuardOrders.recordBaseToggle(guard, serverPlayer, !guard.isFollowing());
-                yield true;
-            }
-            case BASE -> {
-                GuardOrders.clearLeader(guard);
-                yield true;
-            }
-            case DENY -> false;
-        };
     }
 
     /** @return true when the base handler may run (only a stray, through Hero of the Village) */

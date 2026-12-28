@@ -38,7 +38,7 @@ import tallestegg.guardvillagers.common.entities.Guard;
 
 /**
  * Review fixes of the settlement ownership branch: in an OWNED settlement the scroll, the guard screen, the gear menu, the
- * offline unassign, the follow check and the bell all follow the manager rule (owner or whitelisted, no rank needed;
+ * offline unassign, and the follow check all follow the manager rule (owner or whitelisted, no rank needed;
  * blacklisted and strangers get nothing). Every player and settlement is made by the test; nothing relies on global names.
  */
 // Dedicated-server dist only: the integrated server of runClient would otherwise sync these tests to the client and fail the join.
@@ -56,7 +56,6 @@ public final class ManagerRulesGameTests {
         M3aArena.register(event, "manager_gear_menu_revoked", 100, -94_000, Z, ManagerRulesGameTests::gearMenuRevoked);
         M3aArena.register(event, "manager_unassign_offline", 100, -96_000, Z, ManagerRulesGameTests::unassignOffline);
         M3aArena.register(event, "manager_follow_revoked", 100, -98_000, Z, ManagerRulesGameTests::followRevoked);
-        M3aArena.register(event, "manager_bell_moved_in_guard", 100, -100_000, Z, ManagerRulesGameTests::bell);
     }
 
     // ---- helpers --------------------------------------------------------------------------------------------
@@ -238,24 +237,6 @@ public final class ManagerRulesGameTests {
         DutyState.endRevokedFollow(second, a.data());
         a.check(!first.isFollowing(), "stopped after the leader was un-whitelisted");
         a.check(!second.isFollowing(), "stopped after the leader was blacklisted");
-        a.finish();
-    }
-
-    /** Missing tests 6 (decision 10): the bell calls a moved-in guard for whoever manages it, and for nobody else. */
-    private static void bell(M3aArena a) {
-        ServerPlayer owner = player(a, true);
-        Settlement s = settlement(a, owner.getUUID());
-        Guard guard = movedIn(a, s, owner.getUUID(), a.ground(3, 2));
-        ServerPlayer manager = player(a, false);
-        ServerPlayer stranger = player(a, true);
-        ServerPlayer banned = player(a, true);
-        whitelist(a, s, manager);
-        blacklist(a, s, banned);
-
-        a.check(!Gates.bellMayFollow(stranger, guard, false), "a stranger's bell does nothing");
-        a.check(!Gates.bellMayFollow(banned, guard, false), "a blacklisted player's bell does nothing");
-        a.check(Gates.bellMayFollow(manager, guard, false), "a manager's bell calls a guard another player moved in");
-        a.check(Gates.bellMayFollow(owner, guard, false), "the owner's bell does too");
         a.finish();
     }
 }
