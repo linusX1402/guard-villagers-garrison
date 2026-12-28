@@ -39,10 +39,14 @@ final class RowButton extends Button.Plain {
     private final boolean mounted;
     private final boolean locked;
     private final boolean header;
+    /** The height of the whole row; the widget itself is lower when the row is cut at the edge of its list. */
+    private int fullHeight;
+    private int cutTop;
 
     RowButton(int x, int y, int width, int height, ScrollList.Row row, Font font, OnPress onPress) {
         super(x, y, width, height, row.narration(), onPress, DEFAULT_NARRATION);
         this.font = font;
+        this.fullHeight = height;
         this.lines = row.lines();
         this.icon = row.icon();
         this.item = row.item();
@@ -63,20 +67,42 @@ final class RowButton extends Button.Plain {
         setTooltip(Tooltip.create(all));
     }
 
+    /** This widget is only a part of a row {@code fullHeight} high, with {@code cutTop} pixels cut off above it. */
+    RowButton partOf(int fullHeight, int cutTop) {
+        this.fullHeight = fullHeight;
+        this.cutTop = cutTop;
+        return this;
+    }
+
+    /** The top of the whole row, above the widget when the row is cut there. */
+    private int rowY() {
+        return getY() - cutTop;
+    }
+
     private int textY() {
-        return getY() + (getHeight() - 8) / 2;
+        return rowY() + (fullHeight - 8) / 2;
     }
 
     @Override
     protected void extractContents(GuiGraphicsExtractor graphics) {
-        graphics.blitSprite(GuiPipeline.TEXTURED, active && isHighlighted() ? Theme.CARD.get(true, true) : Theme.INSET, getX(), getY(), getWidth(), getHeight());
+        if (getHeight() == fullHeight) {
+            extractRow(graphics);
+            return;
+        }
+        graphics.enableScissor(getX(), getY(), getX() + getWidth(), getY() + getHeight());
+        extractRow(graphics);
+        graphics.disableScissor();
+    }
+
+    private void extractRow(GuiGraphicsExtractor graphics) {
+        graphics.blitSprite(GuiPipeline.TEXTURED, active && isHighlighted() ? Theme.CARD.get(true, true) : Theme.INSET, getX(), rowY(), getWidth(), fullHeight);
         int left = getX() + 3;
         boolean single = lines.size() == 1;
         // A one-line row centres its content; rows with several lines start at the top.
-        int iconY = single ? getY() + (getHeight() - 12) / 2 : getY() + 2;
+        int iconY = single ? rowY() + (fullHeight - 12) / 2 : rowY() + 2;
         if (selected) {
-            graphics.outline(getX(), getY(), getWidth(), getHeight(), Theme.SELECTED);
-            graphics.outline(getX() + 1, getY() + 1, getWidth() - 2, getHeight() - 2, Theme.SELECTED);
+            graphics.outline(getX(), rowY(), getWidth(), fullHeight, Theme.SELECTED);
+            graphics.outline(getX() + 1, rowY() + 1, getWidth() - 2, fullHeight - 2, Theme.SELECTED);
         }
         if (item != null) {
             var pose = graphics.pose();
@@ -89,25 +115,25 @@ final class RowButton extends Button.Plain {
             graphics.blitSprite(GuiPipeline.TEXTURED, icon, left, iconY, 12, 12);
         }
         if (swatchShape != null) {
-            Swatch.draw(graphics, swatchShape, left, single ? getY() + (getHeight() - Swatch.SIZE) / 2 : getY() + 2, swatchColour);
+            Swatch.draw(graphics, swatchShape, left, single ? rowY() + (fullHeight - Swatch.SIZE) / 2 : rowY() + 2, swatchColour);
         }
         left += swatchShape != null ? Swatch.SIZE + 4 : header ? 0 : 15;
         int full = getX() + getWidth() - 3 - left;
         if (locked) {
-            graphics.blitSprite(GuiPipeline.TEXTURED, Theme.LOCK, getX() + getWidth() - 3 - 9, single ? getY() + (getHeight() - 9) / 2 : getY() + 1, 9, 9);
+            graphics.blitSprite(GuiPipeline.TEXTURED, Theme.LOCK, getX() + getWidth() - 3 - 9, single ? rowY() + (fullHeight - 9) / 2 : rowY() + 1, 9, 9);
         }
         int lockW = locked ? 9 + 3 : 0; // the lock sits at the right edge of the first line; follow icon and badge go left of it
         int firstRoom = full - lockW;
         if (following) {
             // The follow icon sits at the right edge of the first line, left of the badge.
-            graphics.blitSprite(GuiPipeline.TEXTURED, FollowMarkers.ICON, getX() + getWidth() - 3 - lockW - FOLLOW_ICON, single ? getY() + (getHeight() - FOLLOW_ICON) / 2 : getY() + 1, FOLLOW_ICON, FOLLOW_ICON);
+            graphics.blitSprite(GuiPipeline.TEXTURED, FollowMarkers.ICON, getX() + getWidth() - 3 - lockW - FOLLOW_ICON, single ? rowY() + (fullHeight - FOLLOW_ICON) / 2 : rowY() + 1, FOLLOW_ICON, FOLLOW_ICON);
             firstRoom -= FOLLOW_ICON + 3;
         }
         int followW = following ? FOLLOW_ICON + 3 : 0;
         if (mounted) {
             // The saddle sits left of the follow icon.
             int mx = getX() + getWidth() - 3 - lockW - followW - MOUNT_ICON;
-            int my = single ? getY() + (getHeight() - MOUNT_ICON) / 2 : getY() + 1;
+            int my = single ? rowY() + (fullHeight - MOUNT_ICON) / 2 : rowY() + 1;
             var pose = graphics.pose();
             pose.pushMatrix();
             pose.translate(mx, my);
@@ -120,11 +146,11 @@ final class RowButton extends Button.Plain {
         }
         if (badge != null) {
             int bw = font.width(badge);
-            graphics.text(font, badge.getVisualOrderText(), getX() + getWidth() - 3 - lockW - bw - followW, single ? textY() : getY() + 2, Theme.MUTED, false);
+            graphics.text(font, badge.getVisualOrderText(), getX() + getWidth() - 3 - lockW - bw - followW, single ? textY() : rowY() + 2, Theme.MUTED, false);
             firstRoom -= bw + 4;
         }
         for (int i = 0; i < lines.size(); i++) {
-            graphics.text(font, Ui.fit(lines.get(i), font, i == 0 ? firstRoom : full), left, (single ? textY() : getY() + 2) + i * 10, i == 0 && active && !dim ? Theme.TEXT : Theme.MUTED, false);
+            graphics.text(font, Ui.fit(lines.get(i), font, i == 0 ? firstRoom : full), left, (single ? textY() : rowY() + 2) + i * 10, i == 0 && active && !dim ? Theme.TEXT : Theme.MUTED, false);
         }
     }
 }

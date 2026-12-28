@@ -158,7 +158,7 @@ public final class TerritoryMapWidget extends AbstractWidget {
         return this;
     }
 
-    /** Draws patrol routes as a lighter 4 px line with a 1 px dark edge (small personal map); default off. */
+    /** Draws patrol routes as a lighter 3 px line with a 1 px dark edge (small personal map); default off. */
     public TerritoryMapWidget boldRoute() {
         this.boldRoute = true;
         return this;
@@ -491,8 +491,8 @@ public final class TerritoryMapWidget extends AbstractWidget {
         int z0 = screenZ(a.getZ() + 0.5);
         int x1 = screenX(b.getX() + 0.5);
         int z1 = screenZ(b.getZ() + 0.5);
-        route(core, in, ix, iy, x0, z0, x1, z1, boldRoute ? -2 : top ? -1 : 0, 2);
-        route(edge, in, ix, iy, x0, z0, x1, z1, boldRoute ? -3 : top ? -2 : -1, 3);
+        route(core, in, ix, iy, x0, z0, x1, z1, top || boldRoute ? -1 : 0, 2);
+        route(edge, in, ix, iy, x0, z0, x1, z1, top || boldRoute ? -2 : -1, 3);
     }
 
     /**
