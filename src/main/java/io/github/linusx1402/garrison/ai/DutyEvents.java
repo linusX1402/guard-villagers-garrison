@@ -60,6 +60,10 @@ public final class DutyEvents {
         // Above duty (3), like repair and food, so a posted guard gets to it: loose armour and shields for empty slots,
         // only when idle and for items inside the duty zone.
         guard.goalSelector.addGoal(2, new GearPickupGoal(guard));
+        // Each adds its own goals when its config is on.
+        TargetingGoals.install(guard);
+        CasterFocus.install(guard);
+        PotionDrinks.install(guard);
         guard.goalSelector.removeAllGoals(g -> g instanceof Guard.GuardMeleeGoal || g instanceof Guard.PassiveMobSpearUseGoal);
         // As vanilla zombies do: the spear charge ranks above melee, so after each charge and retreat the guard charges
         // again. At equal rank the melee goal took over after the first charge and the guard only jabbed.
@@ -91,6 +95,10 @@ public final class DutyEvents {
         LivingEntity target = event.getNewAboutToBeSetTarget();
         if (target == null || !(event.getEntity() instanceof Guard guard)) return;
         if (RetreatState.vetoes(guard, target)) {
+            event.setCanceled(true);
+            return;
+        }
+        if (CasterFocus.vetoes(guard, target) || PotionDrinks.vetoes(guard, target) || TargetingGoals.vetoes(guard, target)) {
             event.setCanceled(true);
             return;
         }

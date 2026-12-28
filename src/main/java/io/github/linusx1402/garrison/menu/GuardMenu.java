@@ -290,7 +290,8 @@ public final class GuardMenu extends AbstractContainerMenu {
 
     /** Arrows, food and healing potions go to the pouch before any hand slot, which would take them as gear. */
     private static boolean pouchFirst(ItemStack stack) {
-        return StoreUses.TIPPED_ARROW.matches(stack) || StoreUses.FOOD.matches(stack) || StoreUses.HEALING_POTION.matches(stack);
+        return StoreUses.TIPPED_ARROW.matches(stack) || StoreUses.FOOD.matches(stack) || StoreUses.HEALING_POTION.matches(stack)
+                || StoreUses.COMBAT_POTION.matches(stack) || StoreUses.FIRE_RESISTANCE_POTION.matches(stack);
     }
 
     private boolean moveToGear(ItemStack stack) {

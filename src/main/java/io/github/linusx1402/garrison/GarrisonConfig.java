@@ -60,6 +60,10 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue RETREAT_RETURN_PERCENT;
     public static final ModConfigSpec.IntValue RETREAT_MAX_DISTANCE;
     public static final ModConfigSpec.IntValue RETREAT_GIVE_UP_SECONDS;
+    public static final ModConfigSpec.BooleanValue TARGET_SWITCHING;
+    public static final ModConfigSpec.BooleanValue CASTER_FOCUS;
+    public static final ModConfigSpec.BooleanValue COMBAT_POTIONS;
+    public static final ModConfigSpec.BooleanValue FIRE_RESISTANCE_POTIONS;
     public static final ModConfigSpec.IntValue REPLENISH_MIN_DAYS;
     public static final ModConfigSpec.IntValue REPLENISH_MAX_DAYS;
     public static final ModConfigSpec.IntValue REPLENISH_CLEAR_RADIUS;
@@ -245,6 +249,17 @@ public final class GarrisonConfig {
                 .defineInRange("maxDistance", 48, 8, 128);
         RETREAT_GIVE_UP_SECONDS = key(b, "giveUpSeconds").comment("Seconds a guard may stay in danger while retreating before it gives up and fights; it does not retreat again for as long.")
                 .defineInRange("giveUpSeconds", 30, 5, 600);
+        b.pop();
+
+        enter(b, "combat", "How guards pick their targets and use potions in a fight");
+        TARGET_SWITCHING = key(b, "targetSwitching").comment("Guards switch to a more dangerous or closer enemy during a fight and fight vexes last.")
+                .define("targetSwitching", true);
+        CASTER_FOCUS = key(b, "casterFocus").comment("Some guards of a group go for witches and evokers first.")
+                .define("casterFocus", true);
+        COMBAT_POTIONS = key(b, "combatPotions").comment("Guards drink a strength, swiftness or turtle master potion from their pouch before a serious fight.")
+                .define("combatPotions", true);
+        FIRE_RESISTANCE_POTIONS = key(b, "fireResistance").comment("Burning guards drink a fire resistance potion from their pouch when fire is a real danger.")
+                .define("fireResistance", true);
         b.pop();
 
         enter(b, "replenish", "Guards of barracks, guard towers and armouries that died or were recruited come back");
