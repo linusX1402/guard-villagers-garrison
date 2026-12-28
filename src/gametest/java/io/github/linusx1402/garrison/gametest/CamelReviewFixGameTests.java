@@ -47,7 +47,6 @@ public final class CamelReviewFixGameTests {
         GameTestArena.register(event, "old_link_death_keeps_pair", 400, CamelReviewFixGameTests::oldLinkDeath);
         GameTestArena.register(event, "gunner_not_behind_stranger", 400, CamelReviewFixGameTests::notBehindStranger);
         GameTestArena.register(event, "gunner_not_behind_other_owner", 400, CamelReviewFixGameTests::notBehindOtherOwner);
-        GameTestArena.register(event, "bell_on_pair_twice", 200, CamelReviewFixGameTests::bellTwice);
         GameTestArena.register(event, "release_driver_in_window_releases_both", 100, CamelReviewFixGameTests::releaseDriverInWindow);
         GameTestArena.register(event, "move_gunner_in_window_counts_both", 100, CamelReviewFixGameTests::moveGunnerInWindow);
         GameTestArena.register(event, "hurt_steering_gunner_heals", 300, CamelReviewFixGameTests::hurtSteeringGunner);
@@ -175,40 +174,6 @@ public final class CamelReviewFixGameTests {
             gunner.setData(ModAttachments.MOUNT, Mounts.link(gunner).withWants(true).withUnseatedAt(a.level.getGameTime()));
         }).thenWaitUntil(() -> a.helper.assertTrue(gunner.getVehicle() == camel, "behind a guard of its own owner it sits down"))
                 .thenExecute(a::succeed);
-    }
-
-    /** S3: the bell rings every guard near the player one by one; the pair follows and stops as one, the gunner has no state. */
-    private static void bellTwice(GameTestArena a) {
-        ServerPlayer player = player(a);
-        UUID owner = player.getUUID();
-        Camel camel = camel(a, 6, 2, player);
-        Guard driver = guard(a, 2, 3, home(owner), false);
-        Guard gunner = guard(a, 3, 3, home(owner), false);
-        seat(a, driver, camel, false);
-        seat(a, gunner, camel, true);
-        for (int ring = 1; ring <= 2; ring++) {
-            // The base loop asks the gunner first, then the driver, and toggles after a true answer.
-            for (Guard g : new Guard[] {gunner, driver}) {
-                if (Gates.bellMayFollow(player, g, true)) g.setFollowing(!g.isFollowing());
-            }
-            boolean on = ring % 2 == 1;
-            a.check(driver.isFollowing() == on, "ring " + ring + ": the driver " + (on ? "follows" : "has stopped"));
-            a.check(!gunner.isFollowing() && duty(gunner).leader().isEmpty(), "ring " + ring + ": the gunner has no follow state");
-        }
-        // Ringing the other way round makes no difference.
-        for (Guard g : new Guard[] {driver, gunner}) {
-            if (Gates.bellMayFollow(player, g, true)) g.setFollowing(!g.isFollowing());
-        }
-        a.check(driver.isFollowing() && !gunner.isFollowing(), "ring 3 (driver first): the pair follows as one");
-        // A follow state on the steering gunner (older saves) does not promote it while the driver can come back.
-        gunner.setFollowing(true);
-        gunner.setData(ModAttachments.GUARD_DUTY, duty(gunner).withLeader(Optional.of(owner)));
-        driver.stopRiding();
-        a.check(Seats.steersForDriver(gunner), "the driver is off, the gunner steers");
-        a.helper.startSequence().thenExecuteAfter(45, () -> {
-            a.check(Seats.steersForDriver(gunner) && Mounts.link(gunner).gunner(), "it still waits for the driver, not promoted");
-            a.succeed();
-        });
     }
 
     /** S4: release on the driver on foot inside its window takes the gunner too. */

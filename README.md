@@ -75,7 +75,7 @@ Once everything is checked, a Confirm rank button appears there.
 
 To get a guard of your own, sneak and right-click a villager while holding a sword or crossbow. This needs 200 reputation (`convertMinReputation`) and a free personal guard slot (`personalGuardCap`, 8), creative mode included; otherwise the villager stays a villager and you keep the sword. A guard converted this way is your personal guard, and you can open its inventory right away. Recruiting village guards is covered in Guards, caps and recruiting below.
 Without the rank you can still tell your own guards to follow (the same card unfollows), stay or make a place their home. Commanders can also tell a village's own guards to stay, go home or guard one of that village's territories, but village guards never follow anyone. Strays take no orders, but anyone can recruit one.
-Ringing a village bell makes your nearby guards follow you; ringing it again sends them back to their duty. Village guards and guards that belong to another player ignore your bell.
+Guards ignore village bells: ringing one never makes a guard follow or stop following (use the Follow card on the guard's screen).
 A rung bell also gives guards within 48 blocks Resistance I for 15 seconds, but only during a raid or with a hostile mob within 32 blocks of the bell. The same bell does this at most once a minute (`bellBuffSeconds`, `bellBuffLevel`, `bellBuffRadius`, `bellBuffHostileRadius`, `bellBuffCooldownSeconds`).
 Guards without orders stay around the village they belong to. Guards that belong to no village and no player wander like Guard Villagers guards.
 
@@ -166,7 +166,7 @@ Guards can ride horses and camels and fight with a spear. The defaults below are
 - **Only on command:** guards mount and dismount when told to. One knocked off its horse (for example by a spear lunge) gets back on by itself if the horse is within 6 blocks (`remountRadius`), for 10 seconds (`remountTimeoutTicks`, 200). After that, or if the horse dies, it fights on foot until ordered to mount again.
 - **Duties:** patrol, area and post. A duty is refused when a horse cannot do it; the horse path may be up to 1.5 times as long as on foot (`mountedDetourFactor`) plus 8 blocks per leg (`mountedDetourSlack`). After a refusal, Show blocking blocks marks what is in the way. Check for riders, on the desk's Territories page, tests a territory in advance.
 - **Following:** a mounted follower sets off at 10 blocks, stops at 5, hurries beyond 20 and is teleported with its horse beyond 32 (`mountedFollowStartDistance`, `mountedFollowStopDistance`, `mountedCatchUpDistance`, `mountedFollowTeleportDistance`).
-- **Horses** work like vanilla: nothing protects them, and the horse of a dead guard is an ordinary horse. A guard's spear lunge never hurts villagers, golems, guards or you.
+- **Horses** work like vanilla: nothing protects them, and the horse of a dead guard is an ordinary horse. A guard's spear lunge never hurts villagers, golems, guards or you. The iron spear of a village's mounted guard (horse or camel driver) has Knockback in half the cases: Knockback I 30%, Knockback II 20%.
 
 ### Camels and pairs
 
@@ -174,7 +174,7 @@ Guards can ride horses and camels and fight with a spear. The defaults below are
 - **Swap places:** a card on the guard screen swaps the two seats.
 - **Orders as a pair:** Follow, Stay, Home and duties given to either rider go to the driver. Dismount applies to the guard you gave it to. A guard sent to the back seat gives up its own post, route or area. Release, moving and recruiting always take both guards and need two free places or slots; a pair costs both guards and one mounted surcharge.
 - **Succession:** if the driver is knocked off, the back guard holds the camel. A driver that returns in time (`remountTimeoutTicks`) gets the front seat and its duty back. If not, or if the driver dies or is told to dismount, the back guard takes over for good.
-- **Player as driver:** you can ride a camel, and one of your guards can sit behind you and shoot. If you get off, the guard moves to the front and follows you. You can also sit on the free back seat of a guard's camel. You cannot board a camel with a guard you may not command.
+- **Player as driver:** you can ride a camel, and one of your guards can sit behind you and shoot. If you get off, the guard moves to the front and follows you. You can also sit on the free back seat of a guard's camel. You cannot board a camel with a guard you may not command. A camel keeps its own right-click even with a guard on it: click it to get on (sneak to open its inventory, which also needs the right to command every guard on it); click the guard to open the guard's screen. With the Garrison Orders in hand a click on the camel still means its driver.
 - **Where pairs come from:** a desert village with a vanilla camel yard gets one camel pair, counted in `mountedGuardsPerVillage` after the horse pens (a pair counts once). The pair of a desert garrison stable counts as one of them, so with the default of 1 a village with a stable gets only the stable pair. The pair is a driver with a spear and a gunner with a crossbow on a saddled camel.
 
 ### Desert stable

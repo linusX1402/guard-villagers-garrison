@@ -187,8 +187,7 @@ public final class HelpBook {
         y = Ui.text(host, x, y, w, Component.translatable(K + "orders.screen"));
         y = Ui.text(host, x, y, w, Component.translatable(K + "orders.simple"));
         y = Ui.text(host, x, y, w, Component.translatable(K + "orders.full"));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "orders.far"));
-        return Ui.text(host, x, y, w, Component.translatable(K + "orders.bell"));
+        return Ui.text(host, x, y, w, Component.translatable(K + "orders.far"));
     }
 
     private static int states(Host host, HelpContext c, int x, int y, int w) {

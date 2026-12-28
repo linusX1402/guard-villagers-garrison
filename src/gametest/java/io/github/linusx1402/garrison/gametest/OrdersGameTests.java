@@ -82,7 +82,7 @@ public final class OrdersGameTests {
         register(event, "mixin_patrol_packet", OrdersGameTests::patrolPacket);
         register(event, "mixin_patrol_packet_forged", OrdersGameTests::patrolPacketForged);
         register(event, "mixin_bell_stranger", OrdersGameTests::bellStranger);
-        register(event, "mixin_bell_own_and_hero", OrdersGameTests::bellOwnAndHero);
+        register(event, "bell_changes_no_follow", OrdersGameTests::bellChangesNoFollow);
         register(event, "release_command", OrdersGameTests::releaseCommand);
     }
 
@@ -628,27 +628,27 @@ public final class OrdersGameTests {
         helper.succeed();
     }
 
-    private static void bellOwnAndHero(GameTestHelper helper) {
+    /** The bell never changes a guard's following: a follower stays a follower, the others do not start, for every kind of player. */
+    private static void bellChangesNoFollow(GameTestHelper helper) {
         BlockPos bell = new BlockPos(3, 1, 3);
         helper.setBlock(bell, Blocks.BELL);
         ServerPlayer owner = player(helper, false);
-        Guard own = guard(helper, commandedBy(owner));
+        Guard follower = guard(helper, commandedBy(owner));
+        Guard idle = guard(helper, commandedBy(owner));
+        GuardOrders.follow(owner, follower);
+        expect(helper, follower.isFollowing() && duty(follower).leader().equals(Optional.of(owner.getUUID())), "set-up: one follows the owner");
+        GuardDuty before = duty(follower);
         ring(helper, owner, bell);
-        expect(helper, own.isFollowing() && duty(own).leader().equals(Optional.of(owner.getUUID())),
-                "the recruiter's bell makes their guard follow without Hero");
-        expect(helper, own.getOwner() == owner, "and the follow goal can see the leader");
+        expect(helper, follower.isFollowing() && duty(follower).equals(before), "the recruiter's bell does not stop a follower");
+        expect(helper, !idle.isFollowing() && duty(idle).leader().isEmpty(), "and does not start the other guard");
         ring(helper, owner, bell);
-        expect(helper, !own.isFollowing() && duty(own).leader().isEmpty(), "the second ring sends it back and clears the leader");
+        expect(helper, follower.isFollowing() && !idle.isFollowing(), "a second ring changes nothing either");
 
         Guard free = guard(helper);
-        ServerPlayer plain = player(helper, false);
-        ring(helper, plain, bell);
-        expect(helper, !free.isFollowing(), "no Hero, no rank: unclaimed guard stays");
         ServerPlayer hero = player(helper, false);
         hero.addEffect(new MobEffectInstance(MobEffects.HERO_OF_THE_VILLAGE, 600));
         ring(helper, hero, bell);
-        expect(helper, free.isFollowing() && duty(free).leader().isEmpty() && duty(free).commander().isEmpty(),
-                "a Hero can still call unclaimed guards, and nobody becomes leader");
+        expect(helper, !free.isFollowing() && duty(free).leader().isEmpty(), "a Hero does not call an unclaimed guard any more");
         helper.succeed();
     }
 

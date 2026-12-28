@@ -1,7 +1,8 @@
 package io.github.linusx1402.garrison.command;
 
 import io.github.linusx1402.garrison.GarrisonMod;
-import io.github.linusx1402.garrison.ai.Mounts;
+import io.github.linusx1402.garrison.ai.MountClicks;
+import io.github.linusx1402.garrison.ai.PlayerRiderEvents;
 import io.github.linusx1402.garrison.network.GuardScreens;
 import io.github.linusx1402.garrison.network.ServerHandlers;
 import io.github.linusx1402.garrison.registry.ModItems;
@@ -29,7 +30,9 @@ import tallestegg.guardvillagers.common.entities.Guard;
  *       gear slots and orders card in one. The base mod's inventory never opens ({@code GuardMixin}).</li>
  * </ul>
  * A horse with a guard as its first passenger counts as that guard in all of the above, so its inventory never opens and
- * the player cannot mount it.
+ * the player cannot mount it. A camel keeps its own interaction: a click gets on (a free seat), feeds it, or with sneaking
+ * opens its inventory, and only the orders scroll turns the camel into its driver. The inventory opens only for a player who
+ * may command every guard on the camel (as boarding does), so nobody takes the saddle.
  * Lead, name tag, spawn egg and villagers pass through, so leashing, naming and villager
  * conversion are untouched.
  */
@@ -55,9 +58,13 @@ public final class GuardInteractionEvents {
     @SubscribeEvent(priority = EventPriority.HIGH)
     static void onInteract(PlayerInteractEvent.EntityInteract event) {
         if (event.getHand() != InteractionHand.MAIN_HAND) return;
-        Guard guard = Mounts.guardBehind(event.getTarget());
-        if (guard == null) return;
         Player player = event.getEntity();
+        boolean scroll = player.getMainHandItem().is(ModItems.ORDERS_SCROLL.get()) && !player.isShiftKeyDown();
+        Guard guard = MountClicks.guardClicked(event.getTarget(), scroll);
+        if (guard == null) {
+            guardedCamelClick(event, player);
+            return;
+        }
         Gesture gesture = gesture(player, (Mob) event.getTarget());
         if (gesture == Gesture.NONE) return;
         event.setCanceled(true);
@@ -67,6 +74,15 @@ public final class GuardInteractionEvents {
         }
         event.setCancellationResult(InteractionResult.SUCCESS_SERVER);
         if (player instanceof ServerPlayer serverPlayer) handle(serverPlayer, guard, gesture);
+    }
+
+    /** A camel with guards, clicked without the scroll: vanilla decides, except that a stranger cannot open the inventory. */
+    private static void guardedCamelClick(PlayerInteractEvent.EntityInteract event, Player player) {
+        if (!(player instanceof ServerPlayer serverPlayer) || !MountClicks.isGuardedCamel(event.getTarget()) || !player.isShiftKeyDown()) return;
+        if (PlayerRiderEvents.mayRideWith(serverPlayer, (net.minecraft.world.entity.animal.equine.AbstractHorse) event.getTarget())) return;
+        event.setCanceled(true);
+        event.setCancellationResult(InteractionResult.SUCCESS_SERVER);
+        PlayerRiderEvents.refuse(serverPlayer);
     }
 
     static void handle(ServerPlayer player, Guard guard, Gesture gesture) {

@@ -70,11 +70,16 @@ public final class PlayerRiderEvents {
     }
 
     /** N3: the right to give the Mount order to every guard seated on it. */
-    private static boolean mayRideWith(ServerPlayer player, AbstractHorse mount) {
+    public static boolean mayRideWith(ServerPlayer player, AbstractHorse mount) {
         for (Entity passenger : mount.getPassengers()) {
             if (passenger instanceof Guard guard && !Authority.mayOrder(player, guard, Order.MOUNT)) return false;
         }
         return true;
+    }
+
+    /** The refusal message, shown above the hotbar. */
+    public static void refuse(ServerPlayer player) {
+        player.sendSystemMessage(Component.translatable(DENIED), true);
     }
 
     /** A player may sit on a guard's mount only if he may command every guard on it. */
