@@ -33,6 +33,7 @@ public final class LeashGoal extends Goal {
     public void start() {
         // A target goal left running would remember the dropped enemy and block new targets.
         List.copyOf(guard.targetSelector.getAvailableGoals()).forEach(WrappedGoal::stop);
+        TargetingGoals.forget(guard);
         guard.setTarget(null);
         guard.getNavigation().stop();
     }
