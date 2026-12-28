@@ -137,7 +137,8 @@ class PayloadCodecTest {
                 new GuardAction.Assign(A, GuardRole.PATROL, Optional.empty(), Optional.of(B)),
                 new GuardAction.Assign(A, GuardRole.PATROL, Optional.empty(), Optional.empty()), new GuardAction.Rename("Bob"), new GuardAction.Release(), new GuardAction.Recruit(),
                 new GuardAction.Unassign(), new GuardAction.MoveHome(new BlockPos(-3, 70, 12)), new GuardAction.Mount(),
-                new GuardAction.Dismount(), new GuardAction.MountHorse(A), new GuardAction.MoveOut())) {
+                new GuardAction.Dismount(), new GuardAction.MountHorse(A), new GuardAction.MoveOut(),
+                new GuardAction.SwapSeats())) {
             for (Optional<BlockPos> board : List.of(Optional.<BlockPos>empty(), Optional.of(new BlockPos(5, 6, 7)))) {
                 GuardActionPayload p = new GuardActionPayload(77, board, a);
                 assertEquals(p, roundTrip(GuardActionPayload.STREAM_CODEC, p));
@@ -147,15 +148,15 @@ class PayloadCodecTest {
 
     @Test
     void mountActionsHaveTheirFixedTags() {
-        for (var e : java.util.Map.<GuardAction, Integer>of(new GuardAction.Mount(), 10, new GuardAction.Dismount(), 11, new GuardAction.MoveOut(), 13).entrySet()) {
+        for (var e : java.util.Map.<GuardAction, Integer>of(new GuardAction.Mount(), 10, new GuardAction.Dismount(), 11, new GuardAction.MoveOut(), 13, new GuardAction.SwapSeats(), 14).entrySet()) {
             ByteBuf buf = Unpooled.buffer();
             GuardAction.STREAM_CODEC.encode(buf, e.getKey());
             assertEquals(e.getValue(), buf.readUnsignedByte(), "tag of " + e.getKey());
             assertEquals(0, buf.readableBytes(), "a unit action has no body");
         }
         ByteBuf unknown = Unpooled.buffer();
-        unknown.writeByte(14);
-        assertThrows(DecoderException.class, () -> GuardAction.STREAM_CODEC.decode(unknown), "tag 14 is free, not defined");
+        unknown.writeByte(15);
+        assertThrows(DecoderException.class, () -> GuardAction.STREAM_CODEC.decode(unknown), "tag 15 is free, not defined");
     }
 
     @Test
@@ -265,7 +266,7 @@ class PayloadCodecTest {
     void recruitOfferRoundTrip() {
         assertEquals(GuardStatus.RecruitOffer.NONE, new GuardStatus(false, GuardKind.VILLAGE, 3).recruit(), "old constructors have no offer");
         for (var reason : io.github.linusx1402.garrison.rules.RecruitRules.Reason.values()) {
-            GuardStatus.RecruitOffer offer = new GuardStatus.RecruitOffer(reason, 12, 7, -40, 150, 8);
+            GuardStatus.RecruitOffer offer = new GuardStatus.RecruitOffer(reason, 12, 7, -40, 150, 8, reason.ordinal() % 2 == 0);
             GuardStatus status = new GuardStatus(true, GuardKind.VILLAGE, 0b000110, offer);
             GuardStatus back = roundTrip(GuardStatus.STREAM_CODEC, status);
             assertEquals(status, back);
@@ -311,6 +312,26 @@ class PayloadCodecTest {
                     GuardStatus.Ownership.NONE, GuardStatus.Follow.NONE, GuardStatus.NO_GUARD, GuardAssignment.NONE, mounted);
             assertEquals(status, roundTrip(GuardStatus.STREAM_CODEC, status));
             assertEquals(mounted, roundTrip(GuardStatus.STREAM_CODEC, status).mounted());
+        }
+    }
+    @Test
+    void partnerNameRoundTrip() {
+        assertEquals(java.util.Optional.empty(), new GuardStatus(false, GuardKind.PERSONAL, 3).partnerName(), "old constructors have no partner");
+        for (java.util.Optional<String> partner : java.util.List.of(java.util.Optional.<String>empty(), java.util.Optional.of(""), java.util.Optional.of("Astrid"))) {
+            GuardStatus status = new GuardStatus(false, GuardKind.PERSONAL, 0b11, GuardStatus.RecruitOffer.NONE, GuardStatus.MoveOffer.NONE,
+                    GuardStatus.Ownership.NONE, GuardStatus.Follow.NONE, GuardStatus.NO_GUARD, GuardAssignment.NONE, true, true, false, partner);
+            assertEquals(partner, roundTrip(GuardStatus.STREAM_CODEC, status).partnerName());
+        }
+    }
+
+
+    @Test
+    void mountOrderedRoundTrip() {
+        assertEquals(false, new GuardStatus(false, GuardKind.PERSONAL, 3).mountOrdered(), "old constructors have no order");
+        for (boolean ordered : new boolean[]{false, true}) {
+            GuardStatus status = new GuardStatus(false, GuardKind.PERSONAL, 0b11, GuardStatus.RecruitOffer.NONE, GuardStatus.MoveOffer.NONE,
+                    GuardStatus.Ownership.NONE, GuardStatus.Follow.NONE, GuardStatus.NO_GUARD, GuardAssignment.NONE, false, false, ordered);
+            assertEquals(ordered, roundTrip(GuardStatus.STREAM_CODEC, status).mountOrdered());
         }
     }
 

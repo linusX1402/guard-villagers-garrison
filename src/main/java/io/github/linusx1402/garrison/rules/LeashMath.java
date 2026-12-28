@@ -25,4 +25,13 @@ public final class LeashMath {
                 || targetDistanceToGuard <= SELF_DEFENCE_RANGE
                 || targetDistanceToGuard <= CLOSE_RANGE && targetDistanceToZone <= limit + CLOSE_EXTRA;
     }
+
+    /**
+     * A mounted guard on a post rides away between charges. The enemy that attacks it (or the one it already fights) stays
+     * a target while it is no further than the chase limit, the weapon reach and this room from the zone; further out it
+     * is given up.
+     */
+    public static boolean mayKeepFighting(double targetDistanceToZone, double chaseLimit, double weaponReach, double room) {
+        return targetDistanceToZone <= chaseLimit + weaponReach + room;
+    }
 }

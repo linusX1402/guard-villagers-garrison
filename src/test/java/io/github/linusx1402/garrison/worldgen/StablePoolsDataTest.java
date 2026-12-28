@@ -23,7 +23,9 @@ class StablePoolsDataTest {
     /** Pool name and the spawn template it places. */
     private static final List<String[]> POOLS = List.of(
             new String[] {"horses", "horse"},
-            new String[] {"mounted_guards", "mounted_guard"});
+            new String[] {"mounted_guards", "mounted_guard"},
+            new String[] {"camels", "camel"},
+            new String[] {"mounted_camel_guards", "mounted_camel_guard"});
 
     private static InputStream open(String path) {
         InputStream in = StablePoolsDataTest.class.getResourceAsStream(DATA + path);

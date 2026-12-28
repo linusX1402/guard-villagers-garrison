@@ -151,7 +151,7 @@ public final class PortalAvoidGameTests {
     private static net.minecraft.world.entity.animal.equine.Horse mountedHorse(GameTestHelper helper, int x, int z) {
         var spawned = io.github.linusx1402.garrison.worldgen.GuardSpawns.spawnMountedGuard(helper.getLevel(),
                 helper.absoluteVec(net.minecraft.world.phys.Vec3.atBottomCenterOf(new BlockPos(x, 2, z))), 0f,
-                io.github.linusx1402.garrison.worldgen.GuardSpawns.MountType.HORSE, net.minecraft.util.RandomSource.create(3));
+                io.github.linusx1402.garrison.rules.MountKind.HORSE, net.minecraft.util.RandomSource.create(3));
         helper.assertTrue(spawned.isPresent(), "a mounted guard was spawned");
         var horse = (net.minecraft.world.entity.animal.equine.Horse) spawned.get().getVehicle();
         horse.setNoAi(true);

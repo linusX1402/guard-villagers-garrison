@@ -159,7 +159,14 @@ public final class HelpBook {
         y = Ui.text(host, x, y, w, Component.translatable(K + "mounted.follow",
                 c.mountedFollowStart(), c.mountedFollowStop(), c.mountedCatchUp(), c.mountedTeleport()));
         y = Ui.text(host, x, y, w, Component.translatable(K + "mounted.lunge"));
-        return Ui.text(host, x, y, w, Component.translatable(K + "mounted.stable", c.stableWeight()));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "mounted.camels"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "mounted.pair"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "mounted.pair.orders"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "mounted.pair.succession"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "mounted.player"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "mounted.donkeys"));
+        y = Ui.text(host, x, y, w, Component.translatable(K + "mounted.stable", c.stableWeight()));
+        return Ui.text(host, x, y, w, Component.translatable(K + "mounted.desert"));
     }
 
     private static int recipe(Host host, int x, int y, int w, HelpRecipes.Def def) {

@@ -85,14 +85,14 @@ import tallestegg.guardvillagers.loot_tables.GuardLootTables;
  * Dev only (gametest source set: loaded by runClient and runClientBackground, never in the release jar).
  *
  * <ul>
- *   <li>{@code /garrisondev grid}: (re)builds the test grid of all 16 existing garrison buildings at a fixed spot (see
+ *   <li>{@code /garrisondev grid}: (re)builds the test grid of all 17 existing garrison buildings at a fixed spot (see
  *       {@link #ORIGIN}). Two copies: the <b>worldgen</b> grid (x 0..) is placed exactly like world generation does
- *       (pool element with the style's processors, markers become guards, the stable gets 1 mounted guard,
+ *       (pool element with the style's processors, markers become guards, stable jigsaws bring what they spawn in a village,
  *       jigsaws become their final state), the
  *       <b>edit</b> grid (x {@value #EDIT_OFFSET}..) is the raw template with markers and jigsaw kept and a structure
  *       block in Save mode at its north-west corner, ready to save an edited building. Rows are the village styles
  *       (north to south plains, desert, savanna, taiga, snowy), columns barracks, guard tower, armoury, stable (only
- *       styles that have a template; only plains has a stable). Signs name each building.</li>
+ *       styles that have a template; only plains and desert have a stable). Signs name each building.</li>
  *   <li>{@code /garrisondev spearcheck}: rolls the base guard table and the building guard table and logs the result.</li>
  *   <li>{@code /garrisondev villages <perStyle>}: locates and generates villages of all five styles and logs how many
  *       guards stand at each town centre and at each garrison building.</li>
@@ -147,11 +147,11 @@ public final class DevCommands {
 
         /** The processor list of the building's element in the garrison pool. */
         Identifier processors() {
-            return Identifier.parse(type.equals("stable") ? GarrisonMod.MOD_ID + ":stable_" + style : VillagePieces.processorsFor(style, type));
+            return Identifier.parse(VillagePieces.processorsFor(style, type));
         }
     }
 
-    /** Every existing building, by style and then by type. Not every style has every type (only plains has a stable). */
+    /** Every existing building, by style and then by type. Not every style has every type (only plains and desert have a stable). */
     static List<Building> buildings(StructureTemplateManager templates) {
         List<Building> out = new ArrayList<>();
         for (String style : STYLES)
@@ -229,9 +229,8 @@ public final class DevCommands {
             int markers = 0;
             for (BlockPos p : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ()))
                 if (level.getBlockState(p).is(Blocks.STRUCTURE_BLOCK)) markers++;
-            boolean good = markers == 0 && (type.equals("stable")
-                    ? guards.size() == 1 && guards.get(0).getVehicle() instanceof AbstractHorse
-                    : guards.size() == GuardSpawns.markerCount(template));
+            boolean good = markers == 0 && guards.size() == StableRiders.expectedGuards(style, type, template)
+                    && guards.stream().filter(g -> g.getVehicle() instanceof AbstractHorse).count() == StableRiders.riders(style, type);
             if (good) ok++; else problems++;
             LOG.info(P + "grid {} {}: {} guards, {} structure blocks left {}", style, type, guards.size(), markers, good ? "OK" : "PROBLEM");
             for (Guard g : guards) LOG.info(P + "  guard at {}: {}", g.blockPosition().toShortString(), gear(g));

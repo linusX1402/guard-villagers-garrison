@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.ai;
 
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.rules.LevelRideGrid;
+import io.github.linusx1402.garrison.rules.MountKind;
 import io.github.linusx1402.garrison.rules.MountedFollowRules;
 import io.github.linusx1402.garrison.rules.Rideable;
 import java.util.EnumSet;
@@ -116,7 +117,8 @@ public final class MountedFollowGoal extends Goal {
             // Close to the end of a path that does not lead to the leader (a low ceiling, a cliff): slow, a fast horse coasts on.
             if (!path.canReach() && path.getEndNode() != null
                     && path.getEndNode().asBlockPos().closerToCenterThan(guard.position(), DEAD_END_SLOW_ZONE)) speed = MountedFollowRules.SLOW_SPEED;
-            guard.getNavigation().moveTo(path, speed);
+            // A camel catches up at its charge pace, otherwise it travels at its full pace.
+            guard.getNavigation().moveTo(path, speed >= MountedFollowRules.CATCH_UP_SPEED ? Camels.chargeModifier(guard).orElse(speed) : speed);
         }
     }
 
@@ -149,7 +151,7 @@ public final class MountedFollowGoal extends Goal {
      * Every cell the box covers must be fit to stand in: the feet layer WALKABLE by the walk node evaluator (no fire, powder
      * snow, berries, cobweb or damaging neighbours), the layers above open or walkable; the floor is no leaves or magma.
      */
-    private static boolean safe(ServerLevel level, Entity horse, AABB box, int feetY) {
+    private static boolean safe(ServerLevel level, Entity horse, AABB box, int feetY, int headroom) {
         if (!(horse instanceof net.minecraft.world.entity.Mob mob)) return false;
         PathfindingContext context = new PathfindingContext(level, mob);
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
@@ -160,7 +162,7 @@ public final class MountedFollowGoal extends Goal {
                 // Water next to the box is fine, the box itself is checked for liquids.
                 PathType feet = WalkNodeEvaluator.getPathTypeStatic(context, pos.set(x, feetY, z));
                 if (feet != PathType.WALKABLE && feet != PathType.WATER_BORDER) return false;
-                for (int y = feetY + 1; y < feetY + Rideable.HEADROOM; y++) {
+                for (int y = feetY + 1; y < feetY + headroom; y++) {
                     PathType type = WalkNodeEvaluator.getPathTypeStatic(context, pos.set(x, y, z));
                     if (type != PathType.OPEN && type != PathType.WALKABLE && type != PathType.WATER_BORDER) return false;
                 }
@@ -169,20 +171,21 @@ public final class MountedFollowGoal extends Goal {
         return true;
     }
 
-    /** A feet position around {@code around} where a horse with its rider fits (2x2 footprint, 3 free blocks), or null. Loaded chunks only. */
+    /** A feet position around {@code around} where the mount with its rider fits (its own width and headroom), or null. Loaded chunks only. */
     public static @Nullable BlockPos findSpot(ServerLevel level, Entity horse, BlockPos around, int start) {
         LevelRideGrid grid = new LevelRideGrid(level);
         List<int[]> offsets = MountedFollowRules.ringOffsets(MIN_RING, MAX_RING);
         double halfWidth = horse.getBbWidth() / 2.0;
+        int headroom = MountKind.of(horse.getType()).map(MountKind::headroom).orElse(Rideable.HEADROOM);
         for (int i = 0; i < offsets.size(); i++) {
             int[] o = offsets.get((i + start) % offsets.size());
             int x = around.getX() + o[0];
             int z = around.getZ() + o[1];
             if (!level.hasChunkAt(new BlockPos(x, around.getY(), z))) continue;
             for (int y = around.getY() + 2; y >= around.getY() - 3; y--) {
-                if (Rideable.check(grid, x, y, z).isPresent()) continue;
-                AABB box = new AABB(x + 0.5 - halfWidth, y, z + 0.5 - halfWidth, x + 0.5 + halfWidth, y + Rideable.HEADROOM, z + 0.5 + halfWidth);
-                if (level.noCollision(horse, box) && !level.containsAnyLiquid(box) && safe(level, horse, box, y)) return new BlockPos(x, y, z);
+                if (Rideable.check(grid, x, y, z, headroom).isPresent()) continue;
+                AABB box = new AABB(x + 0.5 - halfWidth, y, z + 0.5 - halfWidth, x + 0.5 + halfWidth, y + headroom, z + 0.5 + halfWidth);
+                if (level.noCollision(horse, box) && !level.containsAnyLiquid(box) && safe(level, horse, box, y, headroom)) return new BlockPos(x, y, z);
             }
         }
         return null;

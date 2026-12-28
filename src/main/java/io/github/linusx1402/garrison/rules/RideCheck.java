@@ -87,6 +87,11 @@ public final class RideCheck {
      * reason wins) and capped at {@code max} (callers pass {@link #MAX_BLOCKERS}).
      */
     public static List<Blocker> findBlockers(Rideable.Grid g, List<BlockPos> footPath, int max) {
+        return findBlockers(g, footPath, max, Rideable.HEADROOM);
+    }
+
+    /** {@link #findBlockers(Rideable.Grid, List, int)} for a mount that needs {@code headroom} free blocks. */
+    public static List<Blocker> findBlockers(Rideable.Grid g, List<BlockPos> footPath, int max, int headroom) {
         Map<BlockPos, Rideable.Reason> found = new LinkedHashMap<>();
         BlockPos prev = null;
         for (BlockPos node : footPath) {
@@ -96,7 +101,7 @@ public final class RideCheck {
                 var step = Rideable.step(dy);
                 if (step.isPresent()) found.putIfAbsent(dy < 0 ? prev : node, step.get());
             }
-            var failure = Rideable.checkDetailed(g, node.getX(), node.getY(), node.getZ());
+            var failure = Rideable.checkDetailed(g, node.getX(), node.getY(), node.getZ(), headroom);
             failure.ifPresent(f -> found.putIfAbsent(new BlockPos(f.x(), f.y(), f.z()), f.reason()));
             prev = node;
         }

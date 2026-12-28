@@ -451,8 +451,7 @@ public final class StreetDevCommands {
                 AABB box = AABB.of(p.getBoundingBox());
                 int guards = level.getEntitiesOfClass(Guard.class, box.inflate(1)).size();
                 int tagged = level.getEntitiesOfClass(Villager.class, box.inflate(3), v -> v.entityTags().contains(ArmouryVillagers.TAG)).size();
-                // the stable has one mounted guard, every other building one guard per marker
-                int wanted = type.equals("stable") ? 1 : GuardSpawns.markerCount(level.getStructureTemplateManager().getOrEmpty(
+                int wanted = StableRiders.expectedGuards(f.style(), type, level.getStructureTemplateManager().getOrEmpty(
                         Identifier.parse(VillagePieces.templateId(p.getElement()))));
                 guardBuildings++;
                 if (guards == wanted) guardsOk++;

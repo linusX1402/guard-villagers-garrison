@@ -9,9 +9,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Generated guard names from plain text lists, one first-name list per style in the mod jar ({@code data/guardvillagersgarrison/guard_names/}), loaded once.
@@ -21,6 +23,8 @@ public final class GuardNames {
     static final String DIR = "data/guardvillagersgarrison/guard_names/";
     private static final Map<NameStyle, List<String>> FIRST = new EnumMap<>(NameStyle.class);
     private static final Map<NameStyle, List<String>> EPITHETS = new EnumMap<>(NameStyle.class);
+    /** First name (lower case) to gender, over all styles; filled while the first-name lists load. */
+    private static final Map<String, GuardGender> GENDERS = new ConcurrentHashMap<>();
 
     private GuardNames() {}
 
@@ -57,9 +61,40 @@ public final class GuardNames {
     public static List<String> firstNames(NameStyle style) {
         synchronized (FIRST) {
             List<String> list = FIRST.get(style);
-            if (list == null) FIRST.put(style, list = load("first_names_" + style.fileSuffix() + ".txt"));
+            if (list == null) FIRST.put(style, list = loadFirstNames("first_names_" + style.fileSuffix() + ".txt"));
             return list;
         }
+    }
+
+    /**
+     * The gender of a guard by its display name ("Ulf", "Ulf the Grim", "Ulf #2"): the first word decides.
+     * Unknown or null names, for example ones a player chose, are NEUTRAL.
+     */
+    public static GuardGender genderOf(String displayName) {
+        if (displayName == null) return GuardGender.NEUTRAL;
+        String word = displayName.strip();
+        int space = word.indexOf(' ');
+        if (space >= 0) word = word.substring(0, space);
+        if (word.isEmpty()) return GuardGender.NEUTRAL;
+        for (NameStyle style : NameStyle.values()) firstNames(style);
+        return GENDERS.getOrDefault(word.toLowerCase(Locale.ROOT), GuardGender.NEUTRAL);
+    }
+
+    /** The lines are "Name|m", "Name|f" or "Name|u"; the returned list holds the bare names in file order. */
+    private static List<String> loadFirstNames(String file) {
+        List<String> out = new ArrayList<>();
+        for (String line : load(file)) {
+            int bar = line.indexOf('|');
+            String name = bar < 0 ? line : line.substring(0, bar).strip();
+            GuardGender gender = bar < 0 ? GuardGender.NEUTRAL : switch (line.substring(bar + 1).strip()) {
+                case "m" -> GuardGender.MALE;
+                case "f" -> GuardGender.FEMALE;
+                default -> GuardGender.NEUTRAL;
+            };
+            out.add(name);
+            GENDERS.putIfAbsent(name.toLowerCase(Locale.ROOT), gender);
+        }
+        return List.copyOf(out);
     }
 
     public static List<String> epithets() {

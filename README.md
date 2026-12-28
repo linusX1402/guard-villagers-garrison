@@ -28,7 +28,7 @@ this add-on. We wait for a fix there. Guard Villagers and this add-on must be in
 - Every settlement has a name: the name of a Waystones waystone in it (when that mod is installed), else a generated name that fits its biome; its owner can rename it.
 - Guards get generated names that fit the biome of their village, building guards also an epithet.
 - Garrison Orders scroll to draw areas, posts and patrol routes.
-- Mounted guards: horse and spear guards, a Mount order, and a plains village stable.
+- Mounted guards: horse, camel and spear guards, a Mount order, and a plains and a desert village stable.
 - Map of each territory and a 3D guard preview in the guard screens.
 
 ## Enchantments
@@ -172,14 +172,27 @@ A settlement can have an owner. Existing settlements, villages and desk settleme
 
 ## Mounted guards
 
-Guards can ride horses and fight with a spear. The defaults below are configurable (section `mounted` of the synced config); the in-game help (Mounted guards) shows the values of the current world.
+Guards can ride horses and camels and fight with a spear. The defaults below are configurable (section `mounted` of the synced config); the in-game help (Mounted guards) shows the values of the current world.
 
 - **Where they come from:** villages with a horse pen holding a horse get a mounted guard when they are generated (`mountedGuardsInVillages`, `mountedGuardsPerVillage` 1), and your own guards can be ordered to mount. Recruiting a mounted guard costs 6 emeralds more (`recruitMountedSurcharge`). A recruited or released guard keeps its horse.
-- **Mount order:** the Mount card on a guard's screen sends it to the nearest usable horse within 16 blocks (`mountSearchRadius`): a tamed, saddled, adult horse that is yours, has no owner or belongs to a player who trusts you, and is not ridden, on somebody else's lead or taken by another guard. With the Garrison Orders scroll, select a guard and click such a horse; guard and horse must be within `scrollOrderRange` of you. Clicking a horse a guard rides counts as clicking that guard. Village guards cannot be told to mount.
+- **Mount order:** the Mount card on a guard's screen sends it to the nearest usable horse within 16 blocks (`mountSearchRadius`): a tamed, saddled, adult horse that is yours, has no owner or belongs to a player who trusts you, and is not ridden, on somebody else's lead or taken by another guard. With the Garrison Orders scroll, select a guard and click such a horse; guard and horse must be within `scrollOrderRange` of you. Clicking a horse a guard rides counts as clicking that guard; the exception is a camel with one guard: with another guard on foot selected, the click sends the selected guard to the free seat. While the order stands, the card reads Cancel mounting. Village guards cannot be told to mount.
 - **Only on command:** guards mount and dismount when told to. One knocked off its horse (for example by a spear lunge) gets back on by itself if the horse is within 6 blocks (`remountRadius`), for 10 seconds (`remountTimeoutTicks`, 200). After that, or if the horse dies, it fights on foot until ordered to mount again.
 - **Duties:** patrol, area and post. A duty is refused when a horse cannot do it; the horse path may be up to 1.5 times as long as on foot (`mountedDetourFactor`) plus 8 blocks per leg (`mountedDetourSlack`). After a refusal, Show blocking blocks marks what is in the way. Check for riders, on the desk's Territories page, tests a territory in advance.
 - **Following:** a mounted follower sets off at 10 blocks, stops at 5, hurries beyond 20 and is teleported with its horse beyond 32 (`mountedFollowStartDistance`, `mountedFollowStopDistance`, `mountedCatchUpDistance`, `mountedFollowTeleportDistance`).
-- **Horses** work like vanilla: nothing protects them, and the horse of a dead guard is an ordinary horse. A guard's spear lunge never hurts villagers, golems, guards or you.
+- **Horses** work like vanilla: nothing protects them, and the horse of a dead guard is an ordinary horse. A guard's spear lunge never hurts villagers, golems, guards or you. The iron spear of a village's mounted guard (horse or camel driver) has Knockback in half the cases: Knockback I 30%, Knockback II 20%.
+
+### Camels and pairs
+
+- **Two riders:** a camel carries two guards. The first takes the front seat and drives, the second sits behind. Any guard can take either seat, with any weapon. Select a guard with the scroll and click the camel, or use the Mount card. A camel needs 4 free blocks of height, so a duty that suits a horse can be refused for a camel. Donkeys and mules take guards like horses (one rider, no village spawns).
+- **Swap places:** a card on the guard screen swaps the two seats.
+- **Orders as a pair:** Follow, Stay, Home and duties given to either rider go to the driver. Dismount applies to the guard you gave it to. A guard sent to the back seat gives up its own post, route or area. Release, moving and recruiting always take both guards and need two free places or slots; a pair costs both guards and one mounted surcharge.
+- **Succession:** if the driver is knocked off, the back guard holds the camel. A driver that returns in time (`remountTimeoutTicks`) gets the front seat and its duty back. If not, or if the driver dies or is told to dismount, the back guard takes over for good.
+- **Player as driver:** you can ride a camel, and one of your guards can sit behind you and shoot. If you get off, the guard moves to the front and follows you. You can also sit on the free back seat of a guard's camel. You cannot board a camel with a guard you may not command. A camel keeps its own right-click even with a guard on it: click it to get on, or nothing happens if two guards already sit on it (sneak to open its inventory, which also needs the right to command every guard on it); click the guard to open the guard's screen. With the Garrison Orders in hand a click on the camel still means its driver.
+- **Where pairs come from:** a desert village with a vanilla camel yard gets one camel pair, counted in `mountedGuardsPerVillage` after the horse pens (a pair counts once). The pair of a desert garrison stable counts as one of them, so with the default of 1 a village with a stable gets only the stable pair. The pair is a driver with a spear and a gunner with a crossbow on a saddled camel.
+
+### Desert stable
+
+Desert villages can have a stable too, with the same weight as the plains one (`villageBuildings.stable`). It holds a camel pair (driver and gunner), a loose camel, two villagers and a cat, and has its own loot. With `mounted.stableGuardMounted` off, it gets two guards on foot instead of the pair and still has the loose camel. Camel speed can be tuned with `camelSpeedFactor` (travel, about a guard on foot) and `camelChargeFactor` (spear fights and catching up, 1.6 times the travel speed).
 
 ### Plains stable
 
@@ -245,7 +258,7 @@ Craft the scroll shapeless from 2 paper, 1 string and 1 ink sac. Choose a territ
 | K | Rename the area, post or route you aim at (the key can be changed) |
 | Right-click a guard | Select it: it glows, and its home and roam circle show |
 | Right-click a post, route point or area | Send the selected guard there (a post takes one guard) |
-| Right-click a horse | Make the selected guard mount it (the horse must be tamed and saddled) |
+| Right-click a horse, donkey, mule or camel | Make the selected guard mount it (it must be saddled, and tamed if it can be tamed) |
 | Sneak + right-click a block | Move the selected guard's home (the duty stays) |
 | Sneak + scroll, Esc, or a click into the air | Leave guard mode (back to drawing) |
 | Sneak + right-click a guard | Open its guard screen (also with an empty hand; a plain right-click opens it too, except with the scroll in hand, which selects the guard) |
@@ -275,7 +288,7 @@ When a guard of a settlement goes for a hostile mob, or a hostile mob hurts a vi
 A guard in a fight that drops below 30% health (`belowPercent`) retreats and goes back to its duty at 70% (`returnPercent`). The settings are in the section `retreat` of the synced config.
 
 - **Where to:** a cleric, else the bell, else a healthy guard, inside its settlement and at most 48 blocks away (`maxDistance`). It skips places the enemy is close to. If there is none, it backs away from the enemy.
-- **Following guards** fall back behind the player they follow and never run to a village. **Mounted guards** ride away on their horse.
+- **Following guards** fall back behind the player they follow and never run to a village. **Mounted guards** ride away on their horse. The **back guard of a camel** stays on its seat, stops shooting and heals there.
 - **Guards on a post** do not retreat.
 - **On the way** it does not attack, shoot or answer calls for help. A guard with a shield backs away with the shield up while the enemy is within 6 blocks.
 - **Once safe** it drinks a healing or regeneration potion from its pouch, then eats. A guard that is safe but does not heal for a minute goes back to its duty.

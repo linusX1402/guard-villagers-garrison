@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 public final class BuildingDecor {
     /**
      * Template path (in the mod namespace) of the garrison buildings; streets and everything else never match. Not every
-     * style has a stable (only plains does), a style without one just has no such template.
+     * style has a stable (only plains and desert do), a style without one just has no such template.
      */
     private static final Pattern BUILDING = Pattern.compile("village/(plains|desert|savanna|taiga|snowy)/(barracks|guard_tower|armoury|stable)");
 

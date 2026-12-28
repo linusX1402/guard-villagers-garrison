@@ -150,7 +150,10 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue REMOUNT_RADIUS;
     public static final ModConfigSpec.IntValue REMOUNT_TIMEOUT_TICKS;
     public static final ModConfigSpec.DoubleValue MOUNTED_SPEED_FACTOR;
+    public static final ModConfigSpec.DoubleValue CAMEL_SPEED_FACTOR;
+    public static final ModConfigSpec.DoubleValue CAMEL_CHARGE_FACTOR;
     public static final ModConfigSpec.IntValue MOUNTED_RANGED_DISTANCE;
+    public static final ModConfigSpec.IntValue MOUNTED_FIGHT_ROOM;
     public static final ModConfigSpec.IntValue MOUNTED_FOLLOW_START_DISTANCE;
     public static final ModConfigSpec.IntValue MOUNTED_FOLLOW_STOP_DISTANCE;
     public static final ModConfigSpec.IntValue MOUNTED_CATCH_UP_DISTANCE;
@@ -425,9 +428,10 @@ public final class GarrisonConfig {
         enter(b, "mounted", "Mounted guards: horse and spear guards, the Mount order, the ride check and following on horseback.");
         MOUNTED_GUARDS_IN_VILLAGES = key(b, "mountedGuardsInVillages").comment("Villages with a horse pen holding a horse get mounted guards.")
                 .define("mountedGuardsInVillages", true);
-        MOUNTED_GUARDS_PER_VILLAGE = key(b, "mountedGuardsPerVillage").comment("Mounted guards per village (one per horse pen, up to this number).")
+        MOUNTED_GUARDS_PER_VILLAGE = key(b, "mountedGuardsPerVillage").comment("Mounted guards per village: one per horse pen, then one camel pair (counts once) per desert camel yard, up to this number. The pair of a desert garrison stable counts as one too.")
                 .defineInRange("mountedGuardsPerVillage", 1, 0, 16);
-        STABLE_GUARD_MOUNTED = key(b, "stableGuardMounted").comment("The guard of a village stable rides a horse. If false, a normal guard on foot stands there instead.",
+        STABLE_GUARD_MOUNTED = key(b, "stableGuardMounted").comment("The guard of a village stable rides: a horse in the plains stable, a camel pair (driver and gunner) in the desert stable.",
+                "If false, a normal guard on foot stands there instead (two in the desert stable).",
                 "Independent of mountedGuardsInVillages, which is only about horse pens.")
                 .define("stableGuardMounted", true);
         MOUNTED_SPAWN_SEARCH_RADIUS = key(b, "mountedSpawnSearchRadius").comment("Blocks searched around the pen for a spawn spot.")
@@ -442,9 +446,18 @@ public final class GarrisonConfig {
                 .defineInRange("remountTimeoutTicks", 200, 1, 24000);
         MOUNTED_SPEED_FACTOR = key(b, "mountedSpeedFactor").comment("Speed of a mounted guard at full pace, as a multiple of what a player gets riding the same horse (1.0 = as fast as a player rides it).")
                 .defineInRange("mountedSpeedFactor", 1.0, 0.1, 3.0);
+        CAMEL_SPEED_FACTOR = key(b, "camelSpeedFactor").comment("Speed of a mounted guard on a camel at full pace, as a multiple of what a player gets riding the same camel (1.0 = as fast as a player rides it).",
+                        "The default makes a camel about as fast as a guard on foot.")
+                .defineInRange("camelSpeedFactor", 1.4, 0.1, 3.0);
+        CAMEL_CHARGE_FACTOR = key(b, "camelChargeFactor").comment("Speed of a guard that drives a camel in a spear fight (approach, charge, ride away) and when it catches up with the one it follows,",
+                        "as a multiple of its travel speed on that camel.")
+                .defineInRange("camelChargeFactor", 1.6, 1.0, 3.0);
         MOUNTED_RANGED_DISTANCE = key(b, "mountedRangedDistance").comment("Distance in blocks a mounted guard with a bow or crossbow tries to keep from all enemies around it.",
                         "Never more than its shooting range.")
                 .defineInRange("mountedRangedDistance", 12, 3, 32);
+        MOUNTED_FIGHT_ROOM = key(b, "mountedFightRoom").comment("Blocks beyond its chase limit that a mounted guard on Stay or a post keeps fighting the enemy that attacks it or its mount or partner.",
+                        "A charge rides away from the enemy; this much room keeps that from counting as leaving the post. An enemy that lures it further is given up.")
+                .defineInRange("mountedFightRoom", 16, 0, 64);
         MOUNTED_FOLLOW_START_DISTANCE = key(b, "mountedFollowStartDistance").comment("A mounted guard starts following at this distance (blocks).")
                 .defineInRange("mountedFollowStartDistance", 10, 1, 128);
         MOUNTED_FOLLOW_STOP_DISTANCE = key(b, "mountedFollowStopDistance").comment("A mounted guard stops following at this distance (blocks).")

@@ -78,7 +78,7 @@ public final class PersonalSnapshots {
             String settlement = e.settlement().filter(id -> data.settlement(id).isPresent()).map(data::name).orElse("");
             return new PersonalRow(e.guard(), -1, e.name(), e.kind(), e.role(), place, e.lastPos(), false,
                     distance(here, e.lastPos()), e.stuck(), FollowState.NONE, e.following(), false, false, settlement, false,
-                    new GuardAssignment(e.post(), e.route(), data.guardNumber(e.guard()), e.home(), place), e.mounted());
+                    new GuardAssignment(e.post(), e.route(), data.guardNumber(e.guard()), e.home(), place), e.mounted(), Optional.empty(), "", false);
         }
         Guard g = live.get();
         GuardDuty duty = g.getData(ModAttachments.GUARD_DUTY);
@@ -88,11 +88,14 @@ public final class PersonalSnapshots {
         String place = PlaceNames.of(data, camp, duty);
         String settlement = Memberships.settlementOf(data, duty).map(s -> data.name(s.id())).orElse("");
         boolean moveOut = kind == GuardKind.SETTLEMENT_OWNED && MoveRules.moveOut(personalSlots, personalCap) == MoveRules.Reason.OK;
+        Optional<Guard> partner = io.github.linusx1402.garrison.ai.Seats.pairOf(g);
         return new PersonalRow(g.getUUID(), g.getId(), g.hasCustomName() ? g.getCustomName().getString() : "", kind, duty.role(), place,
                 at, true, distance(here, at), DutyState.of(g).isStuck(), FollowStates.of(g, player), g.isFollowing(),
                 (orders & CommandPolicy.SIMPLE_ORDERS) != 0, (orders & CommandPolicy.FULL_ORDERS) != 0, settlement, moveOut,
                 new GuardAssignment(duty.postId(), duty.routeId(), data.guardNumber(g.getUUID()), duty.home(), place),
-                io.github.linusx1402.garrison.ai.Mounts.ridesOwnMount(g));
+                io.github.linusx1402.garrison.ai.Seats.ridesLinkedMount(g), partner.map(Guard::getUUID),
+                partner.map(o -> o.hasCustomName() ? o.getCustomName().getString() : "").orElse(""),
+                partner.isPresent() && (Authority.allowed(player, partner.get()) & CommandPolicy.FULL_ORDERS) != 0);
     }
 
     /** Horizontal blocks when both are in the same dimension, else -1. */
