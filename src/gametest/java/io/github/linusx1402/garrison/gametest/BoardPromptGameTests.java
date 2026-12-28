@@ -56,6 +56,7 @@ public final class BoardPromptGameTests {
         register(event, "board_prompt_refusals", BoardPromptGameTests::refusals);
         register(event, "board_prompt_no_prompt_inside_or_beyond", BoardPromptGameTests::insideOrBeyond);
         register(event, "board_prompt_without_player", BoardPromptGameTests::withoutPlayer);
+        register(event, "board_place_does_nothing", BoardPromptGameTests::placeDoesNothing);
     }
 
     private static void register(RegisterGameTestsEvent event, String name, Consumer<Arena> body) {
@@ -124,12 +125,18 @@ public final class BoardPromptGameTests {
             return player;
         }
 
-        /** Sets the board block and calls its placement hook, as a player (or nobody) placing it would. */
-        void place(BlockPos pos, @Nullable LivingEntity by) {
+        /** Sets the board block and calls its placement hook, as a player (or nobody) placing it would. Does nothing else. */
+        void put(BlockPos pos, @Nullable LivingEntity by) {
             level.setBlock(pos.below(), Blocks.STONE.defaultBlockState(), 3);
             BlockState state = ModBlocks.GARRISON_BOARD.get().defaultBlockState();
             level.setBlock(pos, state, 3);
             ModBlocks.GARRISON_BOARD.get().setPlacedBy(level, pos, state, by, new ItemStack(ModItems.GARRISON_BOARD.get()));
+        }
+
+        /** Places the board and, for a player, right-clicks it at once: placing alone does nothing, so the click does the work. */
+        void place(BlockPos pos, @Nullable LivingEntity by) {
+            put(pos, by);
+            if (by instanceof ServerPlayer player) ServerHandlers.openBoard(player, pos);
         }
 
         void check(boolean condition, String message) {
@@ -435,5 +442,42 @@ public final class BoardPromptGameTests {
         a.check(a.data().settlements().size() == settlements, "placed by nobody inside the radius: joins");
         Settlement joined = GarrisonBoardBlock.resolve(a.level, inside, false).settlementOrNull();
         a.check(joined != null && joined.id().equals(home.id()), "joins the home settlement");
+    }
+
+    /** Placing a desk does nothing (no binding, no settlement, no packet); the right-click joins, or prompts. */
+    private static void placeDoesNothing(Arena a) {
+        Settlement home = a.home();
+        int settlements = a.data().settlements().size();
+
+        BlockPos inside = a.at(20, 0);
+        List<CustomPacketPayload> insideInbox = new ArrayList<>();
+        ServerPlayer inCommander = a.player(inside, insideInbox);
+        rank(a, inCommander);
+        a.put(inside, inCommander);
+        a.check(a.data().binding(a.level.dimension(), inside).isEmpty(), "inside a settlement: placing binds nothing");
+        a.check(a.data().settlements().size() == settlements && insideInbox.isEmpty(), "inside a settlement: no settlement, no packet");
+        ServerHandlers.openBoard(inCommander, inside);
+        a.check(lastView(insideInbox) != null && lastView(insideInbox).snapshot().settlementId().equals(home.id()), "the right-click joins");
+
+        BlockPos ring = a.at(150, 0);
+        List<CustomPacketPayload> ringInbox = new ArrayList<>();
+        ServerPlayer ringCommander = a.player(ring, ringInbox);
+        rank(a, ringCommander);
+        a.put(ring, ringCommander);
+        a.check(a.data().binding(a.level.dimension(), ring).isEmpty(), "in the ring: placing binds nothing");
+        a.check(a.data().settlements().size() == settlements && ringInbox.isEmpty(), "in the ring: no settlement, no packet");
+        ServerHandlers.openBoard(ringCommander, ring);
+        checkPrompt(a, ringInbox, home, ring, 150, "the right-click");
+
+        BlockPos empty = a.at(300, 0);
+        List<CustomPacketPayload> emptyInbox = new ArrayList<>();
+        ServerPlayer emptyCommander = a.player(empty, emptyInbox);
+        rank(a, emptyCommander);
+        a.put(empty, emptyCommander);
+        a.check(a.data().binding(a.level.dimension(), empty).isEmpty(), "on empty ground: placing binds nothing");
+        a.check(a.data().settlements().size() == settlements && emptyInbox.isEmpty(), "on empty ground: no settlement, no packet");
+        ServerHandlers.openBoard(emptyCommander, empty);
+        BoardPromptPayload prompt = lastPrompt(emptyInbox);
+        a.check(prompt != null && prompt.candidate().isEmpty() && a.data().settlements().size() == settlements, "the right-click asks, founds nothing");
     }
 }

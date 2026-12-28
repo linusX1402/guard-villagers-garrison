@@ -15,9 +15,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -29,7 +27,6 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import org.jspecify.annotations.Nullable;
 
 public class GarrisonBoardBlock extends HorizontalDirectionalBlock {
     /** Desk body plus the book stack and inkwell on top, modelled facing north and turned with the block. */
@@ -58,17 +55,7 @@ public class GarrisonBoardBlock extends HorizontalDirectionalBlock {
         return defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
     }
 
-    @Override
-    public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity by, ItemStack stack) {
-        super.setPlacedBy(level, pos, state, by, stack);
-        if (level instanceof ServerLevel serverLevel) {
-            // Placement may found or register; a PROMPT asks the player who placed it, or nobody (and does nothing).
-            BoardResolution resolution = resolve(serverLevel, pos, true);
-            if (resolution instanceof BoardResolution.Prompt prompt && by instanceof ServerPlayer player) {
-                ServerHandlers.sendPrompt(player, pos, prompt);
-            }
-        }
-    }
+    // Placing a board does nothing: no binding, no village registration, no prompt. All of it happens on right-click.
 
     /** Breaking (or any removal of) a board drops its binding; the settlement and everything in it stay (spec 2.4). */
     @Override
@@ -86,7 +73,7 @@ public class GarrisonBoardBlock extends HorizontalDirectionalBlock {
      *   <li>the nearest settlement whose centre is more than the radius and at most twice the radius away: PROMPT with it;</li>
      *   <li>otherwise PROMPT without a candidate ({@code mayFound} only), else UNBOUND. Founding never happens here.</li>
      * </ol>
-     * Only player-driven paths (placement, using the block, the prompt answer, board actions other than Refresh) pass
+     * Only player-driven paths (using the block, the prompt answer, board actions other than Refresh) pass
      * {@code mayFound = true}; refreshes, live-view pushes and guard actions never create or register anything.
      */
     public static BoardResolution resolve(ServerLevel level, BlockPos pos, boolean mayFound) {
