@@ -59,5 +59,6 @@ public final class LandConversionGameTests {
         java.util.Set<ChunkPos> before = new java.util.HashSet<>(land.chunks());
         int again = LandConverter.convert(a.data());
         a.check(again == 0 && a.data().land(s.id()).orElseThrow().chunks().equals(before), "second run changes nothing");
+        a.finish();
     }
 }
