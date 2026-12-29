@@ -51,9 +51,8 @@ class GuardTextTest {
     void picksTheVariantByGenderAndFallsBackToNeutral() {
         String key = GuardText.VARIANTS.iterator().next();
         assertEquals(key + ".male", ((TranslatableContents) GuardText.of(key, GuardGender.MALE, "x").getContents()).getKey());
-        assertEquals(key + ".female", ((TranslatableContents) GuardText.of(key, "Layla").getContents()).getKey());
+        assertEquals(key + ".female", ((TranslatableContents) GuardText.of(key, GuardGender.FEMALE).getContents()).getKey());
         assertEquals(key, ((TranslatableContents) GuardText.of(key, GuardGender.NEUTRAL).getContents()).getKey());
-        assertEquals(key, ((TranslatableContents) GuardText.of(key, "Some Renamed Guard").getContents()).getKey());
         assertEquals("other.key", ((TranslatableContents) GuardText.of("other.key", GuardGender.MALE).getContents()).getKey());
     }
 }

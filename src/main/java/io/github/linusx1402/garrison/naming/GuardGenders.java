@@ -8,10 +8,14 @@ import tallestegg.guardvillagers.common.entities.Guard;
 public final class GuardGenders {
     private GuardGenders() {}
 
-    /** The stored gender; a guard without one gets the gender its current name gives, stored now, so a later rename cannot change it. */
+    /**
+     * The stored gender. A guard without one but with a name gets the gender that name gives, stored now, so a later rename cannot
+     * change it. A guard without a name gets NEUTRAL and nothing is stored, so its generated name can still set the gender.
+     */
     public static GuardGender of(Guard guard) {
         Optional<GuardGender> stored = guard.getData(ModAttachments.GUARD_GENDER);
         if (stored.isPresent()) return stored.get();
+        if (!guard.hasCustomName()) return GuardGender.NEUTRAL;
         GuardGender derived = GuardGender.resolve(stored, guard.hasCustomName() ? guard.getCustomName().getString() : null);
         guard.setData(ModAttachments.GUARD_GENDER, Optional.of(derived));
         return derived;

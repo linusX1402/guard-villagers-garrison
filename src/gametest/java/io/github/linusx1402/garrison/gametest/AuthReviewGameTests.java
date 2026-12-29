@@ -102,6 +102,7 @@ public final class AuthReviewGameTests {
         register(event, "fix_m2_spawner_with_custom_data", 60, AuthReviewGameTests::m2CustomDataSpawner);
         register(event, "fix_l1_refused_action_sends_no_view", 60, AuthReviewGameTests::l1);
         register(event, "gender_rename_choice_stored_and_synced", 60, AuthReviewGameTests::genderRename);
+        register(event, "gender_clear_name_keeps_pick", 60, AuthReviewGameTests::genderClearNameKeepsPick);
         register(event, "gender_rename_unauthorised_changes_nothing", 60, AuthReviewGameTests::genderUnauthorised);
         register(event, "gender_old_save_derives_from_name", 60, AuthReviewGameTests::genderMigration);
         register(event, "fix_l2_spectator_and_dead_refused", 60, AuthReviewGameTests::l2);
@@ -417,6 +418,7 @@ public final class AuthReviewGameTests {
 
     private static void genderRename(GameTestHelper helper) {
         var male = io.github.linusx1402.garrison.naming.GuardGender.MALE;
+        var female = io.github.linusx1402.garrison.naming.GuardGender.FEMALE;
         var neutral = io.github.linusx1402.garrison.naming.GuardGender.NEUTRAL;
         ServerPlayer owner = player(helper, true);
         data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)), 1);
@@ -424,15 +426,40 @@ public final class AuthReviewGameTests {
         guard.setCustomName(net.minecraft.network.chat.Component.literal(nameOfGender(male)));
         List<CustomPacketPayload> got = new ArrayList<>();
         GarrisonNetwork.intercept(owner.getUUID(), got::add);
-        // The page's choice "They" is stored and shows in the snapshot, whatever the new name says.
+        // The page's choice She is stored and shows in the snapshot, whatever the new (male) name says. NEUTRAL is also the
+        // default of a GuardEntry, so only a non-default value proves that SnapshotFactory passes the stored gender on.
         ServerHandlers.onGuardAction(owner, new GuardActionPayload(guard.getId(), Optional.empty(),
-                new GuardAction.Rename(nameOfGender(io.github.linusx1402.garrison.naming.GuardGender.FEMALE), Optional.of(neutral))));
-        expect(helper, stored(guard).equals(Optional.of(neutral)), "the chosen They is stored: " + stored(guard));
+                new GuardAction.Rename(nameOfGender(male), Optional.of(female))));
+        expect(helper, stored(guard).equals(Optional.of(female)), "the chosen She is stored: " + stored(guard));
         expect(helper, got.stream().filter(GuardOrdersViewPayload.class::isInstance).map(GuardOrdersViewPayload.class::cast)
-                .anyMatch(v -> v.snapshot().guard().gender() == neutral), "the snapshot carries the new gender");
-        // A rename without a choice (name tag, Personal screen) keeps it, even to a female first name.
-        ServerHandlers.onGuardAction(owner, new GuardActionPayload(guard.getId(), Optional.empty(), new GuardAction.Rename(nameOfGender(male))));
+                .anyMatch(v -> v.snapshot().guard().gender() == female), "the snapshot carries the new gender: " + got);
+        // They is a stored choice too (store only).
+        ServerHandlers.onGuardAction(owner, new GuardActionPayload(guard.getId(), Optional.empty(),
+                new GuardAction.Rename(nameOfGender(male), Optional.of(neutral))));
+        expect(helper, stored(guard).equals(Optional.of(neutral)), "the chosen They is stored: " + stored(guard));
+        // A rename without a choice (Personal screen) keeps it, even to a female first name.
+        String femaleName = nameOfGender(female);
+        ServerHandlers.onGuardAction(owner, new GuardActionPayload(guard.getId(), Optional.empty(), new GuardAction.Rename(femaleName)));
+        expect(helper, guard.hasCustomName() && guard.getCustomName().getString().equals(femaleName),
+                "the rename happened: " + guard.getCustomName());
         expect(helper, stored(guard).equals(Optional.of(neutral)), "a rename without a choice keeps They: " + stored(guard));
+        helper.succeed();
+    }
+
+    /** S1: a stored gender wins over the generated name, also when the pick and the cleared name come in one rename. */
+    private static void genderClearNameKeepsPick(GameTestHelper helper) {
+        var female = io.github.linusx1402.garrison.naming.GuardGender.FEMALE;
+        ServerPlayer owner = player(helper, true);
+        data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)), 1);
+        Guard guard = guard(helper, commandedBy(owner));
+        guard.setCustomName(net.minecraft.network.chat.Component.literal(nameOfGender(io.github.linusx1402.garrison.naming.GuardGender.MALE)));
+        expect(helper, GuardOrders.rename(owner, guard, "", Optional.of(female)).success(), "the rename works");
+        expect(helper, !guard.hasCustomName(), "the name is cleared");
+        expect(helper, stored(guard).equals(Optional.of(female)), "the pick stays with the name cleared: " + stored(guard));
+        expect(helper, io.github.linusx1402.garrison.naming.GuardGenders.of(guard) == female, "an unnamed guard still reports the stored gender");
+        // The generated name returns, and the stored gender does not follow it.
+        expect(helper, io.github.linusx1402.garrison.naming.GuardNaming.nameIfUnnamed(guard), "a generated name is set");
+        expect(helper, stored(guard).equals(Optional.of(female)), "the generated name did not replace the pick: " + stored(guard));
         helper.succeed();
     }
 
@@ -450,6 +477,7 @@ public final class AuthReviewGameTests {
                 new GuardAction.Rename("Mallory", Optional.of(io.github.linusx1402.garrison.naming.GuardGender.FEMALE))));
         expect(helper, stored(guard).equals(Optional.of(io.github.linusx1402.garrison.naming.GuardGender.MALE)), "the stranger changed no gender: " + stored(guard));
         expect(helper, guard.getCustomName().getString().equals(before), "nor the name");
+        expect(helper, !got.isEmpty(), "the stranger still gets the refusal");
         expect(helper, got.stream().noneMatch(GuardOrdersViewPayload.class::isInstance), "and gets no orders view");
         helper.succeed();
     }

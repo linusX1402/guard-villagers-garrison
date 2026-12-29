@@ -53,6 +53,25 @@ class HelpEnchantValuesTest {
     }
 
     @Test
+    void configFedTextsKeepTheirPlaceholders() throws Exception {
+        // Hard-coding "3 / 6 / 9" in a text would still pass the default tests above; the placeholder is what makes the card follow the config.
+        try (InputStream in = HelpEnchantValuesTest.class.getResourceAsStream(LANG)) {
+            JsonObject lang = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
+            assertTrue(text(lang, "ench.brace.values").contains("%s"), "brace values");
+            assertTrue(text(lang, "ench.impaling_charge.values").contains("%s"), "impaling charge values");
+            assertTrue(text(lang, "ench.forceful.values").contains("%s"), "forceful values");
+            assertTrue(text(lang, "ench.armour_piercing.values").contains("%s"), "armour piercing values");
+            String concussive = text(lang, "ench.concussive_guard.values") + " " + text(lang, "ench.concussive_guard.tip");
+            for (String p : new String[] {"%1$s", "%2$s", "%3$s", "%4$s"}) assertTrue(concussive.contains(p), "concussive guard needs " + p);
+            String barding = text(lang, "ench.war_barding.values");
+            for (String p : new String[] {"%1$s", "%2$s"}) assertTrue(barding.contains(p), "war barding needs " + p);
+        }
+        assertEquals(1, HelpEnchantValues.args("brace").length);
+        assertEquals(4, HelpEnchantValues.args("concussive_guard").length);
+        assertEquals(2, HelpEnchantValues.args("war_barding").length);
+    }
+
+    @Test
     void textsThatQuoteTheDataFilesMatchThem() throws Exception {
         try (InputStream in = HelpEnchantValuesTest.class.getResourceAsStream(LANG)) {
             JsonObject lang = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();

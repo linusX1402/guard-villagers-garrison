@@ -27,7 +27,8 @@ public final class ModAttachments {
 
     /**
      * The guard's gender as the owner chose it or as its first name gave it. Empty = not saved yet (a guard from an older world):
-     * the name decides once, see {@code GuardGenders}. NEUTRAL is a stored choice. Server only; copied on death like a name.
+     * the name decides once, see {@code GuardGenders}. NEUTRAL is a stored choice. Server only. {@code copyOnDeath} covers mods that use NeoForge's clone event; Guard Villagers' own
+     * guard-to-zombie-villager change fires none, so a zombified, cured and re-recruited guard is a new entity whose gender comes from its name.
      */
     public static final Supplier<AttachmentType<java.util.Optional<io.github.linusx1402.garrison.naming.GuardGender>>> GUARD_GENDER =
             ATTACHMENT_TYPES.register("guard_gender", () -> AttachmentType.<java.util.Optional<io.github.linusx1402.garrison.naming.GuardGender>>builder(() -> java.util.Optional.empty())
