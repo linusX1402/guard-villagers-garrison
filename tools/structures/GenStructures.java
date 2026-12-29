@@ -6,8 +6,8 @@
  * plains/guard_tower_2 (a building with several variants gets a _<number> suffix; the rules use the type without it). Only the buildings in BUILDINGS exist; the other styles have no stable.
  * Output: src/main/resources/data/guardvillagersgarrison/structure/village/<biome>/<type>.nbt
  *
- * plains/guard_tower.nbt (without suffix) is NOT built here any more. It is the legacy template of version 0.1.0 and is shipped
- * unchanged, in no template pool, so villages saved by 0.1.0 and guard replacement in old worlds still find it.
+ * plains/guard_tower.nbt, snowy/barracks.nbt and savanna/guard_tower.nbt (without suffix) are NOT built here any more. They are the legacy templates of version 0.1.0, shipped
+ * unchanged, in no template pool, so villages saved by 0.1.0 and guard replacement in old worlds still find them.
  *
  * The buildings are built by hand in the test world and saved there with a structure block. This tool turns those saves
  * into the shipped templates. It needs only a plain JDK 25 (no build, no dependencies). Run it from the repository root:
@@ -109,7 +109,7 @@ public class GenStructures {
         List<Building> list = new ArrayList<>();
         for (String style : List.of("plains", "desert", "savanna", "taiga", "snowy"))
             for (String type : List.of("barracks", "guard_tower", "armoury")) {
-                if (style.equals("snowy") && type.equals("barracks")) list.add(new Building(style, type, "_1"));
+                if (style.equals("snowy") && type.equals("barracks") || style.equals("savanna") && type.equals("guard_tower")) list.add(new Building(style, type, "_1"));
                 else if (style.equals("plains") && type.equals("guard_tower")) {
                     list.add(new Building(style, type, "_1"));
                     list.add(new Building(style, type, "_2"));

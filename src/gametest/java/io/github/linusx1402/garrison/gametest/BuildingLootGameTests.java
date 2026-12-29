@@ -72,12 +72,13 @@ import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 public final class BuildingLootGameTests {
     private static final List<String> STYLES = List.of("plains", "desert", "savanna", "taiga", "snowy");
     private static final List<String> TYPES = List.of("barracks", "guard_tower", "armoury");
-    /** The template names of the given building types in a style: the plains has guard_tower_1 and guard_tower_2 in place of guard_tower, the snowy barracks is barracks_1. */
+    /** The template names of the given building types in a style: the plains has guard_tower_1 and guard_tower_2 in place of guard_tower, the snowy barracks is barracks_1, the savanna guard tower guard_tower_1. */
     static List<String> templateNames(String style, List<String> types) {
         List<String> out = new ArrayList<>();
         for (String type : types) {
             if (style.equals("plains") && type.equals("guard_tower")) { out.add("guard_tower_1"); out.add("guard_tower_2"); }
             else if (style.equals("snowy") && type.equals("barracks")) out.add("barracks_1");
+            else if (style.equals("savanna") && type.equals("guard_tower")) out.add("guard_tower_1");
             else out.add(type);
         }
         return out;
@@ -105,6 +106,7 @@ public final class BuildingLootGameTests {
         register(event, "desert_barracks", BuildingLootGameTests::desertBarracks);
         register(event, "plains_barracks", BuildingLootGameTests::plainsBarracks);
         register(event, "plains_guard_tower_2", BuildingLootGameTests::plainsGuardTower2);
+        register(event, "savanna_guard_tower_1", BuildingLootGameTests::savannaGuardTower1);
     }
 
     private static void register(RegisterGameTestsEvent event, String name, Consumer<GameTestHelper> body) {
@@ -542,6 +544,53 @@ public final class BuildingLootGameTests {
         if (mushroomsInTemplate == 0 || mushroomsKept == mushroomsInTemplate)
             problems.add(mushroomsKept + " of " + mushroomsInTemplate + " mushrooms kept, some should go");
         helper.assertTrue(problems.isEmpty(), "plains guard tower 2: " + String.join("; ", problems.stream().limit(20).toList()));
+        helper.succeed();
+    }
+
+    /**
+     * The savanna guard tower, placed 8 times in all rotations: every template block is placed as it was built (the tower has no
+     * replacements), except the coloured bed; two guards; chest, barrels and pots have their loot table and the barrels
+     * roll items but never a lantern.
+     */
+    private static void savannaGuardTower1(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<String> problems = new ArrayList<>();
+        LootParams params = new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.ZERO).create(LootContextParamSets.CHEST);
+        Map<Block, String> tables = Map.of(Blocks.CHEST, "chests/village/savanna/guard_tower",
+                Blocks.BARREL, "barrels/village/savanna/guard_tower", Blocks.DECORATED_POT, "pots/village/decorated_pot");
+        Map<Block, Integer> wanted = Map.of(Blocks.CHEST, 1, Blocks.BARREL, 3, Blocks.DECORATED_POT, 2,
+                Blocks.ACACIA_LOG, 93, Blocks.MUD_BRICKS, 8, Blocks.LADDER, 6);
+        for (int n = 0; n < 8; n++) {
+            Placed p = place(helper, "savanna", "guard_tower_1", n, n % 3 == 0 ? 1 : 4);
+            try {
+                Map<Block, Integer> found = new java.util.HashMap<>();
+                for (BlockPos pos : blocks(p)) {
+                    Block block = level.getBlockState(pos).getBlock();
+                    if (wanted.containsKey(block)) found.merge(block, 1, Integer::sum);
+                    if (block == Blocks.JIGSAW || block == Blocks.STRUCTURE_BLOCK) problems.add(p.name() + ": " + describe(pos, level.getBlockState(pos)) + " is left");
+                    String table = tables.get(block);
+                    if (table == null) continue;
+                    var loot = level.getBlockEntity(pos) instanceof net.minecraft.world.RandomizableContainer c ? c.getLootTable() : null;
+                    if (loot == null || !loot.identifier().toString().equals(GarrisonMod.MOD_ID + ":" + table))
+                        problems.add(p.name() + ": " + describe(pos, level.getBlockState(pos)) + " has loot table " + loot);
+                }
+                if (!found.equals(wanted)) problems.add(p.name() + ": blocks " + found + ", needs " + wanted);
+                int guards = level.getEntitiesOfClass(Guard.class, AABB.of(p.box()).inflate(1)).size();
+                if (guards != 2) problems.add(p.name() + ": " + guards + " guards, needs 2");
+            } finally {
+                remove(level, p);
+            }
+        }
+        for (String style : STYLES) {
+            LootTable barrel = level.getServer().reloadableRegistries().getLootTable(key(GarrisonMod.MOD_ID + ":barrels/village/" + style + "/guard_tower"));
+            int items = 0;
+            for (int i = 0; i < 400; i++) for (ItemStack stack : barrel.getRandomItems(params, RandomSource.create(i * 7919L))) {
+                items++;
+                if (stack.is(Items.LANTERN)) problems.add(style + " guard tower barrel rolled a lantern");
+            }
+            if (items == 0) problems.add(style + " guard tower barrel rolled nothing");
+        }
+        helper.assertTrue(problems.isEmpty(), "savanna guard tower 1: " + String.join("; ", problems.stream().limit(20).toList()));
         helper.succeed();
     }
 

@@ -112,7 +112,7 @@ public final class DevCommands {
     public static final int EDIT_OFFSET = 80;
     static final List<String> STYLES = List.of("plains", "desert", "savanna", "taiga", "snowy");
     static final List<String> TYPES = List.of("barracks", "barracks_1", "guard_tower", "guard_tower_1", "guard_tower_2", "armoury", "stable");
-    /** One column per type. barracks (other styles) and barracks_1 (snowy) share a column, guard_tower (other styles) and guard_tower_1 (plains) too; guard_tower_2 is 11 wide and has its own. */
+    /** One column per type. barracks (other styles) and barracks_1 (snowy) share a column, guard_tower (other styles) and guard_tower_1 (plains, savanna) too; guard_tower_2 is 11 wide and has its own. */
     static final int[] COLUMN_X = {0, 0, 18, 18, 29, 42, 55};
     static final int ROW_PITCH = 24;
     private static UUID spearGuard, spearZombie;

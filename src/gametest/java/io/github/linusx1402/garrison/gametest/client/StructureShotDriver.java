@@ -44,7 +44,7 @@ public final class StructureShotDriver {
 
     private static final List<Piece> PIECES = List.of(
             new Piece("barracks", 10, 9, 13, List.of("desert", "savanna", "taiga")), new Piece("barracks_1", 10, 10, 13, List.of("snowy")), new Piece("barracks", 7, 11, 11, List.of("plains")),
-            new Piece("guard_tower", 9, 19, 9, List.of("desert", "savanna", "taiga", "snowy")),
+            new Piece("guard_tower", 9, 19, 9, List.of("desert", "taiga", "snowy")), new Piece("guard_tower_1", 11, 15, 6, List.of("savanna")),
             new Piece("guard_tower_1", 9, 19, 9, List.of("plains")), new Piece("guard_tower_2", 11, 14, 11, List.of("plains")),
             new Piece("armoury", 11, 10, 10, BIOMES), new Piece("stable", 14, 13, 13, List.of("plains")),
             new Piece("stable", 16, 13, 14, List.of("desert")));
