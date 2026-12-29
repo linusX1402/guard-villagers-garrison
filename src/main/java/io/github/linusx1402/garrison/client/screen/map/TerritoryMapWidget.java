@@ -11,12 +11,14 @@ import io.github.linusx1402.garrison.model.CircleArea;
 import io.github.linusx1402.garrison.client.orders.DisplayNames;
 import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Post;
-import io.github.linusx1402.garrison.model.ShapeReach;
+import io.github.linusx1402.garrison.land.LandShapes;
 import io.github.linusx1402.garrison.model.RectArea;
 import io.github.linusx1402.garrison.network.TerritoryEntry;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ComponentPath;
@@ -67,8 +69,8 @@ public final class TerritoryMapWidget extends AbstractWidget {
     private final List<TerritoryEntry> territories;
     private final int selected;
     private final BlockPos centre;
-    /** The settlement's shape reach in blocks; 0 while unknown (then only the first point of a far route is marked). */
-    private int reach;
+    /** The settlement's claimed chunks; null while unknown (then only the first point of a route outside is marked). */
+    private Set<ChunkPos> land;
     /** The settlement's name; empty when unknown. */
     private String settlementName = "";
     private final int size;
@@ -118,9 +120,9 @@ public final class TerritoryMapWidget extends AbstractWidget {
     }
 
     /** Height of a map of this side with its legend (the legend wraps inside the map's width). */
-    /** Tells the map the shape reach so it can mark exactly the patrol points beyond it. */
-    public TerritoryMapWidget reach(int blocks) {
-        this.reach = blocks;
+    /** Tells the map the claimed chunks so it can mark exactly the patrol points outside them. */
+    public TerritoryMapWidget land(Set<ChunkPos> chunks) {
+        this.land = chunks;
         return this;
     }
 
@@ -403,7 +405,7 @@ public final class TerritoryMapWidget extends AbstractWidget {
         }
     }
 
-    /** An amber frame around each post, patrol point or area middle beyond the settlement's reach: they still work, but cannot be extended. */
+    /** An amber frame around each post, patrol point or area middle outside the settlement's land: they still work, but cannot be extended. */
     private void beyond(GuiGraphicsExtractor g, TerritoryEntry entry) {
         TerritoryStatus status = entry.status();
         if (status.outsideLand().isEmpty()) return;
@@ -415,10 +417,10 @@ public final class TerritoryMapWidget extends AbstractWidget {
             if (!status.isBeyondReach(r.id())) continue;
             boolean any = false;
             for (BlockPos pt : r.points()) {
-                if (reach > 0 && ShapeReach.distance(pt, centre) <= reach) continue;
+                if (land != null && LandShapes.inside(pt, land)) continue;
                 frame(g, screenX(pt.getX() + 0.5), screenZ(pt.getZ() + 0.5));
                 any = true;
-                if (reach <= 0) break;
+                if (land == null) break;
             }
             if (!any && !r.points().isEmpty()) frame(g, screenX(r.points().getFirst().getX() + 0.5), screenZ(r.points().getFirst().getZ() + 0.5));
         }
@@ -657,7 +659,7 @@ public final class TerritoryMapWidget extends AbstractWidget {
                     if (near(mx, my, r.points().get(k))) {
                         return withWarnings(List.of(name, Component.translatable(K + "tip.patrol", DisplayNames.route(r.name(), n), k + 1, r.points().size())),
                                 status.blockedAt(r.id(), k), status.stuckAt(r.id()),
-                                reach > 0 && ShapeReach.distance(r.points().get(k), centre) <= reach ? null : beyondLine(status, r.id()));
+                                land != null && LandShapes.inside(r.points().get(k), land) ? null : beyondLine(status, r.id()));
                     }
                 }
             }
@@ -705,9 +707,9 @@ public final class TerritoryMapWidget extends AbstractWidget {
         return out;
     }
 
-    /** "Beyond the settlement's reach (128 blocks)" for a shape in the status's beyond list, else null. */
+    /** "Outside the settlement's land" for a shape in the status's beyond list, else null. */
     private Component beyondLine(TerritoryStatus status, java.util.UUID shape) {
-        return status.isBeyondReach(shape) ? Component.translatable(K + "tip.beyond", reach).copy().withColor(0xFFFFB347) : null;
+        return status.isBeyondReach(shape) ? Component.translatable(K + "tip.beyond").copy().withColor(0xFFFFB347) : null;
     }
 
     private boolean near(int mx, int my, BlockPos p) {

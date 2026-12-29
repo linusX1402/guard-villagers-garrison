@@ -2,7 +2,7 @@ package io.github.linusx1402.garrison.rules;
 
 import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.model.CircleArea;
-import io.github.linusx1402.garrison.model.ShapeReach;
+import io.github.linusx1402.garrison.model.ShapeMath;
 import net.minecraft.core.BlockPos;
 
 /**
@@ -34,12 +34,12 @@ public final class CampRules {
      * {@code centre distance + radius <= maxRadius}, a rectangle whose four corners are all within it.
      */
     public static boolean areaFits(Area area, BlockPos centre, int maxRadius) {
-        return ShapeReach.farthest(area, centre.getX(), centre.getZ()) <= maxRadius;
+        return ShapeMath.farthest(area, centre.getX(), centre.getZ()) <= maxRadius;
     }
 
     /** True when a post at {@code pos} lies within {@code maxRadius} horizontal blocks of the centre (it need not be inside the area). */
     public static boolean postFits(BlockPos pos, BlockPos centre, int maxRadius) {
-        return ShapeReach.distance(pos, centre) <= maxRadius;
+        return ShapeMath.distance(pos, centre) <= maxRadius;
     }
 
     /** A camp holds at most one patrol route (P3). */

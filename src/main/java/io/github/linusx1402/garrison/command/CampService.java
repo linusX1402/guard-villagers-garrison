@@ -12,7 +12,7 @@ import io.github.linusx1402.garrison.model.Names;
 import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.PatrolSpacing;
 import io.github.linusx1402.garrison.model.Post;
-import io.github.linusx1402.garrison.model.ShapeReach;
+import io.github.linusx1402.garrison.model.ShapeMath;
 import io.github.linusx1402.garrison.model.RosterEntry;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.registry.ModDataComponents;
@@ -206,7 +206,7 @@ public final class CampService {
     /** A route with a point outside the current campMaxRadius (the config was lowered) cannot be extended or closed; removing points still works. */
     private static GuardOrders.Result routeBeyond(Camp camp, PatrolRoute route) {
         int max = GarrisonConfig.CAMP_MAX_RADIUS.get();
-        if (!ShapeReach.routeBeyond(route, camp.centre().pos(), max)) return GuardOrders.Result.OK;
+        if (!ShapeMath.routeBeyond(route, camp.centre().pos(), max)) return GuardOrders.Result.OK;
         return new GuardOrders.Result(Component.translatable(KEY + "route_beyond_radius", max));
     }
 

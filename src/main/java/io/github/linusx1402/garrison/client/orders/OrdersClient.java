@@ -12,7 +12,7 @@ import io.github.linusx1402.garrison.model.CircleArea;
 import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.model.Names;
 import io.github.linusx1402.garrison.model.PatrolRoute;
-import io.github.linusx1402.garrison.model.ShapeReach;
+import io.github.linusx1402.garrison.model.ShapeMath;
 import io.github.linusx1402.garrison.rules.CampRules;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.RectArea;
@@ -32,7 +32,9 @@ import io.github.linusx1402.garrison.registry.ModDataComponents;
 import io.github.linusx1402.garrison.registry.ModItems;
 import io.github.linusx1402.garrison.rules.Footing;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -222,7 +224,7 @@ public final class OrdersClient implements ClientListener {
                 Optional<String> invalid = area == null ? Optional.empty()
                         : ClientChecks.checkArea(area, territory.areas().size(), at.getX(), at.getY(), at.getZ(), level.getMinY(), level.getMaxY());
                 if (invalid.isEmpty() && area != null && frame.isPresent()) {
-                    invalid = ClientChecks.checkReach(area, frame.get().centre(), frame.get().shapeReach());
+                    invalid = ClientChecks.checkLand(area, land(frame.get()));
                 }
                 return new Eval(held, hit, area, null, null, invalid, point);
             }
@@ -237,7 +239,7 @@ public final class OrdersClient implements ClientListener {
                         Math.sqrt(mc.player.distanceToSqr(spot.getX() + 0.5, spot.getY() + 0.5, spot.getZ() + 0.5)),
                         level.getMinY(), level.getMaxY());
                 if (invalid.isEmpty() && frame.isPresent()) {
-                    invalid = ClientChecks.checkReach(spot, selected == null ? null : selected.route(), frame.get().centre(), frame.get().shapeReach());
+                    invalid = ClientChecks.checkLand(spot, selected == null ? null : selected.route(), land(frame.get()));
                 }
                 if (invalid.isEmpty()) invalid = standingRoom(level, spot);
                 if (invalid.isEmpty() && post && territory.posts().stream().anyMatch(p -> p.pos().equals(spot))) {
@@ -323,7 +325,7 @@ public final class OrdersClient implements ClientListener {
                             level.getMinY(), level.getMaxY(), centre, info.maxRadius());
                 }
                 if (invalid.isEmpty() && selected != null
-                        && ShapeReach.routeBeyond(selected.route(), centre, info.maxRadius())) {
+                        && ShapeMath.routeBeyond(selected.route(), centre, info.maxRadius())) {
                     invalid = Optional.of(ClientChecks.CAMP_ROUTE_BEYOND);
                 }
                 if (invalid.isEmpty()) invalid = standingRoom(level, spot);
@@ -345,14 +347,14 @@ public final class OrdersClient implements ClientListener {
         return null;
     }
 
+    private OrdersFrame landFrame;
+    private Set<ChunkPos> landSet = Set.of();
+
     /**
-     * The value a refusal text names: the shape reach for the two reach refusals, the camp radius or post limit for the
+     * The value a refusal text names: the camp radius or post limit for the
      * camp refusals, else the patrol spacing (others ignore it).
      */
     private Object argument(String key) {
-        if (key.equals("shape_far_centre") || key.equals("route_beyond_reach")) {
-            return ClientCache.orders().frame().map(OrdersFrame::shapeReach).orElse(0);
-        }
         CampInfo camp = ClientCache.orders().camp();
         if (key.equals(ClientChecks.CAMP_TOO_FAR)) return camp.maxRadius();
         if (key.equals(ClientChecks.CAMP_LIMIT_POSTS)) return camp.maxPosts();
@@ -369,6 +371,17 @@ public final class OrdersClient implements ClientListener {
     }
 
     /** A refusal from the client checks, with its argument. */
+    /** The frame's claimed chunks as a set, built once per received frame (the cache compares by identity), never per tick. */
+    private Set<ChunkPos> land(OrdersFrame frame) {
+        if (frame != landFrame) {
+            Set<ChunkPos> set = new java.util.HashSet<>();
+            for (long packed : frame.chunks()) set.add(ChunkPos.unpack(packed));
+            landSet = Set.copyOf(set);
+            landFrame = frame;
+        }
+        return landSet;
+    }
+
     private Component refusal(String key) {
         return Component.translatable(ClientChecks.langKey(key), argument(key));
     }
@@ -764,7 +777,7 @@ public final class OrdersClient implements ClientListener {
                     flash(Component.translatable("message.guardvillagersgarrison.territory.patrol_too_short").withStyle(ChatFormatting.RED));
                     return true;
                 }
-                if (ShapeReach.routeBeyond(route, held.camp().centre().pos(), held.campInfo().maxRadius())) {
+                if (ShapeMath.routeBeyond(route, held.camp().centre().pos(), held.campInfo().maxRadius())) {
                     flash(refusal(ClientChecks.CAMP_ROUTE_BEYOND).copy().withStyle(ChatFormatting.RED));
                     return true;
                 }

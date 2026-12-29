@@ -5,7 +5,7 @@ import io.github.linusx1402.garrison.config.LiveConfig;
 import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.model.AreaEntry;
 import io.github.linusx1402.garrison.model.PatrolRoute;
-import io.github.linusx1402.garrison.model.ShapeReach;
+import io.github.linusx1402.garrison.model.ShapeMath;
 import io.github.linusx1402.garrison.network.ClientCache;
 import io.github.linusx1402.garrison.model.Territory;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -62,7 +62,7 @@ public final class PreviewScenes {
         if (reach <= 0) return false;
         double d = Math.hypot(px - (centre.getX() + 0.5), pz - (centre.getZ() + 0.5));
         if (Math.abs(d - reach) <= EDGE_SHOW) return true;
-        return candidate != null && ShapeReach.farthest(candidate, centre.getX(), centre.getZ()) >= reach - EDGE_SHOW;
+        return candidate != null && ShapeMath.farthest(candidate, centre.getX(), centre.getZ()) >= reach - EDGE_SHOW;
     }
 
     /** Which edge rings show: the settlement's own edge (strong, solid) and the outer reach edge (dim, dashed). */
@@ -123,15 +123,8 @@ public final class PreviewScenes {
         if (!camp) {
             ClientCache.orders().frame().ifPresent(f -> {
                 int inner = LiveConfig.get(GarrisonConfig.SETTLEMENT_RADIUS);
-                Rings rings = rings(f.centre(), inner, f.shapeReach(), eval.area(), px, pz);
-                boolean two = distinctRings(inner, f.shapeReach());
-                if (rings.outer()) {
-                    Scene s = new Scene();
-                    int colour = two ? (PreviewBuilder.LIMIT & 0x00FFFFFF) | 0x90000000 : PreviewBuilder.LIMIT;
-                    PreviewBuilder.limitRing(s, f.centre().getX(), f.centre().getZ(), f.shapeReach(), RingGround.INSTANCE, py, colour, two, px, pz);
-                    out.add(s);
-                }
-                if (rings.inner()) {
+                // The reach ring is gone: the claim's border comes with the land page and the scroll (m5, m6).
+                if (nearReachEdge(f.centre(), inner, eval.area(), px, pz)) {
                     Scene s = new Scene();
                     PreviewBuilder.limitRing(s, f.centre().getX(), f.centre().getZ(), inner, RingGround.INSTANCE, py, PreviewBuilder.BRIGHT, px, pz);
                     out.add(s);

@@ -17,7 +17,6 @@ import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardKind;
 import io.github.linusx1402.garrison.model.PlayerStanding;
 import io.github.linusx1402.garrison.model.Settlement;
-import io.github.linusx1402.garrison.model.ShapeReach;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.registry.ModDataComponents;
@@ -39,6 +38,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -73,7 +73,7 @@ public final class SnapshotFactory {
         return new BoardSnapshot(ReputationService.progress(player), settlement.id(), settlement.kind(), settlement.center(),
                 territories(player, data, settlement, stuckMarks(listed)), !orders.isEmpty(), active,
                 guards, trusted(server, data, player.getUUID()),
-                data.recentActivity(player.getUUID(), settlement.id()), new SettlementInfo(ShapeReach.of(settlement),
+                data.recentActivity(player.getUUID(), settlement.id()), new SettlementInfo(
                 data.name(settlement.id()), data.names(settlement.id()).source()), members, access(player, server, data, settlement.id()));
     }
 
@@ -135,7 +135,7 @@ public final class SnapshotFactory {
         List<Territory> territories = List.copyOf(data.territoriesOf(settlement.get().id()));
         assigned.addAll(assigned(level.getServer(), data.members(settlement.get().id()), territories, null));
         return new OrdersTerritoryPayload(Optional.ofNullable(activeId), territories,
-                Optional.of(new OrdersFrame(settlement.get().center(), ShapeReach.of(settlement.get()), data.name(settlement.get().id()))), camp, assigned);
+                Optional.of(OrdersFrame.of(settlement.get().center(), data.land(settlement.get().id()).map(io.github.linusx1402.garrison.land.SettlementLand::chunks).orElse(Set.of()), data.name(settlement.get().id()))), camp, assigned);
     }
 
     /**

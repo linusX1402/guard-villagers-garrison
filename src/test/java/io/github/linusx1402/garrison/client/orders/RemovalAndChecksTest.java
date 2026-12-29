@@ -120,20 +120,28 @@ class RemovalAndChecksTest {
     }
 
     @Test
-    void reachChecksAreExactAndBlockExtendingFarRoutes() {
-        BlockPos centre = new BlockPos(1000, 64, -500);
-        assertEquals(Optional.empty(), ClientChecks.checkReach(centre.offset(128, 3, 0), null, centre, 128));
-        assertEquals(Optional.of("shape_far_centre"), ClientChecks.checkReach(centre.offset(129, 0, 0), null, centre, 128));
-        io.github.linusx1402.garrison.model.PatrolRoute far = new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "r",
-                List.of(centre.offset(100, 0, 0), centre.offset(150, 0, 0)));
-        assertEquals(Optional.of("route_beyond_reach"), ClientChecks.checkReach(centre.offset(110, 0, 0), far, centre, 128));
-        assertEquals(Optional.of("shape_far_centre"), ClientChecks.checkReach(centre.offset(200, 0, 0), far, centre, 128));
-        io.github.linusx1402.garrison.model.PatrolRoute near = far.removePoint(1);
-        assertEquals(Optional.empty(), ClientChecks.checkReach(centre.offset(110, 0, 0), near, centre, 128));
-        assertEquals(Optional.empty(), ClientChecks.checkReach(RectArea.of(1100, 60, -500, 1127, 70, -485), centre, 128));
-        assertEquals(Optional.of("shape_far_centre"), ClientChecks.checkReach(RectArea.of(1100, 60, -500, 1128, 70, -484), centre, 128));
-        assertEquals(Optional.empty(), ClientChecks.checkReach(CircleArea.of(1100, -500, 28, 60, 70), centre, 128));
-        assertEquals(Optional.of("shape_far_centre"), ClientChecks.checkReach(CircleArea.of(1100, -500, 29, 60, 70), centre, 128));
+    void landChecksUseTheClaimedChunksLikeTheServer() {
+        // Claimed: chunks x 0..1 on z 0 (blocks 0..31, 0..15).
+        java.util.Set<net.minecraft.world.level.ChunkPos> land = java.util.Set.of(new net.minecraft.world.level.ChunkPos(0, 0), new net.minecraft.world.level.ChunkPos(1, 0));
+        assertEquals(Optional.empty(), ClientChecks.checkLand(new BlockPos(31, 64, 15), null, land));
+        assertEquals(Optional.of("shape_outside_land"), ClientChecks.checkLand(new BlockPos(32, 64, 0), null, land));
+        assertEquals(Optional.of("shape_outside_land"), ClientChecks.checkLand(new BlockPos(0, 64, 16), null, land));
+        io.github.linusx1402.garrison.model.PatrolRoute out = new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "r",
+                List.of(new BlockPos(2, 64, 2), new BlockPos(40, 64, 2)));
+        assertEquals(Optional.of("route_outside_land"), ClientChecks.checkLand(new BlockPos(5, 64, 5), out, land));
+        assertEquals(Optional.of("shape_outside_land"), ClientChecks.checkLand(new BlockPos(50, 64, 5), out, land));
+        assertEquals(Optional.empty(), ClientChecks.checkLand(new BlockPos(5, 64, 5), out.removePoint(1), land));
+        assertEquals(Optional.empty(), ClientChecks.checkLand(RectArea.of(0, 60, 0, 31, 70, 15), land));
+        assertEquals(Optional.of("shape_outside_land"), ClientChecks.checkLand(RectArea.of(0, 60, 0, 32, 70, 15), land));
+        assertEquals(Optional.empty(), ClientChecks.checkLand(CircleArea.of(16, 8, 7, 60, 70), land));
+        assertEquals(Optional.of("shape_outside_land"), ClientChecks.checkLand(CircleArea.of(16, 8, 9, 60, 70), land));
+    }
+
+    @Test
+    void landlessFrameRefusesEverything() {
+        java.util.Set<net.minecraft.world.level.ChunkPos> none = java.util.Set.of();
+        assertEquals(Optional.of("shape_outside_land"), ClientChecks.checkLand(new BlockPos(0, 64, 0), null, none));
+        assertEquals(Optional.of("shape_outside_land"), ClientChecks.checkLand(RectArea.of(0, 60, 0, 1, 61, 1), none));
     }
 
     // ---- M4-S3: the camp variants (the same CampRules the server uses) ----
