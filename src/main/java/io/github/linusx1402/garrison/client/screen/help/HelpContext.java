@@ -236,4 +236,9 @@ public record HelpContext(@Nullable RankProgress rank) {
     public String stableWeight() {
         return LiveConfig.number(GarrisonConfig.WEIGHT_STABLE);
     }
+
+    /** Mounted guards per village, from the config. */
+    public String mountedGuardsPerVillage() {
+        return LiveConfig.number(GarrisonConfig.MOUNTED_GUARDS_PER_VILLAGE);
+    }
 }

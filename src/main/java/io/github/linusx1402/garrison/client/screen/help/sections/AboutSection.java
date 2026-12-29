@@ -6,6 +6,7 @@ import io.github.linusx1402.garrison.client.screen.Theme;
 import io.github.linusx1402.garrison.client.screen.Ui;
 import io.github.linusx1402.garrison.client.screen.help.HelpContext;
 import io.github.linusx1402.garrison.client.screen.help.HelpKeys;
+import io.github.linusx1402.garrison.client.screen.help.HelpWidgets;
 import net.minecraft.network.chat.Component;
 import net.neoforged.fml.ModList;
 
@@ -16,7 +17,7 @@ public final class AboutSection {
     private AboutSection() {}
 
     public static int build(Host host, HelpContext c, int x, int y, int w) {
-        y = Ui.text(host, x, y, w, Component.translatable(K + "about.what"));
+        y = HelpWidgets.lead(host, x, y, w, Component.translatable(K + "about.what"));
         Component version = ModList.get().getModContainerById(GarrisonMod.MOD_ID)
                 .map(m -> Component.translatable(K + "about.version", m.getModInfo().getVersion().toString()))
                 .orElse(null);

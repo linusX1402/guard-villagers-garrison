@@ -26,6 +26,6 @@ public final class SendingSection {
         y = HelpWidgets.iconRow(host, x, y, w, new ItemStack(Items.ARROW), t("sending.follow.label"), t("sending.follow"));
         y = HelpWidgets.iconRow(host, x, y, w, new ItemStack(Items.FILLED_MAP), t("sending.places.label"), t("sending.places"));
         return HelpWidgets.inset(host, x, y, w, t("good"), List.of(t("sending.post"), t("sending.area"), t("sending.reach", c.scrollOrderRange()),
-                t("sending.select_reach"), t("sending.mount_village"), t("sending.home_card")));
+                t("sending.select_reach"), t("sending.select_card"), t("sending.mount_village"), t("sending.home_card")));
     }
 }
