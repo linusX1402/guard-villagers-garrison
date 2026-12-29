@@ -434,13 +434,8 @@ public final class GuardOrders {
         if (before.role() == GuardRole.STAY) return Result.refuse("home_stay");
         String bounds = ShapeChecks.spotBounds(level, spot);
         if (bounds != null) return spotRefusal(bounds);
-        Optional<Settlement> member = Memberships.settlementOf(GarrisonData.get(level.getServer()), before);
-        if (member.isPresent()) {
-            if (!member.get().dimension().equals(level.dimension())) return Result.refuse("home_dimension");
-            boolean inside = GarrisonData.get(level.getServer()).land(member.get().id())
-                    .map(l -> LandShapes.inside(spot, l.chunks())).orElse(false);
-            if (!inside) return spotRefusal("spot_outside_land");
-        }
+        Result memberRefusal = memberHomeRefusal(level, before, spot);
+        if (memberRefusal != null) return memberRefusal;
         String problem = ShapeChecks.spotProblem(player, level, spot);
         if (problem != null) return spotRefusal(problem);
         GlobalPos home = GlobalPos.of(level.dimension(), spot.immutable());
@@ -561,12 +556,26 @@ public final class GuardOrders {
         endUntrustedFollow(guard);
     }
 
+    /** A settlement member's home must lie in its claimed land, in its dimension. Null when the spot is fine or the guard has no settlement. */
+    private static Result memberHomeRefusal(ServerLevel level, GuardDuty duty, BlockPos spot) {
+        GarrisonData data = GarrisonData.get(level.getServer());
+        Optional<Settlement> member = Memberships.settlementOf(data, duty);
+        if (member.isEmpty()) return null;
+        if (!member.get().dimension().equals(level.dimension())) return Result.refuse("home_dimension");
+        boolean inside = data.land(member.get().id()).map(l -> LandShapes.inside(spot, l.chunks())).orElse(false);
+        return inside ? null : spotRefusal("spot_outside_land");
+    }
+
     private static Result placeAt(ServerPlayer player, Guard guard, BlockPos spot, GuardRole role) {
         Result viaDriver = viaDriver(player, guard, role == GuardRole.STAY ? Order.STAY : Order.HOME,
                 g -> placeAt(player, g, spot, role));
         if (viaDriver != null) return viaDriver;
         Result check = check(player, guard, role == GuardRole.STAY ? Order.STAY : Order.HOME);
         if (!check.success()) return check;
+        if (role == GuardRole.HOME && guard.level() instanceof ServerLevel level) {
+            Result memberRefusal = memberHomeRefusal(level, guard.getData(ModAttachments.GUARD_DUTY), spot);
+            if (memberRefusal != null) return memberRefusal;
+        }
         GlobalPos home = GlobalPos.of(guard.level().dimension(), spot.immutable());
         DutyState.of(guard).orderGiven();
         endFollowing(guard);

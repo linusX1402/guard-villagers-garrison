@@ -97,6 +97,14 @@ public final class ServerHandlers {
         showBoard(player, access.level(), pos, access.settlement());
     }
 
+    /** A desk that resolved through claimed land is saved as bound, so releasing its chunk is refused. Player-driven only. */
+    private static void bindClaimedDesk(ServerLevel level, BlockPos pos, Settlement settlement) {
+        GarrisonData data = GarrisonData.get(level.getServer());
+        if (data.binding(level.dimension(), pos).isPresent()) return;
+        if (data.settlementAt(level.dimension(), pos).filter(s -> s.id().equals(settlement.id())).isEmpty()) return;
+        data.bind(level.dimension(), pos, settlement.id());
+    }
+
     private static void showBoard(ServerPlayer player, ServerLevel level, BlockPos pos, Settlement settlement) {
         io.github.linusx1402.garrison.settlement.SettlementNaming.refresh(level.getServer(), settlement);
         GarrisonNetwork.send(player, new BoardViewPayload(pos, SnapshotFactory.board(player, level, settlement, pos), true));

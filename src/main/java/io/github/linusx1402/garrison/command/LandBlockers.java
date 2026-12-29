@@ -10,6 +10,8 @@ import io.github.linusx1402.garrison.model.RosterEntry;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.model.GuardRole;
+import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,7 +19,10 @@ import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -74,10 +79,30 @@ public final class LandBlockers {
         return out;
     }
 
+    /**
+     * Chunks of {@code scan} that are loaded right now and hold a desk block (any state of the board block). Never
+     * loads a chunk. Catches desks nobody has used since the update, which have no saved binding.
+     */
+    public static Set<ChunkPos> loadedDesks(ServerLevel level, Collection<ChunkPos> scan) {
+        Set<ChunkPos> out = new HashSet<>();
+        for (ChunkPos c : scan) {
+            LevelChunk chunk = level.getChunkSource().getChunkNow(c.x(), c.z());
+            if (chunk == null) continue;
+            for (LevelChunkSection section : chunk.getSections()) {
+                if (section.hasOnlyAir() || !section.maybeHas(s -> s.getBlock() instanceof GarrisonBoardBlock)) continue;
+                out.add(c);
+                break;
+            }
+        }
+        return out;
+    }
+
     /** Every chunk that cannot be released: the centre chunk, desk chunks and chunks with a shape or guard home. */
-    public static Set<ChunkPos> blocked(GarrisonData data, Settlement settlement, @Nullable BlockPos board) {
+    public static Set<ChunkPos> blocked(ServerLevel level, GarrisonData data, Settlement settlement, @Nullable BlockPos board,
+                                          Collection<ChunkPos> scan) {
         Set<ChunkPos> out = new HashSet<>(shapes(data, settlement).keySet());
         out.addAll(desks(data, settlement, board));
+        out.addAll(loadedDesks(level, scan));
         out.add(LandGeometry.of(settlement.center()));
         return out;
     }

@@ -47,6 +47,9 @@ public final class LandGeometry {
     /** How far beyond the bounding box of the input a bridge path may wander. */
     private static final int BRIDGE_MARGIN = 16;
 
+    /** Largest search box of one bridge path, in chunks (area). A bigger one is cut down to the two ends, then refused. */
+    static final long MAX_BRIDGE_AREA = 160L * 160L;
+
     private LandGeometry() {}
 
     public static ChunkPos of(BlockPos pos) {
@@ -192,7 +195,12 @@ public final class LandGeometry {
                 }
             }
             rest.remove(best);
-            List<ChunkPos> path = path(bestA, bestB, blocked, box);
+            int[] pathBox = box;
+            if (area(pathBox) > MAX_BRIDGE_AREA) {
+                pathBox = bounds(Set.of(bestA, bestB));
+                if (area(pathBox) > MAX_BRIDGE_AREA) continue; // too far to search: stays outside
+            }
+            List<ChunkPos> path = path(bestA, bestB, blocked, pathBox);
             if (path == null) continue; // cut off: stays outside
             result.addAll(path);
             result.addAll(best);
@@ -283,6 +291,10 @@ public final class LandGeometry {
         // Stable sort keeps the discovery order (by smallest chunk) for equal sizes.
         parts.sort(Comparator.comparingInt((Set<ChunkPos> p) -> p.size()).reversed());
         return parts;
+    }
+
+    private static long area(int[] box) {
+        return (long) (box[2] - box[0] + 1) * (box[3] - box[1] + 1);
     }
 
     private static int[] bounds(Set<ChunkPos> chunks) {
