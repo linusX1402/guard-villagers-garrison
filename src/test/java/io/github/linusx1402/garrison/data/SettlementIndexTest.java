@@ -18,6 +18,11 @@ import org.junit.jupiter.api.Test;
 class SettlementIndexTest {
     private static final int RADIUS = 96;
 
+    /** What the old nearest-centre query returned: the first of the distance-ordered list. */
+    private static Optional<Settlement> nearestOf(SettlementIndex index, ResourceKey<Level> dimension, BlockPos pos, int radius) {
+        return index.within(dimension, pos, radius).stream().findFirst();
+    }
+
     /** The scan GarrisonData used before the index: nearest within radius, first registered on a tie. */
     private static Optional<Settlement> linear(List<Settlement> all, ResourceKey<Level> dimension, BlockPos pos, int radius) {
         Settlement best = null;
@@ -52,7 +57,7 @@ class SettlementIndexTest {
             ResourceKey<Level> dimension = dimensions.get(random.nextInt(2));
             BlockPos pos = new BlockPos(random.nextInt(4400) - 2200, 64, random.nextInt(4400) - 2200);
             int radius = i % 5 == 0 ? 400 : RADIUS;
-            assertEquals(linear(all, dimension, pos, radius), index.nearest(dimension, pos, radius), pos + " r=" + radius);
+            assertEquals(linear(all, dimension, pos, radius), nearestOf(index, dimension, pos, radius), pos + " r=" + radius);
         }
     }
 
@@ -69,14 +74,14 @@ class SettlementIndexTest {
         for (int x = -400; x <= 400; x += 7) {
             for (int z = -400; z <= 400; z += 7) {
                 BlockPos pos = new BlockPos(x, 64, z);
-                assertEquals(linear(all, Level.OVERWORLD, pos, RADIUS), index.nearest(Level.OVERWORLD, pos, RADIUS), pos.toString());
+                assertEquals(linear(all, Level.OVERWORLD, pos, RADIUS), nearestOf(index, Level.OVERWORLD, pos, RADIUS), pos.toString());
             }
         }
         // The boundary itself counts, one block further does not.
         Settlement only = settlement(Level.NETHER, 300, 0);
         index.add(only);
-        assertEquals(Optional.of(only), index.nearest(Level.NETHER, new BlockPos(300 + RADIUS, 0, 0), RADIUS));
-        assertEquals(Optional.empty(), index.nearest(Level.NETHER, new BlockPos(300 + RADIUS + 1, 0, 0), RADIUS));
+        assertEquals(Optional.of(only), nearestOf(index, Level.NETHER, new BlockPos(300 + RADIUS, 0, 0), RADIUS));
+        assertEquals(Optional.empty(), nearestOf(index, Level.NETHER, new BlockPos(300 + RADIUS + 1, 0, 0), RADIUS));
     }
 
     @Test
@@ -87,7 +92,7 @@ class SettlementIndexTest {
         // Registered second, but in the other cell: the tie must still go to the first.
         index.add(first);
         index.add(second);
-        assertEquals(Optional.of(first), index.nearest(Level.OVERWORLD, new BlockPos(0, 64, 0), RADIUS));
+        assertEquals(Optional.of(first), nearestOf(index, Level.OVERWORLD, new BlockPos(0, 64, 0), RADIUS));
     }
 
     @Test
@@ -108,9 +113,9 @@ class SettlementIndexTest {
         assertEquals(left.size(), index.size());
         for (int i = 0; i < 500; i++) {
             BlockPos pos = new BlockPos(random.nextInt(2400) - 1200, 64, random.nextInt(2400) - 1200);
-            assertEquals(linear(left, Level.OVERWORLD, pos, RADIUS), index.nearest(Level.OVERWORLD, pos, RADIUS));
+            assertEquals(linear(left, Level.OVERWORLD, pos, RADIUS), nearestOf(index, Level.OVERWORLD, pos, RADIUS));
             // The command line asks with Integer.MAX_VALUE.
-            assertEquals(linear(left, Level.OVERWORLD, pos, Integer.MAX_VALUE), index.nearest(Level.OVERWORLD, pos, Integer.MAX_VALUE));
+            assertEquals(linear(left, Level.OVERWORLD, pos, Integer.MAX_VALUE), nearestOf(index, Level.OVERWORLD, pos, Integer.MAX_VALUE));
         }
         index.remove(UUID.randomUUID());
         assertTrue(index.size() == left.size());
@@ -119,13 +124,13 @@ class SettlementIndexTest {
     @Test
     void dataUsesTheIndexAfterLoad() {
         GarrisonData data = new GarrisonData();
-        Settlement a = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, new BlockPos(0, 64, 0), RADIUS);
-        Settlement b = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, new BlockPos(1000, 64, 0), RADIUS);
+        Settlement a = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, new BlockPos(0, 64, 0));
+        Settlement b = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, new BlockPos(1000, 64, 0));
         var encoded = GarrisonData.CODEC.encodeStart(com.mojang.serialization.JsonOps.INSTANCE, data).getOrThrow();
         GarrisonData loaded = GarrisonData.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE, encoded).getOrThrow();
-        assertEquals(Optional.of(a), loaded.settlementAt(Level.OVERWORLD, new BlockPos(10, 64, 10), RADIUS));
-        assertEquals(Optional.of(b), loaded.settlementAt(Level.OVERWORLD, new BlockPos(1000, 64, 90), RADIUS));
-        assertEquals(Optional.empty(), loaded.settlementAt(Level.OVERWORLD, new BlockPos(500, 64, 0), RADIUS));
+        assertEquals(Optional.of(a), loaded.settlementAt(Level.OVERWORLD, new BlockPos(10, 64, 10)));
+        assertEquals(Optional.of(b), loaded.settlementAt(Level.OVERWORLD, new BlockPos(1000, 64, 10)));
+        assertEquals(Optional.empty(), loaded.settlementAt(Level.OVERWORLD, new BlockPos(500, 64, 0)));
     }
 
     /** All centres within the radius, nearest first, first registered on a tie: what a stray's drift scan reads. */

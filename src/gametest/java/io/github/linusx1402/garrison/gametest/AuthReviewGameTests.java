@@ -193,7 +193,7 @@ public final class AuthReviewGameTests {
     }
 
     private static Settlement settlementHere(GameTestHelper helper) {
-        return data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(BlockPos.ZERO), 1);
+        return data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(BlockPos.ZERO));
     }
 
     // ---- M1 -------------------------------------------------------------------------------------------------
@@ -389,7 +389,7 @@ public final class AuthReviewGameTests {
     private static void l1(GameTestHelper helper) {
         ServerPlayer owner = player(helper, true);
         ServerPlayer stranger = player(helper, false);
-        data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)), 1);
+        data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)));
         Guard guard = guard(helper, commandedBy(owner));
         List<CustomPacketPayload> ownerGot = new ArrayList<>();
         List<CustomPacketPayload> strangerGot = new ArrayList<>();
@@ -421,7 +421,7 @@ public final class AuthReviewGameTests {
         var female = io.github.linusx1402.garrison.naming.GuardGender.FEMALE;
         var neutral = io.github.linusx1402.garrison.naming.GuardGender.NEUTRAL;
         ServerPlayer owner = player(helper, true);
-        data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)), 1);
+        data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)));
         Guard guard = guard(helper, commandedBy(owner));
         guard.setCustomName(net.minecraft.network.chat.Component.literal(nameOfGender(male)));
         List<CustomPacketPayload> got = new ArrayList<>();
@@ -450,7 +450,7 @@ public final class AuthReviewGameTests {
     private static void genderClearNameKeepsPick(GameTestHelper helper) {
         var female = io.github.linusx1402.garrison.naming.GuardGender.FEMALE;
         ServerPlayer owner = player(helper, true);
-        data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)), 1);
+        data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)));
         Guard guard = guard(helper, commandedBy(owner));
         guard.setCustomName(net.minecraft.network.chat.Component.literal(nameOfGender(io.github.linusx1402.garrison.naming.GuardGender.MALE)));
         expect(helper, GuardOrders.rename(owner, guard, "", Optional.of(female)).success(), "the rename works");
@@ -466,7 +466,7 @@ public final class AuthReviewGameTests {
     private static void genderUnauthorised(GameTestHelper helper) {
         ServerPlayer owner = player(helper, true);
         ServerPlayer stranger = player(helper, false);
-        data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)), 1);
+        data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)));
         Guard guard = guard(helper, commandedBy(owner));
         String before = nameOfGender(io.github.linusx1402.garrison.naming.GuardGender.MALE);
         guard.setCustomName(net.minecraft.network.chat.Component.literal(before));
@@ -484,7 +484,7 @@ public final class AuthReviewGameTests {
 
     private static void genderMigration(GameTestHelper helper) {
         ServerPlayer owner = player(helper, true);
-        data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)), 1);
+        data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)));
         Guard guard = guard(helper, commandedBy(owner));
         // An old save: a name, no gender field.
         guard.setCustomName(net.minecraft.network.chat.Component.literal(nameOfGender(io.github.linusx1402.garrison.naming.GuardGender.FEMALE)));
@@ -570,7 +570,7 @@ public final class AuthReviewGameTests {
                 case 0 -> GuardOrders.stay(deputy, led);
                 case 1 -> GuardOrders.setHome(deputy, led);
                 default -> {
-                    Settlement s = data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(BlockPos.ZERO), 1);
+                    Settlement s = data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(BlockPos.ZERO));
                     Territory t = withArea(Territory.create(UUID.randomUUID(), "T", s.id()));
                     data(helper).putTerritory(t);
                     yield GuardOrders.assign(deputy, led, t.id(), GuardRole.AREA, Optional.empty());
@@ -689,7 +689,7 @@ public final class AuthReviewGameTests {
 
     private static void l8Reach(GameTestHelper helper) {
         ServerPlayer p = player(helper, true);
-        Settlement settlement = data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)), 1);
+        Settlement settlement = data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)));
         expect(helper, data(helper).access(settlement.id()).owner().isEmpty(), "the settlement is this test's own, without an owner");
         Territory t = withArea(Territory.create(UUID.randomUUID(), "T", settlement.id()));
         data(helper).putTerritory(t);

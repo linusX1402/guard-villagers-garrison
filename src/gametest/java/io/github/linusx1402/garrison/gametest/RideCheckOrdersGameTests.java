@@ -112,7 +112,7 @@ public final class RideCheckOrdersGameTests {
 
     private static Settlement settlement(GameTestHelper helper) {
         return data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(),
-                helper.absolutePos(new BlockPos(0, 1, 0)), 1);
+                helper.absolutePos(new BlockPos(0, 1, 0)));
     }
 
     private static GuardDuty member(Settlement s, ServerPlayer owner) {

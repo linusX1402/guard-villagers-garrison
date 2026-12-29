@@ -283,7 +283,7 @@ public final class OrdersGameTests {
         ServerPlayer owner = player(helper, true);
         ServerPlayer stranger = player(helper, true);
         Settlement settlement = data.registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(),
-                helper.absolutePos(new BlockPos(0, 1, 0)), 1);
+                helper.absolutePos(new BlockPos(0, 1, 0)));
         UUID post = UUID.randomUUID();
         Territory territory = new Territory(UUID.randomUUID(), "T", settlement.id(),
                 List.of(area()), List.of(new Post(post, BlockPos.ZERO)), List.of());
@@ -330,7 +330,7 @@ public final class OrdersGameTests {
 
     private static Settlement settlementAt(GameTestHelper helper) {
         return data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(),
-                helper.absolutePos(new BlockPos(0, 1, 0)), 1);
+                helper.absolutePos(new BlockPos(0, 1, 0)));
     }
 
     private static io.github.linusx1402.garrison.model.AreaEntry area() {

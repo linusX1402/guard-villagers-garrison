@@ -84,7 +84,7 @@ public final class CamelSettlementAccessGameTests {
     }
 
     private static Settlement owned(GameTestArena a, SettlementKind kind, UUID owner) {
-        Settlement s = a.data().registerSettlement(kind, a.level.dimension(), a.at(0, kind == SettlementKind.VILLAGE ? 12 : 0), 1);
+        Settlement s = a.data().registerSettlement(kind, a.level.dimension(), a.at(0, kind == SettlementKind.VILLAGE ? 12 : 0));
         a.data().setAccess(s.id(), SettlementAccess.NONE.withOwner(Optional.of(owner)));
         return s;
     }
@@ -181,7 +181,7 @@ public final class CamelSettlementAccessGameTests {
         ServerPlayer player = player(a);
         a.data().updateStanding(player.getUUID(), st -> st.withCommander(true));
         double reputation = GarrisonConfig.RECRUIT_MIN_REPUTATION.get();
-        Settlement open = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), a.at(0, 0), 1);
+        Settlement open = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), a.at(0, 0));
         Settlement closed = owned(a, SettlementKind.VILLAGE, UUID.randomUUID());
         try {
             GarrisonConfig.RECRUIT_MIN_REPUTATION.set(0.0);

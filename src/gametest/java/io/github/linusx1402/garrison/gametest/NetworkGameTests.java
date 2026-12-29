@@ -193,7 +193,7 @@ public final class NetworkGameTests {
 
         /** A second settlement 44 blocks away; guards standing near it belong to it, not to the first. */
         Settlement otherSettlement() {
-            return data().registerSettlement(SettlementKind.BOARD, level.dimension(), at(44, 0), 1);
+            return data().registerSettlement(SettlementKind.BOARD, level.dimension(), at(44, 0));
         }
 
         String state() {

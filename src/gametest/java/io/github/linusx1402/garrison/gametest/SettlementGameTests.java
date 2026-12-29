@@ -265,7 +265,7 @@ public final class SettlementGameTests {
         a.pad(a.centre);
         a.level.setBlock(a.centre, ModBlocks.GARRISON_BOARD.get().defaultBlockState(), 3);
         Settlement s = GarrisonBoardBlock.resolveSettlement(a.level, a.centre);
-        Settlement other = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.at(200, 0), 1);
+        Settlement other = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.at(200, 0));
         a.check(!other.id().equals(s.id()), "two settlements");
         String generated = a.data().name(s.id());
         a.check(!generated.isEmpty() && a.data().names(s.id()).source() == NameSource.GENERATED, "a new settlement has a generated name: " + generated);

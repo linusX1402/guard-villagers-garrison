@@ -50,7 +50,7 @@ public final class OwnershipViewGameTests {
     }
 
     private static Settlement settlement(M3aArena a, BlockPos centre) {
-        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), centre, 1);
+        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), centre);
         a.onRelease(() -> a.data().removeSettlement(s.id()));
         return s;
     }

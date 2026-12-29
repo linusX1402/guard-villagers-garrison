@@ -21,19 +21,19 @@ import net.minecraft.world.level.Level;
 import org.junit.jupiter.api.Test;
 
 class GarrisonDataTest {
-    private static final int RADIUS = 96;
 
     @Test
-    void settlementMergesWithinRadius() {
+    void settlementMergesByClaimedChunk() {
         GarrisonData data = new GarrisonData();
-        Settlement first = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, new BlockPos(0, 64, 0), RADIUS);
+        Settlement first = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, new BlockPos(0, 64, 0));
 
-        assertSame(first, data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(95, 70, 0), RADIUS));
-        assertEquals(1, data.settlements().size());
-        assertSame(first, data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(96, 0, 0), RADIUS));
+        // Same chunk and a chunk of the 3x3 default land: the owner comes back.
+        assertSame(first, data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(15, 70, 15)));
+        assertSame(first, data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(16, 0, 0)));
         assertEquals(1, data.settlements().size());
 
-        Settlement second = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(97, 64, 0), RADIUS);
+        // Clear of the claim: a new settlement; the first keeps its ID and centre.
+        Settlement second = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(97, 64, 0));
         assertNotEquals(first.id(), second.id());
         assertEquals(2, data.settlements().size());
         assertEquals(new BlockPos(0, 64, 0), first.center());
@@ -43,21 +43,22 @@ class GarrisonDataTest {
     @Test
     void otherDimensionNeverMerges() {
         GarrisonData data = new GarrisonData();
-        Settlement a = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
-        Settlement b = data.registerSettlement(SettlementKind.VILLAGE, Level.NETHER, BlockPos.ZERO, RADIUS);
+        Settlement a = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO);
+        Settlement b = data.registerSettlement(SettlementKind.VILLAGE, Level.NETHER, BlockPos.ZERO);
         assertNotEquals(a.id(), b.id());
-        assertEquals(b, data.settlementAt(Level.NETHER, new BlockPos(5, 0, 5), RADIUS).orElseThrow());
+        assertEquals(b, data.settlementAt(Level.NETHER, new BlockPos(5, 0, 5)).orElseThrow());
     }
 
     @Test
-    void nearestCentreWinsOnOverlap() {
+    void claimedChunkDecidesTheOwner() {
         GarrisonData data = new GarrisonData();
-        Settlement west = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, new BlockPos(-100, 64, 0), RADIUS);
-        Settlement east = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, new BlockPos(100, 64, 0), RADIUS);
+        Settlement west = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, new BlockPos(-100, 64, 0));
+        Settlement east = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, new BlockPos(100, 64, 0));
         assertNotEquals(west.id(), east.id());
-        assertEquals(west, data.settlementAt(Level.OVERWORLD, new BlockPos(-10, 64, 0), RADIUS).orElseThrow());
-        assertEquals(east, data.settlementAt(Level.OVERWORLD, new BlockPos(10, 64, 0), RADIUS).orElseThrow());
-        assertTrue(data.settlementAt(Level.OVERWORLD, new BlockPos(0, 64, 300), RADIUS).isEmpty());
+        assertEquals(west, data.settlementAt(Level.OVERWORLD, new BlockPos(-90, 64, 0)).orElseThrow());
+        assertEquals(east, data.settlementAt(Level.OVERWORLD, new BlockPos(110, 64, 0)).orElseThrow());
+        assertTrue(data.settlementAt(Level.OVERWORLD, new BlockPos(0, 64, 0)).isEmpty(), "between the claims nobody owns");
+        assertTrue(data.settlementAt(Level.OVERWORLD, new BlockPos(0, 64, 300)).isEmpty());
     }
 
     @Test
@@ -76,7 +77,7 @@ class GarrisonDataTest {
     @Test
     void territoriesAndDirtyFlag() {
         GarrisonData data = new GarrisonData();
-        Settlement s = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        Settlement s = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO);
         data.setDirty(false);
         Territory t = Territory.create(UUID.randomUUID(), "Gate", s.id());
         data.putTerritory(t);
@@ -92,7 +93,7 @@ class GarrisonDataTest {
     @Test
     void codecRoundTrip() {
         GarrisonData data = new GarrisonData();
-        Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(5, 64, -5), RADIUS);
+        Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(5, 64, -5));
         UUID owner = UUID.randomUUID();
         data.putTerritory(Territory.create(UUID.randomUUID(), "Gate", s.id())
                 .withAreas(List.of(new AreaEntry(UUID.randomUUID(), RectArea.of(0, 0, 0, 3, 3, 3)))));
@@ -108,7 +109,7 @@ class GarrisonDataTest {
     @Test
     void blockedMarksFollowTheTerritoryAndAreNotSaved() {
         GarrisonData data = new GarrisonData();
-        Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO);
         Post post = new Post(UUID.randomUUID(), new BlockPos(3, 64, 3), "Gate");
         PatrolRoute route = new PatrolRoute(UUID.randomUUID(), "Wall", List.of(new BlockPos(0, 64, 0), new BlockPos(9, 64, 0)));
         Territory t = Territory.create(UUID.randomUUID(), "Gate", s.id())
@@ -174,8 +175,8 @@ class GarrisonDataTest {
     @Test
     void settlementNamesRoundTrip() {
         GarrisonData data = new GarrisonData();
-        Settlement a = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
-        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(500, 64, 0), RADIUS);
+        Settlement a = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO);
+        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(500, 64, 0));
         assertFalse(data.name(a.id()).isEmpty());
         assertEquals(NameSource.GENERATED, data.names(a.id()).source());
         assertNotEquals(Names.key(data.name(a.id())), Names.key(data.name(b.id())));
@@ -195,8 +196,8 @@ class GarrisonDataTest {
     @Test
     void dataWithoutNamesLoadsAndGetsStableNames() {
         GarrisonData data = new GarrisonData();
-        Settlement a = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
-        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.NETHER, BlockPos.ZERO, RADIUS);
+        Settlement a = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO);
+        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.NETHER, BlockPos.ZERO);
         var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow().getAsJsonObject();
         json.remove("settlement_names");
         GarrisonData old = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
@@ -223,7 +224,7 @@ class GarrisonDataTest {
     @Test
     void refreshGivesTheSettlementNameToAnAutomaticWaystone() {
         GarrisonData data = new GarrisonData();
-        Settlement s = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        Settlement s = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO);
         String generated = data.name(s.id());
         java.util.List<WaystoneLookup.Waystone> stones = new java.util.ArrayList<>();
         java.util.List<String> renames = new java.util.ArrayList<>();
@@ -321,8 +322,8 @@ class GarrisonDataTest {
     @Test
     void boardBindingsRoundTrip() {
         GarrisonData data = new GarrisonData();
-        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
-        Settlement b = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, new BlockPos(1000, 64, 0), RADIUS);
+        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO);
+        Settlement b = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, new BlockPos(1000, 64, 0));
         BlockPos boardA = new BlockPos(150, 64, 0);
         BlockPos boardB = new BlockPos(1150, 64, 0);
         data.bind(Level.OVERWORLD, boardA, a.id());
@@ -342,7 +343,7 @@ class GarrisonDataTest {
     @Test
     void dataWithoutBindingsLoads() {
         GarrisonData data = new GarrisonData();
-        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO);
         data.bind(Level.OVERWORLD, new BlockPos(150, 64, 0), a.id());
         var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow().getAsJsonObject();
         assertTrue(json.has("board_bindings"));
@@ -357,7 +358,7 @@ class GarrisonDataTest {
     @Test
     void bindingsToMissingSettlementsAreDroppedOnLoad() {
         GarrisonData data = new GarrisonData();
-        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO);
         data.bind(Level.OVERWORLD, new BlockPos(150, 64, 0), a.id());
         data.bind(Level.OVERWORLD, new BlockPos(160, 64, 0), UUID.randomUUID());
         var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow();
@@ -369,8 +370,8 @@ class GarrisonDataTest {
     @Test
     void unbindAllDropsOnlyThatSettlement() {
         GarrisonData data = new GarrisonData();
-        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
-        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(1000, 64, 0), RADIUS);
+        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO);
+        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(1000, 64, 0));
         data.bind(Level.OVERWORLD, new BlockPos(150, 64, 0), a.id());
         data.bind(Level.OVERWORLD, new BlockPos(-150, 64, 0), a.id());
         data.bind(Level.OVERWORLD, new BlockPos(1150, 64, 0), b.id());
@@ -384,8 +385,8 @@ class GarrisonDataTest {
     @Test
     void removeSettlementDropsItsDataAndKeepsTheRest() {
         GarrisonData data = new GarrisonData();
-        Settlement a = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
-        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(1000, 64, 0), RADIUS);
+        Settlement a = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO);
+        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(1000, 64, 0));
         UUID player = UUID.randomUUID();
         data.setCustomName(a.id(), "Hohenbrück");
         data.bind(Level.OVERWORLD, new BlockPos(150, 64, 0), a.id());
@@ -401,7 +402,7 @@ class GarrisonDataTest {
         assertTrue(data.removeSettlement(a.id()));
         assertFalse(data.removeSettlement(a.id()), "a second removal finds nothing");
         assertTrue(data.settlement(a.id()).isEmpty());
-        assertTrue(data.settlementAt(Level.OVERWORLD, new BlockPos(5, 64, 5), RADIUS).isEmpty(), "the index forgot it");
+        assertTrue(data.settlementAt(Level.OVERWORLD, new BlockPos(5, 64, 5)).isEmpty(), "the index forgot it");
         assertTrue(data.territory(left.id()).isEmpty(), "a territory left over goes with it");
         assertTrue(data.names(a.id()).custom().isEmpty(), "its custom name is gone");
         assertTrue(data.binding(Level.OVERWORLD, new BlockPos(150, 64, 0)).isEmpty());
@@ -417,7 +418,7 @@ class GarrisonDataTest {
     @Test
     void dissolvedVillageMarksRoundTripAndOldDataLoads() {
         GarrisonData data = new GarrisonData();
-        data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO);
         BlockPos bell = new BlockPos(500, 64, 500);
         assertFalse(data.isDissolved(Level.OVERWORLD, bell));
         data.markDissolved(Level.OVERWORLD, bell);
@@ -459,7 +460,7 @@ class GarrisonDataTest {
     @Test
     void rosterRoundTripsAndOldDataLoads() {
         GarrisonData data = new GarrisonData();
-        Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO);
         UUID owner = UUID.randomUUID();
         RosterEntry personal = rosterEntry(UUID.randomUUID(), java.util.Optional.of(owner), java.util.Optional.empty());
         RosterEntry member = rosterEntry(UUID.randomUUID(), java.util.Optional.empty(), java.util.Optional.of(s.id()));
@@ -618,8 +619,8 @@ class GarrisonDataTest {
     @Test
     void removeSettlementUpdatesTheRoster() {
         GarrisonData data = new GarrisonData();
-        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
-        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(1000, 64, 0), RADIUS);
+        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO);
+        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(1000, 64, 0));
         UUID owner = UUID.randomUUID();
         RosterEntry ownedMember = rosterEntry(UUID.randomUUID(), java.util.Optional.of(owner), java.util.Optional.of(a.id()));
         RosterEntry villageGuard = rosterEntry(UUID.randomUUID(), java.util.Optional.empty(), java.util.Optional.of(a.id()));
@@ -708,8 +709,8 @@ class GarrisonDataTest {
     @Test
     void settlementAccessRoundTripAndOwnedCount() {
         GarrisonData data = new GarrisonData();
-        Settlement a = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
-        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(500, 64, 0), RADIUS);
+        Settlement a = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO);
+        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(500, 64, 0));
         UUID owner = UUID.randomUUID();
         UUID friend = UUID.randomUUID();
         assertEquals(SettlementAccess.NONE, data.access(a.id()));
@@ -732,7 +733,7 @@ class GarrisonDataTest {
     @Test
     void oldSaveWithoutAccessKeyLoadsUnowned() {
         GarrisonData data = new GarrisonData();
-        Settlement a = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        Settlement a = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO);
         var old = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow().getAsJsonObject();
         old.remove("settlement_access");
         GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, old).getOrThrow();
@@ -743,8 +744,8 @@ class GarrisonDataTest {
     @Test
     void badAccessEntryKeepsTheOthersAndUnknownSettlementsAreDropped() {
         GarrisonData data = new GarrisonData();
-        Settlement a = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
-        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(500, 64, 0), RADIUS);
+        Settlement a = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO);
+        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(500, 64, 0));
         UUID owner = UUID.randomUUID();
         data.setAccess(a.id(), SettlementAccess.NONE.withOwner(Optional.of(owner)));
         data.setAccess(b.id(), SettlementAccess.NONE.withOwner(Optional.of(owner)));
@@ -768,7 +769,7 @@ class GarrisonDataTest {
     @Test
     void dissolvingDropsTheAccessEntry() {
         GarrisonData data = new GarrisonData();
-        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
+        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO);
         UUID owner = UUID.randomUUID();
         data.setAccess(a.id(), SettlementAccess.NONE.withOwner(Optional.of(owner)));
         assertTrue(data.removeSettlement(a.id()));
@@ -782,7 +783,7 @@ class GarrisonDataTest {
     @Test
     void oldSaveWithTerritoriesOwnerIdAndTrustListsLoadsUnowned() {
         GarrisonData data = new GarrisonData();
-        Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(5, 64, -5), RADIUS);
+        Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(5, 64, -5));
         UUID player = UUID.randomUUID();
         UUID friend = UUID.randomUUID();
         Territory t = Territory.create(UUID.randomUUID(), "Gate", s.id());
@@ -810,7 +811,7 @@ class GarrisonDataTest {
     @Test
     void landAndWaystoneNamesRoundTripTogether() {
         GarrisonData data = new GarrisonData();
-        Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(0, 0), 10);
+        Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(0, 0));
         data.setGivenWaystoneName("w1", "Dorf");
         var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow();
         assertTrue(json.getAsJsonObject().has("lands"));
@@ -823,7 +824,7 @@ class GarrisonDataTest {
     @Test
     void registerCreatesThreeByThreeLand() {
         GarrisonData data = new GarrisonData();
-        Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(0, 0), 10);
+        Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(0, 0));
         SettlementLand land = data.land(s.id()).orElseThrow();
         assertEquals(9, land.chunks().size());
         assertEquals(SettlementLevel.OUTPOST, land.level());
@@ -831,7 +832,7 @@ class GarrisonDataTest {
         assertTrue(data.pendingFootprints().isEmpty());
         assertEquals(s, data.settlementAt(Level.OVERWORLD, inChunk(1, -1)).orElseThrow());
         assertTrue(data.settlementAt(Level.OVERWORLD, inChunk(2, 0)).isEmpty());
-        Settlement v = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, inChunk(40, 0), 10);
+        Settlement v = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, inChunk(40, 0));
         assertTrue(data.land(v.id()).orElseThrow().footprintPending());
         assertEquals(List.of(v.id()), data.pendingFootprints());
     }
@@ -839,8 +840,8 @@ class GarrisonDataTest {
     @Test
     void secondSettlementNextToItGetsShrunkenLand() {
         GarrisonData data = new GarrisonData();
-        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(0, 0), 10);
-        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(3, 0), 10);
+        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(0, 0));
+        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(3, 0));
         Set<ChunkPos> chunks = data.land(b.id()).orElseThrow().chunks();
         assertEquals(6, chunks.size());
         assertFalse(chunks.contains(new ChunkPos(2, 0)), "padding of the first settlement stays free");
@@ -852,7 +853,7 @@ class GarrisonDataTest {
     @Test
     void removeSettlementDropsLand() {
         GarrisonData data = new GarrisonData();
-        Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(0, 0), 10);
+        Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(0, 0));
         assertTrue(data.removeSettlement(s.id()));
         assertTrue(data.land(s.id()).isEmpty());
         assertTrue(data.settlementAt(Level.OVERWORLD, inChunk(0, 0)).isEmpty());
@@ -862,8 +863,8 @@ class GarrisonDataTest {
     @Test
     void zoneAtTellsInsideOutskirtsAndNone() {
         GarrisonData data = new GarrisonData();
-        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(0, 0), 10);
-        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(40, 0), 10);
+        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(0, 0));
+        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(40, 0));
         assertEquals(Zone.INSIDE, data.zoneAt(Level.OVERWORLD, inChunk(1, 1), null));
         assertEquals(Zone.OUTSKIRTS, data.zoneAt(Level.OVERWORLD, inChunk(2, 0), null));
         assertEquals(Zone.NONE, data.zoneAt(Level.OVERWORLD, inChunk(3, 0), null));
@@ -879,7 +880,7 @@ class GarrisonDataTest {
     @Test
     void landRoundTripsAndOldDataHasNone() {
         GarrisonData data = new GarrisonData();
-        Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(0, 0), 10);
+        Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(0, 0));
         data.setLand(data.land(s.id()).orElseThrow().withLevel(SettlementLevel.TOWN));
         var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow();
         GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
@@ -897,8 +898,8 @@ class GarrisonDataTest {
     @Test
     void badLandEntryIsSkipped() {
         GarrisonData data = new GarrisonData();
-        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(0, 0), 10);
-        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(40, 0), 10);
+        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(0, 0));
+        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(40, 0));
         var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow().getAsJsonObject();
         var lands = json.getAsJsonArray("lands");
         lands.get(0).getAsJsonObject().addProperty("chunks", "nonsense");
@@ -910,8 +911,8 @@ class GarrisonDataTest {
     @Test
     void clashOnLoadKeepsFirstRegistered() {
         GarrisonData data = new GarrisonData();
-        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(0, 0), 10);
-        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(40, 0), 10);
+        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(0, 0));
+        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(40, 0));
         data.setLand(new SettlementLand(b.id(), SettlementLevel.OUTPOST, Set.of(new ChunkPos(40, 0)), false));
         var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow().getAsJsonObject();
         // second land claims one chunk of the first

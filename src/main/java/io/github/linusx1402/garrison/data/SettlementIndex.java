@@ -12,9 +12,10 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 
 /**
- * A region grid over settlement centres, per dimension, so {@code settlementAt} looks at a few cells instead of every
- * settlement. Derived from the settlements and never saved. Gives the same answer as a linear scan in insertion order:
- * the nearest centre within the radius wins, and on a tie the one registered first.
+ * A region grid over settlement centres, per dimension, so a centre-distance query looks at a few cells instead of every
+ * settlement. This is a distance query on the centres, not membership: who owns a block is decided by the claimed
+ * chunks ({@code GarrisonData#settlementAt}). Used by the stray drift range. Derived, never saved. Answers like a
+ * linear scan in insertion order: nearest first, on a tie the one registered first.
  */
 public final class SettlementIndex {
     /** Cell edge in blocks. */
@@ -53,48 +54,9 @@ public final class SettlementIndex {
         return byId.size();
     }
 
-    /** The nearest centre within {@code radius} horizontal blocks, boundary included. */
-    public Optional<Settlement> nearest(ResourceKey<Level> dimension, BlockPos pos, int radius) {
-        Map<Long, List<Entry>> dimensionCells = cells.get(dimension);
-        if (dimensionCells == null) return Optional.empty();
-        long minX = cell((long) pos.getX() - radius);
-        long maxX = cell((long) pos.getX() + radius);
-        long minZ = cell((long) pos.getZ() - radius);
-        long maxZ = cell((long) pos.getZ() + radius);
-        Entry best = null;
-        double bestDistance = Double.MAX_VALUE;
-        if ((maxX - minX + 1) * (maxZ - minZ + 1) > MAX_CELLS) {
-            for (List<Entry> list : dimensionCells.values()) {
-                for (Entry e : list) {
-                    double d = e.settlement().horizontalDistance(pos);
-                    if (d <= radius && better(d, e, bestDistance, best)) {
-                        best = e;
-                        bestDistance = d;
-                    }
-                }
-            }
-        } else {
-            for (long x = minX; x <= maxX; x++) {
-                for (long z = minZ; z <= maxZ; z++) {
-                    List<Entry> list = dimensionCells.get(key(x, z));
-                    if (list == null) continue;
-                    for (Entry e : list) {
-                        double d = e.settlement().horizontalDistance(pos);
-                        if (d <= radius && better(d, e, bestDistance, best)) {
-                            best = e;
-                            bestDistance = d;
-                        }
-                    }
-                }
-            }
-        }
-        return Optional.ofNullable(best).map(Entry::settlement);
-    }
-
-
     /**
      * Every centre within {@code radius} horizontal blocks, boundary included, nearest first (on a tie the one registered
-     * first). Bounded like {@link #nearest}: only the cells the radius touches are looked at, so a stray's scan of 512
+     * first). Only the cells the radius touches are looked at, so a stray's scan of 512
      * blocks visits at most 5 x 5 cells; a radius that would touch more than {@code MAX_CELLS} cells scans every
      * settlement of the dimension instead.
      */
@@ -126,10 +88,6 @@ public final class SettlementIndex {
             if (e.settlement().horizontalDistance(pos) <= radius) found.add(e);
         }
     }
-    private static boolean better(double d, Entry e, double bestDistance, Entry best) {
-        return best == null || d < bestDistance || (d == bestDistance && e.order() < best.order());
-    }
-
     private static long cell(long blocks) {
         return Math.floorDiv(blocks, (long) CELL);
     }

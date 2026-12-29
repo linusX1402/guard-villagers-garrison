@@ -46,7 +46,7 @@ public final class CasterFocusGameTests {
     }
 
     private static Settlement settlement(M3aArena a) {
-        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.ground(0, 0), 1);
+        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.ground(0, 0));
         a.onRelease(() -> a.data().removeSettlement(s.id()));
         return s;
     }

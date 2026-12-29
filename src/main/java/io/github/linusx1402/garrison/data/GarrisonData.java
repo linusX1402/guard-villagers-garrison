@@ -323,12 +323,7 @@ public final class GarrisonData extends SavedData {
         return data;
     }
 
-    /** The nearest settlement centre within {@code radius} horizontal blocks, boundary included. */
-    public Optional<Settlement> settlementAt(ResourceKey<Level> dimension, BlockPos pos, int radius) {
-        return index.nearest(dimension, pos, radius);
-    }
-
-    /** Every settlement whose centre is within {@code radius} horizontal blocks, nearest first (see SettlementIndex#within). */
+    /** Every settlement whose centre is within {@code radius} horizontal blocks, nearest first. A centre-distance query for the stray drift range, not membership: {@link #settlementAt} says who owns a block. */
     public List<Settlement> settlementsWithin(ResourceKey<Level> dimension, BlockPos pos, int radius) {
         return index.within(dimension, pos, radius);
     }
@@ -412,11 +407,6 @@ public final class GarrisonData extends SavedData {
         SettlementLand land = new SettlementLand(s.id(), SettlementLevel.OUTPOST, chunks, s.kind() == SettlementKind.VILLAGE);
         landIndex.put(s.dimension(), land);
         lands.put(s.id(), land);
-    }
-
-    /** Returns the settlement already covering the point; otherwise creates one that keeps its ID and centre. */
-    public Settlement registerSettlement(SettlementKind kind, ResourceKey<Level> dimension, BlockPos center, int radius) {
-        return settlementAt(dimension, center, radius).orElseGet(() -> create(kind, dimension, center));
     }
 
     private Settlement create(SettlementKind kind, ResourceKey<Level> dimension, BlockPos center) {

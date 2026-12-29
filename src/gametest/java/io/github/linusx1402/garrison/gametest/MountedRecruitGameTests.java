@@ -49,7 +49,7 @@ public final class MountedRecruitGameTests {
     }
 
     private static Settlement settlement(M3aArena a, SettlementKind kind, BlockPos centre) {
-        Settlement s = a.data().registerSettlement(kind, a.level.dimension(), centre, 1);
+        Settlement s = a.data().registerSettlement(kind, a.level.dimension(), centre);
         a.onRelease(() -> a.data().removeSettlement(s.id()));
         return s;
     }

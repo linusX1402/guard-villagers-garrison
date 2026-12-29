@@ -64,7 +64,7 @@ public final class SettlementZoneGameTests {
 
     /** A settlement of one chunk at {@code centre}; radius 1 keeps the old radius lookup from merging it into a neighbour. */
     private static Settlement near(M3aArena a, BlockPos centre) {
-        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), centre, 1);
+        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), centre);
         TestLand.give(a.data(), s, 0);
         return s;
     }
