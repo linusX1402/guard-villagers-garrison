@@ -236,7 +236,7 @@ public final class VillageClaimGameTests {
         a.check(s != null, "village registered");
         int ground = a.level.getChunkSource().getChunkNow(centre(a).getX() >> 4, centre(a).getZ() >> 4)
                 .getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, 8, 8);
-        a.check(s.center().getY() == ground, "centre y " + s.center().getY() + " should be ground level " + ground);
+        a.check(s.center().getY() == ground + 1, "centre y " + s.center().getY() + " should be one above the top block " + ground);
         a.finish();
     }
 
