@@ -80,7 +80,7 @@ class HelpSectionKeysTest {
         for (String full : lang().keySet()) {
             if (!full.startsWith(HelpKeys.LANG_PREFIX)) continue;
             String key = full.substring(HelpKeys.LANG_PREFIX.length());
-            boolean rewritten = key.matches("(rank|settlements|ownership|guards|getting|personal|orders|sending|mounted|roles|states|about)\\..*")
+            boolean rewritten = key.matches("(rank|settlements|ownership|guards|getting|personal|orders|sending|mounted|roles|states|about|trust)\\..*")
                     && !key.matches("roles\\.(home|stay|area|post|patrol)"); // those five are built from the role name at runtime
             if (rewritten && !used.contains(key)) unused.add(key);
         }

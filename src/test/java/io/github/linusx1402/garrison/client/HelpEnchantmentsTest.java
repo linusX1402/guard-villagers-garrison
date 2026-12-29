@@ -43,6 +43,12 @@ class HelpEnchantmentsTest {
             for (String key : HelpKeys.ENCHANTMENT_ENTRIES) {
                 if (!lang.has(HelpKeys.LANG_PREFIX + "ench." + key)) missing.add(key);
             }
+            for (String key : HelpKeys.ENCHANTMENT_ENTRIES) {
+                if (!lang.has(HelpKeys.LANG_PREFIX + "ench." + key + ".values")) missing.add(key + ".values");
+            }
+            for (String type : List.of("spear", "crossbow", "shield", "horse")) {
+                if (!lang.has(HelpKeys.LANG_PREFIX + "ench.type." + type)) missing.add("type." + type);
+            }
             if (!lang.has(HelpKeys.LANG_PREFIX + "ench.intro")) missing.add("intro");
             assertTrue(missing.isEmpty(), "missing enchantment help texts: " + missing);
         }
