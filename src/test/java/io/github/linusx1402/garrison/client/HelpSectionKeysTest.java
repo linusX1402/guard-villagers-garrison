@@ -73,7 +73,7 @@ class HelpSectionKeysTest {
         for (String full : lang().keySet()) {
             if (!full.startsWith(HelpKeys.LANG_PREFIX)) continue;
             String key = full.substring(HelpKeys.LANG_PREFIX.length());
-            boolean rewritten = key.startsWith("rank.") || key.startsWith("settlements.") || key.startsWith("ownership.") || key.startsWith("guards.");
+            boolean rewritten = key.matches("(rank|settlements|ownership|guards|getting|personal|orders|sending)\\..*");
             if (rewritten && !used.contains(key)) unused.add(key);
         }
         assertTrue(unused.isEmpty(), "unused help keys: " + unused);
