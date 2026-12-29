@@ -111,7 +111,7 @@ public final class UpgradeInventoryGameTests {
         var have = UpgradeInventory.countAll(p, cost);
         int total = have.get(LOGS) + have.get(OAK);
         helper.assertTrue(total == 25, "25 logs count as 25, got " + total);
-        helper.assertTrue(UpgradeRules.check(SettlementLevel.OUTPOST, 500, true, have, cost, SettlementLevels.table(), false)
+        helper.assertTrue(UpgradeRules.check(SettlementLevel.OUTPOST, 500, have, cost, SettlementLevels.table(), false)
                 .equals(Optional.of(UpgradeRefusal.COST)), "check refuses, 32 are needed");
         helper.assertTrue(!UpgradeInventory.takeAll(p, cost), "take refuses too");
         helper.assertTrue(count(p, Items.OAK_LOG) == 25, "nothing taken");
@@ -126,7 +126,7 @@ public final class UpgradeInventoryGameTests {
         UpgradeCost cost = new UpgradeCost(List.of(LOGS, OAK));
         var have = UpgradeInventory.countAll(p, cost);
         helper.assertTrue(have.get(LOGS) == 20 && have.get(OAK) == 12, "both fully counted, got " + have);
-        helper.assertTrue(UpgradeRules.check(SettlementLevel.OUTPOST, 500, true, have, cost, SettlementLevels.table(), false).isEmpty(), "check passes");
+        helper.assertTrue(UpgradeRules.check(SettlementLevel.OUTPOST, 500, have, cost, SettlementLevels.table(), false).isEmpty(), "check passes");
         helper.assertTrue(UpgradeInventory.takeAll(p, cost), "take agrees with the check");
         helper.assertTrue(count(p, Items.OAK_LOG) == 0 && count(p, Items.BIRCH_LOG) == 0, "all 32 logs gone");
         helper.succeed();
@@ -136,9 +136,9 @@ public final class UpgradeInventoryGameTests {
         ServerPlayer p = player(helper, GameType.CREATIVE);
         UpgradeCost cost = new UpgradeCost(List.of(EMERALD, LOGS));
         var have = UpgradeInventory.countAll(p, cost);
-        helper.assertTrue(UpgradeRules.check(SettlementLevel.OUTPOST, 500, true, have, cost, SettlementLevels.table(), p.isCreative()).isEmpty(),
+        helper.assertTrue(UpgradeRules.check(SettlementLevel.OUTPOST, 500, have, cost, SettlementLevels.table(), p.isCreative()).isEmpty(),
                 "a creative player with an empty inventory passes the check");
-        helper.assertTrue(UpgradeRules.check(SettlementLevel.OUTPOST, 500, true, have, cost, SettlementLevels.table(), false).isPresent(),
+        helper.assertTrue(UpgradeRules.check(SettlementLevel.OUTPOST, 500, have, cost, SettlementLevels.table(), false).isPresent(),
                 "the same player in survival would not");
         helper.succeed();
     }

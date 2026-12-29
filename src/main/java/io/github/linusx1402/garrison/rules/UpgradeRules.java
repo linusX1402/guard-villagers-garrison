@@ -16,15 +16,15 @@ public final class UpgradeRules {
     public record Missing(CostEntry entry, int have) {}
 
     /**
-     * Why the player can't buy the next level, or empty when they can. Checked in the order max level, reputation (a
-     * player below commander rank counts as too low), cost. A creative player pays nothing, so the cost is skipped.
+     * Why the player can't buy the next level, or empty when they can. Checked in the order max level, reputation,
+     * cost. Every manager may upgrade: whether the player is one is checked by the caller, no rank is needed. A creative player pays nothing, so the cost is skipped.
      * {@code have} is what the inventory holds per entry (see {@link UpgradeInventory#countAll}).
      */
-    public static Optional<UpgradeRefusal> check(SettlementLevel current, double reputation, boolean commander,
+    public static Optional<UpgradeRefusal> check(SettlementLevel current, double reputation,
                                                  Map<CostEntry, Integer> have, UpgradeCost cost, LevelTable table, boolean creative) {
         Optional<SettlementLevel> next = current.next();
         if (next.isEmpty()) return Optional.of(UpgradeRefusal.MAX_LEVEL);
-        if (!commander || reputation < table.spec(next.get()).reputation()) return Optional.of(UpgradeRefusal.REPUTATION);
+        if (reputation < table.spec(next.get()).reputation()) return Optional.of(UpgradeRefusal.REPUTATION);
         if (!creative && !missing(cost, have).isEmpty()) return Optional.of(UpgradeRefusal.COST);
         return Optional.empty();
     }
