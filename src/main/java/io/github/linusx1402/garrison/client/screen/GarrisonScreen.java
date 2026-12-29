@@ -241,12 +241,28 @@ abstract class GarrisonScreen extends Screen implements Host {
         }
     }
 
+    /** The land map pans with the right or middle button, which the vanilla drag forwarding (left only) does not pass on. */
+    @Override
+    public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent event, double dx, double dy) {
+        if (!event.isLeftMouse() && getFocused() instanceof io.github.linusx1402.garrison.client.screen.map.LandMapWidget map) {
+            return map.mouseDragged(event, dx, dy);
+        }
+        return super.mouseDragged(event, dx, dy);
+    }
+
+    /** A button released outside the land map still ends its drag. */
+    @Override
+    public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent event) {
+        if (getFocused() instanceof io.github.linusx1402.garrison.client.screen.map.LandMapWidget map) map.mouseReleased(event);
+        return super.mouseReleased(event);
+    }
+
     @Override
     public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
         if (scrollY == 0) return super.mouseScrolled(x, y, scrollX, scrollY);
         // The territory map zooms with the wheel; it takes the scroll before the content column does.
         if (y >= contentTop && y < contentBottom && getChildAt(x, y)
-                .filter(c -> c instanceof io.github.linusx1402.garrison.client.screen.map.TerritoryMapWidget && c.mouseScrolled(x, y, scrollX, scrollY))
+                .filter(c -> (c instanceof io.github.linusx1402.garrison.client.screen.map.TerritoryMapWidget || c instanceof io.github.linusx1402.garrison.client.screen.map.LandMapWidget) && c.mouseScrolled(x, y, scrollX, scrollY))
                 .isPresent()) {
             return true;
         }

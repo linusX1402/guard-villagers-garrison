@@ -150,4 +150,55 @@ class LandSelectionTest {
         assertFalse(s.toggle(new ChunkPos(2, 0)));
         assertFalse(s.canApply());
     }
+
+    @Test
+    void carryOverKeepsLegalMarksAndDropsTheRest() {
+        var old = sel();
+        var claimOk = new ChunkPos(2, 0);
+        var claimTaken = new ChunkPos(5, 0);
+        var releaseOk = new ChunkPos(-1, -1);
+        var releaseNowBlocked = new ChunkPos(1, 1);
+        old.toggle(claimOk);
+        old.toggle(claimTaken);
+        old.toggle(releaseOk);
+        old.toggle(releaseNowBlocked);
+        assertEquals(4, old.markCount());
+        // After the refresh: another settlement owns (5,0), and an area lies in (1,1).
+        var fresh = new LandSelection(LandGeometry.square(C, 1), C, new ChunkPos(1, 0),
+                Set.of(new ChunkPos(0, 1), releaseNowBlocked), Set.of(claimTaken), 20, true);
+        fresh.carryOver(old);
+        assertEquals(Mark.CLAIM, fresh.mark(claimOk));
+        assertEquals(Mark.RELEASE, fresh.mark(releaseOk));
+        assertEquals(Mark.NONE, fresh.mark(claimTaken));
+        assertEquals(Mark.NONE, fresh.mark(releaseNowBlocked));
+        assertEquals(2, fresh.markCount());
+    }
+
+    @Test
+    void carryOverDropsAClaimThatBecameOwn() {
+        var old = sel();
+        old.toggle(new ChunkPos(2, 0));
+        var fresh = new LandSelection(LandGeometry.square(C, 2), C, new ChunkPos(1, 0), Set.of(), Set.of(), 20, true);
+        fresh.carryOver(old);
+        assertFalse(fresh.hasChanges());
+    }
+
+    @Test
+    void carryOverIntoReadOnlySelectionMarksNothing() {
+        var old = sel();
+        old.toggle(new ChunkPos(2, 0));
+        var readOnly = sel(Set.of(), 20, false);
+        readOnly.carryOver(old);
+        assertFalse(readOnly.hasChanges());
+    }
+
+    @Test
+    void carryOverStopsAtTheBatchLimit() {
+        var old = sel(Set.of(), 500, true);
+        for (int i = 0; i < Limits.LAND_BATCH; i++) assertTrue(old.toggle(new ChunkPos(2 + i % 8, 2 + i / 8)));
+        var fresh = sel(Set.of(), 500, true);
+        fresh.carryOver(old);
+        assertEquals(Limits.LAND_BATCH, fresh.markCount());
+        assertTrue(fresh.full());
+    }
 }

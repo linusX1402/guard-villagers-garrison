@@ -172,6 +172,16 @@ public final class LandSelection {
         return markCount() >= Limits.LAND_BATCH;
     }
 
+    /**
+     * Takes over the marks of {@code old} (the selection before a page rebuild or snapshot refresh) and drops the ones that
+     * are no longer legal: a chunk claimed or locked by someone else meanwhile, a released chunk that got an area, marks
+     * beyond the batch limit. Does nothing when this selection is read-only.
+     */
+    public void carryOver(LandSelection old) {
+        for (ChunkPos c : old.claim) paint(Paint.CLAIM, c);
+        for (ChunkPos c : old.release) paint(Paint.RELEASE, c);
+    }
+
     public void reset() {
         claim.clear();
         release.clear();
