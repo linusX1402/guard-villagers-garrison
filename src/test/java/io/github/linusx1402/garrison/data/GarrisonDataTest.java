@@ -928,4 +928,16 @@ class GarrisonDataTest {
         assertThrows(IllegalArgumentException.class,
                 () -> data.setLand(new SettlementLand(UUID.randomUUID(), SettlementLevel.OUTPOST, Set.of(), false)));
     }
+
+    @Test
+    void registeringMergesOnlyInsideClaimedChunks() {
+        GarrisonData data = new GarrisonData();
+        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(0, 0));
+        assertEquals(a, data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(1, 1)));
+        // three chunks away: well within the old 96 block circle, but a settlement of its own with a gap between them
+        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(3, 0));
+        assertFalse(a.id().equals(b.id()));
+        assertEquals(Set.of(new ChunkPos(3, -1), new ChunkPos(3, 0), new ChunkPos(3, 1), new ChunkPos(4, -1),
+                new ChunkPos(4, 0), new ChunkPos(4, 1)), data.land(b.id()).orElseThrow().chunks());
+    }
 }

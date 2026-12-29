@@ -6,7 +6,6 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.land.LandGeometry;
 import io.github.linusx1402.garrison.land.SettlementLand;
@@ -397,8 +396,9 @@ public final class GarrisonData extends SavedData {
         return lands.values().stream().filter(SettlementLand::footprintPending).map(SettlementLand::settlementId).toList();
     }
 
+    /** Returns the settlement that already claims the chunk of the centre; otherwise creates one with its default land. */
     public Settlement registerSettlement(SettlementKind kind, ResourceKey<Level> dimension, BlockPos center) {
-        return registerSettlement(kind, dimension, center, GarrisonConfig.SETTLEMENT_RADIUS.get());
+        return settlementAt(dimension, center).orElseGet(() -> create(kind, dimension, center));
     }
 
     /** Default land of a new settlement: 3x3 around the centre minus what others own or pad; villages stay pending. */
@@ -412,8 +412,10 @@ public final class GarrisonData extends SavedData {
 
     /** Returns the settlement already covering the point; otherwise creates one that keeps its ID and centre. */
     public Settlement registerSettlement(SettlementKind kind, ResourceKey<Level> dimension, BlockPos center, int radius) {
-        Optional<Settlement> existing = settlementAt(dimension, center, radius);
-        if (existing.isPresent()) return existing.get();
+        return settlementAt(dimension, center, radius).orElseGet(() -> create(kind, dimension, center));
+    }
+
+    private Settlement create(SettlementKind kind, ResourceKey<Level> dimension, BlockPos center) {
         Settlement created = new Settlement(UUID.randomUUID(), kind, dimension, center.immutable());
         settlements.put(created.id(), created);
         index.add(created);
