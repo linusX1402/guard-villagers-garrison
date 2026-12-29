@@ -422,7 +422,10 @@ class GarrisonDataTest {
         assertFalse(data.isDissolved(Level.OVERWORLD, bell));
         data.markDissolved(Level.OVERWORLD, bell);
         assertTrue(data.isDissolved(Level.OVERWORLD, bell.offset(5, 0, 5)));
-        assertFalse(data.isDissolved(Level.OVERWORLD, bell.offset(16, 0, 0)), "next chunk");
+        assertTrue(data.isDissolved(Level.OVERWORLD, bell.offset(16, 0, 0)), "next chunk: bell or middle of the same square");
+        assertFalse(data.isDissolved(Level.OVERWORLD, bell.offset(32, 0, 0)), "two chunks away");
+        assertTrue(data.isDissolvedIn(Level.OVERWORLD, new net.minecraft.world.level.levelgen.structure.BoundingBox(bell.getX() - 60, 0, bell.getZ() - 60, bell.getX() + 1, 0, bell.getZ() + 1)));
+        assertFalse(data.isDissolvedIn(Level.OVERWORLD, new net.minecraft.world.level.levelgen.structure.BoundingBox(bell.getX() + 1, 0, bell.getZ(), bell.getX() + 60, 0, bell.getZ() + 60)));
         assertFalse(data.isDissolved(Level.NETHER, bell), "other dimension");
 
         var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow().getAsJsonObject();

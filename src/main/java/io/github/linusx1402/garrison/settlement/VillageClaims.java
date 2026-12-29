@@ -110,7 +110,7 @@ public final class VillageClaims {
         }
         if (!GarrisonConfig.AUTO_DETECT_VILLAGES.get() || found.zombie()) return;
         BlockPos centre = centreOf(level, found.boxes().get(0), found.firstMinY());
-        if (data.isDissolved(dimension, centre)) return;
+        if (data.isDissolved(dimension, centre) || data.isDissolvedIn(dimension, overall)) return;
         // Another settlement's claim or padding on the centre chunk: no village is registered, so it never gets a
         // second owner's land or an empty claim. A later load or the detector retries once that has changed.
         if (data.settlementAt(dimension, centre).isPresent() || data.paddingSettlementAt(dimension, centre).isPresent()) return;

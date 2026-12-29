@@ -50,6 +50,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
 import org.jetbrains.annotations.Nullable;
@@ -716,18 +717,30 @@ public final class GarrisonData extends SavedData {
         setDirty();
     }
 
-    /** True when a dissolved village's centre lies in the same chunk as {@code centre}. */
+    /**
+     * True when a dissolved village's centre lies in the chunk of {@code centre} or next to it: the centre found again may
+     * be the bell where it was the middle of the town square before, or the other way round.
+     */
     public boolean isDissolved(ResourceKey<Level> dimension, BlockPos centre) {
-        return dissolved.stream().anyMatch(e -> sameChunk(e, dimension, centre));
+        return dissolved.stream().anyMatch(e -> sameCentre(e, dimension, centre));
     }
 
-    /** Drops the mark of the chunk of {@code centre}: a player used a board there. */
+    /** True when a dissolved village's centre lies within the box (height ignored). */
+    public boolean isDissolvedIn(ResourceKey<Level> dimension, BoundingBox box) {
+        return dissolved.stream().anyMatch(e -> e.centre().dimension().equals(dimension)
+                && e.centre().pos().getX() >= box.minX() && e.centre().pos().getX() <= box.maxX()
+                && e.centre().pos().getZ() >= box.minZ() && e.centre().pos().getZ() <= box.maxZ());
+    }
+
+    /** Drops the mark that {@link #isDissolved} finds for {@code centre}: a player used a board there. */
     public void clearDissolved(ResourceKey<Level> dimension, BlockPos centre) {
-        if (dissolved.removeIf(e -> sameChunk(e, dimension, centre))) setDirty();
+        if (dissolved.removeIf(e -> sameCentre(e, dimension, centre))) setDirty();
     }
 
-    private static boolean sameChunk(DissolvedEntry e, ResourceKey<Level> dimension, BlockPos centre) {
-        return e.centre().dimension().equals(dimension) && LandGeometry.of(e.centre().pos()).equals(LandGeometry.of(centre));
+    private static boolean sameCentre(DissolvedEntry e, ResourceKey<Level> dimension, BlockPos centre) {
+        ChunkPos a = LandGeometry.of(e.centre().pos());
+        ChunkPos b = LandGeometry.of(centre);
+        return e.centre().dimension().equals(dimension) && Math.abs(a.x() - b.x()) <= 1 && Math.abs(a.z() - b.z()) <= 1;
     }
 
     public Optional<Settlement> settlement(UUID id) {
