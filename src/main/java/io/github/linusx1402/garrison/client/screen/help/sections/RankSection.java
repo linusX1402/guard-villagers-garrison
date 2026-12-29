@@ -19,6 +19,6 @@ public final class RankSection {
         y = HelpWidgets.iconRow(host, x, y, w, new ItemStack(Items.IRON_SWORD), t("rank.penalty.label"), t("rank.penalty"));
         y = HelpWidgets.iconRow(host, x, y, w, new ItemStack(Items.WRITABLE_BOOK), t("rank.confirm.label"), t("rank.confirm"));
         return HelpWidgets.inset(host, x, y, w, t("good"),
-                List.of(t("rank.permanent"), t("rank.repeat"), t("rank.spawner"), t("rank.hostile")));
+                List.of(t("rank.permanent"), t("rank.repeat"), t("rank.spawner"), t("rank.hostile"), t("rank.hostile_own")));
     }
 }

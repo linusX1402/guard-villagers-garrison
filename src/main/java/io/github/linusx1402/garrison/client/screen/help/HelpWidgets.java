@@ -5,9 +5,11 @@ import io.github.linusx1402.garrison.client.screen.Theme;
 import io.github.linusx1402.garrison.client.screen.widget.InkText;
 import io.github.linusx1402.garrison.client.screen.widget.InsetPanel;
 import java.util.List;
+import java.util.function.BiFunction;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -47,13 +49,25 @@ public final class HelpWidgets {
      * Example: {@code y = HelpWidgets.iconRow(host, x, y, w, new ItemStack(Items.BELL), Component.literal("Bell"), Component.literal("Rings."));}
      */
     public static int iconRow(Host host, int x, int y, int w, ItemStack icon, Component label, Component text) {
+        return iconRow(host, x, y, w, label, text, (ix, iy) -> new HelpIcon(ix, iy, HelpLayout.ICON, icon));
+    }
+
+    /**
+     * Same, with a GUI sprite (such as {@code Ui.roleIcon(role)}) in place of an item.
+     * Example: {@code y = HelpWidgets.iconRow(host, x, y, w, Ui.roleIcon(GuardRole.HOME), Component.literal("Home"), Component.literal("Rests."));}
+     */
+    public static int iconRow(Host host, int x, int y, int w, Identifier sprite, Component label, Component text) {
+        return iconRow(host, x, y, w, label, text, (ix, iy) -> new HelpIcon(ix, iy, HelpLayout.ICON, sprite));
+    }
+
+    private static int iconRow(Host host, int x, int y, int w, Component label, Component text, BiFunction<Integer, Integer, HelpIcon> icon) {
         int tx = x + HelpLayout.ICON + HelpLayout.COLUMN_GAP;
         int tw = HelpLayout.textWidth(w, HelpLayout.ICON);
         InkText bold = text(host, tx, y, tw, label.copy().withStyle(ChatFormatting.BOLD), Theme.HEADING);
         InkText body = text(host, tx, y + bold.getHeight(), tw, text, Theme.TEXT);
         int labelLines = bold.getHeight() / InkText.LINE, textLines = body.getHeight() / InkText.LINE;
         int h = HelpLayout.iconRowHeight(labelLines, textLines);
-        host.add(new HelpIcon(x, y + (h - HelpLayout.ICON) / 2, HelpLayout.ICON, icon));
+        host.add(icon.apply(x, y + (h - HelpLayout.ICON) / 2));
         return y + h + HelpLayout.GAP_BELOW + 2;
     }
 
