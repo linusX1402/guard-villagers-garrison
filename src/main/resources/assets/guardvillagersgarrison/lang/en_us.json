@@ -1537,6 +1537,5 @@
   "screen.guardvillagersgarrison.board.land.upgrade.button": "Upgrade",
   "screen.guardvillagersgarrison.board.land.upgrade.warning": "The items are taken from your inventory.",
   "screen.guardvillagersgarrison.board.land.upgrade.confirm": "Pay and upgrade",
-  "screen.guardvillagersgarrison.board.land.cost.narration": "%1$s %2$s",
-  "message.guardvillagersgarrison.land.upgrade_pending": "The land of this village is still being measured, so it cannot grow yet."
+  "screen.guardvillagersgarrison.board.land.cost.narration": "%1$s %2$s"
 }

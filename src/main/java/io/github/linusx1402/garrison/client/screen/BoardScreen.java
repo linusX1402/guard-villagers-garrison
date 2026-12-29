@@ -44,6 +44,8 @@ public final class BoardScreen extends GarrisonScreen {
     /** A newer snapshot for this board. Keeps the page, scroll offsets and selections that still make sense. */
     public void refresh(BoardViewPayload fresh) {
         ctx.view = fresh;
+        // A fresh view also ends an Apply that got no answer; marks that were applied are no longer legal and drop out.
+        ctx.landApplying = false;
         BoardSnapshot s = fresh.snapshot();
         if (ctx.selectedGuard != null && s.guards().stream().noneMatch(g -> g.entityId() == ctx.selectedGuard)) ctx.selectedGuard = null;
         if (ctx.selectedUnloaded != null && s.members().unloaded().stream().noneMatch(r -> r.guard().equals(ctx.selectedUnloaded))) ctx.selectedUnloaded = null;
