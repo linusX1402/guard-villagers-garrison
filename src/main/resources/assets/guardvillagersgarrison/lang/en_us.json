@@ -743,7 +743,7 @@
   "screen.guardvillagersgarrison.board.settlement.rename_label": "New name:",
   "screen.guardvillagersgarrison.board.settlement.rename_field": "Settlement name",
   "screen.guardvillagersgarrison.board.settlement.rename_hint": "Automatic name",
-  "screen.guardvillagersgarrison.board.settlement.rename_desc": "The owner can rename the settlement, or an operator if nobody owns it. An empty name restores the generated name. A waystone with the automatic name is renamed along.",
+  "screen.guardvillagersgarrison.board.settlement.rename_desc": "The owner can rename the settlement, or an operator if nobody owns it. An empty name restores the generated name. A waystone with an automatic name follows the rename.",
   "screen.guardvillagersgarrison.board.players.tab.whitelist": "Whitelist",
   "screen.guardvillagersgarrison.board.players.tab.blacklist": "Blacklist",
   "screen.guardvillagersgarrison.board.players.tab.mine": "My guards",
