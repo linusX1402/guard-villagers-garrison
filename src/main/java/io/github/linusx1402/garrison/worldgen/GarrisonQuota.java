@@ -126,7 +126,7 @@ public final class GarrisonQuota {
                 result.add((int) (own.get(i) * scale));
                 continue;
             }
-            int configured = weights.getOrDefault(c.type(), own.get(i));
+            int configured = weightOf(ids.get(i), own.get(i), weights);
             result.add(configured <= 0 ? 0 : (int) (configured * scale / variants.get(c.type())));
         }
         return result;
