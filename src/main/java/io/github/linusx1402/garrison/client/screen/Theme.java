@@ -64,6 +64,13 @@ public final class Theme {
     public static final int BEYOND_REACH = 0xFFFF9A1F;
     /** Outline of the selected row. */
     public static final int SELECTED = 0xFFD9A441;
+    /** Claimed land on the maps, the same gold as the border at the orders scroll: line, fill, and the ring of outskirts. */
+    public static final int LAND_LINE = 0xFFF2C94C;
+    public static final int LAND_FILL = 0x50F2C94C;
+    public static final int LAND_PADDING = 0x80C9A23C;
+    /** Chunks marked to be claimed and to be released. */
+    public static final int LAND_CLAIM = 0xFF3FA34D;
+    public static final int LAND_RELEASE = 0xFFD0473A;
     /** Dim of the world behind the panel. */
     public static final int DIM = 0x90000000;
 
