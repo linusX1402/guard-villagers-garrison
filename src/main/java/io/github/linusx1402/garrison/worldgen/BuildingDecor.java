@@ -95,6 +95,17 @@ public final class BuildingDecor {
         return Optional.of(choices.get(random.nextInt(choices.size())));
     }
 
+    /**
+     * The colour every cushion of a building gets, so cushions match the beds: the new bed colour if the beds are
+     * recoloured, else the template's bed colour. Empty (keep the cushions) if the template has no coloured bed, or beds of
+     * several colours that stay as they are.
+     */
+    public static Optional<String> cushionColour(Collection<String> templateBeds, Optional<String> newBedColour) {
+        if (templateBeds.isEmpty()) return Optional.empty();
+        if (newBedColour.isPresent()) return newBedColour;
+        return templateBeds.size() == 1 ? Optional.of(templateBeds.iterator().next()) : Optional.empty();
+    }
+
     /** {@code count} distinct slots out of {@code 0..size-1}, in random order (partial Fisher-Yates). */
     public static int[] slots(int size, int count, long seed) {
         if (count < 0 || count > size) throw new IllegalArgumentException(count + " slots out of " + size);

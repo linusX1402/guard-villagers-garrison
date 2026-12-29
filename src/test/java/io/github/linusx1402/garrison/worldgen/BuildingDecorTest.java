@@ -119,6 +119,16 @@ class BuildingDecorTest {
     }
 
     @Test
+    void cushionsTakeTheColourOfTheBeds() {
+        assertEquals(Optional.of("blue"), BuildingDecor.cushionColour(Set.of("white"), Optional.of("blue")));
+        assertEquals(Optional.of("white"), BuildingDecor.cushionColour(Set.of("white"), Optional.empty()));
+        assertEquals(Optional.of("blue"), BuildingDecor.cushionColour(Set.of("white", "red"), Optional.of("blue")));
+        assertTrue(BuildingDecor.cushionColour(Set.of("white", "red"), Optional.empty()).isEmpty());
+        assertTrue(BuildingDecor.cushionColour(Set.of(), Optional.of("blue")).isEmpty());
+        assertTrue(BuildingDecor.cushionColour(Set.of(), Optional.empty()).isEmpty());
+    }
+
+    @Test
     void bedColourUsesEveryRemainingColour() {
         Set<String> seen = new HashSet<>();
         for (long seed = 1; seed < 500; seed++)

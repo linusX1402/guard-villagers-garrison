@@ -99,6 +99,7 @@ public final class BuildingLootGameTests {
                 new TestData<>(event.registerEnvironment(tables), Identifier.withDefaultNamespace("empty"), 200, 1, true),
                 BuildingLootGameTests::containerLootHasNoTorches));
         register(event, "decor_bed_halves", BuildingLootGameTests::bedHalves);
+        register(event, "decor_cushion_colours", BuildingLootGameTests::cushionColours);
         register(event, "decor_bookshelf_states", BuildingLootGameTests::bookshelfStates);
         register(event, "decor_deterministic", BuildingLootGameTests::deterministic);
         register(event, "decor_shelf_contents", BuildingLootGameTests::shelfContents);
@@ -318,6 +319,38 @@ public final class BuildingLootGameTests {
         }
         if (recoloured == 0 || kept == 0) problems.add("recoloured " + recoloured + ", kept " + kept + ": needs both");
         helper.assertTrue(problems.isEmpty(), "bed decor: " + String.join("; ", problems));
+        helper.succeed();
+    }
+
+    /** Cushions have the colour of the coloured beds in their building, whether recoloured or not; without coloured beds they keep theirs. */
+    private static void cushionColours(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<String> problems = new ArrayList<>();
+        Set<String> snowyColours = new HashSet<>();
+        Map<String, Integer> buildings = Map.of("snowy/barracks_1", 24, "savanna/armoury", 4, "plains/stable", 4);
+        Map<String, String> fixed = Map.of("savanna/armoury", "red", "plains/stable", "gray");
+        Map<String, Integer> perBuilding = Map.of("snowy/barracks_1", 2, "savanna/armoury", 1, "plains/stable", 1);
+        for (String building : buildings.keySet()) for (int n = 0; n < buildings.get(building); n++) {
+            String[] sp = building.split("/");
+            Placed p = place(helper, sp[0], sp[1], n, n % 2 == 0 ? 4 : 1);
+            try {
+                Set<String> wanted = new HashSet<>();
+                if (fixed.containsKey(building)) wanted.add(fixed.get(building));
+                else for (BlockPos pos : blocks(p))
+                    if (level.getBlockState(pos).getBlock() instanceof BedBlock bed) wanted.add(bed.getColor().getName());
+                var cushions = level.getEntitiesOfClass(net.minecraft.world.entity.decoration.Cushion.class, AABB.of(p.box()).inflate(1));
+                if (cushions.size() != perBuilding.get(building)) problems.add(p.name() + ": " + cushions.size() + " cushions");
+                for (var cushion : cushions) {
+                    String colour = cushion.getColor().getName();
+                    if (!wanted.equals(Set.of(colour))) problems.add(p.name() + ": cushion is " + colour + ", needs " + wanted);
+                    if (!fixed.containsKey(building)) snowyColours.add(colour);
+                }
+            } finally {
+                remove(level, p);
+            }
+        }
+        if (!snowyColours.contains("white") || snowyColours.size() < 2) problems.add("snowy cushions were only " + snowyColours + ", needs kept and recoloured ones");
+        helper.assertTrue(problems.isEmpty(), "cushion colours: " + String.join("; ", problems.stream().limit(20).toList()));
         helper.succeed();
     }
 

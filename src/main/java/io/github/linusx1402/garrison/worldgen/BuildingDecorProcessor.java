@@ -58,6 +58,7 @@ import org.slf4j.Logger;
  * <ul>
  *   <li>coloured beds: per building, 50% to recolour all of them to one colour of the style's palette (never one the
  *       template already uses); straw beds stay;</li>
+ *   <li>cushions: the colour of the building's coloured beds; without coloured beds they keep their own;</li>
  *   <li>shelves: items from {@code shelves/village/<kind>};</li>
  *   <li>chiseled bookshelves: books from {@code shelves/village/chiseled_bookshelf}, with {@code slot_N_occupied} matching;</li>
  *   <li>armour stands: an {@code equipment} map from {@code equipment/village/armour_stand}.</li>
@@ -76,7 +77,7 @@ public record BuildingDecorProcessor(String style, String type) implements Struc
     public static final int SHELF_SLOTS = 3, BOOKSHELF_SLOTS = 6;
     public static final ResourceKey<LootTable> BOOKSHELF_TABLE = table("shelves/village/chiseled_bookshelf");
     public static final ResourceKey<LootTable> STAND_TABLE = table("equipment/village/armour_stand");
-    private static final String ARMOR_STAND = "minecraft:armor_stand";
+    private static final String ARMOR_STAND = "minecraft:armor_stand", CUSHION = "minecraft:cushion";
 
     /** Bed colours each template uses (scanned once per template object). */
     private static final Map<StructureTemplate, Set<String>> TEMPLATE_BEDS = Collections.synchronizedMap(new WeakHashMap<>());
@@ -118,15 +119,20 @@ public record BuildingDecorProcessor(String style, String type) implements Struc
 
     private StructureTemplate.StructureBlockInfo bed(StructureTemplate.StructureBlockInfo processed, BedBlock bed,
             StructureTemplate.StructureBlockInfo original, @Nullable StructureTemplate template, long worldSeed, BlockPos origin) {
-        List<String> palette = BuildingDecor.BED_PALETTE.get(style);
-        if (palette == null) return processed;
         Set<String> current = template != null ? templateBeds(template)
                 : original.state().getBlock() instanceof BedBlock b ? Set.of(b.getColor().getName()) : Set.of(bed.getColor().getName());
-        Optional<String> colour = BuildingDecor.bedColour(palette, current, BuildingDecor.mix(worldSeed, origin.asLong(), BuildingDecor.SALT_BED));
+        Optional<String> colour = newBedColour(current, worldSeed, origin);
         if (colour.isEmpty()) return processed;
         Block newBed = bedBlock(colour.get());
         if (newBed == null || newBed == bed) return processed;
         return new StructureTemplate.StructureBlockInfo(processed.pos(), newBed.withPropertiesOf(processed.state()), processed.nbt());
+    }
+
+    /** The one colour all coloured beds of the building placed at {@code origin} change to, or empty if they stay. */
+    private Optional<String> newBedColour(Set<String> current, long worldSeed, BlockPos origin) {
+        List<String> palette = BuildingDecor.BED_PALETTE.get(style);
+        if (palette == null) return Optional.empty();
+        return BuildingDecor.bedColour(palette, current, BuildingDecor.mix(worldSeed, origin.asLong(), BuildingDecor.SALT_BED));
     }
 
     private static @Nullable Block bedBlock(String colour) {
@@ -198,7 +204,10 @@ public record BuildingDecorProcessor(String style, String type) implements Struc
     public StructureTemplate.@Nullable StructureEntityInfo processEntity(LevelReader level, BlockPos seedPos,
             StructureTemplate.StructureEntityInfo original, StructureTemplate.StructureEntityInfo processed,
             StructurePlaceSettings settings, StructureTemplate template) {
-        if (processed == null || processed.nbt == null || !ARMOR_STAND.equals(processed.nbt.getStringOr("id", ""))) return processed;
+        if (processed == null || processed.nbt == null) return processed;
+        String id = processed.nbt.getStringOr("id", "");
+        if (CUSHION.equals(id)) return cushion(level, seedPos, processed, template);
+        if (!ARMOR_STAND.equals(id)) return processed;
         // placeEntities runs this for every entity of the piece in every chunk call, but only spawns those in the box
         BoundingBox box = settings.getBoundingBox();
         if (box != null && !box.isInside(processed.blockPos)) return processed;
@@ -222,6 +231,24 @@ public record BuildingDecorProcessor(String style, String type) implements Struc
             return new StructureTemplate.StructureEntityInfo(processed.pos, processed.blockPos, nbt);
         } catch (RuntimeException e) {
             LOGGER.error("Garrison armour stand decor failed at {}", processed.blockPos, e);
+            return processed;
+        }
+    }
+
+    /** Same origin and seed as {@link #bed}, so the cushions always match the beds. */
+    private StructureTemplate.StructureEntityInfo cushion(LevelReader level, BlockPos origin, StructureTemplate.StructureEntityInfo processed,
+            @Nullable StructureTemplate template) {
+        if (template == null) return processed;
+        try {
+            long worldSeed = level instanceof WorldGenLevel w ? w.getSeed() : 0L;
+            Set<String> beds = templateBeds(template);
+            Optional<String> colour = BuildingDecor.cushionColour(beds, newBedColour(beds, worldSeed, origin));
+            if (colour.isEmpty()) return processed;
+            CompoundTag nbt = processed.nbt.copy();
+            nbt.putString("color", colour.get());
+            return new StructureTemplate.StructureEntityInfo(processed.pos, processed.blockPos, nbt);
+        } catch (RuntimeException e) {
+            LOGGER.error("Garrison cushion decor failed at {}", processed.blockPos, e);
             return processed;
         }
     }
