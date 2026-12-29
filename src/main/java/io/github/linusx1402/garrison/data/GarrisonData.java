@@ -716,21 +716,18 @@ public final class GarrisonData extends SavedData {
         setDirty();
     }
 
-    /** True when a dissolved village's centre lies within {@code radius} horizontal blocks of {@code centre}. */
-    public boolean isDissolved(ResourceKey<Level> dimension, BlockPos centre, int radius) {
-        return dissolved.stream().anyMatch(e -> near(e, dimension, centre, radius));
+    /** True when a dissolved village's centre lies in the same chunk as {@code centre}. */
+    public boolean isDissolved(ResourceKey<Level> dimension, BlockPos centre) {
+        return dissolved.stream().anyMatch(e -> sameChunk(e, dimension, centre));
     }
 
-    /** Drops the marks within {@code radius} of {@code centre}: a player used a board there. */
-    public void clearDissolved(ResourceKey<Level> dimension, BlockPos centre, int radius) {
-        if (dissolved.removeIf(e -> near(e, dimension, centre, radius))) setDirty();
+    /** Drops the mark of the chunk of {@code centre}: a player used a board there. */
+    public void clearDissolved(ResourceKey<Level> dimension, BlockPos centre) {
+        if (dissolved.removeIf(e -> sameChunk(e, dimension, centre))) setDirty();
     }
 
-    private static boolean near(DissolvedEntry e, ResourceKey<Level> dimension, BlockPos centre, int radius) {
-        if (!e.centre().dimension().equals(dimension)) return false;
-        double dx = e.centre().pos().getX() - centre.getX();
-        double dz = e.centre().pos().getZ() - centre.getZ();
-        return Math.sqrt(dx * dx + dz * dz) <= radius;
+    private static boolean sameChunk(DissolvedEntry e, ResourceKey<Level> dimension, BlockPos centre) {
+        return e.centre().dimension().equals(dimension) && LandGeometry.of(e.centre().pos()).equals(LandGeometry.of(centre));
     }
 
     public Optional<Settlement> settlement(UUID id) {

@@ -98,7 +98,7 @@ public final class VillageClaimGameTests {
                     d.removeSettlement(s.id());
                 }
             }
-            d.clearDissolved(a.level.dimension(), centre(a), 40);
+            d.clearDissolved(a.level.dimension(), centre(a));
         });
     }
 
