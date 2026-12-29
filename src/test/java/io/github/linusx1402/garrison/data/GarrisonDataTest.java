@@ -239,31 +239,31 @@ class GarrisonDataTest {
         WaystonesCompat compat = new WaystonesCompat(fake);
 
         stones.add(new WaystoneLookup.Waystone("w1", Level.OVERWORLD, new BlockPos(10, 70, 10), "Mühlenrast"));
-        SettlementNaming.refresh(data, compat, null, s, RADIUS);
+        SettlementNaming.refresh(data, compat, null, s);
         assertEquals(generated, data.name(s.id()), "the settlement keeps its own name");
         assertEquals(java.util.List.of(generated), renames, "the waystone takes it");
         assertEquals(Optional.of(generated), data.givenWaystoneName("w1"));
 
         // the settlement is renamed: the waystone that still carries our name follows
         data.setCustomName(s.id(), "Mein Dorf");
-        SettlementNaming.refresh(data, compat, null, s, RADIUS);
+        SettlementNaming.refresh(data, compat, null, s);
         assertEquals("Mein Dorf", stones.get(0).name());
         assertEquals(Optional.of("Mein Dorf"), data.givenWaystoneName("w1"));
 
         // blank rename: the generated name again, on the waystone too
         data.setCustomName(s.id(), "");
-        SettlementNaming.refresh(data, compat, null, s, RADIUS);
+        SettlementNaming.refresh(data, compat, null, s);
         assertEquals(generated, stones.get(0).name());
 
         // a player types a name: no later refresh overwrites it
         stones.set(0, new WaystoneLookup.Waystone("w1", Level.OVERWORLD, new BlockPos(10, 70, 10), "Mein Turm"));
         data.setCustomName(s.id(), "Neuer Name");
-        SettlementNaming.refresh(data, compat, null, s, RADIUS);
+        SettlementNaming.refresh(data, compat, null, s);
         assertEquals("Mein Turm", stones.get(0).name());
 
         // a lookup that fails keeps what is stored
         data.setGivenWaystoneName("w1", "Alt");
-        SettlementNaming.refresh(data, new WaystonesCompat(server -> { throw new IllegalStateException(); }), null, s, RADIUS);
+        SettlementNaming.refresh(data, new WaystonesCompat(server -> { throw new IllegalStateException(); }), null, s);
         assertEquals(Optional.of("Alt"), data.givenWaystoneName("w1"));
     }
 
