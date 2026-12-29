@@ -87,10 +87,10 @@ final class BoardTerritoriesPage {
                 counts = Component.translatable(K + "nothing_to_guard").withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC);
                 full = full.copy().append("\n").append(Component.translatable(K + "nothing_to_guard.tip"));
             }
-            int beyond = t.status().beyondReach().size();
+            int beyond = t.status().outsideLand().size();
             if (beyond > 0) {
                 counts = counts.copy().append(Component.literal(" !").withColor(Theme.WARNING));
-                full = full.copy().append("\n").append(Component.translatable(K + "beyond.tip", s.settlement().shapeReach()).withColor(Theme.WARNING));
+                full = full.copy().append("\n").append(Component.translatable(K + "beyond.tip").withColor(Theme.WARNING));
             }
             rows.add(new ScrollList.Row(List.of(name, counts), List.of(name, full), Swatch.Shape.SQUARE, TerritoryColours.of(colourIndex), selected, () -> {
                 c.selectedTerritory = territory.id();
@@ -173,7 +173,7 @@ final class BoardTerritoriesPage {
         }
         int mapX = x + (w - size) / 2;
         var widget = new TerritoryMapWidget(host.font(), mapX, top, size, c.terrain, c.mapZoom, s.territories(), chosen == null ? -1 : s.territories().indexOf(chosen), s.centre())
-                .reach(s.settlement().shapeReach()).named(s.settlement().name());
+                .named(s.settlement().name());
         host.add(widget);
         return top + widget.getHeight() + 4;
     }
@@ -211,9 +211,9 @@ final class BoardTerritoriesPage {
         if (entry.status().nothingToGuard()) {
             y = Ui.text(host, x, y, w, Component.translatable(K + "nothing_to_guard").append(". ").append(Component.translatable(K + "nothing_to_guard.tip")), Theme.MUTED);
         }
-        int beyond = entry.status().beyondReach().size();
+        int beyond = entry.status().outsideLand().size();
         if (beyond > 0) {
-            y = Ui.text(host, x, y, w, Component.translatable(beyond == 1 ? K + "beyond.one" : K + "beyond.many", beyond, s.settlement().shapeReach()), Theme.WARNING);
+            y = Ui.text(host, x, y, w, Component.translatable(beyond == 1 ? K + "beyond.one" : K + "beyond.many", beyond), Theme.WARNING);
         }
         y += 2;
 

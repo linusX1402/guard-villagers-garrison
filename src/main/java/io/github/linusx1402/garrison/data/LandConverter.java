@@ -4,13 +4,11 @@ import com.mojang.logging.LogUtils;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.land.LandConversion;
 import io.github.linusx1402.garrison.land.LandGeometry;
+import io.github.linusx1402.garrison.land.LandShapes;
 import io.github.linusx1402.garrison.land.SettlementLand;
-import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.model.AreaEntry;
-import io.github.linusx1402.garrison.model.CircleArea;
 import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Post;
-import io.github.linusx1402.garrison.model.RectArea;
 import io.github.linusx1402.garrison.model.RosterEntry;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.SettlementKind;
@@ -81,7 +79,7 @@ public final class LandConverter {
     static Set<ChunkPos> shapeChunks(GarrisonData data, Settlement s) {
         Set<ChunkPos> out = new HashSet<>();
         for (Territory t : data.territoriesOf(s.id())) {
-            for (AreaEntry a : t.areas()) out.addAll(chunksOf(a.area()));
+            for (AreaEntry a : t.areas()) out.addAll(LandShapes.chunksOf(a.area()));
             for (Post p : t.posts()) out.add(LandGeometry.of(p.pos()));
             for (PatrolRoute r : t.routes()) {
                 for (BlockPos p : r.points()) out.add(LandGeometry.of(p));
@@ -91,20 +89,6 @@ public final class LandConverter {
         for (RosterEntry m : data.members(s.id())) {
             m.home().filter(h -> h.dimension().equals(s.dimension())).map(GlobalPos::pos)
                     .ifPresent(p -> out.add(LandGeometry.of(p)));
-        }
-        return out;
-    }
-
-    // Private until the shared helper of the land shapes step replaces it.
-    private static List<ChunkPos> chunksOf(Area area) {
-        if (area instanceof RectArea r) return LandConversion.chunksOfBox(r.minX(), r.minZ(), r.maxX(), r.maxZ());
-        CircleArea c = (CircleArea) area;
-        List<ChunkPos> out = new ArrayList<>();
-        for (ChunkPos p : LandConversion.chunksOfBox(c.centerX() - c.radius(), c.centerZ() - c.radius(),
-                c.centerX() + c.radius(), c.centerZ() + c.radius())) {
-            int nx = Math.max(Math.max(p.getMinBlockX() - c.centerX(), c.centerX() - p.getMaxBlockX()), 0);
-            int nz = Math.max(Math.max(p.getMinBlockZ() - c.centerZ(), c.centerZ() - p.getMaxBlockZ()), 0);
-            if ((long) nx * nx + (long) nz * nz <= (long) c.radius() * c.radius()) out.add(p);
         }
         return out;
     }

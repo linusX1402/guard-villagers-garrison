@@ -378,6 +378,7 @@ public final class OrdersGameTests {
         ServerPlayer owner = player(helper, true);
         Settlement settlement = settlementAt(helper);
         int max = io.github.linusx1402.garrison.GarrisonConfig.MAX_PATROL_SPACING.get();
+        TestLand.give(data, settlement, 2 * max / 16 + 3); // routes reach 2 * max from the centre, whatever the chunk alignment
         BlockPos a = helper.absolutePos(new BlockPos(1, 1, 1));
         BlockPos b = a.east(2);
         var route = new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "R", List.of(a, b));
@@ -403,6 +404,7 @@ public final class OrdersGameTests {
         ServerPlayer owner = player(helper, true);
         Settlement settlement = settlementAt(helper);
         int max = io.github.linusx1402.garrison.GarrisonConfig.MAX_PATROL_SPACING.get();
+        TestLand.give(data, settlement, 2 * max / 16 + 3); // routes reach 2 * max from the centre, whatever the chunk alignment
         BlockPos a = helper.absolutePos(new BlockPos(1, 1, 1));
         BlockPos b = a.east(max);
         BlockPos c = b.east(max);

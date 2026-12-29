@@ -1,13 +1,17 @@
 package io.github.linusx1402.garrison.client.orders;
 
+import io.github.linusx1402.garrison.land.LandShapes;
 import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.model.CircleArea;
 import io.github.linusx1402.garrison.model.Limits;
 import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.RectArea;
-import io.github.linusx1402.garrison.model.ShapeReach;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.ChunkPos;
+import org.jetbrains.annotations.Nullable;
 import io.github.linusx1402.garrison.network.NetLimits;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Mirrors the cheap parts of the server's shape checks so the preview can turn red with a reason. Feedback only:
@@ -56,19 +60,18 @@ public final class ClientChecks {
     }
 
 
-    /** Areas: the farthest point must lie within {@code reach} horizontal blocks of the settlement centre. */
-    public static Optional<String> checkReach(Area area, net.minecraft.core.BlockPos centre, int reach) {
-        return ShapeReach.farthest(area, centre.getX(), centre.getZ()) > reach ? Optional.of("shape_far_centre") : Optional.empty();
+    /** Areas: every chunk the area touches must be claimed (the rule the server uses; empty set = landless = refused). */
+    public static Optional<String> checkLand(Area area, Set<ChunkPos> claimed) {
+        return LandShapes.inside(area, claimed) ? Optional.empty() : Optional.of("shape_outside_land");
     }
 
     /**
      * Posts and patrol points. {@code route} is the route a point is added to (null for a post or a new route): a route
-     * that already has a point beyond the reach cannot be extended, whatever the new point's distance.
+     * that already has a point outside the claim cannot be extended, whatever the new point's position.
      */
-    public static Optional<String> checkReach(net.minecraft.core.BlockPos spot, @org.jetbrains.annotations.Nullable PatrolRoute route,
-                                              net.minecraft.core.BlockPos centre, int reach) {
-        if (ShapeReach.distance(spot, centre) > reach) return Optional.of("shape_far_centre");
-        if (route != null && ShapeReach.routeBeyond(route, centre, reach)) return Optional.of("route_beyond_reach");
+    public static Optional<String> checkLand(BlockPos spot, @Nullable PatrolRoute route, Set<ChunkPos> claimed) {
+        if (!LandShapes.inside(spot, claimed)) return Optional.of("shape_outside_land");
+        if (route != null && LandShapes.routeOutside(route, claimed)) return Optional.of("route_outside_land");
         return Optional.empty();
     }
 

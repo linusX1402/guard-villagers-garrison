@@ -42,7 +42,6 @@ final class BoardSettlementPage {
                 Component.translatable(K + "home.kind." + s.kind().getSerializedName())));
         var centre = s.centre();
         y = Ui.text(host, x, y, w, Component.translatable(K + "settlement.centre", centre.getX(), centre.getY(), centre.getZ()));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "settlement.reach", info.shapeReach()));
         AccessView a = s.access();
         boolean owned = a.claim() == ClaimState.OWNED;
         y = Ui.text(host, x, y, w, owned
