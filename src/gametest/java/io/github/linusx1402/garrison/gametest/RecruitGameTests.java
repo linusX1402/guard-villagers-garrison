@@ -376,7 +376,7 @@ public final class RecruitGameTests {
         Guard toFull = guard(a, a.ground(3, 2), memberOf(s));
         guard(a, a.ground(4, 2), memberOf(s)); // stays a member: S keeps one member
         a.check(Recruiting.recruit(player, toFull).success(), "recruited from S");
-        withCap(GarrisonConfig.SETTLEMENT_GUARD_CAP, 1, () -> {
+        withCap(GarrisonConfig.OUTPOST_MAX_GUARDS, 1, () -> {
             a.check(GuardOrders.release(player, toFull).success(), "released while S is full");
             return null;
         });

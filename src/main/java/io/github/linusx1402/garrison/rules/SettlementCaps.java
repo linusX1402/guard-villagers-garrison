@@ -1,28 +1,32 @@
 package io.github.linusx1402.garrison.rules;
 
 import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.data.GarrisonData;
+import io.github.linusx1402.garrison.land.SettlementLand;
+import io.github.linusx1402.garrison.land.SettlementLevel;
 import io.github.linusx1402.garrison.model.Settlement;
 
 /**
- * The guard caps (Phase 3 "Caps"). A settlement holds at most {@link #capFor} members, owned or not; a player owns at
+ * The guard caps (Phase 3 "Caps"). A settlement holds at most {@link #capFor(GarrisonData, Settlement)} members, by its level, owned or not; a player owns at
  * most {@link #personalCap} personal guards (owned, member of nothing). Guards already over a cap stay; nothing new
  * joins until the count is below it ({@link #hasRoom}).
  */
 public final class SettlementCaps {
     private SettlementCaps() {}
 
-    /**
-     * The member cap of {@code settlement}. This is the one design hook for later growth (spec "Future growth"): steps
-     * unlocked by reputation rank, a paid upgrade, villager count or jobs, quests or special blocks are added here and
-     * nowhere else. Today it is {@code settlementGuardCap} for every settlement.
-     */
-    public static int capFor(Settlement settlement) {
-        return capFor(settlement, GarrisonConfig.SETTLEMENT_GUARD_CAP.get());
+    /** The member cap of a settlement of {@code level}: the level's guard limit from the config, never negative. */
+    public static int capFor(SettlementLevel level) {
+        return capFor(level, SettlementLevels.table());
     }
 
-    /** Pure form of {@link #capFor(Settlement)} with the configured value passed in (unit tests). */
-    public static int capFor(Settlement settlement, int configured) {
-        return Math.max(0, configured);
+    /** Pure form of {@link #capFor(SettlementLevel)} with the level table passed in (unit tests). */
+    public static int capFor(SettlementLevel level, SettlementLevels.LevelTable table) {
+        return Math.max(0, SettlementLevels.spec(level, table).maxGuards());
+    }
+
+    /** The member cap of {@code settlement}: by the level of its land, Outpost when it has none. */
+    public static int capFor(GarrisonData data, Settlement settlement) {
+        return capFor(data.land(settlement.id()).map(SettlementLand::level).orElse(SettlementLevel.OUTPOST));
     }
 
     /** {@code personalGuardCap}: the most personal guards one player may own. */

@@ -77,9 +77,12 @@ public record HelpContext(@Nullable RankProgress rank) {
         return LiveConfig.number(GarrisonConfig.ROSTER_STALE_DAYS);
     }
 
-    /** Most guards a settlement holds. */
-    public String settlementGuardCap() {
-        return LiveConfig.number(GarrisonConfig.SETTLEMENT_GUARD_CAP);
+    /** The guard caps of the lowest and the highest settlement level (Outpost and Castle). */
+    public record Range(int min, int max) {}
+
+    /** Most guards a settlement holds, from Outpost to Castle. */
+    public Range settlementGuardCaps() {
+        return new Range(LiveConfig.get(GarrisonConfig.OUTPOST_MAX_GUARDS), LiveConfig.get(GarrisonConfig.CASTLE_MAX_GUARDS));
     }
 
     /** Most personal guards a player keeps. */

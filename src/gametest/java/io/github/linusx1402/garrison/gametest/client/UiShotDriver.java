@@ -2499,7 +2499,7 @@ public final class UiShotDriver {
     private static void restoreCaps() {
         if (!capsTouched) return;
         try {
-            io.github.linusx1402.garrison.GarrisonConfig.SETTLEMENT_GUARD_CAP.set(io.github.linusx1402.garrison.GarrisonConfig.SETTLEMENT_GUARD_CAP.getDefault());
+            io.github.linusx1402.garrison.GarrisonConfig.OUTPOST_MAX_GUARDS.set(io.github.linusx1402.garrison.GarrisonConfig.OUTPOST_MAX_GUARDS.getDefault());
             io.github.linusx1402.garrison.GarrisonConfig.PERSONAL_GUARD_CAP.set(io.github.linusx1402.garrison.GarrisonConfig.PERSONAL_GUARD_CAP.getDefault());
             capsTouched = false;
         } catch (RuntimeException e) {
@@ -2530,7 +2530,7 @@ public final class UiShotDriver {
             var sp = viewer(server, mc);
             GarrisonData data = GarrisonData.get(server);
             var settlement = data.settlementAt(sp.level().dimension(), board).orElseThrow();
-            var sc = io.github.linusx1402.garrison.GarrisonConfig.SETTLEMENT_GUARD_CAP;
+            var sc = io.github.linusx1402.garrison.GarrisonConfig.OUTPOST_MAX_GUARDS;
             var pc = io.github.linusx1402.garrison.GarrisonConfig.PERSONAL_GUARD_CAP;
             int s = settlementCap == CAP_DEFAULT ? sc.getDefault() : settlementCap == CAP_COUNT ? io.github.linusx1402.garrison.settlement.Caps.members(data, settlement) : settlementCap;
             int p = personalCap == CAP_DEFAULT ? pc.getDefault() : personalCap == CAP_COUNT ? io.github.linusx1402.garrison.settlement.Caps.personal(data, sp.getUUID()) : personalCap;

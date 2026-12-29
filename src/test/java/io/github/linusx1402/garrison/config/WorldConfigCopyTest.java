@@ -19,7 +19,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 class WorldConfigCopyTest {
     private static final String NAME = "guardvillagersgarrison-synced.toml";
-    private static final byte[] GLOBAL = "[guards]\n\tsettlementGuardCap = 7\n# ünïcode comment\r\n".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] GLOBAL = "[levels]\n\toutpostMaxGuards = 7\n# ünïcode comment\r\n".getBytes(StandardCharsets.UTF_8);
 
     private static final WorldConfigCopy.DefaultsWriter NO_DEFAULTS = file -> {
         throw new AssertionError("defaults must not be written when the global file exists");
@@ -43,7 +43,7 @@ class WorldConfigCopyTest {
         Files.write(global, GLOBAL);
         Path world = dir.resolve("syncedconfig").resolve(NAME);
         Files.createDirectories(world.getParent());
-        byte[] own = "[guards]\n\tsettlementGuardCap = 99\n".getBytes(StandardCharsets.UTF_8);
+        byte[] own = "[levels]\n\toutpostMaxGuards = 99\n".getBytes(StandardCharsets.UTF_8);
         Files.write(world, own);
         var before = Files.getLastModifiedTime(world);
 
@@ -75,7 +75,7 @@ class WorldConfigCopyTest {
         WorldConfigCopy.writeSpecDefaults(GarrisonConfig.SPEC, file);
         CommentedConfig read = TomlFormat.instance().createParser().parse(file, FileNotFoundAction.THROW_ERROR);
         assertTrue(GarrisonConfig.SPEC.isCorrect(read), "NeoForge would not need to correct the written defaults");
-        assertEquals(32, ((Number) read.get("guards.settlementGuardCap")).intValue());
+        assertEquals(8, ((Number) read.get("levels.outpostMaxGuards")).intValue());
     }
 
     @Test

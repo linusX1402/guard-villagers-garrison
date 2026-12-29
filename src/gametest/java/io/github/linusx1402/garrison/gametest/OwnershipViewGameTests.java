@@ -165,14 +165,14 @@ public final class OwnershipViewGameTests {
         for (int i = 0; i < 3; i++) guard(a, a.ground(3 + i, 2), memberOf(s));
         guard(a, a.ground(-3, -2), GuardDuty.UNASSIGNED.withCommander(Optional.of(viewer.getUUID())));
 
-        int before = GarrisonConfig.SETTLEMENT_GUARD_CAP.get();
-        GarrisonConfig.SETTLEMENT_GUARD_CAP.set(2);
+        int before = GarrisonConfig.OUTPOST_MAX_GUARDS.get();
+        GarrisonConfig.OUTPOST_MAX_GUARDS.set(2);
         try {
             var info = SnapshotFactory.board(viewer, a.level, s, s.center()).members();
             a.check(info.members() == 3 && info.cap() == 2, "3 members, cap 2: " + info.members() + " / " + info.cap());
             a.check(info.personal().count() == 1 && info.personal().cap() == 8, "personal 1 / 8: " + info.personal());
         } finally {
-            GarrisonConfig.SETTLEMENT_GUARD_CAP.set(before);
+            GarrisonConfig.OUTPOST_MAX_GUARDS.set(before);
         }
         a.finish();
     }

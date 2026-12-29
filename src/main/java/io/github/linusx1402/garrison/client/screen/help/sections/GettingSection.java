@@ -15,7 +15,7 @@ public final class GettingSection {
 
     public static int build(Host host, HelpContext c, int x, int y, int w) {
         y = HelpWidgets.lead(host, x, y, w, t("getting.lead"));
-        y = HelpWidgets.iconRow(host, x, y, w, new ItemStack(Items.IRON_CHESTPLATE), t("getting.caps.label"), t("getting.caps", c.settlementGuardCap(), c.personalGuardCap()));
+        y = HelpWidgets.iconRow(host, x, y, w, new ItemStack(Items.IRON_CHESTPLATE), t("getting.caps.label"), t("getting.caps", c.settlementGuardCaps().min(), c.settlementGuardCaps().max(), c.personalGuardCap()));
         y = HelpWidgets.iconRow(host, x, y, w, new ItemStack(Items.EMERALD), t("getting.recruit.label"), t("getting.recruit", c.recruitMinReputation(), c.recruitBaseCost(), c.recruitCostStep(), c.recruitMountedSurcharge()));
         y = HelpWidgets.iconRow(host, x, y, w, new ItemStack(Items.SADDLE), t("getting.mounted.label"), t("getting.mounted", c.recruitMountedSurcharge()));
         y = HelpWidgets.iconRow(host, x, y, w, new ItemStack(Items.IRON_HELMET), t("getting.gear.label"), t("getting.gear", c.gearArmourPercent(), c.gearWeaponPercent(), c.gearOffhandPercent()));

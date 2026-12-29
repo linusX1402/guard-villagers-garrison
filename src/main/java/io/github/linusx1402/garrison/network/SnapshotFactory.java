@@ -92,7 +92,7 @@ public final class SnapshotFactory {
                 .map(e -> RosterRow.of(e, e.owner().map(o -> nameOf(server, data, o)).orElse(""), e.owner().filter(viewer::equals).isPresent(),
                         data.guardNumber(e.guard()), PlaceNames.of(data, PlaceNames.campFor(data::camp, e.owner(), viewer), e)))
                 .toList();
-        return new MembersInfo(unloaded, all.size(), SettlementCaps.capFor(settlement),
+        return new MembersInfo(unloaded, all.size(), SettlementCaps.capFor(data, settlement),
                 new MembersInfo.Personal(Caps.personal(data, viewer), SettlementCaps.personalCap()));
     }
 

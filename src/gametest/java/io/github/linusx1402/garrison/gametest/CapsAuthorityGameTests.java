@@ -104,14 +104,14 @@ public final class CapsAuthorityGameTests {
         return snapshot.guards().stream().map(GuardEntry::entityId).anyMatch(id -> id == guard.getId());
     }
 
-    /** Runs {@code body} with {@code settlementGuardCap} at {@code cap}, restored in every exit path (same tick). */
+    /** Runs {@code body} with {@code outpostMaxGuards} at {@code cap}, restored in every exit path (same tick). */
     private static <T> T withSettlementCap(int cap, Supplier<T> body) {
-        int before = GarrisonConfig.SETTLEMENT_GUARD_CAP.get();
-        GarrisonConfig.SETTLEMENT_GUARD_CAP.set(cap);
+        int before = GarrisonConfig.OUTPOST_MAX_GUARDS.get();
+        GarrisonConfig.OUTPOST_MAX_GUARDS.set(cap);
         try {
             return body.get();
         } finally {
-            GarrisonConfig.SETTLEMENT_GUARD_CAP.set(before);
+            GarrisonConfig.OUTPOST_MAX_GUARDS.set(before);
         }
     }
 
@@ -307,7 +307,7 @@ public final class CapsAuthorityGameTests {
         ServerPlayer viewer = a.player(a.ground(1, 1), true);
         guard(a, a.ground(3, 2), ownedBy(viewer)); // a personal guard of the viewer
         BoardSnapshot plain = SnapshotFactory.board(viewer, a.level, s);
-        a.check(plain.members().cap() == GarrisonConfig.SETTLEMENT_GUARD_CAP.get(), "the cap is the config value: " + plain.members());
+        a.check(plain.members().cap() == GarrisonConfig.OUTPOST_MAX_GUARDS.get(), "the cap is the config value: " + plain.members());
         a.check(plain.members().personal().count() == 1 && plain.members().personal().cap() == GarrisonConfig.PERSONAL_GUARD_CAP.get(),
                 "the viewer's personal count and cap: " + plain.members().personal());
         for (int i = 0; i < 3; i++) guard(a, a.ground(4 + i, 4), memberOf(s));

@@ -386,11 +386,11 @@ public final class ReplenishGameTests {
         Village v = barracks(a);
         villager(a, v);
         long due = oneMissing(v);
-        GarrisonConfig.SETTLEMENT_GUARD_CAP.set(v.members());
-        a.onRelease(() -> GarrisonConfig.SETTLEMENT_GUARD_CAP.set(GarrisonConfig.SETTLEMENT_GUARD_CAP.getDefault()));
+        GarrisonConfig.OUTPOST_MAX_GUARDS.set(v.members());
+        a.onRelease(() -> GarrisonConfig.OUTPOST_MAX_GUARDS.set(GarrisonConfig.OUTPOST_MAX_GUARDS.getDefault()));
         a.check(v.scan(due).isEmpty() && v.scan(due + 500).isEmpty(), "waits at the cap");
         a.check(v.state().nextDue() == due, "still due");
-        GarrisonConfig.SETTLEMENT_GUARD_CAP.set(GarrisonConfig.SETTLEMENT_GUARD_CAP.getDefault());
+        GarrisonConfig.OUTPOST_MAX_GUARDS.set(GarrisonConfig.OUTPOST_MAX_GUARDS.getDefault());
         a.check(v.scan(due + 1000).isPresent(), "comes once there is room");
         a.finish();
     }

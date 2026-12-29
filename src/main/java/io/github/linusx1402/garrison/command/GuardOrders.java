@@ -524,7 +524,7 @@ public final class GuardOrders {
                 && originA.get().dimension().equals(a.level().dimension())) {
             Settlement origin = originA.get();
             int joining = (Memberships.isMemberOf(da, origin.id()) ? 0 : 1) + (Memberships.isMemberOf(db, origin.id()) ? 0 : 1);
-            if (Caps.members(data, origin) + joining <= io.github.linusx1402.garrison.rules.SettlementCaps.capFor(origin)) return PairRelease.ORIGIN;
+            if (Caps.members(data, origin) + joining <= io.github.linusx1402.garrison.rules.SettlementCaps.capFor(data, origin)) return PairRelease.ORIGIN;
         }
         Optional<java.util.UUID> common = da.membership().settlement().filter(id -> db.membership().settlement().equals(Optional.of(id)))
                 .filter(id -> Memberships.isMemberOf(da, id) && Memberships.isMemberOf(db, id));

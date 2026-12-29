@@ -121,7 +121,7 @@ public final class StrayDriftGameTests {
         void start() {
             scanBefore = GarrisonConfig.STRAY_SCAN_TICKS.get();
             rangeBefore = GarrisonConfig.STRAY_VILLAGE_RANGE.get();
-            capBefore = GarrisonConfig.SETTLEMENT_GUARD_CAP.get();
+            capBefore = GarrisonConfig.OUTPOST_MAX_GUARDS.get();
             started = true;
             GarrisonConfig.STRAY_SCAN_TICKS.set(20);
             GarrisonConfig.STRAY_VILLAGE_RANGE.set(512);
@@ -192,7 +192,7 @@ public final class StrayDriftGameTests {
             if (started) {
                 GarrisonConfig.STRAY_SCAN_TICKS.set(scanBefore);
                 GarrisonConfig.STRAY_VILLAGE_RANGE.set(rangeBefore);
-                GarrisonConfig.SETTLEMENT_GUARD_CAP.set(capBefore);
+                GarrisonConfig.OUTPOST_MAX_GUARDS.set(capBefore);
             }
             spawned.forEach(Entity::discard);
             settlements.forEach(id -> data().removeSettlement(id));
@@ -246,7 +246,7 @@ public final class StrayDriftGameTests {
                 .withRole(GuardRole.HOME).withHome(Optional.of(GlobalPos.of(full.dimension(), full.center()))));
         a.waitFor(() -> Caps.members(a.data(), full) == 1, 400, "the member is on the roster", () -> {
             // Cap 1: the first village is full, the second (no members) has room.
-            GarrisonConfig.SETTLEMENT_GUARD_CAP.set(1);
+            GarrisonConfig.OUTPOST_MAX_GUARDS.set(1);
             a.check(!Caps.settlementRoom(a.data(), full) && Caps.settlementRoom(a.data(), room), "one full, one with room");
             // 140 from the full village, 180 from the one with room.
             Guard stray = a.guard(a.ground(140, 0), GuardDuty.UNASSIGNED);

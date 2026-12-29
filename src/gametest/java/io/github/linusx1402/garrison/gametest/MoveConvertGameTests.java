@@ -263,7 +263,7 @@ public final class MoveConvertGameTests {
             Guard second = guard(a, a.ground(-6, 3), ownedBy(player));
             int members = a.data().members(s.id()).size();
             GuardDuty before = duty(second);
-            withCap(GarrisonConfig.SETTLEMENT_GUARD_CAP, members, () -> {
+            withCap(GarrisonConfig.OUTPOST_MAX_GUARDS, members, () -> {
                 board(player, boardPos, new BoardAction.MoveIn(second.getId()));
                 return null;
             });
@@ -384,7 +384,7 @@ public final class MoveConvertGameTests {
         a.check(!entryOf(snap, theirs).status().move().shown(), "someone else's member: no move card");
 
         int members = a.data().members(s.id()).size();
-        GuardStatus.MoveOffer full = withCap(GarrisonConfig.SETTLEMENT_GUARD_CAP, members,
+        GuardStatus.MoveOffer full = withCap(GarrisonConfig.OUTPOST_MAX_GUARDS, members,
                 () -> entryOf(SnapshotFactory.board(player, a.level, s, boardPos), personal).status().move());
         a.check(full.kind() == MoveRules.Kind.IN && full.reason() == MoveRules.Reason.FULL && full.count() == members && full.cap() == members,
                 "S full: greyed out with the numbers: " + full);

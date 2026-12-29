@@ -60,7 +60,7 @@ public final class Moving {
         GuardKind kind = Authority.kindOf(data, duty);
         if (kind == GuardKind.PERSONAL) {
             int members = Caps.members(data, settlement);
-            int cap = SettlementCaps.capFor(settlement);
+            int cap = SettlementCaps.capFor(data, settlement);
             // A pair moves together, so the card counts a place for the other rider too.
             if (Seats.pairOf(guard).isPresent()) members++;
             return new MoveOffer(MoveRules.Kind.IN, MoveRules.moveIn(Authority.mayUseGuardSlots(viewer, settlement.id()),
@@ -118,7 +118,7 @@ public final class Moving {
         if (Authority.kindOf(data, before) != GuardKind.PERSONAL) return GuardOrders.Result.refuse("move_not_personal");
         if (!ownedBy(before, player)) return GuardOrders.Result.refuse("move_not_owner");
         int members = Caps.members(data, settlement) + extra;
-        int cap = SettlementCaps.capFor(settlement);
+        int cap = SettlementCaps.capFor(data, settlement);
         switch (MoveRules.moveIn(Authority.mayUseGuardSlots(player, settlement.id()), near(data, player, guard, level, board), members, cap)) {
             case NOT_MANAGER -> {
                 return GuardOrders.Result.refuse("move_not_manager", data.name(settlement.id()));

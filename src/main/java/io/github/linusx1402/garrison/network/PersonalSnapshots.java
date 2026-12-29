@@ -123,7 +123,7 @@ public final class PersonalSnapshots {
             BoardAccess access = BoardAccess.resolve(player, pos, false);
             if (access.refusal() != null || access.settlement() == null) continue;
             Settlement s = access.settlement();
-            return Optional.of(new PersonalView.NearBoard(pos, data.name(s.id()), Caps.members(data, s), SettlementCaps.capFor(s)));
+            return Optional.of(new PersonalView.NearBoard(pos, data.name(s.id()), Caps.members(data, s), SettlementCaps.capFor(data, s)));
         }
         return Optional.empty();
     }
