@@ -386,7 +386,7 @@ public final class TerritoryMapWidget extends AbstractWidget {
      */
     private void warnings(GuiGraphicsExtractor g, TerritoryEntry entry) {
         TerritoryStatus status = entry.status();
-        if (status.blocked().isEmpty() && status.stuck().isEmpty() && status.beyondReach().isEmpty()) return;
+        if (status.blocked().isEmpty() && status.stuck().isEmpty() && status.outsideLand().isEmpty()) return;
         beyond(g, entry);
         for (BlockedSpot b : status.blocked()) cross(g, screenX(b.pos().getX() + 0.5), screenZ(b.pos().getZ() + 0.5));
         var t = entry.territory();
@@ -406,7 +406,7 @@ public final class TerritoryMapWidget extends AbstractWidget {
     /** An amber frame around each post, patrol point or area middle beyond the settlement's reach: they still work, but cannot be extended. */
     private void beyond(GuiGraphicsExtractor g, TerritoryEntry entry) {
         TerritoryStatus status = entry.status();
-        if (status.beyondReach().isEmpty()) return;
+        if (status.outsideLand().isEmpty()) return;
         var t = entry.territory();
         for (Post p : t.posts()) {
             if (status.isBeyondReach(p.id())) frame(g, screenX(p.pos().getX() + 0.5), screenZ(p.pos().getZ() + 0.5));

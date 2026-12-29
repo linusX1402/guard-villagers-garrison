@@ -20,7 +20,7 @@ import io.github.linusx1402.garrison.rules.CampHome;
 import io.github.linusx1402.garrison.rules.ReleaseRule;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.Settlement;
-import io.github.linusx1402.garrison.model.ShapeReach;
+import io.github.linusx1402.garrison.land.LandShapes;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.model.GuardKind;
@@ -437,8 +437,9 @@ public final class GuardOrders {
         Optional<Settlement> member = Memberships.settlementOf(GarrisonData.get(level.getServer()), before);
         if (member.isPresent()) {
             if (!member.get().dimension().equals(level.dimension())) return Result.refuse("home_dimension");
-            int reach = ShapeReach.of(member.get());
-            if (member.get().horizontalDistance(spot) > reach) return spotRefusal("shape_far_centre", reach);
+            boolean inside = GarrisonData.get(level.getServer()).land(member.get().id())
+                    .map(l -> LandShapes.inside(spot, l.chunks())).orElse(false);
+            if (!inside) return spotRefusal("spot_outside_land");
         }
         String problem = ShapeChecks.spotProblem(player, level, spot);
         if (problem != null) return spotRefusal(problem);

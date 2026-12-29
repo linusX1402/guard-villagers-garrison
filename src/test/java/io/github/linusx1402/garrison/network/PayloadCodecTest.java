@@ -227,7 +227,7 @@ class PayloadCodecTest {
         TerritoryStatus far = new TerritoryStatus(List.of(), List.of(), 0, List.of(A, B));
         assertEquals(far, roundTrip(TerritoryStatus.STREAM_CODEC, far));
         assertEquals(true, far.isBeyondReach(A));
-        assertEquals(List.of(), new TerritoryStatus(List.of(), List.of(), 3).beyondReach());
+        assertEquals(List.of(), new TerritoryStatus(List.of(), List.of(), 3).outsideLand());
         SettlementInfo info = new SettlementInfo(192);
         assertEquals(info, roundTrip(SettlementInfo.STREAM_CODEC, info));
     }

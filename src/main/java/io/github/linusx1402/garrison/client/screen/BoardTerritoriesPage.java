@@ -87,7 +87,7 @@ final class BoardTerritoriesPage {
                 counts = Component.translatable(K + "nothing_to_guard").withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC);
                 full = full.copy().append("\n").append(Component.translatable(K + "nothing_to_guard.tip"));
             }
-            int beyond = t.status().beyondReach().size();
+            int beyond = t.status().outsideLand().size();
             if (beyond > 0) {
                 counts = counts.copy().append(Component.literal(" !").withColor(Theme.WARNING));
                 full = full.copy().append("\n").append(Component.translatable(K + "beyond.tip", s.settlement().shapeReach()).withColor(Theme.WARNING));
@@ -211,7 +211,7 @@ final class BoardTerritoriesPage {
         if (entry.status().nothingToGuard()) {
             y = Ui.text(host, x, y, w, Component.translatable(K + "nothing_to_guard").append(". ").append(Component.translatable(K + "nothing_to_guard.tip")), Theme.MUTED);
         }
-        int beyond = entry.status().beyondReach().size();
+        int beyond = entry.status().outsideLand().size();
         if (beyond > 0) {
             y = Ui.text(host, x, y, w, Component.translatable(beyond == 1 ? K + "beyond.one" : K + "beyond.many", beyond, s.settlement().shapeReach()), Theme.WARNING);
         }

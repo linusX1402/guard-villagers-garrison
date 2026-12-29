@@ -219,7 +219,7 @@ public final class SnapshotFactory {
             List<UUID> shapes = shapes(t);
             TerritoryStatus status = new TerritoryStatus(blockedNow(player, data, t), stuck.getOrDefault(t.id(), List.of()),
                     io.github.linusx1402.garrison.model.Coverage.missing(t),
-                    data.settlement(t.settlementId()).map(s -> ShapeReach.beyond(t, s.center(), ShapeReach.of(s))).orElse(List.of()),
+                    io.github.linusx1402.garrison.land.LandShapes.outside(t, data.land(t.settlementId()).map(io.github.linusx1402.garrison.land.SettlementLand::chunks).orElse(java.util.Set.of())),
                     assigned.stream().filter(a -> shapes.contains(a.shape())).toList());
             out.add(new TerritoryEntry(t, ownerNameOf(player.level().getServer(), data, t.settlementId()), Authority.mayEditTerritory(player, t), status));
         }

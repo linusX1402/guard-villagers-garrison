@@ -704,6 +704,7 @@ public final class NetworkGameTests {
     }
 
     private static void ordersAccepts(Arena a) {
+        TestLand.give(a.data(), a.settlement, 8); // shapes out to 30 blocks, whatever the chunk alignment
         ServerPlayer owner = a.player(true);
         Inbox box = listen(owner);
         hold(owner);
@@ -814,6 +815,7 @@ public final class NetworkGameTests {
     }
 
     private static void ordersRefuses(Arena a) {
+        TestLand.give(a.data(), a.settlement, 8); // claims 128 blocks for sure and at most 143 around the centre
         ServerPlayer owner = a.player(true);
         ServerPlayer rival = a.player(true);
         ServerPlayer rankless = a.player(false);
@@ -845,11 +847,11 @@ public final class NetworkGameTests {
         refused(a, box, TERRITORY + "shape_bounds", "above the world", () -> orders(owner, id, new OrdersAction.AddArea(RectArea.of(cx, a.level.getMaxY() - 2, cz, cx + 3, a.level.getMaxY() + 5, cz + 3))));
         refused(a, box, TERRITORY + "shape_bounds", "absurd coordinates", () -> orders(owner, id, new OrdersAction.AddArea(RectArea.of(Integer.MIN_VALUE, cy, cz, Integer.MAX_VALUE, cy + 3, cz + 3))));
         refused(a, box, TERRITORY + "shape_bounds", "absurd circle", () -> orders(owner, id, new OrdersAction.AddArea(CircleArea.of(Integer.MAX_VALUE, cz, 60, cy, cy + 3))));
-        refused(a, box, TERRITORY + "shape_far_centre", "shape reaching beyond 192 blocks of the centre", () -> orders(owner, id,
+        refused(a, box, TERRITORY + "shape_outside_land", "shape reaching beyond the claimed chunks (143 blocks out at most)", () -> orders(owner, id,
                 new OrdersAction.AddArea(RectArea.of(cx + 150, cy, cz, cx + 193, cy + 3, cz + 3))));
         refused(a, box, TERRITORY + "shape_far_player", "shape more than 64 blocks from the player", () -> orders(owner, id,
                 new OrdersAction.AddArea(RectArea.of(cx + 100, cy, cz, cx + 120, cy + 3, cz + 3))));
-        refused(a, box, TERRITORY + "shape_far_centre", "post 193 blocks from the centre", () -> orders(owner, id, new OrdersAction.AddPost(a.at(193, 0), "")));
+        refused(a, box, TERRITORY + "shape_outside_land", "post 193 blocks from the centre, beyond the claimed chunks", () -> orders(owner, id, new OrdersAction.AddPost(a.at(193, 0), "")));
         refused(a, box, TERRITORY + "shape_far_player", "post 70 blocks from the player", () -> orders(owner, id, new OrdersAction.AddPost(a.at(70, 0), "")));
         refused(a, box, TERRITORY + "shape_bounds", "post above the world", () -> orders(owner, id, new OrdersAction.AddPost(new BlockPos(cx, a.level.getMaxY() + 1, cz), "")));
         refused(a, box, TERRITORY + "no_floor", "post in mid-air", () -> orders(owner, id, new OrdersAction.AddPost(a.centre.above(8), "")));
