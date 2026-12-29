@@ -24,7 +24,7 @@ public sealed interface BoardAction {
 
     record RemoveTrust(UUID player) implements BoardAction {}
 
-    /** Renames the board's own settlement; a blank name goes back to the automatic one (waystone, else generated). */
+    /** Renames the board's own settlement; a blank name goes back to the generated one. */
     record RenameSettlement(String name) implements BoardAction {}
 
     /** Dissolves the board's own settlement; the id must be that settlement's, a stale or foreign one is refused. Needs the rank. */

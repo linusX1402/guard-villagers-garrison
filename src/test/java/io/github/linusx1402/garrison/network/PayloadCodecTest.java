@@ -208,7 +208,7 @@ class PayloadCodecTest {
                 SettlementKind.BOARD, new BlockPos(9, 64, -9), List.of(new TerritoryEntry(territory(1), "Alex", true, status()), new TerritoryEntry(territory(2), "Ann", false)),
                 true, Optional.of(B), List.of(guard), List.of(new TrustEntry(B, "Steve")),
                 List.of(new LogEntry(LogKind.TRADE, 3, 6.5, 123456L), new LogEntry(LogKind.KILL_GUARD, 1, -20, 99L)),
-                new SettlementInfo(128, "Hohenbrück", io.github.linusx1402.garrison.model.NameSource.WAYSTONE));
+                new SettlementInfo(128, "Hohenbrück", io.github.linusx1402.garrison.model.NameSource.CUSTOM));
         assertEquals(snapshot, roundTripReg(BoardSnapshot.STREAM_CODEC, snapshot));
         BoardViewPayload view = new BoardViewPayload(new BlockPos(1, 2, 3), snapshot, true);
         assertEquals(view, roundTripReg(BoardViewPayload.STREAM_CODEC, view));

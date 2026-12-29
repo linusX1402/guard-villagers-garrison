@@ -166,14 +166,14 @@ public final class WaystonesCheckDriver {
         add("name the waystone", 10, () -> LOG.info(P + "setName -> {}", onServer(mc, () -> nameIt(mc.getSingleplayerServer(), "\u00a7bHafen Nord"))));
         add("list waystones after naming", 20, () -> LOG.info(P + "waystones named: {}", describeAll(mc)));
 
-        // 3. board opens again: the name comes from the waystone
+        // 3. board opens again: the waystone was named by hand, so nothing is renamed and the settlement keeps its name
         add("open board, waystone present", 20, () -> {
             MinecraftServer s = mc.getSingleplayerServer();
             onServer(mc, () -> { ServerHandlers.openBoard(player(s), BOARD); return null; });
             LOG.info(P + "names={}", onServer(mc, () -> GarrisonData.get(s).names(settlementId)));
-            waystoneName = onServer(mc, () -> GarrisonData.get(s).names(settlementId).waystone());
-            LOG.info(P + "CHECK name_from_waystone {} (waystone name '{}', shown '{}')",
-                    "Hafen Nord".equals(waystoneName) ? "PASS" : "FAIL", waystoneName, onServer(mc, () -> GarrisonData.get(s).name(settlementId)));
+            waystoneName = onServer(mc, () -> String.join(",", GarrisonData.get(s).givenWaystoneNames().values()));
+            LOG.info(P + "CHECK typed_waystone_name_kept {} (given '{}', shown '{}')",
+                    waystoneName.isEmpty() && generated.equals(onServer(mc, () -> GarrisonData.get(s).name(settlementId))) ? "PASS" : "FAIL", waystoneName, onServer(mc, () -> GarrisonData.get(s).name(settlementId)));
         });
 
         // 4. custom name wins
@@ -186,13 +186,13 @@ public final class WaystonesCheckDriver {
                     onServer(mc, () -> GarrisonData.get(s).names(settlementId)));
         });
 
-        // 5. blank restores the waystone name
+        // 5. blank restores the generated name
         add("blank custom name", 20, () -> {
             MinecraftServer s = mc.getSingleplayerServer();
             onServer(mc, () -> { GarrisonData.get(s).setCustomName(settlementId, ""); return null; });
             onServer(mc, () -> { ServerHandlers.openBoard(player(s), BOARD); return null; });
             String shown = onServer(mc, () -> GarrisonData.get(s).name(settlementId));
-            LOG.info(P + "CHECK blank_restores_waystone_name {} (shown '{}')", !waystoneName.isEmpty() && waystoneName.equals(shown) ? "PASS" : "FAIL", shown);
+            LOG.info(P + "CHECK blank_restores_generated_name {} (shown '{}')", generated.equals(shown) ? "PASS" : "FAIL", shown);
         });
 
         // 6. break the waystone (both halves)

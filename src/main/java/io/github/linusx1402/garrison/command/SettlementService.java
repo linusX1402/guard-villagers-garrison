@@ -72,13 +72,14 @@ public final class SettlementService {
         Settlement created = io.github.linusx1402.garrison.block.GarrisonBoardBlock.found(level, pos);
         data.setAccess(created.id(), data.access(created.id()).withOwner(Optional.of(player.getUUID())));
         data.setCustomName(created.id(), name);
+        SettlementNaming.refresh(server, created);
         return new Founded(GuardOrders.Result.OK, created);
     }
 
     /**
      * Renames the settlement: the owner, or an operator when it is unowned; the name is cleaned like a territory name and may not look like another
-     * settlement's name ({@link Names#key}). A blank name drops the custom name, so the waystone name (looked up again)
-     * or the generated one shows.
+     * settlement's name ({@link Names#key}). A blank name drops the custom name, so the generated name shows again
+     * (and, with Waystones, waystones that still carry the old name we gave get the new one).
      */
     public static GuardOrders.Result rename(ServerPlayer player, Settlement settlement, @Nullable String raw) {
         MinecraftServer server = player.level().getServer();
@@ -94,6 +95,7 @@ public final class SettlementService {
         if (name == null) return refuse("bad_name");
         if (data.nameTaken(Names.key(name), settlement.id())) return refuse("name_taken");
         data.setCustomName(settlement.id(), name);
+        SettlementNaming.refresh(server, settlement);
         return GuardOrders.Result.OK;
     }
 
