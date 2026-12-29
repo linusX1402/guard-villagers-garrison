@@ -171,7 +171,7 @@ public final class WaystonesCheckDriver {
             MinecraftServer s = mc.getSingleplayerServer();
             onServer(mc, () -> { ServerHandlers.openBoard(player(s), BOARD); return null; });
             LOG.info(P + "names={}", onServer(mc, () -> GarrisonData.get(s).names(settlementId)));
-            waystoneName = onServer(mc, () -> GarrisonData.get(s).names(settlementId).given());
+            waystoneName = onServer(mc, () -> String.join(",", GarrisonData.get(s).givenWaystoneNames().values()));
             LOG.info(P + "CHECK typed_waystone_name_kept {} (given '{}', shown '{}')",
                     waystoneName.isEmpty() && generated.equals(onServer(mc, () -> GarrisonData.get(s).name(settlementId))) ? "PASS" : "FAIL", waystoneName, onServer(mc, () -> GarrisonData.get(s).name(settlementId)));
         });

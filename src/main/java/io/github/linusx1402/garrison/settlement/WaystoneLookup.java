@@ -30,13 +30,15 @@ public interface WaystoneLookup {
     /** Every ordinary waystone of the server (read from saved data only, never a block read). */
     List<Waystone> all(MinecraftServer server) throws Exception;
 
-    /** Names Waystones generated itself (internal API). Anything not in it counts as typed by a player. */
+    /** Names Waystones generated itself, as they are stored (internal API). A name not in it, on a waystone we never named, counts as typed. */
     default Set<String> automaticNames(MinecraftServer server) throws Exception {
         return Set.of();
     }
 
-    /** Renames a waystone and makes that stick: saved and sent to all players (internal API). */
-    default void rename(MinecraftServer server, String id, String name) throws Exception {}
+    /** Renames a waystone and makes that stick: saved and sent to all players (internal API). False when it no longer exists. */
+    default boolean rename(MinecraftServer server, String id, String name) throws Exception {
+        return false;
+    }
 
     /** Calls {@code handler} whenever an ordinary waystone is about to get its first (generated) name. */
     default void listenForFirstNames(FirstNameHandler handler) throws Exception {}

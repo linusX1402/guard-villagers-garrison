@@ -100,6 +100,14 @@ public final class GarrisonData extends SavedData {
         };
     }
 
+    /** The name this mod last gave to a waystone, by waystone id. Read leniently like the other lists. */
+    private record WaystoneNameEntry(String id, String name) {
+        static final Codec<WaystoneNameEntry> CODEC = RecordCodecBuilder.create(i -> i.group(
+                Codec.STRING.fieldOf("id").forGetter(WaystoneNameEntry::id),
+                Codec.STRING.fieldOf("name").forGetter(WaystoneNameEntry::name)).apply(i, WaystoneNameEntry::new));
+        static final Codec<List<WaystoneNameEntry>> LENIENT_LIST = RosterEntry.skipBad(CODEC);
+    }
+
     /** A board that joined a settlement it stands outside of (spec Phase 2.3). */
     private record BindingEntry(GlobalPos board, UUID settlement) {
         static final Codec<BindingEntry> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -150,6 +158,11 @@ public final class GarrisonData extends SavedData {
                 List<AccessEntry> out = new ArrayList<>();
                 d.access.forEach((id, a) -> out.add(new AccessEntry(id, a)));
                 return out;
+            }),
+            WaystoneNameEntry.LENIENT_LIST.lenientOptionalFieldOf("waystone_names", List.of()).forGetter(d -> {
+                List<WaystoneNameEntry> out = new ArrayList<>();
+                d.waystoneNames.forEach((id, n) -> out.add(new WaystoneNameEntry(id, n)));
+                return out;
             }))
             .apply(i, GarrisonData::new));
 
@@ -166,6 +179,8 @@ public final class GarrisonData extends SavedData {
     private final Map<UUID, Tombstone> tombstones = new LinkedHashMap<>();
     /** Names per settlement id; every registered settlement has one (DECISIONS.md, Settlements). */
     private final Map<UUID, SettlementName> names = new LinkedHashMap<>();
+    /** Waystone id to the name this mod last gave it; world-wide, so a name a player typed back is told apart. */
+    private final Map<String, String> waystoneNames = new LinkedHashMap<>();
     /** Set by {@link #get}; only used to read the biome of a new settlement. Not saved. */
     private @Nullable MinecraftServer server;
     /** Boards that joined a settlement from outside its radius, by board position (DECISIONS.md, Settlements). */
@@ -201,7 +216,8 @@ public final class GarrisonData extends SavedData {
                          List<ActivityEntry> activityLog, List<Tombstone> tombstones, List<NameEntry> names,
                          List<BindingEntry> bindings, List<DissolvedEntry> dissolved, List<RosterEntry> roster,
                          List<DissolveOutcome> dissolveOutcomes, Map<UUID, Camp> camps, List<GuardNumber> guardNumbers,
-                         List<PendingUnassign> pendingUnassigns, List<AccessEntry> accessEntries) {
+                         List<PendingUnassign> pendingUnassigns, List<AccessEntry> accessEntries,
+                         List<WaystoneNameEntry> waystoneNameEntries) {
         pendingUnassigns.forEach(p -> this.pendingUnassigns.put(p.guard(), p));
         this.camps.putAll(camps);
         dissolveOutcomes.forEach(o -> this.dissolveOutcomes.put(o.guard(), o));
@@ -218,6 +234,9 @@ public final class GarrisonData extends SavedData {
         });
         names.forEach(e -> {
             if (this.settlements.containsKey(e.settlement()) && !e.name().generated().isEmpty()) this.names.put(e.settlement(), e.name());
+        });
+        waystoneNameEntries.forEach(e -> {
+            if (!e.id().isEmpty() && !e.name().isEmpty()) this.waystoneNames.put(e.id(), e.name());
         });
         accessEntries.forEach(e -> {
             if (!this.settlements.containsKey(e.settlement())) {
@@ -317,17 +336,26 @@ public final class GarrisonData extends SavedData {
         return names(settlement).name();
     }
 
-    /** All names of the settlement (generated, custom, and the waystone name we gave). */
+    /** All names of the settlement (generated and custom). */
     public SettlementName names(UUID settlement) {
         SettlementName n = names.get(settlement);
         return n != null ? n : SettlementName.generated(SettlementNames.generate(settlement, 0));
     }
 
-    /** Sets or clears ({@code ""}) the name we last gave to a waystone of the settlement. */
-    public void setGivenWaystoneName(UUID settlement, String name) {
-        SettlementName n = names.get(settlement);
-        if (n == null || n.given().equals(name)) return;
-        names.put(settlement, n.withGiven(name));
+    /** The name this mod last gave to the waystone, if it ever did. */
+    public Optional<String> givenWaystoneName(String waystoneId) {
+        return Optional.ofNullable(waystoneNames.get(waystoneId));
+    }
+
+    /** Every waystone we named, by id, with the name we gave it. */
+    public Map<String, String> givenWaystoneNames() {
+        return Map.copyOf(waystoneNames);
+    }
+
+    /** Remembers the name this mod gave to a waystone. Saved only when it changes. */
+    public void setGivenWaystoneName(String waystoneId, String name) {
+        if (waystoneId == null || waystoneId.isEmpty() || name == null || name.isEmpty()) return;
+        if (name.equals(waystoneNames.put(waystoneId, name))) return;
         setDirty();
     }
 

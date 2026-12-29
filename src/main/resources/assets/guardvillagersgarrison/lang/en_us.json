@@ -831,7 +831,7 @@
   "screen.guardvillagersgarrison.board.help.settlements.found.label": "Founding",
   "screen.guardvillagersgarrison.board.help.settlements.found": "Founding needs the commander rank and a name. Placing a desk does nothing, and closing the question founds nothing.",
   "screen.guardvillagersgarrison.board.help.settlements.names.label": "Names",
-  "screen.guardvillagersgarrison.board.help.settlements.names": "Villages and desks get a generated name. With the Waystones mod, a waystone in the settlement takes that name when first activated. Names a player typed stay.",
+  "screen.guardvillagersgarrison.board.help.settlements.names": "Villages and desks get a generated name. With the Waystones mod, a village's waystone takes it when first activated. Names a player typed stay.",
   "screen.guardvillagersgarrison.board.help.settlements.rename.label": "Rename",
   "screen.guardvillagersgarrison.board.help.settlements.rename": "The owner (an operator, if nobody owns it) renames on the Settlement page. A name you give always wins, and a blank one goes back to the generated name.",
   "screen.guardvillagersgarrison.board.help.settlements.reach.label": "Reach",

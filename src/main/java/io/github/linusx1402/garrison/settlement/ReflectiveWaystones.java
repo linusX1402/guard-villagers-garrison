@@ -23,7 +23,7 @@ import net.neoforged.neoforge.server.ServerLifecycleHooks;
  * can break: {@code NameGeneratorManager.get(server).getUsedNames()}, {@code SavedDataWaystonesStore.get(server).setDirty()}
  * and {@code WaystoneSyncManager.sendWaystoneUpdateToAll(server, waystone)}.
  * Only valid waystones of the ordinary kind {@code waystones:waystone} count; sharestones, warp plates, portstones
- * and landing stones have other kinds. A freshly placed waystone has no name until a player first activates it.
+ * and landing stones have other kinds. A waystone generated with the world (for example in a village) gets its name when a player first activates it; one a player places has no name until the player types one.
  */
 final class ReflectiveWaystones implements WaystoneLookup {
     static final String API = "net.blay09.mods.waystones.api.WaystonesAPI";
@@ -103,22 +103,27 @@ final class ReflectiveWaystones implements WaystoneLookup {
         Object used = manager.getClass().getMethod("getUsedNames").invoke(manager);
         Set<String> out = new HashSet<>();
         if (used instanceof Collection<?> names) {
-            for (Object n : names) out.add(WaystonesCompat.clean(String.valueOf(n)));
+            for (Object n : names) out.add(String.valueOf(n));
         }
         return out;
     }
 
     @Override
-    public void rename(MinecraftServer server, String id, String newName) throws Exception {
+    public boolean rename(MinecraftServer server, String id, String newName) throws Exception {
         resolve();
         Object found = byId.invoke(null, server, UUID.fromString(id));
-        if (!(found instanceof Optional<?> opt) || opt.isEmpty()) return;
+        if (!(found instanceof Optional<?> opt) || opt.isEmpty()) return false;
         Object stone = opt.get();
-        stone.getClass().getMethod("setName", Component.class).invoke(stone, Component.literal(newName));
-        // setName alone neither saves nor syncs
+        // look everything up first, so a moved method fails before the name changes
+        Method setName = stone.getClass().getMethod("setName", Component.class);
         Object store = Class.forName(STORE).getMethod("get", MinecraftServer.class).invoke(null, server);
-        store.getClass().getMethod("setDirty").invoke(store);
-        Class.forName(SYNC).getMethod("sendWaystoneUpdateToAll", MinecraftServer.class, Class.forName(WAYSTONE)).invoke(null, server, stone);
+        Method setDirty = store.getClass().getMethod("setDirty");
+        Method sync = Class.forName(SYNC).getMethod("sendWaystoneUpdateToAll", MinecraftServer.class, Class.forName(WAYSTONE));
+        setName.invoke(stone, Component.literal(newName));
+        // setName alone neither saves nor syncs
+        setDirty.invoke(store);
+        sync.invoke(null, server, stone);
+        return true;
     }
 
     @Override

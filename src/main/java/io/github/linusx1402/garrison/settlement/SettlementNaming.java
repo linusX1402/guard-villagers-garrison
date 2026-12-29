@@ -11,9 +11,10 @@ import org.slf4j.Logger;
 
 /**
  * The waystone takes the name of the settlement it stands in (the rules are in {@link WaystoneNaming}). A waystone
- * gets its first name when a player first activates it ({@link #listenForWaystoneNames}); {@link #refresh} renames
- * waystones that already have an automatic name, at registration, when a board opens and after a settlement rename.
- * A name a player typed on a waystone is never overwritten.
+ * generated with the world, for example in a village, gets its first name when a player first activates it
+ * ({@link #listenForWaystoneNames}); a waystone a player places has no name until the player types one, and keeps it.
+ * {@link #refresh} renames waystones that still carry a name we gave or one Waystones generated, at registration,
+ * when a board opens and after a settlement rename. A name a player typed on a waystone is never overwritten.
  */
 public final class SettlementNaming {
     private static final Logger LOG = LogUtils.getLogger();
@@ -27,10 +28,7 @@ public final class SettlementNaming {
     /** The testable core: config and compat passed in. */
     public static void refresh(GarrisonData data, WaystonesCompat compat, @Nullable MinecraftServer server, Settlement settlement, int radius) {
         if (!compat.active()) return;
-        var names = data.names(settlement.id());
-        Optional<String> given = compat.nameWaystones(server, settlement.dimension(), settlement.center(), radius, names.name(), names.given());
-        // A failed lookup answers nothing: keep what is stored.
-        given.ifPresent(g -> data.setGivenWaystoneName(settlement.id(), g));
+        compat.nameWaystones(server, data, settlement, radius, data.name(settlement.id()));
     }
 
     /** Called once at startup: names new waystones after the settlement they stand in. Does nothing without Waystones. */
@@ -42,10 +40,11 @@ public final class SettlementNaming {
             Optional<Settlement> in = data.settlementAt(waystone.dimension(), waystone.pos(), radius);
             if (in.isEmpty()) return Optional.empty();
             Settlement settlement = in.get();
-            Optional<String> name = compat.firstName(server, data.name(settlement.id()), waystone, radius, settlement.center());
+            Optional<String> name = compat.firstName(server, data, settlement, data.name(settlement.id()), waystone, radius);
             name.ifPresent(n -> {
-                data.setGivenWaystoneName(settlement.id(), WaystonesCompat.clean(n));
-                LOG.debug("Waystone at {} named after its settlement: {}", waystone.pos(), n);
+                String given = WaystonesCompat.clean(n);
+                data.setGivenWaystoneName(waystone.id(), given);
+                LOG.debug("Waystone at {} named after its settlement: {}", waystone.pos(), given);
             });
             return name;
         });
