@@ -44,14 +44,13 @@ class WaystonesCompatTest {
     }
 
     @Test
-    void onlyWaystonesInsideTheRadiusAndDimensionCount() {
+    void onlyWaystonesPassingTheAreaTestAndInTheDimensionCount() {
         var nether = new WaystoneLookup.Waystone("n", Level.NETHER, CENTRE, "Hell");
-        var stones = WaystonesCompat.stonesNear(List.of(at("in", 96, 0, "Edge"), at("out", 97, 0, "Out"), at("diag", 70, 70, "Diagonal"), nether),
-                Level.OVERWORLD, CENTRE, 96, null, w -> true);
-        assertEquals(List.of("in"), stones.stream().map(WaystoneNaming.Stone::id).toList(), "boundary counts, diagonal and nether do not");
-        assertTrue(WaystonesCompat.stonesNear(List.of(at("in", 1, 1, "A")), Level.OVERWORLD, CENTRE, 96, "in", w -> true).isEmpty(), "the excluded one is skipped");
+        var stones = WaystonesCompat.stonesNear(List.of(at("in", 20, 0, "Inside"), at("out", 60, 0, "Out"), nether),
+                Level.OVERWORLD, CENTRE, null, w -> w.pos().getX() < CENTRE.getX() + 40);
+        assertEquals(List.of("in"), stones.stream().map(WaystoneNaming.Stone::id).toList(), "the filter decides, the nether never counts");
+        assertTrue(WaystonesCompat.stonesNear(List.of(at("in", 1, 1, "A")), Level.OVERWORLD, CENTRE, "in", w -> true).isEmpty(), "the excluded one is skipped");
     }
-
     @Test
     void formattingIsStrippedAndLongNamesCut() {
         assertEquals("Gold Town", WaystonesCompat.clean("\u00a76Gold\u00a7r \u00a7lTown"));
@@ -62,7 +61,7 @@ class WaystonesCompatTest {
     }
 
     private static Settlement found(GarrisonData data, BlockPos centre) {
-        return data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, centre, 96);
+        return data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, centre);
     }
 
     @Test
@@ -72,7 +71,7 @@ class WaystonesCompatTest {
         fake.automatic = Set.of("Cryaircred");
         GarrisonData data = new GarrisonData();
         Settlement s = found(data, CENTRE);
-        var done = new WaystonesCompat(fake).nameWaystones(null, data, s, 96, "Hohenbrück");
+        var done = new WaystonesCompat(fake).nameWaystones(null, data, s, "Hohenbrück");
         assertEquals(Optional.of(new WaystoneNaming.Rename("a", "Hohenbrück")), done);
         assertEquals(List.of("a=Hohenbrück"), fake.renames);
         assertEquals(Optional.of("Hohenbrück"), data.givenWaystoneName("a"));
@@ -86,11 +85,11 @@ class WaystonesCompatTest {
         GarrisonData data = new GarrisonData();
         Settlement s = found(data, CENTRE);
         WaystonesCompat compat = new WaystonesCompat(fake);
-        compat.nameWaystones(null, data, s, 96, "Dorf");
+        compat.nameWaystones(null, data, s, "Dorf");
         // the player types the old generated name back; it is still in usedNames
         fake.stones.set(0, at("a", 10, 10, "Cryaircred"));
-        compat.nameWaystones(null, data, s, 96, "Dorf");
-        compat.nameWaystones(null, data, s, 96, "Dorf");
+        compat.nameWaystones(null, data, s, "Dorf");
+        compat.nameWaystones(null, data, s, "Dorf");
         assertEquals(List.of("a=Dorf"), fake.renames, "only the first rename");
         assertEquals(Optional.of("Dorf"), data.givenWaystoneName("a"), "the entry stays");
     }
@@ -102,7 +101,7 @@ class WaystonesCompatTest {
         fake.namesFail = true;
         WaystonesCompat compat = new WaystonesCompat(fake);
         GarrisonData data = new GarrisonData();
-        assertEquals(Optional.empty(), compat.nameWaystones(null, data, found(data, CENTRE), 96, "Hohenbrück"));
+        assertEquals(Optional.empty(), compat.nameWaystones(null, data, found(data, CENTRE), "Hohenbrück"));
         assertTrue(fake.renames.isEmpty());
         assertTrue(compat.active(), "only the name lookup is lost, listing and our own names still work");
     }
@@ -115,7 +114,7 @@ class WaystonesCompatTest {
         fake.renameFails = true;
         WaystonesCompat compat = new WaystonesCompat(fake);
         GarrisonData data = new GarrisonData();
-        assertEquals(Optional.empty(), compat.nameWaystones(null, data, found(data, CENTRE), 96, "Hohenbrück"));
+        assertEquals(Optional.empty(), compat.nameWaystones(null, data, found(data, CENTRE), "Hohenbrück"));
         assertFalse(compat.active());
         assertEquals(Optional.empty(), data.givenWaystoneName("a"));
     }
@@ -130,15 +129,15 @@ class WaystonesCompatTest {
         GarrisonData data = new GarrisonData();
         Settlement s = found(data, CENTRE);
         assertTrue(compat.active());
-        assertEquals(Optional.empty(), compat.nameWaystones(null, data, s, 96, "Dorf"));
+        assertEquals(Optional.empty(), compat.nameWaystones(null, data, s, "Dorf"));
         assertFalse(compat.active());
-        assertEquals(Optional.empty(), compat.nameWaystones(null, data, s, 96, "Dorf"));
+        assertEquals(Optional.empty(), compat.nameWaystones(null, data, s, "Dorf"));
         assertEquals(1, calls.get(), "no further calls once disabled");
 
         WaystonesCompat linkage = new WaystonesCompat(server -> {
             throw new NoClassDefFoundError("net/blay09/mods/waystones/api/Waystone");
         });
-        assertEquals(Optional.empty(), linkage.firstName(null, data, s, "Dorf", at("a", 0, 0, ""), 96));
+        assertEquals(Optional.empty(), linkage.firstName(null, data, s, "Dorf", at("a", 0, 0, "")));
         assertFalse(linkage.active());
     }
 
@@ -155,38 +154,53 @@ class WaystonesCompatTest {
         WaystonesCompat compat = new WaystonesCompat(fake);
         GarrisonData data = new GarrisonData();
         Settlement s = found(data, CENTRE);
-        assertEquals(Optional.of("Dorf"), compat.firstName(null, data, s, "Dorf", at("new", 0, 0, ""), 96));
+        assertEquals(Optional.of("Dorf"), compat.firstName(null, data, s, "Dorf", at("new", 0, 0, "")));
         fake.stones.add(at("other", 5, 5, "Dorf"));
-        assertEquals(Optional.empty(), compat.firstName(null, data, s, "Dorf", at("new", 0, 0, ""), 96));
+        assertEquals(Optional.empty(), compat.firstName(null, data, s, "Dorf", at("new", 0, 0, "")));
     }
 
-    /** S1: two settlements whose radii overlap; a waystone belongs to the nearer one only. */
+    /** Two settlements side by side: a waystone belongs to the one whose claimed chunk it stands in; the padding is nobody's. */
     @Test
-    void overlappingSettlementsLeaveEachOthersWaystonesAlone() {
+    void waystonesBelongToTheSettlementWhoseChunkTheyStandIn() {
         GarrisonData data = new GarrisonData();
-        BlockPos otherCentre = CENTRE.offset(150, 0, 0);
-        Settlement a = found(data, CENTRE);
-        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, otherCentre, 40); // 150 > 40: not merged
+        Settlement a = found(data, CENTRE); // chunks 5..7 (blocks 80..127)
+        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, CENTRE.offset(64, 0, 0)); // chunks 9..11
         assertNotEquals(a.id(), b.id());
         Fake fake = new Fake();
-        // 80 east of A and 70 west of B: inside both radii, nearer B
-        fake.stones.add(at("mid", 80, 0, "Cryaircred"));
-        fake.automatic = Set.of("Cryaircred");
+        fake.stones.add(at("mid", 50, 0, "Cryaircred")); // chunk 9: B's
+        fake.stones.add(at("pad", 30, 0, "Padding"));    // chunk 8: padding of both
+        fake.automatic = Set.of("Cryaircred", "Padding");
         WaystonesCompat compat = new WaystonesCompat(fake);
-        assertEquals(Optional.empty(), compat.nameWaystones(null, data, a, 96, "A-Dorf"), "nearer to B: not A's");
-        assertEquals(Optional.of(new WaystoneNaming.Rename("mid", "B-Burg")), compat.nameWaystones(null, data, b, 96, "B-Burg"));
+        assertEquals(Optional.empty(), compat.nameWaystones(null, data, a, "A-Dorf"), "in B's chunk, or in the padding: not A's");
+        assertEquals(Optional.of(new WaystoneNaming.Rename("mid", "B-Burg")), compat.nameWaystones(null, data, b, "B-Burg"));
         // a neighbour's waystone does not count as "already carries the name" in the first-name path
         fake.stones.add(at("new", 0, 0, ""));
-        assertEquals(Optional.of("B-Burg"), compat.firstName(null, data, a, "B-Burg", at("new", 0, 0, ""), 96), "the one named B-Burg is B's");
+        assertEquals(Optional.of("B-Burg"), compat.firstName(null, data, a, "B-Burg", at("new", 0, 0, "")), "the one named B-Burg is B's");
         fake.stones.add(at("mine", 5, 0, "A-Dorf"));
-        assertEquals(Optional.empty(), compat.firstName(null, data, a, "A-Dorf", at("new", 0, 0, ""), 96), "A's own waystone does");
+        assertEquals(Optional.empty(), compat.firstName(null, data, a, "A-Dorf", at("new", 0, 0, "")), "A's own waystone does");
+    }
+
+    @Test
+    void aWaystoneInThePaddingOrASettlementWithoutLandNamesNothing() {
+        GarrisonData data = new GarrisonData();
+        Settlement a = found(data, CENTRE);
+        Fake fake = new Fake();
+        fake.stones.add(at("pad", 30, 0, "Cryaircred")); // chunk 8: padding
+        fake.automatic = Set.of("Cryaircred");
+        WaystonesCompat compat = new WaystonesCompat(fake);
+        assertEquals(Optional.empty(), compat.nameWaystones(null, data, a, "Dorf"), "padding does not count");
+        fake.stones.set(0, at("edge", 27, 0, "Cryaircred")); // block x 127, last block of chunk 7
+        assertEquals(Optional.of(new WaystoneNaming.Rename("edge", "Dorf")), compat.nameWaystones(null, data, a, "Dorf"), "a chunk edge uses the block position");
+        data.removeLand(a.id());
+        fake.stones.set(0, at("edge", 27, 0, "Cryaircred"));
+        assertEquals(Optional.empty(), compat.nameWaystones(null, data, a, "Dorf"), "no land, no waystone name");
     }
 
     @Test
     void withoutTheModNothingHappens() {
         WaystonesCompat none = new WaystonesCompat(null);
         assertFalse(none.active());
-        assertEquals(Optional.empty(), none.nameWaystones(null, new GarrisonData(), found(new GarrisonData(), CENTRE), 96, "Dorf"));
-        assertEquals(Optional.empty(), none.firstName(null, new GarrisonData(), found(new GarrisonData(), CENTRE), "Dorf", at("a", 0, 0, ""), 96));
+        assertEquals(Optional.empty(), none.nameWaystones(null, new GarrisonData(), found(new GarrisonData(), CENTRE), "Dorf"));
+        assertEquals(Optional.empty(), none.firstName(null, new GarrisonData(), found(new GarrisonData(), CENTRE), "Dorf", at("a", 0, 0, "")));
     }
 }
