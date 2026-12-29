@@ -54,6 +54,13 @@ public final class VillageClaims {
     private record Key(ResourceKey<Level> dimension, long chunk) {}
 
     private static final ClaimQueue<Key> QUEUE = new ClaimQueue<>(QUEUE_MAX);
+    /** Centre chunks of pending villages that just loaded (or were loaded already when found pending). */
+    private static final ClaimQueue<Key> RESOLVE = new ClaimQueue<>(QUEUE_MAX);
+    /** Centre chunks of villages whose footprint is pending. Replaced as a whole, so the event thread may read it. */
+    private static volatile Set<Key> pendingCentres = Set.of();
+    /** Ticks until the pending villages are looked at again (server thread only). */
+    private static int syncCountdown;
+    private static final int SYNC_TICKS = 100;
 
     private VillageClaims() {}
 
@@ -67,13 +74,27 @@ public final class VillageClaims {
         if (VillageStarts.holdsVillageStart(level.registryAccess(), chunk)) {
             QUEUE.offer(new Key(level.dimension(), chunk.getPos().pack()));
         }
+        Key key = new Key(level.dimension(), chunk.getPos().pack());
+        if (pendingCentres.contains(key)) RESOLVE.offer(key);
     }
 
     @SubscribeEvent
     static void onTick(ServerTickEvent.Post event) {
-        if (QUEUE.size() == 0) return;
         MinecraftServer server = event.getServer();
+        boolean due = --syncCountdown <= 0;
+        if (!due && QUEUE.size() == 0 && RESOLVE.size() == 0) return;
         GarrisonData data = GarrisonData.get(server);
+        if (due) {
+            syncCountdown = SYNC_TICKS;
+            queueLoadedPending(server, data);
+        }
+        for (Key key : RESOLVE.poll(PER_TICK)) {
+            ServerLevel level = server.getLevel(key.dimension());
+            if (level == null) continue;
+            for (Settlement s : data.settlements()) {
+                if (s.dimension().equals(key.dimension()) && LandGeometry.of(s.center()).pack() == key.chunk()) tryNow(level, data, s);
+            }
+        }
         for (Key key : QUEUE.poll(PER_TICK)) {
             ServerLevel level = server.getLevel(key.dimension());
             if (level == null) continue;
@@ -87,6 +108,33 @@ public final class VillageClaims {
     @SubscribeEvent
     static void onServerStopped(ServerStoppedEvent event) {
         QUEUE.clear();
+        RESOLVE.clear();
+        pendingCentres = Set.of();
+        syncCountdown = 0;
+    }
+
+    /**
+     * Rebuilds the set of pending centre chunks from the saved lands and queues every pending village whose centre chunk is
+     * loaded already (the first sync after the conversion at server start finds them). Server thread; never loads.
+     */
+    static void queueLoadedPending(MinecraftServer server, GarrisonData data) {
+        refreshPending(data);
+        for (Key key : pendingCentres) {
+            ServerLevel level = server.getLevel(key.dimension());
+            if (level == null) continue;
+            ChunkPos pos = ChunkPos.unpack(key.chunk());
+            if (level.getChunkSource().getChunkNow(pos.x(), pos.z()) != null) RESOLVE.offer(key);
+        }
+    }
+
+    /** Keeps the set the chunk load event checks right: villages registered, resolved or dissolved since the last call. */
+    public static void refreshPending(GarrisonData data) {
+        Set<Key> next = new java.util.HashSet<>();
+        for (java.util.UUID id : data.pendingFootprints()) {
+            data.settlement(id).filter(s -> s.kind() == SettlementKind.VILLAGE)
+                    .ifPresent(s -> next.add(new Key(s.dimension(), LandGeometry.of(s.center()).pack())));
+        }
+        pendingCentres = Set.copyOf(next);
     }
 
     // ---- handling -------------------------------------------------------------------------------------------
@@ -110,7 +158,7 @@ public final class VillageClaims {
         }
         if (!GarrisonConfig.AUTO_DETECT_VILLAGES.get() || found.zombie()) return;
         BlockPos centre = centreOf(level, found.boxes().get(0), found.firstMinY());
-        if (data.isDissolved(dimension, centre) || data.isDissolvedIn(dimension, overall)) return;
+        if (!data.dissolvedMarks(dimension, centre, overall, SettlementDetector.SEARCH_RADIUS).isEmpty()) return;
         // Another settlement's claim or padding on the centre chunk: no village is registered, so it never gets a
         // second owner's land or an empty claim. A later load or the detector retries once that has changed.
         if (data.settlementAt(dimension, centre).isPresent() || data.paddingSettlementAt(dimension, centre).isPresent()) return;
@@ -123,30 +171,76 @@ public final class VillageClaims {
     }
 
     /**
-     * For the detector (m2-s6) after it registered a village: apply the footprint now from a loaded start; stay pending
-     * if the start is not loaded but the centre chunk says there is one; claim from the POIs if the loaded centre chunk
-     * has no village reference (a village built by players).
+     * Applies the footprint of a pending village: from a loaded start covering the centre (or the village's own start, see
+     * {@link #claimFor}), else from the POIs when the loaded centre chunk names no village start. Stays pending while the
+     * start that covers the centre is not loaded, or while the centre chunk itself is not. Called by the detector after it
+     * registered a village, and from the tick handler when a pending village's centre chunk loaded.
      */
     public static void tryNow(ServerLevel level, GarrisonData data, Settlement settlement) {
         if (settlement.kind() != SettlementKind.VILLAGE) return;
         Optional<SettlementLand> land = data.land(settlement.id());
         if (land.isPresent() && !land.get().footprintPending()) return;
-        ChunkPos centreChunk = LandGeometry.of(settlement.center());
-        Optional<Found> start = VillageStarts.startsAround(level, centreChunk)
-                .filter(f -> contains(VillageStarts.overall(f.boxes()), settlement.center()));
+        claimFor(level, data, settlement.center()).ifPresent(claim -> apply(data, settlement, claim));
+        refreshPending(data);
+    }
+
+    /**
+     * The chunks a village at {@code centre} claims from the world as loaded now, or empty to keep waiting. A loaded start
+     * covering the centre gives its footprint. A start that touches the centre chunk but whose pieces' box misses the
+     * centre is used if it is the village's own (no other registered village in it, centre within a chunk of the box);
+     * otherwise the POIs decide. With no start loaded: wait if the centre chunk is not loaded or references a village start
+     * that is not loaded; else claim from the POIs, leaving out POIs in chunks that reference a village start (they belong to
+     * a village not handled yet). Never loads.
+     */
+    static Optional<Set<ChunkPos>> claimFor(ServerLevel level, GarrisonData data, BlockPos centre) {
+        ChunkPos centreChunk = LandGeometry.of(centre);
+        Optional<Found> start = VillageStarts.startsAround(level, centreChunk);
         if (start.isPresent()) {
-            applyFootprint(data, settlement, start.get().boxes());
-            return;
+            BoundingBox overall = VillageStarts.overall(start.get().boxes());
+            if (contains(overall, centre) || ownStart(data, level.dimension(), overall, centre)) {
+                return Optional.of(VillageFootprint.claim(start.get().boxes()));
+            }
         }
         ChunkAccess chunk = level.getChunkSource().getChunkNow(centreChunk.x(), centreChunk.z());
-        if (chunk == null || VillageStarts.centreChunkReferencesVillage(level.registryAccess(), chunk)) return;
-        List<BlockPos> pois = new ArrayList<>(VillagePois.villagePois(level, settlement.center(), POI_REACH));
-        pois.add(settlement.center());
-        apply(data, settlement, VillageFootprint.claimFromPois(pois));
+        if (chunk == null) return Optional.empty();
+        if (start.isEmpty() && VillageStarts.referencesUnloadedVillageStart(level, chunk)) return Optional.empty();
+        List<BlockPos> pois = new ArrayList<>();
+        for (BlockPos poi : VillagePois.villagePois(level, centre, POI_REACH)) {
+            if (!inVillageStartChunk(level, poi)) pois.add(poi);
+        }
+        pois.add(centre);
+        return Optional.of(VillageFootprint.claimFromPois(pois));
+    }
+
+    private static boolean ownStart(GarrisonData data, ResourceKey<Level> dimension, BoundingBox overall, BlockPos centre) {
+        boolean near = centre.getX() >= overall.minX() - 16 && centre.getX() <= overall.maxX() + 16
+                && centre.getZ() >= overall.minZ() - 16 && centre.getZ() <= overall.maxZ() + 16;
+        return near && villageIn(data, dimension, overall).isEmpty();
+    }
+
+    /** True when the POI's chunk is loaded and references a village start. Never loads. */
+    private static boolean inVillageStartChunk(ServerLevel level, BlockPos poi) {
+        ChunkAccess chunk = level.getChunkSource().getChunkNow(poi.getX() >> 4, poi.getZ() >> 4);
+        return chunk != null && VillageStarts.centreChunkReferencesVillage(level.registryAccess(), chunk);
+    }
+
+    /**
+     * The land a village at {@code centre} would get right now: its claim (see {@link #claimFor}; the 3x3 alone while that
+     * waits) minus chunks owned by or padding others, at least the free part of the 3x3, joined to the centre chunk. Empty
+     * if the centre chunk is taken. Changes nothing.
+     */
+    public static Set<ChunkPos> plannedLand(ServerLevel level, GarrisonData data, BlockPos centre) {
+        ResourceKey<Level> dimension = level.dimension();
+        ChunkPos centreChunk = LandGeometry.of(centre);
+        java.util.function.Predicate<ChunkPos> taken = c -> !data.chunkFree(dimension, c, null);
+        Set<ChunkPos> land = new java.util.HashSet<>(LandGeometry.initialClaim(centreChunk, 1, taken));
+        claimFor(level, data, centre).ifPresent(claim -> claim.stream().filter(c -> !taken.test(c)).forEach(land::add));
+        return LandGeometry.keepCentrePart(land, centreChunk);
     }
 
     private static void applyFootprint(GarrisonData data, Settlement settlement, List<PieceBox> boxes) {
         apply(data, settlement, VillageFootprint.claim(boxes));
+        refreshPending(data);
     }
 
     private static void apply(GarrisonData data, Settlement settlement, Set<ChunkPos> claim) {

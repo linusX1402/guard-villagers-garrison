@@ -28,7 +28,7 @@ import net.neoforged.neoforge.event.level.BlockEvent;
 public final class SettlementDetector {
     /** Chunks where the last village search found nothing; see {@link NoVillageCache}. */
     private static final NoVillageCache NO_VILLAGE = new NoVillageCache();
-    private static final int SEARCH_RADIUS = 64;
+    static final int SEARCH_RADIUS = 64;
     /** The search radius in chunk sections, the unit of vanilla's village distance. */
     private static final int CLOSE_SECTIONS = SEARCH_RADIUS / 16;
 
@@ -59,9 +59,14 @@ public final class SettlementDetector {
         // The village may be registered already while pos lies on land it does not claim yet (a pending village owns its
         // provisional 3x3 only): answer that village and never register a second one.
         Optional<Settlement> registered = registeredVillage(level, data, pos, centre.get());
-        if (registered.isPresent()) return registered.filter(s -> s.kind() == SettlementKind.VILLAGE);
+        if (registered.isPresent()) {
+            Optional<Settlement> village = registered.filter(s -> s.kind() == SettlementKind.VILLAGE);
+            // A BOARD settlement on the centre: no village can be registered there, so do not search again at once.
+            if (village.isEmpty()) NO_VILLAGE.rememberEmpty(dimension, chunkX, chunkZ, now, GarrisonConfig.NO_VILLAGE_CACHE_TICKS.get());
+            return village;
+        }
         // A dissolved village stays unregistered until a player uses a board there (findOrRegisterFresh).
-        if (data.isDissolved(dimension, centre.get()) || !canClaim(data, dimension, centre.get())) {
+        if (isDissolved(level, data, dimension, centre.get()) || !canClaim(data, dimension, centre.get())) {
             NO_VILLAGE.rememberEmpty(dimension, chunkX, chunkZ, now, GarrisonConfig.NO_VILLAGE_CACHE_TICKS.get());
             return Optional.empty();
         }
@@ -95,10 +100,30 @@ public final class SettlementDetector {
             return registered.filter(s -> s.kind() == SettlementKind.VILLAGE && reaches(data, s, pos));
         }
         if (!canClaim(data, dimension, centre.get())) return Optional.empty();
-        // A player uses a board here: that may bring a dissolved village back.
-        data.clearDissolved(dimension, centre.get());
+        // A player uses a board here: that may bring a dissolved village back, but only if the village would claim or pad
+        // the desk's chunk. Otherwise nothing changes (no mark cleared, nothing registered).
+        if (!LandGeometry.inPaddingOrClaim(VillageClaims.plannedLand(level, data, centre.get()), LandGeometry.of(pos))) {
+            return Optional.empty();
+        }
+        data.removeDissolved(dimension, dissolvedMarks(level, data, dimension, centre.get()));
         Settlement settlement = register(level, data, centre.get());
         return Optional.of(settlement).filter(s -> reaches(data, s, pos));
+    }
+
+    /**
+     * The dissolved marks that make a village at {@code centre} count as dissolved: the ones in or next to its chunk, plus
+     * the ones inside a loaded start covering the centre, or without such a start the ones within {@link #SEARCH_RADIUS}.
+     * {@code clearDissolved} for a desk removes exactly these.
+     */
+    static List<BlockPos> dissolvedMarks(ServerLevel level, GarrisonData data, ResourceKey<Level> dimension, BlockPos centre) {
+        var box = VillageStarts.startsAround(level, LandGeometry.of(centre))
+                .map(f -> VillageStarts.overall(f.boxes()))
+                .filter(b -> centre.getX() >= b.minX() && centre.getX() <= b.maxX() && centre.getZ() >= b.minZ() && centre.getZ() <= b.maxZ());
+        return data.dissolvedMarks(dimension, centre, box.orElse(null), SEARCH_RADIUS);
+    }
+
+    private static boolean isDissolved(ServerLevel level, GarrisonData data, ResourceKey<Level> dimension, BlockPos centre) {
+        return !dissolvedMarks(level, data, dimension, centre).isEmpty();
     }
 
     /** The settlement that already owns the village at {@code centre}: claims its centre chunk or its start covers it. */

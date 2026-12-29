@@ -96,6 +96,22 @@ public final class VillageStarts {
         return false;
     }
 
+    /**
+     * True when the chunk's village references name a start chunk that is not loaded: the start that covers this chunk may
+     * still arrive, so the village waits for it. Never loads.
+     */
+    public static boolean referencesUnloadedVillageStart(ServerLevel level, ChunkAccess chunk) {
+        Registry<Structure> structures = level.registryAccess().lookupOrThrow(Registries.STRUCTURE);
+        for (Map.Entry<Structure, ? extends it.unimi.dsi.fastutil.longs.LongSet> e : chunk.getAllReferences().entrySet()) {
+            if (e.getValue().isEmpty() || !structures.wrapAsHolder(e.getKey()).is(StructureTags.VILLAGE)) continue;
+            for (long packed : e.getValue()) {
+                ChunkPos at = ChunkPos.unpack(packed);
+                if (level.getChunkSource().getChunkNow(at.x(), at.z()) == null) return true;
+            }
+        }
+        return false;
+    }
+
     /** The box around all pieces (y is not used). */
     public static BoundingBox overall(List<PieceBox> boxes) {
         int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
