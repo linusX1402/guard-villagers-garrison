@@ -454,7 +454,9 @@ public final class StableGameTests {
             values.get(3).set(0);
             configure(a, states);
             List<String> plains = garrisonIds(pools, "plains");
-            a.check(plains.size() == 3 && !plains.contains(STABLE), "stable weight 0: plains garrison pool is " + plains);
+            String plainsDir = GarrisonMod.MOD_ID + ":village/plains/";
+            a.check(plains.size() == 4 && java.util.Set.copyOf(plains).equals(java.util.Set.of(plainsDir + "barracks", plainsDir + "guard_tower_1",
+                    plainsDir + "guard_tower_2", plainsDir + "armoury")), "stable weight 0: plains garrison pool is " + plains);
             List<String> desert = garrisonIds(pools, "desert");
             a.check(desert.size() == 3 && !desert.contains(DESERT_STABLE), "stable weight 0: desert garrison pool is " + desert);
 
