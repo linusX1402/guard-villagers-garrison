@@ -28,6 +28,7 @@ import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.network.OrdersSync;
 import java.util.List;
 import java.util.UUID;
+import io.github.linusx1402.garrison.land.LandGeometry;
 import net.minecraft.server.level.ServerLevel;
 import io.github.linusx1402.garrison.settlement.SettlementNaming;
 import net.minecraft.network.chat.Component;
@@ -69,6 +70,8 @@ public final class SettlementService {
         if (name == null) return new Founded(refuse("bad_name"), null);
         GarrisonData data = GarrisonData.get(server);
         if (data.nameTaken(Names.key(name), null)) return new Founded(refuse("name_taken"), null);
+        // Land is free only when no settlement claims the chunk and none pads it; the desk handler checks this too, this is the last guard.
+        if (!data.chunkFree(level.dimension(), LandGeometry.of(pos), null)) return new Founded(refuse("land_taken"), null);
         Settlement created = io.github.linusx1402.garrison.block.GarrisonBoardBlock.found(level, pos);
         data.setAccess(created.id(), data.access(created.id()).withOwner(Optional.of(player.getUUID())));
         data.setCustomName(created.id(), name);

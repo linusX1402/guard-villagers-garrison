@@ -4,8 +4,8 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
+import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
-import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Settlement;
@@ -43,8 +43,8 @@ public final class SettlementCommand {
     private static final String KEY = "commands.guardvillagersgarrison.settlement.";
     private static final DynamicCommandExceptionType NO_SETTLEMENT = new DynamicCommandExceptionType(
             dimension -> Component.translatable(KEY + "no_settlement", dimension));
-    private static final DynamicCommandExceptionType NOT_NEAR = new DynamicCommandExceptionType(
-            radius -> Component.translatable(KEY + "not_near", radius));
+    private static final SimpleCommandExceptionType NOT_NEAR = new SimpleCommandExceptionType(
+            Component.translatable(KEY + "not_near"));
 
     private static final SuggestionProvider<CommandSourceStack> SETTLEMENTS = SuggestionProviders.serverOnly((server, context, builder) -> {
         var source = context.getSource();
@@ -132,14 +132,14 @@ public final class SettlementCommand {
         return 1;
     }
 
-    /** The settlement nearest to {@code near} in the source's dimension; {@code near} must lie within its radius. */
+    /** The settlement whose land holds {@code near}, else the one whose padding ring does. */
     private static Settlement resolve(CommandSourceStack source, GarrisonData data, BlockPos near) throws CommandSyntaxException {
-        Optional<Settlement> found = data.settlementAt(source.getLevel().dimension(), near, Integer.MAX_VALUE);
-        if (found.isEmpty()) throw NO_SETTLEMENT.create(source.getLevel().dimension().identifier().toString());
-        Settlement settlement = found.get();
-        int radius = GarrisonConfig.SETTLEMENT_RADIUS.get();
-        if (settlement.horizontalDistance(near) > radius) throw NOT_NEAR.create(radius);
-        return settlement;
+        Optional<Settlement> found = LandLookup.near(data, source.getLevel().dimension(), near);
+        if (found.isEmpty()) {
+            throw LandLookup.anyIn(data, source.getLevel().dimension())
+                    ? NOT_NEAR.create() : NO_SETTLEMENT.create(source.getLevel().dimension().identifier().toString());
+        }
+        return found.get();
     }
 
     /**

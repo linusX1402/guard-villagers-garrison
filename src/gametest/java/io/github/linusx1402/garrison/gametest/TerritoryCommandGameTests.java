@@ -370,16 +370,22 @@ public final class TerritoryCommandGameTests {
         helper.succeed();
     }
 
+    private static BlockPos chunkEast(Settlement s, int chunks) {
+        return new BlockPos(((s.center().getX() >> 4) + chunks) * 16 + 8, s.center().getY(), s.center().getZ());
+    }
+
     private static void needsNearbySettlement(GameTestHelper helper) {
         Settlement settlement = settlement(helper);
         Territory gate = territory(helper, settlement, "Gate", UUID.randomUUID());
         CommandSourceStack console = console(helper, new ArrayList<>());
-        int radius = GarrisonConfig.SETTLEMENT_RADIUS.get();
-        CommandSourceStack far = console.withPosition(Vec3.atCenterOf(settlement.center().offset(radius + 1, 0, 0)));
+        // "Near" is the land and the padding ring: chunk 2 east of the centre chunk is the ring, chunk 3 is too far.
+        BlockPos ring = chunkEast(settlement, 2);
+        BlockPos beyond = chunkEast(settlement, 3);
+        CommandSourceStack far = console.withPosition(Vec3.atCenterOf(beyond));
         String notNear = "commands.guardvillagersgarrison.territory.not_near";
-        same(helper, run(helper, far, "garrison territory delete Gate"), notNear, "just outside the settlement");
-        same(helper, run(helper, far, "garrison territory delete Gate " + (settlement.center().getX() + radius + 1) + " 64 0"), notNear, "a position outside it");
-        same(helper, run(helper, far, "garrison territory list"), 1, "list still finds the nearest one");
+        same(helper, run(helper, far, "garrison territory delete Gate"), notNear, "two chunks beyond the land");
+        same(helper, run(helper, far, "garrison territory delete Gate " + beyond.getX() + " 64 " + beyond.getZ()), notNear, "a position outside it");
+        same(helper, run(helper, far, "garrison territory list"), notNear, "list needs a position near the land too");
         expect(helper, exists(helper, gate), "nothing was deleted");
 
         ServerPlayer op = player(helper);
@@ -387,10 +393,10 @@ public final class TerritoryCommandGameTests {
             same(helper, suggest(helper, op, "garrison territory delete "), List.of("Gate"), "inside the settlement names are suggested");
             same(helper, suggest(helper, op, "execute in minecraft:the_nether run garrison territory delete "), List.of(), "not behind /execute");
             same(helper, suggest(helper, op, "execute in minecraft:the_nether run garrison territory list "), List.of(), "nor positions");
-            op.setPos(Vec3.atCenterOf(settlement.center().offset(radius + 1, 0, 0)));
+            op.setPos(Vec3.atCenterOf(beyond));
             same(helper, suggest(helper, op, "garrison territory delete "), List.of(), "nor where the command would be refused");
         });
-        same(helper, run(helper, console.withPosition(Vec3.atCenterOf(settlement.center().offset(radius, 0, 0))), "garrison territory delete Gate"), 1, "at the edge it works");
+        same(helper, run(helper, console.withPosition(Vec3.atCenterOf(ring)), "garrison territory delete Gate"), 1, "in the padding ring it works");
         helper.succeed();
     }
 
