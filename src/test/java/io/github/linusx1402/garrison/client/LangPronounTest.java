@@ -19,17 +19,35 @@ import org.junit.jupiter.api.Test;
 class LangPronounTest {
     private static final Pattern GUARD = Pattern.compile("\\bguards?\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern IT = Pattern.compile("\\b(it|its|it's)\\b", Pattern.CASE_INSENSITIVE);
-    /** A sentence that also names one of these things can use "it" for that thing. */
-    private static final Pattern OTHER_NOUN = Pattern.compile(
-        "\\b(horses?|camels?|mounts?|items?|arrows?|shields?|potions?|pouch|sword|armou?r|weapon|bow|crossbow|"
-            + "scroll|book|name tag|bell|bed|chest|barrel|banner|desk|board|map|emeralds?|trade|button|page|screen|"
-            + "list|setting|village|settlement|territory|building|stable|barracks|tower|armoury|enchantment|slot|spear|rank|"
-            + "order|dismount|post|camp|area|route)\\b",
-        Pattern.CASE_INSENSITIVE);
-
+    private static final Pattern STARTS_WITH_IT = Pattern.compile("^\\W*(it|its|it's)\\b", Pattern.CASE_INSENSITIVE);
     /** Exact keys whose "it" is not a guard, each with the reason. */
     private static final Map<String, String> ALLOWED = Map.ofEntries(
         Map.entry("commands.guardvillagersgarrison.territory.deleted", "its = the deleted territory"),
+        Map.entry("guardvillagersgarrison.configuration.reputation.hostileReputation.tooltip", "its = the settlement"),
+        Map.entry("guardvillagersgarrison.configuration.mounted.camelSpeedFactor.tooltip", "riding it = the camel"),
+        Map.entry("message.guardvillagersgarrison.order.route_too_short", "it = the route"),
+        Map.entry("screen.guardvillagersgarrison.guard.nothing_to_guard", "it = the territory"),
+        Map.entry("screen.guardvillagersgarrison.board.prompt.found_desc", "its = the new settlement"),
+        Map.entry("screen.guardvillagersgarrison.board.territory_steps", "defend it = the territory"),
+        Map.entry("screen.guardvillagersgarrison.board.nothing_to_guard.tip", "It = the territory"),
+        Map.entry("screen.guardvillagersgarrison.board.place.route_short", "it = the route"),
+        Map.entry("screen.guardvillagersgarrison.board.settlement.claim_desc", "its = the settlement"),
+        Map.entry("screen.guardvillagersgarrison.board.help.rank.hostile", "its = the settlement"),
+        Map.entry("screen.guardvillagersgarrison.board.help.ownership.blacklist", "its = the settlement"),
+        Map.entry("screen.guardvillagersgarrison.board.help.guards.orders_own", "with it = with the rank"),
+        Map.entry("screen.guardvillagersgarrison.board.help.guards.join", "to it = the village"),
+        Map.entry("screen.guardvillagersgarrison.board.help.getting.move_rules", "its = the settlement"),
+        Map.entry("screen.guardvillagersgarrison.board.help.getting.move_out", "It = the Move out action"),
+        Map.entry("screen.guardvillagersgarrison.board.help.getting.release_to", "it = the settlement"),
+        Map.entry("screen.guardvillagersgarrison.board.help.personal.rows", "It = the list of rows"),
+        Map.entry("screen.guardvillagersgarrison.board.help.personal.camp_guards", "its = the camp"),
+        Map.entry("screen.guardvillagersgarrison.board.help.personal.camp_route", "It, on it = the patrol route"),
+        Map.entry("screen.guardvillagersgarrison.board.help.sending.post", "its = the post"),
+        Map.entry("screen.guardvillagersgarrison.board.help.mounted.pair.orders", "gave it = gave the Dismount order"),
+        Map.entry("screen.guardvillagersgarrison.board.help.roles.intro", "it = the role"),
+        Map.entry("screen.guardvillagersgarrison.board.help.roles.reload", "reloads it = the crossbow"),
+        Map.entry("screen.guardvillagersgarrison.board.help.roles.open_camel", "its = the camel"),
+        Map.entry("screen.guardvillagersgarrison.board.help.ench.brace.tip", "use it = the Brace spear"),
         Map.entry("message.guardvillagersgarrison.camp.broken", "its = the camp"),
         Map.entry("message.guardvillagersgarrison.order.recruit_not_manager", "its = the settlement named by %s"),
         Map.entry("message.guardvillagersgarrison.zone.outskirts", "its = the village whose outskirts these are"),
@@ -38,14 +56,15 @@ class LangPronounTest {
         Map.entry("screen.guardvillagersgarrison.personal.camp_break_tip", "its = the camp"),
         Map.entry("screen.guardvillagersgarrison.board.help.personal.camp_break", "its = the camp"));
 
-    /** Returns the sentences that mention a guard and use "it" without naming another thing. */
+    /** Returns the sentences with a guard and "it", and the sentences that start with It/Its right after a sentence about a guard. */
     static List<String> flagged(String text) {
         List<String> out = new ArrayList<>();
         if (!GUARD.matcher(text).find()) return out;
+        boolean previousHadGuard = false;
         for (String sentence : text.split("(?<=[.!?])\\s+")) {
-            if (GUARD.matcher(sentence).find() && IT.matcher(sentence).find() && !OTHER_NOUN.matcher(sentence).find()) {
-                out.add(sentence);
-            }
+            boolean guard = GUARD.matcher(sentence).find();
+            if ((guard && IT.matcher(sentence).find()) || (previousHadGuard && STARTS_WITH_IT.matcher(sentence).find())) out.add(sentence);
+            previousHadGuard = guard;
         }
         return out;
     }
@@ -70,9 +89,21 @@ class LangPronounTest {
     }
 
     @Test
-    void checkerLeavesOtherThingsAlone() {
-        assertTrue(flagged("A guard can ride a horse and it stays calm.").isEmpty());
-        assertTrue(flagged("Hand the guard an item and use it.").isEmpty());
+    void checkerCatchesItNextToAnotherNoun() {
+        assertEquals(1, flagged("A guard driving a camel is faster when catching up with the one it follows.").size());
+        assertEquals(1, flagged("A guard can ride a horse and it stays calm.").size());
+    }
+
+    @Test
+    void checkerCatchesAFollowUpSentenceStartingWithIt() {
+        assertEquals(1, flagged("Hand the guard a name. It is kept until you clear it.").size());
+        assertEquals(1, flagged("A guard rests. Its health returns.").size());
+    }
+
+    @Test
+    void checkerIgnoresTextsWithoutAGuardAndItBeforeAnyGuard() {
+        assertTrue(flagged("The camp is yours. It stays until you break it.").isEmpty());
+        assertTrue(flagged("It is quiet. A guard waits.").isEmpty());
         assertFalse(flagged("Guards fight until it is over.").isEmpty());
     }
 }
