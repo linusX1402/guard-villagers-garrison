@@ -109,7 +109,8 @@ public class GenStructures {
         List<Building> list = new ArrayList<>();
         for (String style : List.of("plains", "desert", "savanna", "taiga", "snowy"))
             for (String type : List.of("barracks", "guard_tower", "armoury")) {
-                if (style.equals("plains") && type.equals("guard_tower")) {
+                if (style.equals("snowy") && type.equals("barracks")) list.add(new Building(style, type, "_1"));
+                else if (style.equals("plains") && type.equals("guard_tower")) {
                     list.add(new Building(style, type, "_1"));
                     list.add(new Building(style, type, "_2"));
                 } else list.add(new Building(style, type));

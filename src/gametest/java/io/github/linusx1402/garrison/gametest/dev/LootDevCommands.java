@@ -184,7 +184,7 @@ public final class LootDevCommands {
         // camera spots
         for (Placed p : placed) {
             if (p.name().equals("plains/armoury #0")) interiorShot(level, p, "plains_armoury_interior", true, false);
-            if (p.name().equals("snowy/barracks #0")) {
+            if (p.name().equals("snowy/barracks_1 #0")) {
                 interiorShot(level, p, "snowy_barracks_interior", false, true);
                 interiorShot(level, p, "snowy_barracks_shelves", true, false);
             }

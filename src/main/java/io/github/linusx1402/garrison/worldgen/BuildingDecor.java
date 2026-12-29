@@ -51,12 +51,17 @@ public final class BuildingDecor {
     /** First template y (the layer above the ground) of the plains barracks second floor, whose shelves stay empty. */
     public static final int PLAINS_BARRACKS_UPPER_FLOOR_Y = 4;
 
+    /** First template y of the snowy barracks loft: its shelves below this height (the ground floor) stay empty, the loft ones (y 6 and 7) hold fish. */
+    public static final int SNOWY_BARRACKS_LOFT_Y = 5;
+
     /**
      * Whether the shelf at template-relative height {@code templateY} stays empty although its building has shelf loot: the
-     * shelves on the second floor of the plains barracks (y >= {@link #PLAINS_BARRACKS_UPPER_FLOOR_Y}).
+     * shelves on the second floor of the plains barracks (y >= {@link #PLAINS_BARRACKS_UPPER_FLOOR_Y}) and the ground floor
+     * shelf of the snowy barracks (y < {@link #SNOWY_BARRACKS_LOFT_Y}).
      */
     public static boolean shelfStaysEmpty(String style, String type, int templateY) {
-        return style.equals("plains") && type.equals("barracks") && templateY >= PLAINS_BARRACKS_UPPER_FLOOR_Y;
+        if (!type.equals("barracks")) return false;
+        return style.equals("plains") ? templateY >= PLAINS_BARRACKS_UPPER_FLOOR_Y : style.equals("snowy") && templateY < SNOWY_BARRACKS_LOFT_Y;
     }
 
     /** Whether the shelves of a building get loot; the shelves of a stable stay empty. */

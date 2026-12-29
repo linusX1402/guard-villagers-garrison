@@ -72,11 +72,12 @@ import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 public final class BuildingLootGameTests {
     private static final List<String> STYLES = List.of("plains", "desert", "savanna", "taiga", "snowy");
     private static final List<String> TYPES = List.of("barracks", "guard_tower", "armoury");
-    /** The template names of the given building types in a style: the plains has guard_tower_1 and guard_tower_2 in place of guard_tower. */
+    /** The template names of the given building types in a style: the plains has guard_tower_1 and guard_tower_2 in place of guard_tower, the snowy barracks is barracks_1. */
     static List<String> templateNames(String style, List<String> types) {
         List<String> out = new ArrayList<>();
         for (String type : types) {
             if (style.equals("plains") && type.equals("guard_tower")) { out.add("guard_tower_1"); out.add("guard_tower_2"); }
+            else if (style.equals("snowy") && type.equals("barracks")) out.add("barracks_1");
             else out.add(type);
         }
         return out;
@@ -385,7 +386,7 @@ public final class BuildingLootGameTests {
         List<String> problems = new ArrayList<>();
         int n = 0;
         boolean anyItems = false;
-        for (String building : List.of("plains/armoury", "savanna/barracks", "plains/guard_tower_1", "plains/guard_tower_2", "snowy/barracks", "desert/armoury")) {
+        for (String building : List.of("plains/armoury", "savanna/barracks", "plains/guard_tower_1", "plains/guard_tower_2", "snowy/barracks_1", "desert/armoury")) {
             String[] sp = building.split("/");
             for (int k = 0; k < 2; k++, n++) {
                 Placed first = place(helper, sp[0], sp[1], n, 4);
@@ -409,17 +410,20 @@ public final class BuildingLootGameTests {
     private static void shelfContents(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         List<String> problems = new ArrayList<>();
-        int fishShelves = 0, emptySlots = 0, armouryItems = 0, n = 0;
+        int fishShelves = 0, emptySlots = 0, armouryItems = 0, groundShelves = 0, loftShelves = 0, n = 0;
         for (int k = 0; k < 6; k++) {
-            Placed p = place(helper, "snowy", "barracks", n++, 4);
+            Placed p = place(helper, "snowy", "barracks_1", n++, 4);
             try {
                 for (BlockPos pos : blocks(p)) {
                     if (!(level.getBlockState(pos).getBlock() instanceof ShelfBlock)) continue;
+                    boolean ground = BuildingDecor.shelfStaysEmpty("snowy", "barracks", pos.getY() - p.box().minY());
+                    if (ground) groundShelves++; else loftShelves++;
                     boolean any = false;
                     for (ItemStack stack : items(level, pos)) {
                         if (stack.isEmpty()) { emptySlots++; continue; }
                         any = true;
-                        if (!FISH.contains(stack.getItem())) problems.add(p.name() + " shelf " + pos.toShortString() + ": " + describe(stack));
+                        if (ground) problems.add(p.name() + " ground floor shelf " + pos.toShortString() + " holds " + describe(stack));
+                        else if (!FISH.contains(stack.getItem())) problems.add(p.name() + " shelf " + pos.toShortString() + ": " + describe(stack));
                     }
                     if (any) fishShelves++;
                 }
@@ -443,6 +447,7 @@ public final class BuildingLootGameTests {
                 remove(level, p);
             }
         }
+        if (groundShelves != 6 || loftShelves != 24) problems.add("snowy barracks shelves: " + groundShelves + " ground floor (6 expected), " + loftShelves + " loft (24 expected)");
         if (fishShelves == 0) problems.add("no snowy barracks shelf got fish");
         if (emptySlots == 0) problems.add("no empty snowy barracks shelf slot");
         if (armouryItems == 0) problems.add("no armoury shelf got anything");
