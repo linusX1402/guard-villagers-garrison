@@ -32,12 +32,24 @@ import net.minecraft.network.codec.StreamCodec;
  *                        a camel with a player in front, and unloaded rows (an unloaded guard is never released as a pair)
  * @param partnerName     the partner's custom name (empty for the default name), only set with a partner
  * @param partnerMayFull  the viewer may dismiss the partner too; if not, the server refuses to dismiss this guard
+ * @param gender          the guard's saved gender
+ * @param settlementId    the id of its settlement: the key that groups rows (two settlements may share a name); empty for a personal guard
  */
 public record PersonalRow(UUID guard, int entityId, String name, GuardKind kind, GuardRole role, String place, GlobalPos lastPos,
                           boolean loaded, int distance, boolean stuck, FollowState follow, boolean savedFollowing,
                           boolean maySimple, boolean mayFull, String settlementName, boolean mayMoveOut, GuardAssignment assignment,
                           boolean mounted, Optional<UUID> partner, String partnerName, boolean partnerMayFull,
-                          io.github.linusx1402.garrison.naming.GuardGender gender) {
+                          io.github.linusx1402.garrison.naming.GuardGender gender, Optional<UUID> settlementId) {
+    /** No settlement id (old callers and tests). */
+    public PersonalRow(UUID guard, int entityId, String name, GuardKind kind, GuardRole role, String place, GlobalPos lastPos,
+                       boolean loaded, int distance, boolean stuck, FollowState follow, boolean savedFollowing,
+                       boolean maySimple, boolean mayFull, String settlementName, boolean mayMoveOut, GuardAssignment assignment,
+                       boolean mounted, Optional<UUID> partner, String partnerName, boolean partnerMayFull,
+                       io.github.linusx1402.garrison.naming.GuardGender gender) {
+        this(guard, entityId, name, kind, role, place, lastPos, loaded, distance, stuck, follow, savedFollowing, maySimple, mayFull,
+                settlementName, mayMoveOut, assignment, mounted, partner, partnerName, partnerMayFull, gender, Optional.empty());
+    }
+
     /** Gender not known (unloaded rows, old callers and tests): they. */
     public PersonalRow(UUID guard, int entityId, String name, GuardKind kind, GuardRole role, String place, GlobalPos lastPos,
                        boolean loaded, int distance, boolean stuck, FollowState follow, boolean savedFollowing,
@@ -79,6 +91,7 @@ public record PersonalRow(UUID guard, int entityId, String name, GuardKind kind,
         settlementName = cut(settlementName);
         partnerName = cut(partnerName);
         if (partner == null) partner = Optional.empty();
+        if (settlementId == null) settlementId = Optional.empty();
         if (follow == null) follow = FollowState.NONE;
         if (!loaded) entityId = -1;
     }
@@ -110,6 +123,7 @@ public record PersonalRow(UUID guard, int entityId, String name, GuardKind kind,
         TEXT.encode(buf, r.partnerName);
         buf.writeBoolean(r.partnerMayFull);
         io.github.linusx1402.garrison.naming.GuardGender.STREAM_CODEC.encode(buf, r.gender);
+        ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC).encode(buf, r.settlementId);
     }
 
     private static PersonalRow read(ByteBuf buf) {
@@ -132,7 +146,8 @@ public record PersonalRow(UUID guard, int entityId, String name, GuardKind kind,
         return new PersonalRow(guard, entityId, name, kind, role, place, pos, loaded, distance, stuck, follow, savedFollowing,
                 maySimple, mayFull, settlement, mayMoveOut, GuardAssignment.STREAM_CODEC.decode(buf), buf.readBoolean(),
                 ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC).decode(buf), TEXT.decode(buf), buf.readBoolean(),
-                io.github.linusx1402.garrison.naming.GuardGender.STREAM_CODEC.decode(buf));
+                io.github.linusx1402.garrison.naming.GuardGender.STREAM_CODEC.decode(buf),
+                ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC).decode(buf));
     }
 
     private static String cut(String text) {
