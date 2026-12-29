@@ -1484,5 +1484,6 @@
   "message.guardvillagersgarrison.land.upgrade_cost": "You do not carry everything the next level costs.",
   "message.guardvillagersgarrison.land.upgrade_max": "This settlement is already at the highest level.",
   "message.guardvillagersgarrison.land.upgrade_no_cost": "The next level has no price set, so it cannot be bought.",
+  "message.guardvillagersgarrison.land.upgrade_pending": "This settlement's land is still being worked out, so it cannot be upgraded yet. Try again in a moment.",
   "message.guardvillagersgarrison.land.not_manager": "Only the managers of this settlement can change its land."
 }

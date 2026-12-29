@@ -37,7 +37,17 @@ import net.neoforged.neoforge.event.server.ServerStartedEvent;
  */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID)
 public final class LandConverter {
+    /** Released defaults: settlementRadius 96 + villageShapeMargin 32. */
+    static final int VILLAGE_HOME_REACH = 96 + 32;
+    /** Released default of boardShapeReach. */
+    static final int BOARD_HOME_REACH = 192;
+
     private LandConverter() {}
+
+    private static long horizontalSq(BlockPos a, BlockPos b) {
+        long dx = a.getX() - b.getX(), dz = a.getZ() - b.getZ();
+        return dx * dx + dz * dz;
+    }
 
     @SubscribeEvent
     static void onStarted(ServerStartedEvent event) {
@@ -86,8 +96,11 @@ public final class LandConverter {
             }
         }
         // RosterEntry.post is only the id of a post of a territory above, so its chunk is already in.
+        // Only homes within the reach the released version allowed for shapes; farther ones stay outside.
+        long reach = s.kind() == SettlementKind.VILLAGE ? VILLAGE_HOME_REACH : BOARD_HOME_REACH;
         for (RosterEntry m : data.members(s.id())) {
             m.home().filter(h -> h.dimension().equals(s.dimension())).map(GlobalPos::pos)
+                    .filter(p -> horizontalSq(p, s.center()) <= reach * reach)
                     .ifPresent(p -> out.add(LandGeometry.of(p)));
         }
         return out;

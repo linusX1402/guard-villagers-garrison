@@ -340,6 +340,21 @@ public final class ScrollOrdersGameTests {
         });
     }
 
+    private static void setHomeLand(M3aArena a) {
+        Settlement s = settlement(a);
+        ServerPlayer owner = holder(a, a.ground(0, 0), true);
+        Guard ulf = member(a, s, a.ground(1, 1), "Ulf");
+        BlockPos inside = a.ground(5, 5);
+        BlockPos outside = inside.offset(5_000, 0, 0);
+        String refused = key(GuardOrders.setHome(owner, ulf, outside));
+        a.check(refused.endsWith("spot_outside_land"), "set home outside the claim is refused: " + refused);
+        a.check(!M3aArena.duty(ulf).home().equals(Optional.of(at(a, outside))), "the home did not change");
+        expect(a, "ok", key(GuardOrders.setHome(owner, ulf, inside)), "set home inside the claim");
+        a.check(M3aArena.duty(ulf).home().equals(Optional.of(at(a, inside))), "home inside: " + M3aArena.duty(ulf));
+        expect(a, "ok", key(GuardOrders.stay(owner, ulf, outside)), "stay outside the claim stays allowed");
+        a.finish();
+    }
+
     // ---- range ------------------------------------------------------------------------------------------------------
 
     private static void scrollRange(M3aArena a) {
