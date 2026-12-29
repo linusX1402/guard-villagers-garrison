@@ -89,12 +89,25 @@ public final class LandBlockers {
             LevelChunk chunk = level.getChunkSource().getChunkNow(c.x(), c.z());
             if (chunk == null) continue;
             for (LevelChunkSection section : chunk.getSections()) {
-                if (section.hasOnlyAir() || !section.maybeHas(s -> s.getBlock() instanceof GarrisonBoardBlock)) continue;
+                if (!holdsDesk(section)) continue;
                 out.add(c);
                 break;
             }
         }
         return out;
+    }
+
+    /** The palette still lists blocks that were removed, so a hit there is only a hint: look at the blocks themselves. */
+    private static boolean holdsDesk(LevelChunkSection section) {
+        if (section.hasOnlyAir() || !section.maybeHas(s -> s.getBlock() instanceof GarrisonBoardBlock)) return false;
+        for (int y = 0; y < 16; y++) {
+            for (int z = 0; z < 16; z++) {
+                for (int x = 0; x < 16; x++) {
+                    if (section.getBlockState(x, y, z).getBlock() instanceof GarrisonBoardBlock) return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** Every chunk that cannot be released: the centre chunk, desk chunks and chunks with a shape or guard home. */

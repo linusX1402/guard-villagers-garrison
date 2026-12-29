@@ -37,8 +37,8 @@ import net.neoforged.neoforge.event.server.ServerStartedEvent;
  */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID)
 public final class LandConverter {
-    /** Released defaults: settlementRadius 96 + village shape margin 64. */
-    static final int VILLAGE_HOME_REACH = 96 + 64;
+    /** Released defaults: settlementRadius 96 + villageShapeMargin 32. */
+    static final int VILLAGE_HOME_REACH = 96 + 32;
     /** Released default of boardShapeReach. */
     static final int BOARD_HOME_REACH = 192;
 

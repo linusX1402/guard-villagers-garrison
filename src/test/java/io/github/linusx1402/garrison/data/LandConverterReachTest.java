@@ -55,10 +55,10 @@ class LandConverterReachTest {
     void homeInsideReachIsIncluded() {
         Set<ChunkPos> board = shapesWithHome(SettlementKind.BOARD, new BlockPos(0, 64, 0), new BlockPos(150, 64, 0));
         assertTrue(board.contains(new ChunkPos(150 >> 4, 0)));
-        Set<ChunkPos> village = shapesWithHome(SettlementKind.VILLAGE, new BlockPos(0, 64, 0), new BlockPos(150, 64, 0));
-        assertTrue(village.contains(new ChunkPos(150 >> 4, 0)));
-        Set<ChunkPos> villageFar = shapesWithHome(SettlementKind.VILLAGE, new BlockPos(0, 64, 0), new BlockPos(170, 64, 0));
-        assertFalse(villageFar.contains(new ChunkPos(170 >> 4, 0)));
+        Set<ChunkPos> village = shapesWithHome(SettlementKind.VILLAGE, new BlockPos(0, 64, 0), new BlockPos(120, 64, 0));
+        assertTrue(village.contains(new ChunkPos(120 >> 4, 0)));
+        Set<ChunkPos> villageFar = shapesWithHome(SettlementKind.VILLAGE, new BlockPos(0, 64, 0), new BlockPos(140, 64, 0));
+        assertFalse(villageFar.contains(new ChunkPos(140 >> 4, 0)));
     }
 
     @Test

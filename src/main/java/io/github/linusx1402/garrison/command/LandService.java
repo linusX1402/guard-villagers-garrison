@@ -103,6 +103,8 @@ public final class LandService {
         SettlementLevel current = ctx.land.level();
         Optional<SettlementLevel> next = current.next();
         if (next.isEmpty()) return LandResult.fail("land.upgrade_max");
+        // The footprint may still fit a higher level for free; nobody pays for it just before.
+        if (ctx.land.footprintPending()) return LandResult.fail("land.upgrade_pending");
         Optional<UpgradeCost> cost = UpgradeCosts.costFor(next.get());
         if (cost.isEmpty()) return LandResult.fail("land.upgrade_no_cost");
 

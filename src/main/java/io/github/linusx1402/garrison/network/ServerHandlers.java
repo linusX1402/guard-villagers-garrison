@@ -94,6 +94,7 @@ public final class ServerHandlers {
             send(player, false, access.refusal());
             return;
         }
+        bindClaimedDesk(access.level(), pos, access.settlement());
         showBoard(player, access.level(), pos, access.settlement());
     }
 
