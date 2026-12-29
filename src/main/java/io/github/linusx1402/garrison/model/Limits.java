@@ -30,6 +30,8 @@ public final class Limits {
     public static final int LAND_BATCH_REACH = 32;
     /** Other settlements' chunks sent to a client. */
     public static final int LAND_NEIGHBOUR_CHUNKS = 2048;
+    /** Neighbouring settlements sent to a client. */
+    public static final int LAND_NEIGHBOURS = 64;
 
     private Limits() {}
 }

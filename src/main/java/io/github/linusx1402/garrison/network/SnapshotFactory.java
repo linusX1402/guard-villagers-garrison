@@ -74,7 +74,8 @@ public final class SnapshotFactory {
                 territories(player, data, settlement, stuckMarks(listed)), !orders.isEmpty(), active,
                 guards, trusted(server, data, player.getUUID()),
                 data.recentActivity(player.getUUID(), settlement.id()), new SettlementInfo(
-                data.name(settlement.id()), data.names(settlement.id()).source()), members, access(player, server, data, settlement.id()));
+                data.name(settlement.id()), data.names(settlement.id()).source()), members, access(player, server, data, settlement.id()),
+                LandSnapshots.of(player, data, settlement, boardPos));
     }
 
     /**

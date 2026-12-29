@@ -494,7 +494,7 @@ class PayloadCodecTest {
             assertEquals(tag, b.readUnsignedByte());
         }
         io.netty.buffer.ByteBuf bad = io.netty.buffer.Unpooled.buffer();
-        bad.writeByte(17);
+        bad.writeByte(19);
         assertThrows(DecoderException.class, () -> BoardAction.STREAM_CODEC.decode(bad));
     }
 
@@ -888,5 +888,53 @@ class PayloadCodecTest {
     void guardVitalsDelegates() {
         GuardVitals v = new GuardVitals(7, 20, 2, GuardVitals.POISON);
         assertEquals(v, roundTrip(GuardVitals.STREAM_CODEC, v));
+    }
+
+    @Test
+    void landInfoRoundTripsAndBoundsAreEnforced() {
+        CostLine cost = new CostLine(net.minecraft.resources.Identifier.withDefaultNamespace("emerald"), false, 32, 10);
+        CostLine tag = new CostLine(net.minecraft.resources.Identifier.withDefaultNamespace("logs"), true, 64, 64);
+        UpgradeInfo up = new UpgradeInfo(io.github.linusx1402.garrison.land.SettlementLevel.VILLAGE, 64, 32, 200.5, 120, List.of(cost, tag), true);
+        LandInfo info = new LandInfo(io.github.linusx1402.garrison.land.SettlementLevel.HAMLET, 36, 16, ChunkPos.pack(-3, 4),
+                List.of(ChunkPos.pack(0, 0), ChunkPos.pack(-1, -1)), true,
+                List.of(new NeighbourLand("Oakvale", List.of(ChunkPos.pack(5, 5)))), Optional.of(up), List.of(ChunkPos.pack(0, 0)));
+        assertEquals(info, roundTrip(LandInfo.STREAM_CODEC, info));
+        assertEquals(LandInfo.NONE, roundTrip(LandInfo.STREAM_CODEC, LandInfo.NONE));
+        int max = Limits.LAND_CHUNKS_MAX;
+        List<Long> over = new java.util.ArrayList<>();
+        for (int i = 0; i <= max; i++) over.add(ChunkPos.pack(i, 0));
+        assertThrows(io.netty.handler.codec.EncoderException.class, () -> LandInfo.STREAM_CODEC.encode(Unpooled.buffer(),
+                new LandInfo(LandInfo.NONE.level(), 0, 0, 0, over, false, List.of(), Optional.empty(), List.of())));
+        assertThrows(io.netty.handler.codec.EncoderException.class, () -> LandInfo.STREAM_CODEC.encode(Unpooled.buffer(),
+                new LandInfo(LandInfo.NONE.level(), 0, 0, 0, List.of(), false, List.of(), Optional.empty(), over)));
+        List<Long> tooMany = new java.util.ArrayList<>();
+        for (int i = 0; i <= Limits.LAND_NEIGHBOUR_CHUNKS; i++) tooMany.add(ChunkPos.pack(i, 0));
+        assertThrows(io.netty.handler.codec.EncoderException.class, () -> LandInfo.STREAM_CODEC.encode(Unpooled.buffer(),
+                new LandInfo(LandInfo.NONE.level(), 0, 0, 0, List.of(), false, List.of(new NeighbourLand("x", tooMany)), Optional.empty(), List.of())));
+    }
+
+    /** Worst case the server sends: full own and blocked lists with negative coordinates (longest varlongs), 2048 neighbour chunks in 64 settlements, longest names. */
+    @Test
+    void landInfoWorstCaseStaysFarBelowThePacketLimit() {
+        List<Long> own = new java.util.ArrayList<>();
+        for (int i = 0; i < Limits.LAND_CHUNKS_MAX; i++) own.add(ChunkPos.pack(-1_000_000 - i, -1_000_000));
+        List<NeighbourLand> neighbours = new java.util.ArrayList<>();
+        int each = Limits.LAND_NEIGHBOUR_CHUNKS / Limits.LAND_NEIGHBOURS;
+        for (int g = 0; g < Limits.LAND_NEIGHBOURS; g++) {
+            List<Long> chunks = new java.util.ArrayList<>();
+            for (int i = 0; i < each; i++) chunks.add(ChunkPos.pack(-2_000_000 - i, -2_000_000 - g));
+            neighbours.add(new NeighbourLand("N".repeat(NetLimits.TEXT), chunks));
+        }
+        List<CostLine> costs = new java.util.ArrayList<>();
+        for (int i = 0; i < io.github.linusx1402.garrison.rules.UpgradeCost.MAX_ENTRIES; i++) {
+            costs.add(new CostLine(net.minecraft.resources.Identifier.withDefaultNamespace("emerald_block"), false, 4096, 4096));
+        }
+        LandInfo worst = new LandInfo(io.github.linusx1402.garrison.land.SettlementLevel.TOWN, 100, 48, Long.MIN_VALUE, own, true, neighbours,
+                Optional.of(new UpgradeInfo(io.github.linusx1402.garrison.land.SettlementLevel.CASTLE, 144, 64, 300, 300, costs, false)), own);
+        ByteBuf buf = Unpooled.buffer();
+        LandInfo.STREAM_CODEC.encode(buf, worst);
+        assertEquals(worst, LandInfo.STREAM_CODEC.decode(buf));
+        // A clientbound custom payload may be 1 MiB; the land part must stay under 64 KiB of it.
+        assertTrue(buf.writerIndex() < 64 * 1024, "land part is " + buf.writerIndex() + " bytes");
     }
 }
