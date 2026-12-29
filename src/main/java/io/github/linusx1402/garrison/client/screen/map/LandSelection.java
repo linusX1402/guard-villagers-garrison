@@ -58,6 +58,8 @@ public final class LandSelection {
         CLEAR
     }
 
+    private static final int[][] STEPS = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+
     private final Set<ChunkPos> own;
     private final ChunkPos centre;
     private final ChunkPos desk;
@@ -135,9 +137,26 @@ public final class LandSelection {
         return Math.max(Math.abs(c.x() - desk.x()), Math.abs(c.z() - desk.z())) <= Limits.LAND_BATCH_REACH;
     }
 
-    /** May be marked for claiming: not owned by anyone, not next to another settlement, and within reach. */
+    /**
+     * Shares an edge with an own chunk that is not marked for release, or with a chunk marked for claiming (the same
+     * neighbourhood as the connection check of {@link LandRules}). With no own land left, only the centre chunk.
+     */
+    public boolean adjacent(ChunkPos c) {
+        return adjacentTo(c, claim, release);
+    }
+
+    private boolean adjacentTo(ChunkPos c, Set<ChunkPos> claims, Set<ChunkPos> releases) {
+        if (own.isEmpty() && claims.isEmpty()) return c.equals(centre);
+        for (int[] s : STEPS) {
+            ChunkPos n = new ChunkPos(c.x() + s[0], c.z() + s[1]);
+            if (claims.contains(n) || (own.contains(n) && !releases.contains(n))) return true;
+        }
+        return false;
+    }
+
+    /** May be marked for claiming: free, within reach, and next to own or marked land. */
     public boolean claimable(ChunkPos c) {
-        return kind(c) == Kind.FREE && inReach(c);
+        return kind(c) == Kind.FREE && inReach(c) && adjacent(c);
     }
 
     /** May be marked for release: own, unlocked, and within reach. */
@@ -178,8 +197,13 @@ public final class LandSelection {
      * beyond the batch limit. Does nothing when this selection is read-only.
      */
     public void carryOver(LandSelection old) {
-        for (ChunkPos c : old.claim) paint(Paint.CLAIM, c);
         for (ChunkPos c : old.release) paint(Paint.RELEASE, c);
+        // claims may depend on each other: repeat until no more can be taken, so the order does not matter
+        boolean progress = true;
+        while (progress) {
+            progress = false;
+            for (ChunkPos c : old.claim) progress |= paint(Paint.CLAIM, c);
+        }
     }
 
     public void reset() {
@@ -200,10 +224,34 @@ public final class LandSelection {
     public boolean paint(Paint paint, ChunkPos c) {
         if (!editable) return false;
         return switch (paint) {
-            case CLEAR -> claim.remove(c) | release.remove(c);
+            case CLEAR -> {
+                boolean changed = claim.remove(c) | release.remove(c);
+                yield prune() | changed;
+            }
             case CLAIM -> !full() && claimable(c) && claim.add(c);
-            case RELEASE -> !full() && releasable(c) && release.add(c);
+            case RELEASE -> {
+                boolean added = !full() && releasable(c) && release.add(c);
+                if (added) prune();
+                yield added;
+            }
         };
+    }
+
+    /** Drops claim marks that no longer connect to own land (not released) or to the centre. True when any was dropped. */
+    private boolean prune() {
+        if (claim.isEmpty()) return false;
+        Set<ChunkPos> kept = new HashSet<>();
+        boolean progress = true;
+        while (progress) {
+            progress = false;
+            for (ChunkPos c : claim) {
+                if (!kept.contains(c) && adjacentTo(c, kept, release)) {
+                    kept.add(c);
+                    progress = true;
+                }
+            }
+        }
+        return claim.retainAll(kept);
     }
 
     /** Click: starts a paint on the chunk and applies it. */
@@ -213,17 +261,21 @@ public final class LandSelection {
 
     /**
      * Applies the paint to every chunk on the straight line from {@code from} to {@code to}, both included, so a fast mouse
-     * leaves no gap. The line is 8-connected (steps of one chunk in the longer direction). True when the marks changed.
+     * leaves no gap. The line is 4-connected (steps of one chunk in the longer direction, diagonal steps add the chunk beside). True when the marks changed.
      */
     public boolean paintLine(Paint paint, ChunkPos from, ChunkPos to) {
         int dx = to.x() - from.x();
         int dz = to.z() - from.z();
         int steps = Math.max(Math.abs(dx), Math.abs(dz));
         boolean changed = false;
+        ChunkPos prev = null;
         for (int i = 0; i <= steps; i++) {
             int x = steps == 0 ? from.x() : from.x() + Math.round((float) dx * i / steps);
             int z = steps == 0 ? from.z() : from.z() + Math.round((float) dz * i / steps);
-            changed |= paint(paint, new ChunkPos(x, z));
+            // a diagonal step also takes the chunk beside it, so the line is 4-connected (claims need an edge neighbour)
+            if (prev != null && prev.x() != x && prev.z() != z) changed |= paint(paint, new ChunkPos(x, prev.z()));
+            prev = new ChunkPos(x, z);
+            changed |= paint(paint, prev);
         }
         return changed;
     }

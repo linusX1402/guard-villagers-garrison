@@ -48,6 +48,7 @@ public final class TerritoryMapWidget extends AbstractWidget {
     private static final String K = "screen.guardvillagersgarrison.board.map.";
     private static final Identifier PAPER = Identifier.withDefaultNamespace("textures/map/map_background.png");
     private static final int PAPER_SIZE = 64;
+    private static final int EDGE_SHADOW = 0x90000000;
 
     private static final int FILL_SELECTED = 0x55;
     private static final int FILL_DIM = 0x30;
@@ -341,15 +342,17 @@ public final class TerritoryMapWidget extends AbstractWidget {
     // ---- overlays
 
     /**
-     * The claim border: padding as a faint dotted band, the claim as a solid 2 px line. Whole pixels, so it stays
+     * The claim border: padding as a thin outline, the claim as a solid 2 px line. Whole pixels, so it stays
      * crisp at every zoom; the mapping is {@link LandOutline}.
      */
     private void landBorder(GuiGraphicsExtractor g) {
         if (claimEdges.isEmpty()) return;
         for (LandOutline.Seg s : LandOutline.segments(paddingEdges, view.minX(), view.minZ(), view.span(), ix, iy, in)) {
-            for (LandOutline.Seg d : LandOutline.dashes(s, 2, 2)) g.fill(d.x0(), d.y0(), d.x1() + 1, d.y1() + 1, Theme.LAND_PADDING);
+            g.fill(s.x0() - 1, s.y0() - 1, s.x1() + 2, s.y1() + 2, EDGE_SHADOW);
+            g.fill(s.x0(), s.y0(), s.x1() + 1, s.y1() + 1, Theme.LAND_PADDING);
         }
         for (LandOutline.Seg s : LandOutline.segments(claimEdges, view.minX(), view.minZ(), view.span(), ix, iy, in)) {
+            g.fill(s.x0() - 2, s.y0() - 2, s.x1() + 2, s.y1() + 2, EDGE_SHADOW);
             g.fill(s.x0() - 1, s.y0() - 1, s.x1() + 1, s.y1() + 1, Theme.LAND_LINE);
         }
     }
@@ -811,7 +814,7 @@ public final class TerritoryMapWidget extends AbstractWidget {
                     textX = left + Swatch.SIZE + 3;
                 }
                 case LAND -> {
-                    // The border as on the map: a solid 2 px line over a faint dotted one.
+                    // The border as on the map: the claim line over the padding outline.
                     g.fill(left, y + 1, left + Swatch.SIZE, y + 2, Theme.LAND_PADDING);
                     g.fill(left, y + 3, left + Swatch.SIZE, y + 5, Theme.LAND_LINE);
                     textX = left + Swatch.SIZE + 3;

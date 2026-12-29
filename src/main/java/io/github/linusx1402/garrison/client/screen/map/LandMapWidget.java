@@ -11,6 +11,7 @@ import io.github.linusx1402.garrison.network.LandInfo;
 import io.github.linusx1402.garrison.network.NeighbourLand;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -73,7 +74,7 @@ public final class LandMapWidget extends AbstractWidget {
     private final boolean interactive;
 
     private final Set<ChunkPos> own;
-    private final Set<ChunkPos> ring;
+    private final List<LandGeometry.Edge> paddingEdges;
     private final List<ChunkPos> blockedOwn = new ArrayList<>();
     private final List<LandGeometry.Edge> edges;
     private final Map<ChunkPos, Integer> neighbourAt = new HashMap<>();
@@ -113,7 +114,9 @@ public final class LandMapWidget extends AbstractWidget {
         this.interactive = interactive;
         this.view = view;
         this.own = interactive ? selection.own() : ownOf(info);
-        this.ring = LandGeometry.padding(own);
+        Set<ChunkPos> withRing = new HashSet<>(own);
+        withRing.addAll(LandGeometry.padding(own));
+        this.paddingEdges = LandGeometry.outline(withRing);
         this.edges = LandGeometry.outline(own);
         for (long l : info.blockedChunks()) blockedOwn.add(ChunkPos.unpack(l));
         this.neighbourColour = new int[info.neighbours().size()];
@@ -252,15 +255,13 @@ public final class LandMapWidget extends AbstractWidget {
             ChunkPos c = e.getKey();
             if (visible(c, c0x, c0z, c1x, c1z)) fillChunk(g, c, neighbourColour[e.getValue()]);
         }
-        for (ChunkPos c : ring) {
-            if (visible(c, c0x, c0z, c1x, c1z) && !neighbourAt.containsKey(c)) hatch(g, c);
-        }
-        for (ChunkPos c : own) {
-            if (visible(c, c0x, c0z, c1x, c1z)) fillChunk(g, c, Theme.LAND_FILL);
+        for (var edge : paddingEdges) {
+            ChunkPos c = edge.chunk();
+            if (visible(c, c0x, c0z, c1x, c1z)) edgeLine(g, edge, Theme.LAND_PADDING);
         }
         for (var edge : edges) {
             ChunkPos c = edge.chunk();
-            if (visible(c, c0x, c0z, c1x, c1z)) edgeLine(g, edge);
+            if (visible(c, c0x, c0z, c1x, c1z)) edgeLine(g, edge, Theme.LAND_LINE);
         }
         if (interactive) {
             for (ChunkPos c : selection.claimMarks()) {
@@ -293,26 +294,15 @@ public final class LandMapWidget extends AbstractWidget {
         g.fill(x0, z0, x0 + cell, z0 + cell, colour);
     }
 
-    /** Hatching for the ring around the claim: a 1 px line in every fourth row (a plain lighter fill when the chunk is small). */
-    private void hatch(GuiGraphicsExtractor g, ChunkPos c) {
-        int x0 = sx(c.x());
-        int z0 = sz(c.z());
-        if (cell < 6) {
-            g.fill(x0, z0, x0 + cell, z0 + cell, Theme.LAND_PADDING & 0x40FFFFFF);
-            return;
-        }
-        for (int dz = 1; dz < cell; dz += 4) g.fill(x0, z0 + dz, x0 + cell, z0 + dz + 1, Theme.LAND_PADDING);
-    }
-
-    private void edgeLine(GuiGraphicsExtractor g, LandGeometry.Edge e) {
+    private void edgeLine(GuiGraphicsExtractor g, LandGeometry.Edge e, int colour) {
         int x0 = sx(e.chunk().x());
         int z0 = sz(e.chunk().z());
         int t = cell >= 8 ? 2 : 1;
         switch (e.side()) {
-            case NORTH -> g.fill(x0, z0, x0 + cell, z0 + t, Theme.LAND_LINE);
-            case SOUTH -> g.fill(x0, z0 + cell - t, x0 + cell, z0 + cell, Theme.LAND_LINE);
-            case WEST -> g.fill(x0, z0, x0 + t, z0 + cell, Theme.LAND_LINE);
-            case EAST -> g.fill(x0 + cell - t, z0, x0 + cell, z0 + cell, Theme.LAND_LINE);
+            case NORTH -> g.fill(x0, z0, x0 + cell, z0 + t, colour);
+            case SOUTH -> g.fill(x0, z0 + cell - t, x0 + cell, z0 + cell, colour);
+            case WEST -> g.fill(x0, z0, x0 + t, z0 + cell, colour);
+            case EAST -> g.fill(x0 + cell - t, z0, x0 + cell, z0 + cell, colour);
         }
     }
 
@@ -419,6 +409,8 @@ public final class LandMapWidget extends AbstractWidget {
         if (selection.editable()) {
             if (kind == Kind.FREE && !selection.inReach(c)) {
                 lines.add(Component.translatable(K + "tip.far", Limits.LAND_BATCH_REACH).withStyle(ChatFormatting.GOLD));
+            } else if (kind == Kind.FREE && mark == Mark.NONE && !selection.adjacent(c)) {
+                lines.add(Component.translatable(K + "tip.not_adjacent").withStyle(ChatFormatting.GOLD));
             } else if (mark == Mark.NONE && selection.full() && (selection.claimable(c) || selection.releasable(c))) {
                 lines.add(Component.translatable(K + "tip.full", Limits.LAND_BATCH).withStyle(ChatFormatting.GOLD));
             } else if (mark != Mark.NONE || selection.claimable(c) || selection.releasable(c)) {
@@ -480,9 +472,15 @@ public final class LandMapWidget extends AbstractWidget {
             return;
         }
         if (paint == null) return;
+        if (!inside(event.x(), event.y())) {
+            lastChunk = null;
+            save();
+            return;
+        }
         ChunkPos c = chunkAt(event.x(), event.y());
         if (c.equals(lastChunk)) return;
-        if (selection.paintLine(paint, lastChunk, c)) changed();
+        boolean marked = lastChunk == null ? selection.paint(paint, c) : selection.paintLine(paint, lastChunk, c);
+        if (marked) changed();
         lastChunk = c;
         save();
     }
@@ -498,6 +496,7 @@ public final class LandMapWidget extends AbstractWidget {
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
         if (!interactive || scrollY == 0 || !isMouseOver(mx, my)) return false;
+        if (paint != null || panning) return true;
         int next = Math.clamp(cell + (scrollY > 0 ? 1 : -1), CELL_MIN, CELL_MAX);
         if (next == cell) return true;
         // keep the chunk under the mouse where it is
