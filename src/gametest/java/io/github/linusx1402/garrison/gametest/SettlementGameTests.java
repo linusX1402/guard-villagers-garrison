@@ -342,7 +342,7 @@ public final class SettlementGameTests {
         String before = a.data().name(s.id());
         SettlementNaming.refresh(a.level.getServer(), s);
         a.check(before.equals(a.data().name(s.id())) && a.data().names(s.id()).source() == NameSource.GENERATED, "the name stays generated");
-        a.check(a.data().names(s.id()).waystone().isEmpty(), "no waystone name");
+        a.check(a.data().names(s.id()).given().isEmpty(), "no waystone name given");
         a.succeed();
     }
 }

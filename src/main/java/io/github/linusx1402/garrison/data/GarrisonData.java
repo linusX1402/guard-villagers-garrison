@@ -317,17 +317,17 @@ public final class GarrisonData extends SavedData {
         return names(settlement).name();
     }
 
-    /** All names of the settlement (generated, waystone, custom). */
+    /** All names of the settlement (generated, custom, and the waystone name we gave). */
     public SettlementName names(UUID settlement) {
         SettlementName n = names.get(settlement);
         return n != null ? n : SettlementName.generated(SettlementNames.generate(settlement, 0));
     }
 
-    /** Sets or clears ({@code ""}) the waystone name. A custom name still wins over it. */
-    public void setWaystoneName(UUID settlement, String name) {
+    /** Sets or clears ({@code ""}) the name we last gave to a waystone of the settlement. */
+    public void setGivenWaystoneName(UUID settlement, String name) {
         SettlementName n = names.get(settlement);
-        if (n == null || n.waystone().equals(name)) return;
-        names.put(settlement, n.withWaystone(name));
+        if (n == null || n.given().equals(name)) return;
+        names.put(settlement, n.withGiven(name));
         setDirty();
     }
 
