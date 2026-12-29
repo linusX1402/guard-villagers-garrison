@@ -87,10 +87,10 @@ final class BoardHomePage {
             line(host, ox, oy, n, Component.literal(name).withStyle(ChatFormatting.BOLD), Theme.TEXT, null);
         }
         SettlementLevel level = land.level();
-        Component kindLine = Component.translatable(K + "home.level", kindText,
+        Component kindLine = Component.translatable(K + "home.level",
                 Component.translatable(K + "settlement.level." + level.key()), level.ordinal() + 1, SettlementLevel.values().length);
         Component where = Component.translatable(K + "home.where", centre.getX(), centre.getY(), centre.getZ());
-        line(host, ox, oy, l.kind(), kindLine, name.isEmpty() ? Theme.TEXT : Theme.MUTED, Component.empty().append(kindLine).append("\n").append(where));
+        line(host, ox, oy, l.kind(), kindLine, name.isEmpty() ? Theme.TEXT : Theme.MUTED, Component.empty().append(kindLine).append("\n").append(Component.translatable(K + "settlement.kind", kindText)).append("\n").append(where));
 
         int members = c.snap().members().members();
         int cap = c.snap().members().cap();
