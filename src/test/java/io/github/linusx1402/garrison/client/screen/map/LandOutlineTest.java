@@ -49,11 +49,4 @@ class LandOutlineTest {
             assertTrue(s.x0() == s.x1() || s.y0() == s.y1());
         }
     }
-
-    @Test
-    void dashesStayInsideTheSegment() {
-        assertEquals(List.of(new Seg(0, 5, 1, 5), new Seg(4, 5, 5, 5), new Seg(8, 5, 9, 5)),
-                LandOutline.dashes(new Seg(0, 5, 9, 5), 2, 2));
-        assertEquals(List.of(new Seg(3, 0, 3, 1), new Seg(3, 4, 3, 4)), LandOutline.dashes(new Seg(3, 0, 3, 4), 2, 2));
-    }
 }

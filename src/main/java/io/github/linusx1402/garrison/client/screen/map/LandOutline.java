@@ -49,18 +49,6 @@ public final class LandOutline {
         return out;
     }
 
-    /** Dashes of {@code on} px with {@code off} px gaps along a segment; each dash is a one-pixel-thick segment. */
-    public static List<Seg> dashes(Seg s, int on, int off) {
-        List<Seg> out = new ArrayList<>();
-        int step = Math.max(1, on + off);
-        if (s.horizontal()) {
-            for (int a = s.x0; a <= s.x1; a += step) out.add(new Seg(a, s.y0, Math.min(a + on - 1, s.x1), s.y1));
-        } else {
-            for (int a = s.y0; a <= s.y1; a += step) out.add(new Seg(s.x0, a, s.x1, Math.min(a + on - 1, s.y1)));
-        }
-        return out;
-    }
-
     /** Edge to world line, kept as a Seg of block coordinates. */
     private static Seg run(int x0, int z0, int x1, int z1) {
         return new Seg(x0, z0, x1, z1);

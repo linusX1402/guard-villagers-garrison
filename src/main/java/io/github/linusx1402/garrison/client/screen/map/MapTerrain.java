@@ -12,7 +12,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
  * and only when the view or a visible tile changed. Unknown terrain stays transparent, so the paper shows through.
  *
  * <p>Owned by the screen (one per screen, the texture id is shared) and closed in {@code Screen.removed()}. Memory is
- * bounded: tiles only exist inside the bounds of the map, at most {@link MapTiles#MAX_TILES}.
+ * bounded: at most {@link MapTiles#MAX_TILES}.
  */
 public final class MapTerrain implements AutoCloseable {
     /** Tiles sampled per frame. */
@@ -20,6 +20,8 @@ public final class MapTerrain implements AutoCloseable {
     /** A sampled tile is sampled again after this many ticks while it is in view. */
     static final int REFRESH_TICKS = 100;
     private static final long REQUEUE_NANOS = 150_000_000L;
+    /** While tiles come in, the picture is composed at most this often; a moved view is drawn at once. */
+    private static final long COMPOSE_NANOS = 100_000_000L;
 
     private static final class Tile {
         final int[] argb = new int[MapTiles.TILE * MapTiles.TILE];
@@ -42,6 +44,7 @@ public final class MapTerrain implements AutoCloseable {
     private int next;
     private long queuedTick = -1;
     private long queuedNanos;
+    private long composedNanos;
 
     /**
      * Advances the sampling and recomposes the texture when needed. Call once per frame before drawing
@@ -52,8 +55,9 @@ public final class MapTerrain implements AutoCloseable {
             texture = new MapTexture(MapTiles.TEX);
             dirty = true;
         }
+        // Another map of the same world keeps the tiles; they are dropped only when they no longer fit in memory.
+        if (level != this.level || tiles.size() >= MapTiles.MAX_TILES && !bounds.equals(this.bounds)) tiles.clear();
         if (level != this.level || !bounds.equals(this.bounds)) {
-            tiles.clear();
             queue = List.of();
             next = 0;
             queuedTick = -1;
@@ -87,7 +91,8 @@ public final class MapTerrain implements AutoCloseable {
                 dirty = true;
             }
         }
-        if (dirty) {
+        if (dirty && (moved || next >= queue.size() || nanos - composedNanos >= COMPOSE_NANOS)) {
+            composedNanos = nanos;
             compose();
             texture.upload(pixels);
             dirty = false;

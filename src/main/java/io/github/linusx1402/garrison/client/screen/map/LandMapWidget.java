@@ -58,6 +58,7 @@ public final class LandMapWidget extends AbstractWidget {
     /** The map paper, where no terrain is known. */
     private static final int BACKGROUND = 0xFFD9C9A0;
     private static final int FRAME = 0xFF120F0A;
+    private static final int EDGE_SHADOW = 0x90000000;
     private static final int GRID = 0x18FFFFFF;
     private static final int OUTLINE = 0xFF000000;
     private static final int CENTRE_MARK = 0xFFFFFFFF;
@@ -84,6 +85,7 @@ public final class LandMapWidget extends AbstractWidget {
     private final List<LandGeometry.Edge> edges;
     private final Map<ChunkPos, Integer> neighbourAt = new HashMap<>();
     private final int[] neighbourColour;
+    private final List<List<LandGeometry.Edge>> neighbourEdges = new ArrayList<>();
     private final int minX;
     private final int minZ;
     private final int maxX;
@@ -142,7 +144,10 @@ public final class LandMapWidget extends AbstractWidget {
         for (int i = 0; i < info.neighbours().size(); i++) {
             NeighbourLand n = info.neighbours().get(i);
             neighbourColour[i] = colourOf(n.name());
-            for (long l : n.chunks()) neighbourAt.put(ChunkPos.unpack(l), i);
+            Set<ChunkPos> theirs = new HashSet<>();
+            for (long l : n.chunks()) theirs.add(ChunkPos.unpack(l));
+            for (ChunkPos c : theirs) neighbourAt.put(c, i);
+            neighbourEdges.add(LandGeometry.outline(theirs));
         }
         if (interactive && view.laidOut) {
             cell = view.cell;
@@ -270,6 +275,11 @@ public final class LandMapWidget extends AbstractWidget {
             ChunkPos c = e.getKey();
             if (visible(c, c0x, c0z, c1x, c1z)) fillChunk(g, c, neighbourColour[e.getValue()]);
         }
+        for (int i = 0; i < neighbourEdges.size(); i++) {
+            for (var edge : neighbourEdges.get(i)) {
+                if (visible(edge.chunk(), c0x, c0z, c1x, c1z)) edgeLine(g, edge, 0xFF000000 | neighbourColour[i]);
+            }
+        }
         for (var edge : paddingEdges) {
             ChunkPos c = edge.chunk();
             if (visible(c, c0x, c0z, c1x, c1z)) edgeLine(g, edge, Theme.LAND_PADDING);
@@ -322,10 +332,16 @@ public final class LandMapWidget extends AbstractWidget {
         g.fill(x0, z0, x0 + cell, z0 + cell, colour);
     }
 
+    /** A border line inside the chunk's edge, with a thin dark line beside it so it stands out on any terrain. */
     private void edgeLine(GuiGraphicsExtractor g, LandGeometry.Edge e, int colour) {
+        int t = cell >= 8 ? 2 : 1;
+        if (cell >= 6) edgeBar(g, e, t + 1, EDGE_SHADOW);
+        edgeBar(g, e, t, colour);
+    }
+
+    private void edgeBar(GuiGraphicsExtractor g, LandGeometry.Edge e, int t, int colour) {
         int x0 = sx(e.chunk().x());
         int z0 = sz(e.chunk().z());
-        int t = cell >= 8 ? 2 : 1;
         switch (e.side()) {
             case NORTH -> g.fill(x0, z0, x0 + cell, z0 + t, colour);
             case SOUTH -> g.fill(x0, z0 + cell - t, x0 + cell, z0 + cell, colour);
