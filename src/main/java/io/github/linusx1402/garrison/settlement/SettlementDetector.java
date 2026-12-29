@@ -4,6 +4,7 @@ import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.land.LandGeometry;
+import io.github.linusx1402.garrison.land.SettlementLand;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.SettlementKind;
 import java.util.Comparator;
@@ -130,8 +131,14 @@ public final class SettlementDetector {
     private static Optional<Settlement> registeredVillage(ServerLevel level, GarrisonData data, BlockPos pos, BlockPos centre) {
         Optional<Settlement> byClaim = data.settlementAt(level.dimension(), centre);
         if (byClaim.isPresent()) return byClaim;
-        return VillageStarts.startsAround(level, LandGeometry.of(pos))
+        Optional<Settlement> byStart = VillageStarts.startsAround(level, LandGeometry.of(pos))
                 .flatMap(f -> VillageClaims.villageIn(data, level.dimension(), VillageStarts.overall(f.boxes())));
+        if (byStart.isPresent()) return byStart;
+        // A pending village owns its provisional 3x3 only, and the centre found here depends on where the search started:
+        // until its land is known, a centre this close is the same village.
+        return data.settlementsWithin(level.dimension(), centre, SEARCH_RADIUS).stream()
+                .filter(s -> s.kind() == SettlementKind.VILLAGE)
+                .filter(s -> data.land(s.id()).filter(SettlementLand::footprintPending).isPresent()).findFirst();
     }
 
     /** No claim and no padding of another settlement on the centre chunk: a village there could not get land. */

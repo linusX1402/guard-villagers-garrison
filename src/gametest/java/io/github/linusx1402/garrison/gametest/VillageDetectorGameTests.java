@@ -38,6 +38,7 @@ public final class VillageDetectorGameTests {
         M3aArena.register(event, "village_detect_pending_gets_poi_claim", 200, -100_000, Z, VillageDetectorGameTests::pendingGetsPoiClaim);
         M3aArena.register(event, "village_detect_dissolved_second_bell", 200, -102_000, Z, VillageDetectorGameTests::dissolvedSecondBell);
         M3aArena.register(event, "village_detect_desk_far_from_dissolved", 200, -104_000, Z, VillageDetectorGameTests::deskFarFromDissolved);
+        M3aArena.register(event, "village_detect_pending_second_bell", 200, -108_000, Z, VillageDetectorGameTests::pendingSecondBell);
         M3aArena.register(event, "village_detect_desk_inside_dissolved_clears_marks", 200, -106_000, Z, VillageDetectorGameTests::deskInsideDissolved);
     }
 
@@ -174,6 +175,19 @@ public final class VillageDetectorGameTests {
         a.data().markDissolved(a.level.dimension(), bell);
         a.check(SettlementDetector.findOrRegister(a.level, second).isEmpty(), "the guard path registers nothing near the second bell");
         a.check(villagesNear(a) == 0, "still no village");
+        a.finish();
+    }
+
+    /** While a village's land is not known yet, a guard at its second bell finds that village and registers no other. */
+    private static void pendingSecondBell(M3aArena a) {
+        BlockPos bell = placeVillage(a);
+        BlockPos second = bell.offset(40, 0, 0);
+        takeBell(a, second);
+        Settlement village = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), bell);
+        a.check(a.data().land(village.id()).orElseThrow().footprintPending(), "setup: pending");
+        Settlement found = SettlementDetector.findOrRegister(a.level, second).orElse(null);
+        a.check(found != null && found.id().equals(village.id()), "the pending village is found: " + found);
+        a.check(villagesNear(a) == 1, "no second village");
         a.finish();
     }
 
