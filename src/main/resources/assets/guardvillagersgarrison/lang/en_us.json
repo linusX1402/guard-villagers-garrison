@@ -1519,6 +1519,7 @@
   "screen.guardvillagersgarrison.board.land.map.tip.blocked": "An area, post, patrol point or guard spot lies here. This chunk cannot be released.",
   "screen.guardvillagersgarrison.board.land.map.tip.claim": "Will be claimed.",
   "screen.guardvillagersgarrison.board.land.map.tip.release": "Will be released.",
+  "screen.guardvillagersgarrison.board.land.map.tip.not_adjacent": "Only chunks next to your land or to a chunk marked for claiming can be claimed.",
   "screen.guardvillagersgarrison.board.land.map.tip.far": "Too far from this desk. You can change chunks up to %s away.",
   "screen.guardvillagersgarrison.board.land.map.tip.full": "You can change %s chunks at a time. Apply first or unmark some.",
   "screen.guardvillagersgarrison.board.land.map.tip.mark": "Click or drag to mark.",

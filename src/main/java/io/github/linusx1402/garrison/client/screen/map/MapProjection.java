@@ -12,6 +12,18 @@ public record MapProjection(int centreX, int centreZ, int halfSize, int blocksPe
         }
     }
 
+    /** Half the side of the largest vanilla map (2048 blocks): the least a map is bounded to. */
+    public static final int DEFAULT_HALF = 1024;
+
+    /**
+     * The bounds of a map: 2048 x 2048 blocks around the centre, grown (to whole chunks) when something lies farther
+     * than {@code reach} blocks away on either axis, so everything that belongs on the map fits.
+     */
+    public static MapProjection bounded(int centreX, int centreZ, int reach) {
+        int half = Math.max(DEFAULT_HALF, (Math.max(0, reach) + 16 + 15) / 16 * 16);
+        return new MapProjection(centreX, centreZ, half, 1);
+    }
+
     /** Width and height of the image in pixels. */
     public int size() {
         return 2 * halfSize / blocksPerPixel;
@@ -140,6 +152,12 @@ public record MapProjection(int centreX, int centreZ, int halfSize, int blocksPe
 
         public boolean isEmpty() {
             return minX > maxX;
+        }
+
+        /** The largest distance of the box from a point along either axis (0 for an empty box). */
+        public int reachFrom(int x, int z) {
+            if (isEmpty()) return 0;
+            return Math.max(Math.max(Math.abs(minX - x), Math.abs(maxX - x)), Math.max(Math.abs(minZ - z), Math.abs(maxZ - z)));
         }
 
         public void include(int x, int z) {

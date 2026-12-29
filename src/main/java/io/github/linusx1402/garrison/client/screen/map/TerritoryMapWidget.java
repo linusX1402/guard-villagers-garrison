@@ -48,6 +48,7 @@ public final class TerritoryMapWidget extends AbstractWidget {
     private static final String K = "screen.guardvillagersgarrison.board.map.";
     private static final Identifier PAPER = Identifier.withDefaultNamespace("textures/map/map_background.png");
     private static final int PAPER_SIZE = 64;
+    private static final int EDGE_SHADOW = 0x90000000;
 
     private static final int FILL_SELECTED = 0x55;
     private static final int FILL_DIM = 0x30;
@@ -101,6 +102,7 @@ public final class TerritoryMapWidget extends AbstractWidget {
     private double panX;
     private double panZ;
     private boolean dragging;
+    private int reach = -1;
 
     private enum Mark { AREAS, POST, PATROL, BEYOND, LAND }
 
@@ -129,6 +131,7 @@ public final class TerritoryMapWidget extends AbstractWidget {
      */
     public TerritoryMapWidget land(Set<ChunkPos> chunks) {
         this.land = chunks;
+        this.reach = -1;
         boolean any = chunks != null && !chunks.isEmpty();
         claimEdges = any ? LandGeometry.outline(chunks) : List.of();
         paddingEdges = any ? LandGeometry.outline(LandGeometry.dilate(chunks)) : List.of();
@@ -208,11 +211,10 @@ public final class TerritoryMapWidget extends AbstractWidget {
         in = size - 2 * inset;
         var level = Minecraft.getInstance().level;
         if (level != null) {
-            projection = terrain.update(level, centre);
+            projection = MapProjection.bounded(centre.getX(), centre.getZ(), reach());
             view = zoom.resolve(zoomKey(), fit());
-            int region = view.span() / projection.blocksPerPixel();
-            g.blit(GuiPipeline.TEXTURED, MapTexture.ID, ix, iy, (float) projection.pixelX(view.minX()), (float) projection.pixelZ(view.minZ()),
-                    in, in, region, region, projection.size(), projection.size());
+            terrain.update(level, projection, view.minX(), view.minZ(), view.span());
+            g.blit(GuiPipeline.TEXTURED, MapTexture.ID, ix, iy, 0.0F, 0.0F, in, in, MapTiles.TEX, MapTiles.TEX, MapTiles.TEX, MapTiles.TEX);
             g.enableScissor(ix, iy, ix + in, iy + in);
             overlays(g);
             g.disableScissor();
@@ -238,6 +240,17 @@ public final class TerritoryMapWidget extends AbstractWidget {
         if (fitPlayer && player != null) box.include((int) Math.floor(player.getX()), (int) Math.floor(player.getZ()));
         if (box.isEmpty()) box.include(centre.getX(), centre.getZ());
         return projection.view(box, MARGIN, MIN_SPAN);
+    }
+
+    /** How far (blocks, on either axis) anything the map shows lies from the centre: the bounds grow to hold it. */
+    private int reach() {
+        if (reach < 0) {
+            MapProjection.Box box = new MapProjection.Box();
+            for (TerritoryEntry entry : territories) include(box, entry);
+            includeLand(box);
+            reach = box.isEmpty() ? 0 : box.reachFrom(centre.getX(), centre.getZ());
+        }
+        return reach;
     }
 
     /** What a zoom belongs to: the selection and the sampled square. */
@@ -341,15 +354,17 @@ public final class TerritoryMapWidget extends AbstractWidget {
     // ---- overlays
 
     /**
-     * The claim border: padding as a faint dotted band, the claim as a solid 2 px line. Whole pixels, so it stays
+     * The claim border: padding as a thin outline, the claim as a solid 2 px line. Whole pixels, so it stays
      * crisp at every zoom; the mapping is {@link LandOutline}.
      */
     private void landBorder(GuiGraphicsExtractor g) {
         if (claimEdges.isEmpty()) return;
         for (LandOutline.Seg s : LandOutline.segments(paddingEdges, view.minX(), view.minZ(), view.span(), ix, iy, in)) {
-            for (LandOutline.Seg d : LandOutline.dashes(s, 2, 2)) g.fill(d.x0(), d.y0(), d.x1() + 1, d.y1() + 1, Theme.LAND_PADDING);
+            g.fill(s.x0() - 1, s.y0() - 1, s.x1() + 2, s.y1() + 2, EDGE_SHADOW);
+            g.fill(s.x0(), s.y0(), s.x1() + 1, s.y1() + 1, Theme.LAND_PADDING);
         }
         for (LandOutline.Seg s : LandOutline.segments(claimEdges, view.minX(), view.minZ(), view.span(), ix, iy, in)) {
+            g.fill(s.x0() - 2, s.y0() - 2, s.x1() + 2, s.y1() + 2, EDGE_SHADOW);
             g.fill(s.x0() - 1, s.y0() - 1, s.x1() + 1, s.y1() + 1, Theme.LAND_LINE);
         }
     }
@@ -811,7 +826,7 @@ public final class TerritoryMapWidget extends AbstractWidget {
                     textX = left + Swatch.SIZE + 3;
                 }
                 case LAND -> {
-                    // The border as on the map: a solid 2 px line over a faint dotted one.
+                    // The border as on the map: the claim line over the padding outline.
                     g.fill(left, y + 1, left + Swatch.SIZE, y + 2, Theme.LAND_PADDING);
                     g.fill(left, y + 3, left + Swatch.SIZE, y + 5, Theme.LAND_LINE);
                     textX = left + Swatch.SIZE + 3;

@@ -77,7 +77,7 @@ final class BoardHomePage {
         ChunkPos here = player == null ? ChunkPos.containing(centre) : ChunkPos.containing(player.blockPosition());
         HomeLayout.Rect m = l.map();
         host.add(LandMapWidget.preview(ox + m.x(), oy + m.y(), m.w(), m.h(), font, land, ChunkPos.containing(centre), here,
-                () -> c.open(BoardScreen.Page.LAND)));
+                () -> c.open(BoardScreen.Page.LAND)).terrain(c.terrain));
 
         String name = c.snap().settlement().name();
         String kind = c.snap().kind().getSerializedName();

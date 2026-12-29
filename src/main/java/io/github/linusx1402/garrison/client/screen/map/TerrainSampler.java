@@ -8,95 +8,52 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.MapColor;
 
 /**
- * Samples a top-down vanilla-map-coloured image of the chunks the client already has. Read-only: it asks
- * {@code hasChunk} first and never requests or loads a chunk, and it never talks to the server.
- *
- * <p>Area: the map covers a fixed {@link #HALF_SIZE} blocks around the settlement centre (the server's
- * settlement radius is config and not known to the client; 96 blocks matches the default village footprint).
- * Columns in unloaded chunks stay fully transparent so the map paper shows through.
+ * Samples the top-down vanilla-map colours of one chunk (a 16 x 16 tile). Read-only: it asks {@code hasChunk} first and
+ * never requests or loads a chunk, and it never talks to the server.
  */
 public final class TerrainSampler {
-    /** Half the side of the mapped square, in blocks. */
-    public static final int HALF_SIZE = 96;
-    public static final int BLOCKS_PER_PIXEL = 1;
-    /** A finished scan is repeated at most this often (ticks), or at once when the centre or level changes. */
-    public static final int REFRESH_TICKS = 40;
+    private static final int UNKNOWN = Integer.MIN_VALUE;
 
     private TerrainSampler() {}
-
-    public static MapProjection projection(int centreX, int centreZ) {
-        return new MapProjection(centreX, centreZ, HALF_SIZE, BLOCKS_PER_PIXEL);
-    }
 
     /** One column: map colour, surface height and water depth. {@code loaded == false} means no data. */
     private record Column(MapColor colour, int height, int waterDepth, boolean loaded) {}
 
     private static final Column UNLOADED = new Column(MapColor.NONE, 0, 0, false);
 
-    /** Rows sampled per {@link Job#step} call from the screen: keeps one frame's share of the scan small. */
-    public static final int ROWS_PER_STEP = 12;
-
-    /** Convenience: the whole image at once (tests, tools). The screen uses a {@link Job} instead. */
-    public static int[] sample(ClientLevel level, MapProjection p) {
-        Job job = new Job(level, p);
-        while (!job.step(p.size())) { /* until done */ }
-        return job.pixels();
-    }
-
     /**
-     * An incremental scan: each {@link #step} samples a bounded number of rows (north to south, carrying the
-     * previous row's heights for the shading) so no single frame does the whole 192x192 scan.
+     * Fills {@code out} (256 ARGB values, row-major) with the chunk's colours. The row north of the chunk shades the
+     * first row when that neighbour is loaded. False (and {@code out} untouched) when the chunk is not loaded.
      */
-    public static final class Job {
-        private final ClientLevel level;
-        private final MapProjection p;
-        private final int size;
-        private final int[] argb;
-        private final int[] northHeights;
-        private final boolean[] northKnown;
-        private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        private final BlockPos.MutableBlockPos below = new BlockPos.MutableBlockPos();
-        private int nextRow;
-
-        public Job(ClientLevel level, MapProjection p) {
-            this.level = level;
-            this.p = p;
-            this.size = p.size();
-            this.argb = new int[size * size];
-            this.northHeights = new int[size];
-            this.northKnown = new boolean[size];
+    public static boolean sampleChunk(ClientLevel level, int cx, int cz, int[] out) {
+        if (!level.hasChunk(cx, cz)) return false;
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        BlockPos.MutableBlockPos below = new BlockPos.MutableBlockPos();
+        int x0 = cx * MapTiles.TILE;
+        int z0 = cz * MapTiles.TILE;
+        int[] north = new int[MapTiles.TILE];
+        for (int px = 0; px < MapTiles.TILE; px++) {
+            Column n = column(level, x0 + px, z0 - 1, pos, below);
+            north[px] = n.loaded() ? n.height() : UNKNOWN;
         }
-
-        public ClientLevel level() { return level; }
-        public MapProjection projection() { return p; }
-        public int[] pixels() { return argb; }
-
-        /** Samples up to {@code rows} more rows. @return true once the whole image is done. */
-        public boolean step(int rows) {
-            int end = Math.min(size, nextRow + rows);
-            for (int pz = nextRow; pz < end; pz++) {
-                for (int px = 0; px < size; px++) {
-                    int wx = p.worldX(px);
-                    int wz = p.worldZ(pz);
-                    Column c = column(level, wx, wz, pos, below);
-                    if (c.loaded()) {
-                        int north = northKnown[px] ? northHeights[px] : c.height();
-                        if (pz == 0) {
-                            Column n = column(level, wx, wz - 1, pos, below);
-                            north = n.loaded() ? n.height() : c.height();
-                        }
-                        MapShading.Shade shade = c.colour() == MapColor.WATER
-                            ? MapShading.water(c.waterDepth(), px, pz)
-                            : MapShading.land(c.height(), north, px, pz);
-                        argb[pz * size + px] = c.colour().calculateARGBColor(brightness(shade));
-                    }
-                    northHeights[px] = c.height();
-                    northKnown[px] = c.loaded();
+        for (int pz = 0; pz < MapTiles.TILE; pz++) {
+            for (int px = 0; px < MapTiles.TILE; px++) {
+                int wx = x0 + px;
+                int wz = z0 + pz;
+                Column c = column(level, wx, wz, pos, below);
+                int argb = 0;
+                if (c.loaded()) {
+                    int n = north[px] == UNKNOWN ? c.height() : north[px];
+                    MapShading.Shade shade = c.colour() == MapColor.WATER
+                            ? MapShading.water(c.waterDepth(), wx, wz)
+                            : MapShading.land(c.height(), n, wx, wz);
+                    argb = c.colour().calculateARGBColor(brightness(shade));
                 }
+                out[pz * MapTiles.TILE + px] = argb;
+                north[px] = c.loaded() ? c.height() : UNKNOWN;
             }
-            nextRow = end;
-            return nextRow >= size;
         }
+        return true;
     }
 
     private static MapColor.Brightness brightness(MapShading.Shade shade) {
