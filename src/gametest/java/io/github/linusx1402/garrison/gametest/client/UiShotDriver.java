@@ -2223,7 +2223,7 @@ public final class UiShotDriver {
         page(mc, "own1_board_help_folded", "help", null, null, 10);
         page(mc, "own1_board_help_open_top", "help", null, null, 10, heads);
         page(mc, "own1_board_help_open_bottom", "help", null, () -> scroll(mc, 300), 10, heads);
-        // Guard roles and orders + "When a guard cannot do its duty" open, scrolled so the second heading shows.
+        // Guard roles and orders + "When a guard cannot do the job" open, scrolled so the second heading shows.
         String[] statesHeads = {heads[2], heads[3]};
         String statesKey = heads[2];
         page(mc, "own1_board_help_states", "help", null, () -> scrollToHeading(mc, statesKey, 3), 10, statesHeads);

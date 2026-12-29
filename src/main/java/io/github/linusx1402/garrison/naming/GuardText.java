@@ -24,9 +24,4 @@ public final class GuardText {
         boolean variant = gender != GuardGender.NEUTRAL && VARIANTS.contains(key);
         return Component.translatable(variant ? key + "." + gender.suffix() : key, args);
     }
-
-    /** The gender comes from the guard's display name ("Ulf", "Ulf the Grim", "Ulf #2"). */
-    public static MutableComponent of(String key, String displayName, Object... args) {
-        return of(key, GuardNames.genderOf(displayName), args);
-    }
 }

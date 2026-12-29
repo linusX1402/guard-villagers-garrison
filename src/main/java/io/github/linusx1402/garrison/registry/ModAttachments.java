@@ -25,6 +25,18 @@ public final class ModAttachments {
     public static final Supplier<AttachmentType<GuardDuty>> GUARD_DUTY = ATTACHMENT_TYPES.register("guard_duty",
             () -> AttachmentType.builder(() -> GuardDuty.UNASSIGNED).serialize(new DutySerializer()).build());
 
+    /**
+     * The guard's gender as the owner chose it or as its first name gave it. Empty = not saved yet (a guard from an older world):
+     * the name decides once, see {@code GuardGenders}. NEUTRAL is a stored choice. Server only. {@code copyOnDeath} covers mods that use NeoForge's clone event; Guard Villagers' own
+     * guard-to-zombie-villager change fires none, so a zombified, cured and re-recruited guard is a new entity whose gender comes from its name.
+     */
+    public static final Supplier<AttachmentType<java.util.Optional<io.github.linusx1402.garrison.naming.GuardGender>>> GUARD_GENDER =
+            ATTACHMENT_TYPES.register("guard_gender", () -> AttachmentType.<java.util.Optional<io.github.linusx1402.garrison.naming.GuardGender>>builder(() -> java.util.Optional.empty())
+                    .serialize(io.github.linusx1402.garrison.naming.GuardGender.CODEC
+                            .xmap(java.util.Optional::of, o -> o.orElse(io.github.linusx1402.garrison.naming.GuardGender.NEUTRAL)).fieldOf("guard_gender"),
+                            java.util.Optional::isPresent)
+                    .copyOnDeath().build());
+
     /** Which horse the guard rides. Saved only for mounted guards; never synced and not copied on death. */
     public static final Supplier<AttachmentType<MountLink>> MOUNT = ATTACHMENT_TYPES.register("mount",
             () -> AttachmentType.builder(() -> MountLink.EMPTY).serialize(new MountSerializer()).build());

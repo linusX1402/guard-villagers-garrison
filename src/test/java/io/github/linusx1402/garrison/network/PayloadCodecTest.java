@@ -135,7 +135,7 @@ class PayloadCodecTest {
                 new GuardAction.SetHome(), new GuardAction.Assign(A, GuardRole.POST, Optional.of(B), Optional.empty()),
                 new GuardAction.Assign(A, GuardRole.AREA, Optional.empty(), Optional.empty()),
                 new GuardAction.Assign(A, GuardRole.PATROL, Optional.empty(), Optional.of(B)),
-                new GuardAction.Assign(A, GuardRole.PATROL, Optional.empty(), Optional.empty()), new GuardAction.Rename("Bob"), new GuardAction.Release(), new GuardAction.Recruit(),
+                new GuardAction.Assign(A, GuardRole.PATROL, Optional.empty(), Optional.empty()), new GuardAction.Rename("Bob"), new GuardAction.Rename("Bob", Optional.of(io.github.linusx1402.garrison.naming.GuardGender.NEUTRAL)), new GuardAction.Release(), new GuardAction.Recruit(),
                 new GuardAction.Unassign(), new GuardAction.MoveHome(new BlockPos(-3, 70, 12)), new GuardAction.Mount(),
                 new GuardAction.Dismount(), new GuardAction.MountHorse(A), new GuardAction.MoveOut(),
                 new GuardAction.SwapSeats())) {
@@ -188,6 +188,16 @@ class PayloadCodecTest {
         assertThrows(DecoderException.class, () -> BoardAction.STREAM_CODEC.decode(buf), "33 characters exceed the name limit");
         assertThrows(io.netty.handler.codec.EncoderException.class, () -> BoardAction.STREAM_CODEC.encode(Unpooled.buffer(),
                 new BoardAction.CreateTerritory("x".repeat(33))));
+    }
+
+    @Test
+    void guardGenderRoundTrips() {
+        for (io.github.linusx1402.garrison.naming.GuardGender g : io.github.linusx1402.garrison.naming.GuardGender.values()) {
+            GuardEntry guard = new GuardEntry(5, "Bob", GuardRole.AREA, Optional.of(A), "Alex", new io.github.linusx1402.garrison.network.GuardVitals(18.5F, 20F, 4F, 1),
+                    GuardEntry.Relation.OTHER, true, false, true, armed(), Optional.of(B), new GuardStatus(true), g);
+            assertEquals(guard, roundTripReg(GuardEntry.STREAM_CODEC, guard));
+            assertEquals(g, roundTripReg(GuardEntry.STREAM_CODEC, guard).gender());
+        }
     }
 
     @Test

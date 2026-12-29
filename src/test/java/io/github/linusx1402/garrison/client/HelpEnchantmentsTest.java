@@ -43,6 +43,12 @@ class HelpEnchantmentsTest {
             for (String key : HelpKeys.ENCHANTMENT_ENTRIES) {
                 if (!lang.has(HelpKeys.LANG_PREFIX + "ench." + key)) missing.add(key);
             }
+            for (String key : HelpKeys.ENCHANTMENT_ENTRIES) {
+                if (!lang.has(HelpKeys.LANG_PREFIX + "ench." + key + ".values")) missing.add(key + ".values");
+            }
+            for (String type : List.of("spear", "crossbow", "shield", "horse")) {
+                if (!lang.has(HelpKeys.LANG_PREFIX + "ench.type." + type)) missing.add("type." + type);
+            }
             if (!lang.has(HelpKeys.LANG_PREFIX + "ench.intro")) missing.add("intro");
             assertTrue(missing.isEmpty(), "missing enchantment help texts: " + missing);
         }
@@ -50,7 +56,7 @@ class HelpEnchantmentsTest {
 
     @Test
     void enchantmentTextsAreNotConfigNumberEntries() {
-        // The enchantment texts state defaults ("by default") and take no live config, so they must not be listed as config-number texts.
+        // Config-fed numbers reach the enchantment texts through HelpEnchantValues, not through HelpKeys.CONFIG_NUMBERS, so no enchantment key may be listed there.
         for (String key : HelpKeys.ENCHANTMENT_ENTRIES) {
             assertTrue(!HelpKeys.CONFIG_NUMBERS.containsKey("ench." + key), key);
         }

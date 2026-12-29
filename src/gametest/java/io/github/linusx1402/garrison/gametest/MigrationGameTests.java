@@ -10,6 +10,7 @@ import io.github.linusx1402.garrison.model.RosterEntry;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.SettlementKind;
 import io.github.linusx1402.garrison.model.Territory;
+import io.github.linusx1402.garrison.registry.ModAttachments;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -41,6 +42,7 @@ public final class MigrationGameTests {
         M3aArena.register(event, "migration_rules_first_tick", 200, -90_000, Z, MigrationGameTests::rulesFirstTick);
         M3aArena.register(event, "migration_runs_once_after_save", 200, -92_000, Z, MigrationGameTests::runsOnceAfterSave);
         M3aArena.register(event, "migration_from_nbt_without_version", 200, -94_000, Z, MigrationGameTests::fromNbtWithoutVersion);
+        M3aArena.register(event, "gender_from_saved_tag_missing_or_invalid", 200, -154_000, Z, MigrationGameTests::genderFromSavedTag);
     }
 
     /** A VILLAGE settlement at the arena corner and a BOARD settlement 40 blocks away, with a territory in the board one. */
@@ -180,6 +182,41 @@ public final class MigrationGameTests {
                     "both on their settlement's roster");
             a.finish();
         });
+    }
+
+    /**
+     * N3: the gender attachment's own save format. A saved guard whose gender field is missing (an older world) or invalid loads with
+     * the gender its name gives, not a crash, and is settled at once (onJoin) so a later rename cannot change it.
+     */
+    private static void genderFromSavedTag(M3aArena a) {
+        var female = io.github.linusx1402.garrison.naming.GuardGender.FEMALE;
+        var neutral = io.github.linusx1402.garrison.naming.GuardGender.NEUTRAL;
+        String femaleName = io.github.linusx1402.garrison.naming.GuardNames.firstNames().stream()
+                .filter(n -> io.github.linusx1402.garrison.naming.GuardNames.genderOf(n) == female).findFirst().orElseThrow();
+        Guard guard = a.guard(a.ground(0, 0), GuardDuty.UNASSIGNED, true);
+        guard.setCustomName(net.minecraft.network.chat.Component.literal(femaleName));
+        io.github.linusx1402.garrison.naming.GuardGenders.set(guard, neutral);
+        CompoundTag saved = save(a, guard);
+        String key = GarrisonMod.MOD_ID + ":guard_gender";
+        a.check(saved.getCompoundOrEmpty(AttachmentHolder.ATTACHMENTS_NBT_KEY).contains(key), "the chosen They is saved: " + saved.getCompoundOrEmpty(AttachmentHolder.ATTACHMENTS_NBT_KEY));
+        CompoundTag missing = saved.copy();
+        missing.getCompoundOrEmpty(AttachmentHolder.ATTACHMENTS_NBT_KEY).remove(key);
+        CompoundTag invalid = saved.copy();
+        CompoundTag bad = new CompoundTag();
+        bad.putString("guard_gender", "banana");
+        invalid.getCompoundOrEmpty(AttachmentHolder.ATTACHMENTS_NBT_KEY).put(key, bad);
+        guard.discard();
+        Guard withoutField = load(a, missing);
+        Guard withBadField = load(a, invalid);
+        Guard intact = load(a, saved);
+        a.check(withoutField.hasCustomName() && withBadField.hasCustomName(), "the names survive the load");
+        a.check(withoutField.getData(ModAttachments.GUARD_GENDER).equals(Optional.of(female)),
+                "no gender field: the name decides and it is stored at once: " + withoutField.getData(ModAttachments.GUARD_GENDER));
+        a.check(withBadField.getData(ModAttachments.GUARD_GENDER).equals(Optional.of(female)),
+                "an invalid gender field is skipped, the name decides: " + withBadField.getData(ModAttachments.GUARD_GENDER));
+        a.check(intact.getData(ModAttachments.GUARD_GENDER).equals(Optional.of(neutral)),
+                "a saved They stays through a save and load: " + intact.getData(ModAttachments.GUARD_GENDER));
+        a.finish();
     }
 
     private static CompoundTag save(M3aArena a, Guard guard) {

@@ -32,8 +32,20 @@ public final class GuardNaming {
     @SubscribeEvent
     static void onTick(EntityTickEvent.Post event) {
         if (!(event.getEntity() instanceof Guard guard) || !(guard.level() instanceof ServerLevel)) return;
-        if (guard.tickCount < NAME_DELAY_TICKS || guard.hasCustomName()) return;
+        if (guard.tickCount < NAME_DELAY_TICKS) return;
+        if (guard.hasCustomName()) {
+            // Named by another mod or a name tag after it joined: settle the gender once, before a second rename can change it.
+            if (guard.tickCount == NAME_DELAY_TICKS) GuardGenders.of(guard);
+            return;
+        }
         nameIfUnnamed(guard);
+    }
+
+    /** A guard that already has a name when it loads (an older world, a saved name tag, another mod) settles its gender now, before anything can rename it. */
+    @SubscribeEvent
+    static void onJoin(net.neoforged.neoforge.event.entity.EntityJoinLevelEvent event) {
+        if (!(event.getEntity() instanceof Guard guard) || !(event.getLevel() instanceof ServerLevel)) return;
+        if (guard.hasCustomName()) GuardGenders.of(guard);
     }
 
     /**
@@ -51,6 +63,8 @@ public final class GuardNaming {
         long seed = GuardNames.seedOf(guard.getUUID());
         String name = guard.entityTags().contains(BUILDING_TAG) ? GuardNames.withEpithet(seed, style) : GuardNames.firstName(seed, style);
         guard.setCustomName(Component.literal(name));
+        // A stored gender always wins (the owner picked it, then cleared the name): only a guard without one takes it from the name.
+        if (guard.getData(ModAttachments.GUARD_GENDER).isEmpty()) GuardGenders.set(guard, GuardNames.genderOf(name));
         return true;
     }
 

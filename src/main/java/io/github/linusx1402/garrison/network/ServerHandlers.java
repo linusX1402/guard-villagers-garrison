@@ -290,7 +290,7 @@ public final class ServerHandlers {
             case GuardAction.SetHome a -> GuardOrders.setHome(player, guard);
             case GuardAction.Assign a -> inSettlement(player, settlement, a.territory())
                     .orElseGet(() -> GuardOrders.assign(player, guard, a.territory(), a.role(), a.post(), a.route()));
-            case GuardAction.Rename a -> GuardOrders.rename(player, guard, a.name());
+            case GuardAction.Rename a -> GuardOrders.rename(player, guard, a.name(), a.gender());
             case GuardAction.Release a -> GuardOrders.release(player, guard);
             case GuardAction.Recruit a -> {
                 Recruiting.Outcome outcome = Recruiting.recruit(player, guard);
