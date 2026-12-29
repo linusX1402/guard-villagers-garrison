@@ -33,6 +33,7 @@ final class BoardHomePage {
 
     static ItemStack icon(BoardScreen.Page page) {
         return new ItemStack(switch (page) {
+            case LAND -> Items.GRASS_BLOCK;
             case STANDING -> Items.BANNER.blue();
             case GUARDS -> Items.IRON_HELMET;
             case TERRITORIES -> Items.FILLED_MAP;

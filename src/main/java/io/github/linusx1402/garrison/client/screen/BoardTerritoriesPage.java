@@ -173,9 +173,17 @@ final class BoardTerritoriesPage {
         }
         int mapX = x + (w - size) / 2;
         var widget = new TerritoryMapWidget(host.font(), mapX, top, size, c.terrain, c.mapZoom, s.territories(), chosen == null ? -1 : s.territories().indexOf(chosen), s.centre())
-                .named(s.settlement().name());
+                .named(s.settlement().name())
+                .land(claimed(s));
         host.add(widget);
         return top + widget.getHeight() + 4;
+    }
+
+    /** The claimed chunks of the board snapshot. */
+    private static java.util.Set<net.minecraft.world.level.ChunkPos> claimed(BoardSnapshot s) {
+        java.util.Set<net.minecraft.world.level.ChunkPos> set = new java.util.HashSet<>();
+        for (long l : s.land().chunks()) set.add(net.minecraft.world.level.ChunkPos.unpack(l));
+        return set;
     }
 
     /** "2 areas · 1 post": short enough for a list row; the route count is in the detail and the tooltip. */

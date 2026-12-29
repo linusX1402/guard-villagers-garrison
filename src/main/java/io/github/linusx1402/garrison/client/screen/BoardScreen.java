@@ -20,7 +20,7 @@ public final class BoardScreen extends GarrisonScreen {
     private static final int REFRESH_TICKS = 100;
 
     enum Page {
-        HOME, STANDING, GUARDS, TERRITORIES, PLAYERS, SETTLEMENT, HELP;
+        HOME, LAND, GUARDS, TERRITORIES, PLAYERS, SETTLEMENT, STANDING, HELP;
 
         /** Lang key part of this page ({@code board.menu.<key>}). */
         String key() {
@@ -133,6 +133,7 @@ public final class BoardScreen extends GarrisonScreen {
     protected void buildContent() {
         switch (page) {
             case HOME -> BoardHomePage.build(ctx);
+            case LAND -> BoardLandPage.build(ctx);
             case STANDING -> BoardStandingPage.build(ctx);
             case GUARDS -> BoardGuardsPage.build(ctx);
             case TERRITORIES -> BoardTerritoriesPage.build(ctx);
