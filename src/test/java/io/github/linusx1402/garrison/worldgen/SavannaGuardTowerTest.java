@@ -111,6 +111,12 @@ class SavannaGuardTowerTest {
         }
     }
 
+    /** The guard tower shelf table is shared by every style. */
+    @Test
+    void guardTowerShelvesHoldNoLanterns() throws IOException {
+        assertFalse(resource("loot_table/shelves/village/guard_tower.json").contains("lantern"));
+    }
+
     @Test
     void theLegacyTemplateOfVersion010IsStillShippedButInNoPool() throws IOException {
         assertEquals(List.of(9, 19, 9), size(legacy));
