@@ -730,6 +730,25 @@ class PayloadCodecTest {
     }
 
 
+    /** The settlement id of a row and the settlement tally of the view round-trip; the tally survives a cut row list. */
+    @Test
+    void personalViewCarriesSettlementIdsAndTallies() {
+        UUID oak = UUID.nameUUIDFromBytes("oak".getBytes());
+        PersonalRow p = personalRow(4, true);
+        PersonalRow member = new PersonalRow(p.guard(), p.entityId(), p.name(), GuardKind.SETTLEMENT_OWNED, p.role(), p.place(), p.lastPos(),
+                p.loaded(), p.distance(), p.stuck(), p.follow(), p.savedFollowing(), p.maySimple(), p.mayFull(), "Oakridge", true,
+                GuardAssignment.NONE, false, Optional.empty(), "", false, io.github.linusx1402.garrison.naming.GuardGender.FEMALE, Optional.of(oak));
+        assertEquals(member, roundTrip(PersonalRow.STREAM_CODEC, member));
+        assertEquals(Optional.empty(), roundTrip(PersonalRow.STREAM_CODEC, p).settlementId());
+        GlobalPos here = GlobalPos.of(Level.OVERWORLD, BlockPos.ZERO);
+        PersonalView view = new PersonalView(List.of(p), List.of(member), Optional.empty(), Optional.empty(), here, true, 8, 1, 300,
+                PersonalView.NO_RANK, List.of(), List.of(), List.of(new SettlementTally(oak, "Oakridge", 300, 2, 12), new SettlementTally(A, "Far", 1, 0, -1)));
+        PersonalView back = roundTrip(PersonalView.STREAM_CODEC, view);
+        assertEquals(view, back);
+        assertEquals(300, back.settlements().get(0).count());
+        assertEquals(-1, back.settlements().get(1).nearest());
+    }
+
     /** P6: the multi-guard order round-trips with and without a board, at the list cap; over the cap or an unknown order fails to decode. */
     @Test
     void multiActionRoundTripsAndIsCapped() {

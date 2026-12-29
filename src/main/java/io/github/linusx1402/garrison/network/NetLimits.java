@@ -28,6 +28,8 @@ public final class NetLimits {
     /** Rows of the Personal Guards screen: personal guards, and owned settlement guards. */
     public static final int PERSONAL_ROWS = 256;
     public static final int OWNED_ROWS = 128;
+    /** Settlements in the tally of the Personal Guards screen (one row each, so never more than the guards allow). */
+    public static final int SETTLEMENT_TALLIES = 64;
     /** Guards in one multi-select order of the Personal Guards screen. */
     public static final int MULTI_GUARDS = PERSONAL_ROWS + OWNED_ROWS;
 

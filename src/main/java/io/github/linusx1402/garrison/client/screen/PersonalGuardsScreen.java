@@ -27,6 +27,7 @@ import io.github.linusx1402.garrison.network.PersonalAction;
 import io.github.linusx1402.garrison.network.PersonalActionPayload;
 import io.github.linusx1402.garrison.network.PersonalRow;
 import io.github.linusx1402.garrison.network.PersonalRows;
+import io.github.linusx1402.garrison.network.SettlementTally;
 import io.github.linusx1402.garrison.network.NetLimits;
 import io.github.linusx1402.garrison.network.PersonalView;
 import java.util.ArrayList;
@@ -68,6 +69,8 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     private PersonalView view;
     private final MultiSelection selection = new MultiSelection();
     private Page page = Page.MAIN;
+    /** The settlement whose guards the list shows (the settlement page), null for the main list. */
+    private UUID openSettlement;
     private String name = "";
     /** The name typed in the Trusted players page. */
     private String trustName = "";
@@ -95,6 +98,11 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     void refresh(PersonalView fresh) {
         if (fresh.equals(view)) return;
         view = fresh;
+        UUID stillOpen = PersonalRows.stillOpen(fresh.settlements(), openSettlement);
+        if (stillOpen == null && openSettlement != null) {
+            openSettlement = null;
+            selection.clearAll();
+        }
         boolean hadSelection = selection.focus() != null;
         selection.retain(listedIds());
         boolean lost = hadSelection && selection.focus() == null;
@@ -133,6 +141,10 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
 
     @Override
     public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        if (event.isEscape() && page == Page.MAIN && openSettlement != null && !selection.isMulti()) {
+            closeSettlement();
+            return true;
+        }
         if (event.isEscape() && page != Page.MAIN) {
             page = Page.MAIN;
             rebuildFromTop();
@@ -213,6 +225,10 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     private void selectGuard(UUID guard) {
         PersonalRow row = null;
         for (PersonalRow r : view.personal()) if (r.guard().equals(guard)) row = r;
+        if (row != null && openSettlement != null) {
+            openSettlement = null;
+            selection.clearAll();
+        }
         if (row != null) select(row);
     }
 
@@ -280,7 +296,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         int w = cw;
         boolean none = view.personal().isEmpty() && view.settlementOwned().isEmpty();
         // A rename, dismiss or camp question replaces the camp block, so the list keeps its rows next to it.
-        boolean block = page == Page.MAIN;
+        boolean block = page == Page.MAIN && openSettlement == null;
         fixed(() -> {
             int y = contentTop;
             int count = view.personal().size() + view.settlementOwned().size();
@@ -296,7 +312,8 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
                 return;
             }
             rowH = io.github.linusx1402.garrison.client.ListFit.rowHeight(contentBottom - y, ScrollList.HEADER_H, ROW_H, ROW_H_COMPACT, 2);
-            list("personal", x, y, w, rowH, rows());
+            if (openSettlement != null) y = settlementHead(x, y, w);
+            list(openSettlement == null ? "personal" : "settlement", x, y, w, rowH, rows());
         });
     }
 
@@ -370,16 +387,72 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
 
     private List<ScrollList.Row> rows() {
         List<ScrollList.Row> rows = new ArrayList<>();
+        if (openSettlement != null) {
+            SettlementTally tally = tallyOf(openSettlement);
+            List<PersonalRow> here = PersonalRows.inSettlement(view.settlementOwned(), openSettlement);
+            Component head = Component.translatable(K + "settlement_header", tally.name(), countText(tally)).withStyle(ChatFormatting.BOLD);
+            rows.add(ScrollList.Row.header(head, List.of(head, Component.translatable(K + "settlement_note"))));
+            for (PersonalRow r : here) rows.add(row(r));
+            return rows;
+        }
         Component personalHeader = Component.translatable(K + "header_personal", view.personalCount(), view.personalCap())
                 .withStyle(ChatFormatting.BOLD).withColor(personalColour());
         rows.add(ScrollList.Row.header(personalHeader, List.of(personalHeader)));
         for (PersonalRow r : view.personal()) rows.add(row(r));
-        if (!view.settlementOwned().isEmpty()) {
-            Component owned = Component.translatable(K + "header_settlement", view.settlementOwnedCount()).withStyle(ChatFormatting.BOLD);
-            rows.add(ScrollList.Row.header(owned, List.of(owned, Component.translatable(K + "settlement_note"))));
-            for (PersonalRow r : view.settlementOwned()) rows.add(row(r));
+        if (!view.settlements().isEmpty()) {
+            Component owned = Component.translatable(K + "header_settlements", view.settlements().size()).withStyle(ChatFormatting.BOLD);
+            rows.add(ScrollList.Row.header(owned, List.of(owned, Component.translatable(K + "settlements_note"))));
+            for (SettlementTally t : view.settlements()) rows.add(settlementRow(t));
         }
         return rows;
+    }
+
+    private SettlementTally tallyOf(UUID id) {
+        for (SettlementTally t : view.settlements()) if (t.id().equals(id)) return t;
+        return new SettlementTally(id, "", 0, 0, -1);
+    }
+
+    /** One settlement: its name, how many of the viewer's guards serve there and how many are loaded, and the nearest one. */
+    private ScrollList.Row settlementRow(SettlementTally t) {
+        Component name = Component.literal(t.name());
+        Component count = countText(t);
+        Component info = t.nearest() >= 0
+                ? Component.translatable(K + "settlement_info", t.loaded(), t.nearest())
+                : Component.translatable(K + "settlement_info_far", t.loaded());
+        return new ScrollList.Row(List.of(name, info), List.of(name, count, info), null, null, count, false,
+                () -> openSettlement(t.id()), 0, null);
+    }
+
+    private static Component countText(SettlementTally t) {
+        return Component.translatable(K + (t.count() == 1 ? "settlement_count_one" : "settlement_count"), t.count());
+    }
+
+    private void openSettlement(UUID id) {
+        openSettlement = id;
+        selection.clearAll();
+        followFor = null;
+        scroll.remove("settlement");
+        rebuildFromTop();
+    }
+
+    /** Back to the main list; its scroll position is kept under its own key. */
+    private void closeSettlement() {
+        openSettlement = null;
+        selection.clearAll();
+        followFor = null;
+        rebuildFromTop();
+    }
+
+    /** The settlement page's top: Back, and a line when the row list holds fewer guards than the settlement has. */
+    private int settlementHead(int x, int y, int w) {
+        y = Ui.buttons(this, x, y, w, List.of(new Ui.Btn(Component.translatable("screen.guardvillagersgarrison.back"), b -> closeSettlement())
+                .variant(SpriteButton.Variant.GREY)));
+        int listed = PersonalRows.inSettlement(view.settlementOwned(), openSettlement).size();
+        int all = tallyOf(openSettlement).count();
+        if (listed < all) {
+            y = Ui.text(this, x, y, w, Component.translatable(K + "settlement_cut", listed, all), Theme.MUTED, 2);
+        }
+        return y;
     }
 
     private ScrollList.Row row(PersonalRow r) {
