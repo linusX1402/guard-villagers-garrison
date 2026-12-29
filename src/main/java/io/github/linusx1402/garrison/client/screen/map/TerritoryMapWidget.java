@@ -102,6 +102,7 @@ public final class TerritoryMapWidget extends AbstractWidget {
     private double panX;
     private double panZ;
     private boolean dragging;
+    private int reach = -1;
 
     private enum Mark { AREAS, POST, PATROL, BEYOND, LAND }
 
@@ -130,6 +131,7 @@ public final class TerritoryMapWidget extends AbstractWidget {
      */
     public TerritoryMapWidget land(Set<ChunkPos> chunks) {
         this.land = chunks;
+        this.reach = -1;
         boolean any = chunks != null && !chunks.isEmpty();
         claimEdges = any ? LandGeometry.outline(chunks) : List.of();
         paddingEdges = any ? LandGeometry.outline(LandGeometry.dilate(chunks)) : List.of();
@@ -209,11 +211,10 @@ public final class TerritoryMapWidget extends AbstractWidget {
         in = size - 2 * inset;
         var level = Minecraft.getInstance().level;
         if (level != null) {
-            projection = terrain.update(level, centre);
+            projection = MapProjection.bounded(centre.getX(), centre.getZ(), reach());
             view = zoom.resolve(zoomKey(), fit());
-            int region = view.span() / projection.blocksPerPixel();
-            g.blit(GuiPipeline.TEXTURED, MapTexture.ID, ix, iy, (float) projection.pixelX(view.minX()), (float) projection.pixelZ(view.minZ()),
-                    in, in, region, region, projection.size(), projection.size());
+            terrain.update(level, projection, view.minX(), view.minZ(), view.span());
+            g.blit(GuiPipeline.TEXTURED, MapTexture.ID, ix, iy, 0.0F, 0.0F, in, in, MapTiles.TEX, MapTiles.TEX, MapTiles.TEX, MapTiles.TEX);
             g.enableScissor(ix, iy, ix + in, iy + in);
             overlays(g);
             g.disableScissor();
@@ -239,6 +240,17 @@ public final class TerritoryMapWidget extends AbstractWidget {
         if (fitPlayer && player != null) box.include((int) Math.floor(player.getX()), (int) Math.floor(player.getZ()));
         if (box.isEmpty()) box.include(centre.getX(), centre.getZ());
         return projection.view(box, MARGIN, MIN_SPAN);
+    }
+
+    /** How far (blocks, on either axis) anything the map shows lies from the centre: the bounds grow to hold it. */
+    private int reach() {
+        if (reach < 0) {
+            MapProjection.Box box = new MapProjection.Box();
+            for (TerritoryEntry entry : territories) include(box, entry);
+            includeLand(box);
+            reach = box.isEmpty() ? 0 : box.reachFrom(centre.getX(), centre.getZ());
+        }
+        return reach;
     }
 
     /** What a zoom belongs to: the selection and the sampled square. */

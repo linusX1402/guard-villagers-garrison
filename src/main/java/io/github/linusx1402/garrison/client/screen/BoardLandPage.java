@@ -73,7 +73,7 @@ final class BoardLandPage {
         LandPageRules.Layout lay = LandPageRules.layout(w, host.contentBottom() - top);
         var player = Minecraft.getInstance().player;
         ChunkPos here = player == null ? sel.centre() : ChunkPos.containing(player.blockPosition());
-        LandMapWidget map = LandMapWidget.interactive(x, top, lay.mapW(), lay.mapH(), font, info, sel, here, () -> refresh[0].run(), c.landView);
+        LandMapWidget map = LandMapWidget.interactive(x, top, lay.mapW(), lay.mapH(), font, info, sel, here, () -> refresh[0].run(), c.landView).terrain(c.terrain);
         host.add(map);
         if (c.landView.dragging()) c.screen().setFocused(map);
 
