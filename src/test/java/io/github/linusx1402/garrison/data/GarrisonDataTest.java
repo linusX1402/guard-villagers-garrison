@@ -826,8 +826,8 @@ class GarrisonDataTest {
         assertEquals(SettlementLevel.OUTPOST, land.level());
         assertFalse(land.footprintPending());
         assertTrue(data.pendingFootprints().isEmpty());
-        assertEquals(s, data.settlementAtLand(Level.OVERWORLD, inChunk(1, -1)).orElseThrow());
-        assertTrue(data.settlementAtLand(Level.OVERWORLD, inChunk(2, 0)).isEmpty());
+        assertEquals(s, data.settlementAt(Level.OVERWORLD, inChunk(1, -1)).orElseThrow());
+        assertTrue(data.settlementAt(Level.OVERWORLD, inChunk(2, 0)).isEmpty());
         Settlement v = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, inChunk(40, 0), 10);
         assertTrue(data.land(v.id()).orElseThrow().footprintPending());
         assertEquals(List.of(v.id()), data.pendingFootprints());
@@ -842,8 +842,8 @@ class GarrisonDataTest {
         assertEquals(6, chunks.size());
         assertFalse(chunks.contains(new ChunkPos(2, 0)), "padding of the first settlement stays free");
         assertTrue(chunks.contains(new ChunkPos(3, 0)));
-        assertEquals(a, data.settlementAtLand(Level.OVERWORLD, inChunk(1, 0)).orElseThrow());
-        assertEquals(b, data.settlementAtLand(Level.OVERWORLD, inChunk(3, 0)).orElseThrow());
+        assertEquals(a, data.settlementAt(Level.OVERWORLD, inChunk(1, 0)).orElseThrow());
+        assertEquals(b, data.settlementAt(Level.OVERWORLD, inChunk(3, 0)).orElseThrow());
     }
 
     @Test
@@ -852,7 +852,7 @@ class GarrisonDataTest {
         Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(0, 0), 10);
         assertTrue(data.removeSettlement(s.id()));
         assertTrue(data.land(s.id()).isEmpty());
-        assertTrue(data.settlementAtLand(Level.OVERWORLD, inChunk(0, 0)).isEmpty());
+        assertTrue(data.settlementAt(Level.OVERWORLD, inChunk(0, 0)).isEmpty());
         assertTrue(data.chunkFree(Level.OVERWORLD, new ChunkPos(0, 0), null));
     }
 
@@ -881,13 +881,13 @@ class GarrisonDataTest {
         var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow();
         GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
         assertEquals(data.land(s.id()), back.land(s.id()));
-        assertEquals(s, back.settlementAtLand(Level.OVERWORLD, inChunk(1, 1)).orElseThrow());
+        assertEquals(s, back.settlementAt(Level.OVERWORLD, inChunk(1, 1)).orElseThrow());
 
         var old = json.deepCopy().getAsJsonObject();
         old.remove("lands");
         GarrisonData legacy = GarrisonData.CODEC.parse(JsonOps.INSTANCE, old).getOrThrow();
         assertTrue(legacy.land(s.id()).isEmpty());
-        assertTrue(legacy.settlementAtLand(Level.OVERWORLD, inChunk(0, 0)).isEmpty());
+        assertTrue(legacy.settlementAt(Level.OVERWORLD, inChunk(0, 0)).isEmpty());
         assertEquals(1, legacy.settlements().size());
     }
 
@@ -918,7 +918,7 @@ class GarrisonDataTest {
         arr.add(new ChunkPos(1, 1).pack());
         landB.add("chunks", arr);
         GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
-        assertEquals(a, back.settlementAtLand(Level.OVERWORLD, inChunk(1, 1)).orElseThrow());
+        assertEquals(a, back.settlementAt(Level.OVERWORLD, inChunk(1, 1)).orElseThrow());
         assertEquals(Set.of(new ChunkPos(40, 0)), back.land(b.id()).orElseThrow().chunks());
     }
 

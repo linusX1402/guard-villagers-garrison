@@ -323,10 +323,6 @@ public final class GarrisonData extends SavedData {
         return data;
     }
 
-    public Optional<Settlement> settlementAt(ResourceKey<Level> dimension, BlockPos pos) {
-        return settlementAt(dimension, pos, GarrisonConfig.SETTLEMENT_RADIUS.get());
-    }
-
     /** The nearest settlement centre within {@code radius} horizontal blocks, boundary included. */
     public Optional<Settlement> settlementAt(ResourceKey<Level> dimension, BlockPos pos, int radius) {
         return index.nearest(dimension, pos, radius);
@@ -359,8 +355,8 @@ public final class GarrisonData extends SavedData {
         }
     }
 
-    /** The settlement that owns the claimed chunk of {@code pos}. Named {@code ...Land} until the old radius lookup goes. */
-    public Optional<Settlement> settlementAtLand(ResourceKey<Level> dimension, BlockPos pos) {
+    /** The settlement that owns the claimed chunk of {@code pos} (height ignored), if any. */
+    public Optional<Settlement> settlementAt(ResourceKey<Level> dimension, BlockPos pos) {
         return settlementAtChunk(dimension, LandGeometry.of(pos));
     }
 

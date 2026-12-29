@@ -139,21 +139,13 @@ public final class SnapshotFactory {
     }
 
     /**
-     * The settlement the scroll shows at {@code pos}: the one the player stands in, else the one whose outskirts they stand in.
+     * The settlement the scroll shows at {@code pos}: the one whose claimed chunk they stand in, else the one whose padding they stand in.
      * For display only; orders and other rules keep using {@link GarrisonData#settlementAt}.
      */
     public static Optional<Settlement> displayedAt(GarrisonData data, ServerLevel level, BlockPos pos) {
         Optional<Settlement> inside = data.settlementAt(level.dimension(), pos);
         if (inside.isPresent()) return inside;
-        int radius = GarrisonConfig.SETTLEMENT_RADIUS.get();
-        List<io.github.linusx1402.garrison.settlement.ZoneLogic.Candidate<Settlement>> candidates = new ArrayList<>();
-        for (Settlement s : data.settlements()) {
-            if (s.dimension().equals(level.dimension())) {
-                candidates.add(new io.github.linusx1402.garrison.settlement.ZoneLogic.Candidate<>(s, s.horizontalDistance(pos), radius, ShapeReach.of(s)));
-            }
-        }
-        var found = io.github.linusx1402.garrison.settlement.ZoneLogic.find(candidates);
-        return found == null ? Optional.empty() : Optional.of(found.id());
+        return data.paddingSettlementAt(level.dimension(), pos);
     }
 
     /**
