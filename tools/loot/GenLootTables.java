@@ -97,12 +97,14 @@ public class GenLootTables {
                 pool("1", item("ice_ball", 5, 1, 4), item("snowball", 3, 2, 8), item("ice", 1, 1, 2))));
         n++;
 
-        // ---- decorated pots of every building: 3% enchanted book, 5% splash potion, 5% emeralds, 42% clutter, 45% nothing
+        // ---- decorated pots of every building: 6% enchanted book, 8% splash potion, 12% emeralds,
+        //      8% gold nuggets, 5% iron ingots, 3% gold ingot, 38% clutter, 20% nothing
         write("pots/village/decorated_pot", table(pool("1",
-                enchantedBook(12), splash("strength", 10), splash("swiftness", 10),
-                item("string", 21, 1, 3), item("wheat_seeds", 21, 1, 4), item("flint", 21, 1, 2), item("stick", 21, 1, 4),
-                item("feather", 21, 1, 3), item("bone", 21, 1, 2), item("clay_ball", 21, 1, 3), item("iron_nugget", 21, 1, 3),
-                item("emerald", 20, 1, 2), empty(180))));
+                enchantedBook(24), splash("strength", 16), splash("swiftness", 16),
+                item("string", 19, 1, 3), item("wheat_seeds", 19, 1, 4), item("flint", 19, 1, 2), item("stick", 19, 1, 4),
+                item("feather", 19, 1, 3), item("bone", 19, 1, 2), item("clay_ball", 19, 1, 3), item("iron_nugget", 19, 1, 3),
+                item("emerald", 48, 1, 4), item("gold_nugget", 32, 2, 6), item("iron_ingot", 20, 1, 2),
+                item("gold_ingot", 12, 1, 1), empty(80))));
         n++;
 
         // ---- barrels of the cellar under the desert armoury: mostly junk, sometimes something worth the climb
