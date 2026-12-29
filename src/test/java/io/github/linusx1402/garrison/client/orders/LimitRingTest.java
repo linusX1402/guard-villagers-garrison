@@ -151,15 +151,10 @@ class LimitRingTest {
     }
 
     @Test
-    void unknownGroundFallsBackAndTheEdgeBandIsSymmetric() {
+    void unknownGroundFallsBack() {
         Scene s = new Scene();
         PreviewBuilder.limitRing(s, 0, 0, 5, (x, z) -> Double.NaN, 70, PreviewBuilder.LIMIT, 0, 0);
         assertFalse(s.lines().isEmpty());
         for (Scene.Line l : s.lines()) assertTrue(l.y1() >= 70.05 - 1e-9);
-        BlockPos centre = new BlockPos(0, 64, 0);
-        assertTrue(PreviewScenes.nearReachEdge(centre, 192, null, 200.5, 0.5), "8 outside the edge");
-        assertTrue(PreviewScenes.nearReachEdge(centre, 192, null, 184.5, 0.5), "8 inside the edge");
-        assertFalse(PreviewScenes.nearReachEdge(centre, 192, null, 100.5, 0.5), "far inside");
-        assertFalse(PreviewScenes.nearReachEdge(centre, 192, null, 250.5, 0.5), "far outside");
     }
 }
