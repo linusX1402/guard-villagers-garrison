@@ -1,0 +1,84 @@
+package io.github.linusx1402.garrison.command;
+
+import io.github.linusx1402.garrison.data.GarrisonData;
+import io.github.linusx1402.garrison.land.LandGeometry;
+import io.github.linusx1402.garrison.land.LandShapes;
+import io.github.linusx1402.garrison.model.AreaEntry;
+import io.github.linusx1402.garrison.model.PatrolRoute;
+import io.github.linusx1402.garrison.model.Post;
+import io.github.linusx1402.garrison.model.RosterEntry;
+import io.github.linusx1402.garrison.model.Settlement;
+import io.github.linusx1402.garrison.model.Territory;
+import io.github.linusx1402.garrison.model.GuardRole;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.world.level.ChunkPos;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * What keeps a chunk from being released: an area, post or patrol point of the settlement's territories, a home a player set
+ * for a guard, a scribe's desk, the centre. One place for the release check and for the snapshot, so the screen and the server
+ * always agree. Reads saved data only; nothing is loaded.
+ */
+public final class LandBlockers {
+    private LandBlockers() {}
+
+    /** Chunk to the name of the first shape (or guard home) that touches it. Areas count in every chunk they touch. */
+    public static Map<ChunkPos, String> shapes(GarrisonData data, Settlement settlement) {
+        Map<ChunkPos, String> out = new LinkedHashMap<>();
+        for (Territory t : data.territoriesOf(settlement.id())) {
+            List<AreaEntry> areas = t.areas();
+            for (int i = 0; i < areas.size(); i++) {
+                String name = Territory.shown(Territory.AREA_PREFIX, areas.get(i).name(), i);
+                for (ChunkPos c : LandShapes.chunksOf(areas.get(i).area())) out.putIfAbsent(c, name);
+            }
+            List<Post> posts = t.posts();
+            for (int i = 0; i < posts.size(); i++) {
+                out.putIfAbsent(LandGeometry.of(posts.get(i).pos()), Territory.shown(Territory.POST_PREFIX, posts.get(i).name(), i));
+            }
+            List<PatrolRoute> routes = t.routes();
+            for (int i = 0; i < routes.size(); i++) {
+                String name = Territory.shown(Territory.ROUTE_PREFIX, routes.get(i).name(), i);
+                for (BlockPos p : routes.get(i).points()) out.putIfAbsent(LandGeometry.of(p), name);
+            }
+        }
+        for (RosterEntry entry : data.members(settlement.id())) {
+            if (!playerSetHome(entry, settlement)) continue;
+            String who = entry.name().isBlank() ? "Guard home" : entry.name() + "'s home";
+            out.putIfAbsent(LandGeometry.of(entry.home().get().pos()), who);
+        }
+        return out;
+    }
+
+    /**
+     * A home a player set: in the settlement's dimension and not the default home. The default home is role HOME at the
+     * settlement centre (the same rule as {@code DutyZone.isAutomaticHome}).
+     */
+    public static boolean playerSetHome(RosterEntry entry, Settlement settlement) {
+        if (entry.home().isEmpty()) return false;
+        GlobalPos home = entry.home().get();
+        if (!home.dimension().equals(settlement.dimension())) return false;
+        return !(entry.role() == GuardRole.HOME && home.pos().equals(settlement.center()));
+    }
+
+    /** Chunks of the desks bound to the settlement, plus the chunk of {@code board} (the desk being used) when given. */
+    public static Set<ChunkPos> desks(GarrisonData data, Settlement settlement, @Nullable BlockPos board) {
+        Set<ChunkPos> out = new HashSet<>();
+        for (BlockPos pos : data.boundBoards(settlement.dimension(), settlement.id())) out.add(LandGeometry.of(pos));
+        if (board != null) out.add(LandGeometry.of(board));
+        return out;
+    }
+
+    /** Every chunk that cannot be released: the centre chunk, desk chunks and chunks with a shape or guard home. */
+    public static Set<ChunkPos> blocked(GarrisonData data, Settlement settlement, @Nullable BlockPos board) {
+        Set<ChunkPos> out = new HashSet<>(shapes(data, settlement).keySet());
+        out.addAll(desks(data, settlement, board));
+        out.add(LandGeometry.of(settlement.center()));
+        return out;
+    }
+}

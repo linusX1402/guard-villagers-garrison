@@ -1466,5 +1466,22 @@
   "banner.guardvillagersgarrison.settlement.village": "Village",
   "banner.guardvillagersgarrison.settlement.owned": "Settlement of %s",
   "banner.guardvillagersgarrison.settlement.free": "Unclaimed settlement",
-  "message.guardvillagersgarrison.camp.duplicate_name": "That name is already used in this camp."
+  "message.guardvillagersgarrison.camp.duplicate_name": "That name is already used in this camp.",
+  "message.guardvillagersgarrison.land.empty": "Pick at least one chunk to claim or release.",
+  "message.guardvillagersgarrison.land.too_big": "That is too many chunks at once.",
+  "message.guardvillagersgarrison.land.too_far": "Those chunks are too far from this desk.",
+  "message.guardvillagersgarrison.land.overlap": "A chunk cannot be claimed and released at the same time.",
+  "message.guardvillagersgarrison.land.taken": "Another settlement owns or borders one of those chunks.",
+  "message.guardvillagersgarrison.land.too_many": "That would be more chunks than this level allows.",
+  "message.guardvillagersgarrison.land.not_connected": "The land must stay in one piece.",
+  "message.guardvillagersgarrison.land.blocked": "%s is in a chunk you want to release.",
+  "message.guardvillagersgarrison.land.centre": "The chunk at the centre of the settlement cannot be released.",
+  "message.guardvillagersgarrison.land.desk": "A scribe's desk stands in that chunk, so it cannot be released.",
+  "message.guardvillagersgarrison.land.applied": "The land has been changed.",
+  "message.guardvillagersgarrison.land.upgraded": "The settlement has grown to the next level.",
+  "message.guardvillagersgarrison.land.upgrade_reputation": "You need %s reputation for the next level.",
+  "message.guardvillagersgarrison.land.upgrade_cost": "You do not carry everything the next level costs.",
+  "message.guardvillagersgarrison.land.upgrade_max": "This settlement is already at the highest level.",
+  "message.guardvillagersgarrison.land.upgrade_no_cost": "The next level has no price set, so it cannot be bought.",
+  "message.guardvillagersgarrison.land.not_manager": "Only the managers of this settlement can change its land."
 }

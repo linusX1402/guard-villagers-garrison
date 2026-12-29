@@ -519,6 +519,15 @@ public final class GarrisonData extends SavedData {
         return Optional.ofNullable(bindings.get(GlobalPos.of(dimension, board)));
     }
 
+    /** Positions of the boards in {@code dimension} that joined {@code settlement}. */
+    public List<BlockPos> boundBoards(ResourceKey<Level> dimension, UUID settlement) {
+        List<BlockPos> out = new ArrayList<>();
+        bindings.forEach((pos, id) -> {
+            if (id.equals(settlement) && pos.dimension().equals(dimension)) out.add(pos.pos());
+        });
+        return out;
+    }
+
     public void unbind(ResourceKey<Level> dimension, BlockPos board) {
         if (bindings.remove(GlobalPos.of(dimension, board)) != null) setDirty();
     }
