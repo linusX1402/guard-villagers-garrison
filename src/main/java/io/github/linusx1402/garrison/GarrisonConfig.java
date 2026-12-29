@@ -71,6 +71,7 @@ public final class GarrisonConfig {
 
     // Distances
     public static final ModConfigSpec.IntValue HOME_RADIUS;
+    public static final ModConfigSpec.IntValue CLAIM_LONG_TRIP_CHANCE;
     public static final ModConfigSpec.IntValue SETTLEMENT_RADIUS;
     public static final ModConfigSpec.IntValue VILLAGE_SHAPE_MARGIN;
     public static final ModConfigSpec.IntValue BOARD_SHAPE_REACH;
@@ -242,7 +243,7 @@ public final class GarrisonConfig {
 
         enter(b, "chase", "How far beyond the territory a guard chases a target before dropping it");
         CHASE_AREA = chase(b, "area", "Blocks beyond the area that a guard on an area chases a target.", 24);
-        CHASE_HOME = chase(b, "home", "Blocks beyond the home radius that a home guard chases a target.", 24);
+        CHASE_HOME = chase(b, "home", "Blocks beyond the home radius (or the settlement's claimed land) that a home guard chases a target.", 24);
         CHASE_POST = chase(b, "post", "Blocks from the post that a posted guard chases a target.", 8);
         CHASE_PATROL = chase(b, "patrol", "Blocks from the route that a patrolling guard chases a target.", 24);
         b.pop();
@@ -298,6 +299,8 @@ public final class GarrisonConfig {
         enter(b, "distances", "Distances in blocks");
         HOME_RADIUS = key(b, "homeRadius").comment("Radius around the settlement centre in which home guards stay.")
                 .defineInRange("homeRadius", 32, 4, 128);
+        CLAIM_LONG_TRIP_CHANCE = key(b, "claimLongTripChance").comment("A home guard without a home of its own takes a long trip to a random loaded chunk of its settlement on average once per this many stroll rounds.")
+                .defineInRange("claimLongTripChance", 8, 1, 100);
         SETTLEMENT_RADIUS = key(b, "settlementRadius").comment("Horizontal distance from a settlement centre that still belongs to the settlement.")
                 .defineInRange("settlementRadius", 96, 16, 512);
         MAX_RETURN_DISTANCE = key(b, "maxReturnDistance").comment("A dismissed guard farther than this from the guard's home takes the spot as the new home (home guards) or waits there (assigned guards).")

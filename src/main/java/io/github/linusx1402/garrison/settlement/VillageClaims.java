@@ -201,7 +201,7 @@ public final class VillageClaims {
             if (bell.isPresent()) return bell.get();
         }
         ChunkAccess chunk = level.getChunkSource().getChunkNow(midX >> 4, midZ >> 4);
-        int y = chunk != null ? chunk.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, midX & 15, midZ & 15)
+        int y = chunk != null ? chunk.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, midX & 15, midZ & 15) + 1 // a chunk's height is its top block
                 : firstMinY != Integer.MIN_VALUE ? firstMinY + 1 : level.getSeaLevel();
         return new BlockPos(midX, y, midZ);
     }

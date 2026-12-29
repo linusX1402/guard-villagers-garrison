@@ -2,6 +2,8 @@ package io.github.linusx1402.garrison.ai;
 
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.data.GarrisonData;
+import io.github.linusx1402.garrison.land.ClaimWalk;
+import io.github.linusx1402.garrison.land.SettlementLand;
 import io.github.linusx1402.garrison.model.AreaEntry;
 import io.github.linusx1402.garrison.model.Camp;
 import io.github.linusx1402.garrison.model.GuardDuty;
@@ -10,26 +12,38 @@ import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.Territory;
+import io.github.linusx1402.garrison.settlement.Memberships;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.util.RandomSource;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ChunkPos;
+import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Where a guard belongs while on duty. {@code role} is the role actually performed, after falling back from
  * roles whose territory lacks what they need. {@code anchor} is the spot or home centre; null for AREA and PATROL.
- * {@code route} is the route a PATROL guard walks; null otherwise.
+ * {@code route} is the route a PATROL guard walks; null otherwise. {@code claim} is the claimed chunks of the settlement
+ * for a HOME guard with an automatic home (see {@link #isAutomaticHome}); null for a circle around the anchor.
  */
 public record DutyZone(GuardRole role, ResourceKey<Level> dimension, @Nullable BlockPos anchor, @Nullable Territory territory,
-                       @Nullable PatrolRoute route) {
+                       @Nullable PatrolRoute route, @Nullable Set<ChunkPos> claim) {
     private static final int PATROL_POINT_RADIUS = 8;
     /** Covers the neighbouring blocks, so a guard nudged off an occupied spot still counts as being there. */
     private static final double SPOT_TOLERANCE = 1.5;
     /** Spots marked in the ground or on a slab resolve to a slightly different standing height. */
     static final int HEIGHT_TOLERANCE = 2;
+
+    public DutyZone(GuardRole role, ResourceKey<Level> dimension, @Nullable BlockPos anchor, @Nullable Territory territory,
+                    @Nullable PatrolRoute route) {
+        this(role, dimension, anchor, territory, route, null);
+    }
 
     static DutyZone spot(ResourceKey<Level> dimension, BlockPos pos) {
         return new DutyZone(GuardRole.STAY, dimension, pos, null, null);
@@ -63,7 +77,30 @@ public record DutyZone(GuardRole role, ResourceKey<Level> dimension, @Nullable B
             role = GuardRole.HOME;
         }
         GuardRole performed = role;
-        return duty.home().map(home -> new DutyZone(performed, home.dimension(), home.pos(), null, null));
+        Settlement member = performed == GuardRole.HOME ? Memberships.settlementOf(data, duty).orElse(null) : null;
+        return duty.home().map(home -> {
+            Set<ChunkPos> claim = member != null && isAutomaticHome(duty, member)
+                    ? data.land(member.id()).map(SettlementLand::chunks).filter(c -> !c.isEmpty()).orElse(null) : null;
+            return new DutyZone(performed, home.dimension(), home.pos(), null, null, claim);
+        });
+    }
+
+    /** A home guard whose home is the centre of its settlement, as set by joining; a home chosen by a player is not. */
+    public static boolean isAutomaticHome(GuardDuty duty, Settlement settlement) {
+        return duty.role() == GuardRole.HOME
+                && duty.home().filter(h -> h.equals(GlobalPos.of(settlement.dimension(), settlement.center()))).isPresent();
+    }
+
+    /** A random block column in a random loaded claimed chunk, at the anchor's height; empty without a claim or when no draw hit a loaded chunk. Never loads. */
+    public Optional<BlockPos> randomClaimColumn(RandomSource random, Predicate<ChunkPos> loaded) {
+        if (claim == null || anchor == null) return Optional.empty();
+        return ClaimWalk.pickChunk(claim, random, loaded).map(c -> ClaimWalk.randomColumn(c, random, anchor.getY()));
+    }
+
+    /** The block of the claimed chunk nearest to {@code from}, at the anchor's height; empty without a claim. */
+    public Optional<BlockPos> nearestClaimColumn(BlockPos from) {
+        if (claim == null || anchor == null) return Optional.empty();
+        return ClaimWalk.nearestChunk(from, claim).map(c -> ClaimWalk.clampInto(new BlockPos(from.getX(), anchor.getY(), from.getZ()), c));
     }
 
     /**
@@ -105,7 +142,8 @@ public record DutyZone(GuardRole role, ResourceKey<Level> dimension, @Nullable B
     /** Blocks between the position and the zone; 0 inside. */
     public double distance(BlockPos pos) {
         return switch (role) {
-            case HOME -> Math.max(0, horizontal(pos, anchor) - GarrisonConfig.HOME_RADIUS.get());
+            case HOME -> claim != null ? ClaimWalk.distanceToClaim(pos, claim)
+                    : Math.max(0, horizontal(pos, anchor) - GarrisonConfig.HOME_RADIUS.get());
             case AREA -> areaDistance(pos);
             case PATROL -> {
                 double best = areaDistance(pos);
@@ -123,8 +161,9 @@ public record DutyZone(GuardRole role, ResourceKey<Level> dimension, @Nullable B
     }
 
     /** Distance that decides whether a dismissed guard is too far away to walk back. */
-    double returnDistance(BlockPos pos) {
-        return role == GuardRole.HOME ? horizontal(pos, anchor) : distance(pos);
+    public double returnDistance(BlockPos pos) {
+        if (role != GuardRole.HOME) return distance(pos);
+        return claim != null ? ClaimWalk.distanceToClaim(pos, claim) : horizontal(pos, anchor);
     }
 
     double chaseLimit() {
@@ -155,6 +194,6 @@ public record DutyZone(GuardRole role, ResourceKey<Level> dimension, @Nullable B
     /** Cheap comparison; territories are immutable, so an edited one is a different object. */
     boolean sameAs(@Nullable DutyZone other) {
         return other != null && role == other.role && territory == other.territory
-                && route == other.route && dimension.equals(other.dimension) && Objects.equals(anchor, other.anchor);
+                && route == other.route && claim == other.claim && dimension.equals(other.dimension) && Objects.equals(anchor, other.anchor);
     }
 }

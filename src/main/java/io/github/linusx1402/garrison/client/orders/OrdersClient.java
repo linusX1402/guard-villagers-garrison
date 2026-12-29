@@ -1,7 +1,5 @@
 package io.github.linusx1402.garrison.client.orders;
 
-import io.github.linusx1402.garrison.GarrisonConfig;
-import io.github.linusx1402.garrison.config.LiveConfig;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
@@ -372,7 +370,7 @@ public final class OrdersClient implements ClientListener {
 
     /** A refusal from the client checks, with its argument. */
     /** The frame's claimed chunks as a set, built once per received frame (the cache compares by identity), never per tick. */
-    private Set<ChunkPos> land(OrdersFrame frame) {
+    Set<ChunkPos> land(OrdersFrame frame) {
         if (frame != landFrame) {
             Set<ChunkPos> set = new java.util.HashSet<>();
             for (long packed : frame.chunks()) set.add(ChunkPos.unpack(packed));
@@ -475,13 +473,13 @@ public final class OrdersClient implements ClientListener {
         return tickArea;
     }
 
-    /** The status line led by the zone the player stands in ("Name" inside, "Outskirts of Name" beyond the settlement radius). */
+    /** The status line led by the zone the player stands in ("Name" inside the claimed chunks, "Outskirts of Name" beyond). */
     private Component withZone(Component status, Held held) {
         net.minecraft.client.player.LocalPlayer player = Minecraft.getInstance().player;
         if (held.drawsCamp() || player == null) return status;
         Optional<OrdersFrame> frame = ClientCache.orders().frame();
         if (frame.isEmpty()) return status;
-        String key = PreviewScenes.zoneKey(frame.get().centre(), LiveConfig.get(GarrisonConfig.SETTLEMENT_RADIUS), player.getX(), player.getZ());
+        String key = PreviewScenes.zoneKey(land(frame.get()), player.getX(), player.getZ());
         return Component.translatable("message.guardvillagersgarrison.orders.zone_line",
                 Component.translatable("message.guardvillagersgarrison.orders.zone." + key, frame.get().name()), status);
     }
