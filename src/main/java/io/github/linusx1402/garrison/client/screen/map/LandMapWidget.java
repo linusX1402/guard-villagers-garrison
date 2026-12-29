@@ -94,6 +94,7 @@ public final class LandMapWidget extends AbstractWidget {
     private Paint paint;
     private ChunkPos lastChunk;
     private boolean panning;
+    private final LandView view;
     private int ix;
     private int iy;
     private int iw;
@@ -101,7 +102,7 @@ public final class LandMapWidget extends AbstractWidget {
 
     private LandMapWidget(
             int x, int y, int w, int h, Font font, LandInfo info, LandSelection selection, ChunkPos centre, ChunkPos player,
-            Runnable callback, boolean interactive) {
+            Runnable callback, boolean interactive, LandView view) {
         super(x, y, w, h, Component.translatable(K + "title"));
         this.font = font;
         this.info = info;
@@ -110,6 +111,7 @@ public final class LandMapWidget extends AbstractWidget {
         this.player = player;
         this.callback = callback;
         this.interactive = interactive;
+        this.view = view;
         this.own = interactive ? selection.own() : ownOf(info);
         this.ring = LandGeometry.padding(own);
         this.edges = LandGeometry.outline(own);
@@ -131,6 +133,17 @@ public final class LandMapWidget extends AbstractWidget {
             neighbourColour[i] = colourOf(n.name());
             for (long l : n.chunks()) neighbourAt.put(ChunkPos.unpack(l), i);
         }
+        if (interactive && view.laidOut) {
+            cell = view.cell;
+            baseX = view.baseX;
+            baseZ = view.baseZ;
+            offX = view.offX;
+            offZ = view.offZ;
+            laidOut = true;
+            paint = view.paint;
+            lastChunk = view.lastChunk;
+            panning = view.panning;
+        }
     }
 
     /**
@@ -142,7 +155,14 @@ public final class LandMapWidget extends AbstractWidget {
      */
     public static LandMapWidget interactive(
             int x, int y, int w, int h, Font font, LandInfo info, LandSelection selection, ChunkPos player, Runnable onChange) {
-        return new LandMapWidget(x, y, w, h, font, info, selection, selection.centre(), player, onChange, true);
+        return interactive(x, y, w, h, font, info, selection, player, onChange, new LandView());
+    }
+
+    /** As above; the view (zoom, position, drag in progress) is read from and written to {@code view}, so a rebuilt page keeps it. */
+    public static LandMapWidget interactive(
+            int x, int y, int w, int h, Font font, LandInfo info, LandSelection selection, ChunkPos player, Runnable onChange,
+            LandView view) {
+        return new LandMapWidget(x, y, w, h, font, info, selection, selection.centre(), player, onChange, true, view);
     }
 
     /**
@@ -151,7 +171,7 @@ public final class LandMapWidget extends AbstractWidget {
      */
     public static LandMapWidget preview(
             int x, int y, int w, int h, Font font, LandInfo info, ChunkPos centre, ChunkPos player, Runnable onClick) {
-        return new LandMapWidget(x, y, w, h, font, info, null, centre, player, onClick, false);
+        return new LandMapWidget(x, y, w, h, font, info, null, centre, player, onClick, false, new LandView());
     }
 
     private static Set<ChunkPos> ownOf(LandInfo info) {
@@ -193,6 +213,7 @@ public final class LandMapWidget extends AbstractWidget {
         baseZ = minZ;
         offX = (iw - (maxX - minX + 1) * cell) / 2;
         offZ = (ih - (maxZ - minZ + 1) * cell) / 2;
+        save();
     }
 
     private int sx(int chunkX) {
@@ -437,6 +458,7 @@ public final class LandMapWidget extends AbstractWidget {
         }
         if (!event.isLeftMouse()) {
             panning = true;
+            save();
             return;
         }
         ChunkPos c = chunkAt(event.x(), event.y());
@@ -444,6 +466,7 @@ public final class LandMapWidget extends AbstractWidget {
         paint = p.orElse(null);
         lastChunk = c;
         if (p.isPresent() && selection.paint(p.get(), c)) changed();
+        save();
     }
 
     @Override
@@ -453,6 +476,7 @@ public final class LandMapWidget extends AbstractWidget {
             offX += (int) Math.round(dx);
             offZ += (int) Math.round(dz);
             clampPan();
+            save();
             return;
         }
         if (paint == null) return;
@@ -460,6 +484,7 @@ public final class LandMapWidget extends AbstractWidget {
         if (c.equals(lastChunk)) return;
         if (selection.paintLine(paint, lastChunk, c)) changed();
         lastChunk = c;
+        save();
     }
 
     @Override
@@ -467,6 +492,7 @@ public final class LandMapWidget extends AbstractWidget {
         paint = null;
         panning = false;
         lastChunk = null;
+        save();
     }
 
     @Override
@@ -484,6 +510,7 @@ public final class LandMapWidget extends AbstractWidget {
         offX = (int) Math.floor(mx) - ix - (at.x() - baseX) * cell - rx;
         offZ = (int) Math.floor(my) - iy - (at.z() - baseZ) * cell - rz;
         clampPan();
+        save();
         return true;
     }
 
@@ -495,6 +522,20 @@ public final class LandMapWidget extends AbstractWidget {
         int cz = Math.clamp(midZ, minZ - PAN_LIMIT, maxZ + PAN_LIMIT);
         offX += (midX - cx) * cell;
         offZ += (midZ - cz) * cell;
+    }
+
+    /** Writes the view back, so the next widget (after a page rebuild) continues from here. */
+    private void save() {
+        if (!interactive) return;
+        view.cell = cell;
+        view.baseX = baseX;
+        view.baseZ = baseZ;
+        view.offX = offX;
+        view.offZ = offZ;
+        view.laidOut = laidOut;
+        view.paint = paint;
+        view.lastChunk = lastChunk;
+        view.panning = panning;
     }
 
     private void changed() {

@@ -58,6 +58,16 @@ public final class BoardScreen extends GarrisonScreen {
         rebuild();
     }
 
+    /** The answer to Apply arrives before the fresh snapshot: success clears the marks, a refusal keeps them. */
+    @Override
+    void showResult(io.github.linusx1402.garrison.network.ActionResultPayload result) {
+        if (ctx.landApplying) {
+            ctx.landApplying = false;
+            if (result.success()) ctx.clearLandMarks();
+        }
+        super.showResult(result);
+    }
+
     @Override
     void onRefused() {
         ctx.guardState.clearFollow();
@@ -76,6 +86,7 @@ public final class BoardScreen extends GarrisonScreen {
         ctx.pickerScroll = 0;
         ctx.confirmDelete = false;
         ctx.confirmDissolve = false;
+        ctx.confirmUpgrade = false;
         rebuildFromTop();
     }
 
