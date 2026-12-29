@@ -48,7 +48,6 @@ public final class TerritoryMapWidget extends AbstractWidget {
     private static final String K = "screen.guardvillagersgarrison.board.map.";
     private static final Identifier PAPER = Identifier.withDefaultNamespace("textures/map/map_background.png");
     private static final int PAPER_SIZE = 64;
-    private static final int EDGE_SHADOW = 0x90000000;
 
     private static final int FILL_SELECTED = 0x55;
     private static final int FILL_DIM = 0x30;
@@ -74,8 +73,8 @@ public final class TerritoryMapWidget extends AbstractWidget {
     /** The settlement's claimed chunks; null while unknown (then only the first point of a route outside is marked). */
     private Set<ChunkPos> land;
     /** Border edges of the claim, and of the claim plus its padding; empty without land. Built once in {@link #land}. */
-    private List<LandGeometry.Edge> claimEdges = List.of();
-    private List<LandGeometry.Edge> paddingEdges = List.of();
+    private LandOutline claimEdges = LandOutline.EMPTY;
+    private LandOutline paddingEdges = LandOutline.EMPTY;
     /** The settlement's name; empty when unknown. */
     private String settlementName = "";
     private final int size;
@@ -133,8 +132,8 @@ public final class TerritoryMapWidget extends AbstractWidget {
         this.land = chunks;
         this.reach = -1;
         boolean any = chunks != null && !chunks.isEmpty();
-        claimEdges = any ? LandGeometry.outline(chunks) : List.of();
-        paddingEdges = any ? LandGeometry.outline(LandGeometry.dilate(chunks)) : List.of();
+        claimEdges = any ? LandOutline.of(chunks) : LandOutline.EMPTY;
+        paddingEdges = any ? LandOutline.of(LandGeometry.dilate(chunks)) : LandOutline.EMPTY;
         List<Legend> items = legendItems(font);
         legend = any ? items : withoutLand(items);
         return this;
@@ -354,19 +353,16 @@ public final class TerritoryMapWidget extends AbstractWidget {
     // ---- overlays
 
     /**
-     * The claim border: padding as a thin outline, the claim as a solid 2 px line. Whole pixels, so it stays
+     * The claim border and the outline of its padding, drawn like on the Land page. Whole pixels, so it stays
      * crisp at every zoom; the mapping is {@link LandOutline}.
      */
     private void landBorder(GuiGraphicsExtractor g) {
         if (claimEdges.isEmpty()) return;
-        for (LandOutline.Seg s : LandOutline.segments(paddingEdges, view.minX(), view.minZ(), view.span(), ix, iy, in)) {
-            g.fill(s.x0() - 1, s.y0() - 1, s.x1() + 2, s.y1() + 2, EDGE_SHADOW);
-            g.fill(s.x0(), s.y0(), s.x1() + 1, s.y1() + 1, Theme.LAND_PADDING);
-        }
-        for (LandOutline.Seg s : LandOutline.segments(claimEdges, view.minX(), view.minZ(), view.span(), ix, iy, in)) {
-            g.fill(s.x0() - 2, s.y0() - 2, s.x1() + 2, s.y1() + 2, EDGE_SHADOW);
-            g.fill(s.x0() - 1, s.y0() - 1, s.x1() + 1, s.y1() + 1, Theme.LAND_LINE);
-        }
+        int cell = Math.max(1, in * 16 / view.span());
+        java.util.function.IntUnaryOperator px = c -> ix + (int) Math.round((c * 16.0 - view.minX()) / view.span() * in);
+        java.util.function.IntUnaryOperator pz = c -> iy + (int) Math.round((c * 16.0 - view.minZ()) / view.span() * in);
+        LandBorders.draw(g, paddingEdges, cell, px, pz, Theme.LAND_PADDING, ix, iy, ix + in, iy + in);
+        LandBorders.draw(g, claimEdges, cell, px, pz, Theme.LAND_LINE, ix, iy, ix + in, iy + in);
     }
 
     private void overlays(GuiGraphicsExtractor g) {

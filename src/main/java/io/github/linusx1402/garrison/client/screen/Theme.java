@@ -68,7 +68,7 @@ public final class Theme {
     public static final int LAND_LINE = 0xFFF2C94C;
     public static final int LAND_PADDING = 0xFFB98CFF;
     /** Chunks marked to be claimed and to be released. */
-    public static final int LAND_CLAIM = 0xFF3FA34D;
+    public static final int LAND_CLAIM = 0xFF1E90FF;
     public static final int LAND_RELEASE = 0xFFD0473A;
     /** Dim of the world behind the panel. */
     public static final int DIM = 0x90000000;
