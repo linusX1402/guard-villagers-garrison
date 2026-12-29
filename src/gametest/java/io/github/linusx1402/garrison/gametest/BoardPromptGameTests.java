@@ -50,6 +50,8 @@ public final class BoardPromptGameTests {
 
     @SubscribeEvent
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
+        register(event, "board_prompt_padding_refuses_founding", BoardPromptGameTests::paddingRefusesFounding);
+        register(event, "board_prompt_found_claims_land", BoardPromptGameTests::foundClaimsLand);
         register(event, "board_prompt_join_and_break", BoardPromptGameTests::joinAndBreak);
         register(event, "board_prompt_found", BoardPromptGameTests::found);
         register(event, "board_prompt_found_refusals", BoardPromptGameTests::foundRefusals);
@@ -109,6 +111,21 @@ public final class BoardPromptGameTests {
             return centre.offset(x, 0, z);
         }
 
+        /** The middle of the chunk {@code dx} chunks east of the home chunk: 1 is claimed, 2 is padding, 3 and more are free. */
+        BlockPos inChunk(int dx) {
+            return new BlockPos(((centre.getX() >> 4) + dx) * 16 + 8, 64, centre.getZ());
+        }
+
+        /** A spot in the padding ring of the home settlement. */
+        BlockPos pad() {
+            return inChunk(2);
+        }
+
+        /** A free spot, well outside the home settlement's padding. */
+        BlockPos free() {
+            return inChunk(8);
+        }
+
         GarrisonData data() {
             return GarrisonData.get(level.getServer());
         }
@@ -116,6 +133,10 @@ public final class BoardPromptGameTests {
         /** The settlement the ring is measured from, centred on the arena. */
         Settlement home() {
             return data().registerSettlement(SettlementKind.BOARD, level.dimension(), centre);
+        }
+
+        void stand(ServerPlayer player, BlockPos near) {
+            player.setPos(near.getX() + 2.5, near.getY(), near.getZ() + 0.5);
         }
 
         ServerPlayer player(BlockPos near, List<CustomPacketPayload> inbox) {
@@ -172,16 +193,115 @@ public final class BoardPromptGameTests {
         return "none";
     }
 
-    private static void checkPrompt(Arena a, List<CustomPacketPayload> inbox, Settlement candidate, BlockPos board, int distance, String what) {
+    private static void checkPrompt(Arena a, List<CustomPacketPayload> inbox, Settlement candidate, BlockPos board, String what) {
         BoardPromptPayload prompt = lastPrompt(inbox);
         a.check(prompt != null, what + ": a prompt was sent");
         a.check(prompt.board().equals(board) && prompt.candidate().equals(Optional.of(candidate.id())), what + ": the prompt names the candidate");
         a.check(prompt.candidateName().equals(a.data().name(candidate.id())), what + ": the prompt carries the name: " + prompt.candidateName());
-        a.check(prompt.distance() == distance, what + ": distance " + prompt.distance());
+        a.check(lastView(inbox) == null, what + ": no board view");
+    }
+
+    /** A prompt for a board on free land: no candidate, founding offered. */
+    private static void checkFree(Arena a, List<CustomPacketPayload> inbox, BlockPos board, String what) {
+        BoardPromptPayload prompt = lastPrompt(inbox);
+        a.check(prompt != null, what + ": a prompt was sent");
+        a.check(prompt.board().equals(board) && prompt.candidate().isEmpty() && prompt.candidateName().isEmpty(), what + ": no candidate");
         a.check(lastView(inbox) == null, what + ": no board view");
     }
 
     // ---- tests ----------------------------------------------------------------------------------------------
+
+    /**
+     * Server rules for the padding (the client only shows them): a found answer is refused whatever the prompt said, also
+     * when the client sends no candidate; land that was claimed or padded after the prompt opened is re-resolved at answer time.
+     */
+    private static void paddingRefusesFounding(Arena a) {
+        Settlement home = a.home();
+        int settlements = a.data().settlements().size();
+        BlockPos pad = a.pad();
+        List<CustomPacketPayload> inbox = new ArrayList<>();
+        ServerPlayer player = a.player(pad, inbox);
+        rank(a, player);
+        a.place(pad, player);
+        checkPrompt(a, inbox, home, pad, "desk in the padding");
+
+        for (Optional<UUID> candidate : List.of(Optional.of(home.id()), Optional.<UUID>empty())) {
+            inbox.clear();
+            ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(pad, candidate, false, "Rivermark"));
+            a.check(a.data().settlements().size() == settlements, "found in the padding registers nothing");
+            a.check(a.data().binding(a.level.dimension(), pad).isEmpty(), "and binds nothing");
+            a.check(lastView(inbox) == null, "and opens nothing");
+            a.check(!"ok".equals(lastResult(inbox)), "and is refused: " + lastResult(inbox));
+        }
+        inbox.clear();
+        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(pad, Optional.of(home.id()), false, "Rivermark"));
+        a.check(("message.guardvillagersgarrison.net.found_in_padding").equals(lastResult(inbox)), "with the padding reason: " + lastResult(inbox));
+        a.check(lastPrompt(inbox) != null && lastPrompt(inbox).candidate().equals(Optional.of(home.id())), "and asks again with join only");
+
+        // The direct service call guards the land too.
+        var done = io.github.linusx1402.garrison.command.SettlementService.found(player, a.level, pad, "Rivermark");
+        a.check(done.settlement() == null && a.data().settlements().size() == settlements, "found() itself refuses padded land");
+
+        // Open the prompt on free land, then a neighbour claims the spot: the stale found answer is refused.
+        BlockPos free = a.free();
+        inbox.clear();
+        a.stand(player, free);
+        a.place(free, player);
+        checkFree(a, inbox, free, "free land");
+        a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), free.offset(0, 0, 0));
+        int afterClaim = a.data().settlements().size();
+        inbox.clear();
+        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(free, Optional.empty(), false, "Latecomer"));
+        a.check(a.data().settlements().size() == afterClaim, "claimed meanwhile: nothing is founded");
+        // Same for padding that appeared meanwhile.
+        BlockPos next = a.inChunk(11);
+        inbox.clear();
+        a.stand(player, next);
+        a.place(next, player);
+        checkFree(a, inbox, next, "second free spot");
+        a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.inChunk(13));
+        int afterPad = a.data().settlements().size();
+        inbox.clear();
+        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(next, Optional.empty(), false, "Latecomer"));
+        a.check(a.data().settlements().size() == afterPad, "padded meanwhile: nothing is founded");
+        a.check(lastResult(inbox).equals(NET + "prompt_stale") || lastPrompt(inbox) != null, "and the player is asked again: " + lastResult(inbox));
+    }
+
+    /** Founding on free land: 3x3 land, Outpost; next to a settlement the claim shrinks and stays connected; dissolving frees it. */
+    private static void foundClaimsLand(Arena a) {
+        Settlement home = a.home();
+        BlockPos free = a.free();
+        List<CustomPacketPayload> inbox = new ArrayList<>();
+        ServerPlayer player = a.player(free, inbox);
+        rank(a, player);
+        a.place(free, player);
+        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(free, Optional.empty(), false, "Rivermark"));
+        Settlement founded = a.data().settlementAt(a.level.dimension(), free).orElseThrow();
+        var land = a.data().land(founded.id()).orElseThrow();
+        a.check(land.chunks().size() == 9 && land.contains(io.github.linusx1402.garrison.land.LandGeometry.of(free)), "3x3 land around the desk: " + land.chunks().size());
+        a.check(land.level() == io.github.linusx1402.garrison.land.SettlementLevel.OUTPOST, "founded as an Outpost");
+        a.check(a.data().settlementAt(a.level.dimension(), a.at(0, 0)).filter(s -> s.id().equals(home.id())).isPresent(),
+                "the home land is untouched: " + a.data().settlementAt(a.level.dimension(), a.at(0, 0)) + " vs " + home);
+
+        // Dissolve releases the chunks.
+        io.github.linusx1402.garrison.command.SettlementService.dissolve(a.level.getServer(), founded);
+        a.check(a.data().settlementAt(a.level.dimension(), free).isEmpty(), "dissolving frees the desk chunk");
+        a.check(land.chunks().stream().allMatch(c -> a.data().chunkFree(a.level.dimension(), c, null) || a.data().paddingSettlementAt(a.level.dimension(), c.getWorldPosition()).isPresent()),
+                "no chunk of the old land is still claimed");
+        a.check(land.chunks().stream().noneMatch(c -> a.data().settlementAtChunk(a.level.dimension(), c).isPresent()), "every chunk is unowned again");
+
+        // Next to a settlement: a desk right behind the padding ring loses the padded column.
+        BlockPos next = a.inChunk(3);
+        a.stand(player, next);
+        a.place(next, player);
+        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(next, Optional.empty(), false, "Edgetown"));
+        Settlement edge = a.data().settlementAt(a.level.dimension(), next).orElseThrow();
+        var edgeLand = a.data().land(edge.id()).orElseThrow();
+        a.check(edgeLand.chunks().size() < 9 && !edgeLand.chunks().isEmpty(), "next to a padded chunk the claim shrinks: " + edgeLand.chunks().size());
+        a.check(io.github.linusx1402.garrison.land.LandGeometry.connected(edgeLand.chunks()), "and stays connected");
+        a.check(edgeLand.chunks().stream().noneMatch(c -> a.data().settlementAtChunk(a.level.dimension(), c).filter(s -> s.id().equals(home.id())).isPresent()),
+                "none of it is home land");
+    }
 
     /** Placed 150 blocks out: prompt, refusals, join, then break and place again. */
     private static void joinAndBreak(Arena a) {
@@ -190,18 +310,18 @@ public final class BoardPromptGameTests {
         a.data().putTerritory(gate);
         String name = a.data().name(home.id());
         int settlements = a.data().settlements().size();
-        BlockPos board = a.at(150, 0);
+        BlockPos board = a.pad();
         List<CustomPacketPayload> inbox = new ArrayList<>();
         ServerPlayer player = a.player(board, inbox);
 
         a.place(board, player);
-        a.check(a.data().settlements().size() == settlements, "placing in the ring registers nothing");
+        a.check(a.data().settlements().size() == settlements, "placing in the padding registers nothing");
         a.check(a.data().settlementAt(a.level.dimension(), board).isEmpty(), "nothing covers the board");
-        checkPrompt(a, inbox, home, board, 150, "placement");
+        checkPrompt(a, inbox, home, board, "placement");
 
         inbox.clear();
         ServerHandlers.openBoard(player, board);
-        checkPrompt(a, inbox, home, board, 150, "using it again");
+        checkPrompt(a, inbox, home, board, "using it again");
 
         inbox.clear();
         ServerHandlers.onBoardAction(player, new BoardActionPayload(board, new BoardAction.CreateTerritory("North")));
@@ -241,22 +361,22 @@ public final class BoardPromptGameTests {
 
         inbox.clear();
         a.place(board, player);
-        checkPrompt(a, inbox, home, board, 150, "placed again in the ring");
+        checkPrompt(a, inbox, home, board, "placed again in the ring");
 
         // A lost binding (board replaced without neighbour updates) is pruned when the position is read.
         a.data().bind(a.level.dimension(), board, home.id());
         a.level.setBlock(board, Blocks.STONE.defaultBlockState(), 2);
         a.check(a.data().binding(a.level.dimension(), board).isPresent(), "a silent replacement leaves the binding");
-        a.check(GarrisonBoardBlock.resolve(a.level, board, false) instanceof io.github.linusx1402.garrison.block.BoardResolution.Prompt,
+        a.check(GarrisonBoardBlock.resolve(a.level, board, false) instanceof io.github.linusx1402.garrison.block.BoardResolution.Padding,
                 "the resolver ignores a binding without a board");
         a.check(a.data().binding(a.level.dimension(), board).isEmpty(), "and prunes it");
 
-        // Inside the radius a board reconnects without a question.
-        BlockPos inside = a.at(60, 0);
+        // On claimed land a board reconnects without a question.
+        BlockPos inside = a.inChunk(1);
         List<CustomPacketPayload> inbox2 = new ArrayList<>();
         ServerPlayer near = a.player(inside, inbox2);
         a.place(inside, near);
-        a.check(lastPrompt(inbox2) == null, "no prompt inside the radius");
+        a.check(lastPrompt(inbox2) == null, "no prompt on claimed land");
         ServerHandlers.openBoard(near, inside);
         a.check(lastView(inbox2) != null && lastView(inbox2).snapshot().settlementId().equals(home.id()), "the board inside reconnects");
         a.level.removeBlock(inside, false);
@@ -272,17 +392,17 @@ public final class BoardPromptGameTests {
     private static void found(Arena a) {
         Settlement home = a.home();
         int settlements = a.data().settlements().size();
-        BlockPos board = a.at(150, 0);
+        BlockPos board = a.free();
         List<CustomPacketPayload> inbox = new ArrayList<>();
         ServerPlayer player = a.player(board, inbox);
         rank(a, player);
         a.place(board, player);
-        checkPrompt(a, inbox, home, board, 150, "placement");
+        checkFree(a, inbox, board, "placement");
         a.check(lastPrompt(inbox).found() == io.github.linusx1402.garrison.rules.FoundState.OK, "a commander may found");
         a.check(a.data().settlements().size() == settlements, "placement founds nothing");
 
         inbox.clear();
-        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, Optional.of(home.id()), false, "Rivermark"));
+        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, Optional.empty(), false, "Rivermark"));
         a.check(a.data().settlements().size() == settlements + 1, "found registers one settlement");
         Settlement founded = a.data().settlementAt(a.level.dimension(), board).orElseThrow();
         a.check(!founded.id().equals(home.id()) && founded.kind() == SettlementKind.BOARD && founded.center().equals(board),
@@ -306,25 +426,25 @@ public final class BoardPromptGameTests {
     private static void foundRefusals(Arena a) {
         Settlement home = a.home();
         int settlements = a.data().settlements().size();
-        BlockPos board = a.at(150, 0);
+        BlockPos board = a.free();
         List<CustomPacketPayload> inbox = new ArrayList<>();
         ServerPlayer player = a.player(board, inbox);
         a.place(board, player);
         a.check(lastPrompt(inbox).found() == io.github.linusx1402.garrison.rules.FoundState.NO_RANK, "no rank: the prompt says so");
 
         String key = "message.guardvillagersgarrison.settlement.";
-        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, Optional.of(home.id()), false, "Rivermark"));
+        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, Optional.empty(), false, "Rivermark"));
         a.check((key + "found_no_rank").equals(lastResult(inbox)), "no rank: " + lastResult(inbox));
         a.check(a.data().settlements().size() == settlements, "no rank founds nothing");
 
         rank(a, player);
         for (String bad : new String[] {"", "   ", "bad\u0007name"}) {
             inbox.clear();
-            ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, Optional.of(home.id()), false, bad));
+            ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, Optional.empty(), false, bad));
             a.check((key + "bad_name").equals(lastResult(inbox)), "bad name: " + lastResult(inbox));
         }
         inbox.clear();
-        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, Optional.of(home.id()),
+        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, Optional.empty(),
                 false, a.data().name(home.id())));
         a.check((key + "name_taken").equals(lastResult(inbox)), "taken name: " + lastResult(inbox));
         a.check(a.data().settlements().size() == settlements, "bad and taken names found nothing");
@@ -337,7 +457,7 @@ public final class BoardPromptGameTests {
         }
         int withOthers = a.data().settlements().size();
         inbox.clear();
-        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, Optional.of(home.id()), false, "Rivermark"));
+        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, Optional.empty(), false, "Rivermark"));
         a.check((key + "found_limit").equals(lastResult(inbox)), "at the limit: " + lastResult(inbox));
         a.check(a.data().settlements().size() == withOthers, "the limit founds nothing");
         inbox.clear();
@@ -348,17 +468,20 @@ public final class BoardPromptGameTests {
         // A blacklist keeps a player out of the join, not out of founding.
         a.data().setAccess(home.id(), a.data().access(home.id()).withOwner(Optional.of(UUID.randomUUID()))
                 .withBlacklisted(player.getUUID()));
+        BlockPos pad = a.pad();
+        a.stand(player, pad);
+        a.place(pad, player);
         inbox.clear();
-        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, Optional.of(home.id()), true, ""));
+        ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(pad, Optional.of(home.id()), true, ""));
         a.check((NET + "join_blacklisted").equals(lastResult(inbox)), "blacklisted join: " + lastResult(inbox));
-        a.check(a.data().binding(a.level.dimension(), board).isEmpty(), "a refused join binds nothing");
+        a.check(a.data().binding(a.level.dimension(), pad).isEmpty(), "a refused join binds nothing");
         a.check(lastView(inbox) == null, "and opens nothing");
     }
 
     private static void refusals(Arena a) {
         Settlement home = a.home();
         int settlements = a.data().settlements().size();
-        BlockPos board = a.at(150, 0);
+        BlockPos board = a.pad();
         List<CustomPacketPayload> inbox = new ArrayList<>();
         ServerPlayer player = a.player(board, inbox);
         a.place(board, player);
@@ -375,7 +498,7 @@ public final class BoardPromptGameTests {
         inbox.clear();
         ServerHandlers.onPromptAnswer(player, new BoardPromptAnswerPayload(board, Optional.of(UUID.randomUUID()), true, ""));
         a.check((NET + "prompt_stale").equals(lastResult(inbox)), "stale candidate: " + lastResult(inbox));
-        checkPrompt(a, inbox, home, board, 150, "after a stale answer");
+        checkPrompt(a, inbox, home, board, "after a stale answer");
 
         a.check(a.data().binding(a.level.dimension(), board).isEmpty(), "refusals bind nothing");
         a.check(a.data().settlements().size() == settlements, "refusals found nothing");
@@ -385,7 +508,7 @@ public final class BoardPromptGameTests {
     private static void insideOrBeyond(Arena a) {
         Settlement home = a.home();
         int settlements = a.data().settlements().size();
-        BlockPos inside = a.at(90, 0);
+        BlockPos inside = a.inChunk(1);
         List<CustomPacketPayload> inbox = new ArrayList<>();
         ServerPlayer player = a.player(inside, inbox);
         a.place(inside, player);
@@ -425,19 +548,19 @@ public final class BoardPromptGameTests {
         a.check((NET + "board_unbound").equals(lastResult(lonelyInbox)), "Refresh on an unbound board: " + lastResult(lonelyInbox));
         a.check(a.data().settlements().size() == settlements, "Refresh founds nothing");
 
-        BlockPos ring = a.at(150, 0);
+        BlockPos ring = a.pad();
         a.place(ring, null);
         a.check(a.data().settlements().size() == settlements, "placed by nobody in the ring: nothing is founded");
         a.check(a.data().binding(a.level.dimension(), ring).isEmpty(), "and nothing is bound");
         List<CustomPacketPayload> inbox = new ArrayList<>();
         ServerPlayer player = a.player(ring, inbox);
         ServerHandlers.openBoard(player, ring);
-        checkPrompt(a, inbox, home, ring, 150, "the first player to use it");
+        checkPrompt(a, inbox, home, ring, "the first player to use it");
 
         // Outside the ring placement by nobody founds nothing either; inside the radius it joins.
         a.place(lonely, null);
         a.check(a.data().settlements().size() == settlements, "placed by nobody beyond the ring: nothing is founded");
-        BlockPos inside = a.at(20, 0);
+        BlockPos inside = a.inChunk(1);
         a.place(inside, null);
         a.check(a.data().settlements().size() == settlements, "placed by nobody inside the radius: joins");
         Settlement joined = GarrisonBoardBlock.resolve(a.level, inside, false).settlementOrNull();
@@ -449,7 +572,7 @@ public final class BoardPromptGameTests {
         Settlement home = a.home();
         int settlements = a.data().settlements().size();
 
-        BlockPos inside = a.at(20, 0);
+        BlockPos inside = a.inChunk(1);
         List<CustomPacketPayload> insideInbox = new ArrayList<>();
         ServerPlayer inCommander = a.player(inside, insideInbox);
         rank(a, inCommander);
@@ -459,7 +582,7 @@ public final class BoardPromptGameTests {
         ServerHandlers.openBoard(inCommander, inside);
         a.check(lastView(insideInbox) != null && lastView(insideInbox).snapshot().settlementId().equals(home.id()), "the right-click joins");
 
-        BlockPos ring = a.at(150, 0);
+        BlockPos ring = a.pad();
         List<CustomPacketPayload> ringInbox = new ArrayList<>();
         ServerPlayer ringCommander = a.player(ring, ringInbox);
         rank(a, ringCommander);
@@ -467,7 +590,7 @@ public final class BoardPromptGameTests {
         a.check(a.data().binding(a.level.dimension(), ring).isEmpty(), "in the ring: placing binds nothing");
         a.check(a.data().settlements().size() == settlements && ringInbox.isEmpty(), "in the ring: no settlement, no packet");
         ServerHandlers.openBoard(ringCommander, ring);
-        checkPrompt(a, ringInbox, home, ring, 150, "the right-click");
+        checkPrompt(a, ringInbox, home, ring, "the right-click");
 
         BlockPos empty = a.at(300, 0);
         List<CustomPacketPayload> emptyInbox = new ArrayList<>();

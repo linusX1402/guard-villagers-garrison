@@ -376,8 +376,8 @@ public final class SettlementDissolveGameTests {
         Settlement home = a.home();
         BlockPos desk = a.at(3, 0);
         a.board(desk);
-        // A second board that joined the settlement from outside its radius.
-        BlockPos joined = a.at(150, 0);
+        // A second board that joined the settlement from the padding of the land the new settlement will claim.
+        BlockPos joined = new BlockPos(((desk.getX() >> 4) + 2) * 16 + 8, desk.getY(), desk.getZ());
         a.board(joined);
         a.data().bind(a.level.dimension(), joined, home.id());
         List<CustomPacketPayload> inbox = new ArrayList<>();
@@ -407,7 +407,7 @@ public final class SettlementDissolveGameTests {
         player.setPos(joined.getX() + 2.5, joined.getY(), joined.getZ() + 0.5);
         ServerHandlers.openBoard(player, joined);
         view = lastView(inbox);
-        // 147 blocks from the desk's new settlement: the normal resolver asks (prompt), it does not fail.
+        // Two chunks from the desk: the padding of its new settlement, so the normal resolver offers joining (prompt), it does not fail.
         a.check(view == null && inbox.stream().anyMatch(p -> p instanceof io.github.linusx1402.garrison.network.BoardPromptPayload bp && bp.candidate().equals(java.util.Optional.of(newId))),
                 "the formerly joined board gets the normal prompt: " + lastResult(inbox));
         a.finish();
@@ -440,7 +440,7 @@ public final class SettlementDissolveGameTests {
 
         // A position far from every settlement.
         a.check("commands.guardvillagersgarrison.settlement.not_near".equals(run(a, console, "garrison settlement dissolve " + (a.centre.getX() + 5000) + " 64 " + a.centre.getZ() + " confirm")),
-                "a position beyond the radius is refused");
+                "a position far from every settlement is refused");
 
         // As an operator, from where the player stands (default position).
         var players = a.level.getServer().getPlayerList();

@@ -103,19 +103,26 @@ public final class ServerHandlers {
         OrdersSync.trackBoard(player, pos, settlement.id());
     }
 
-    /** The found-or-join question for the board at {@code pos}. Nothing is saved: the question is derived. */
-    public static void sendPrompt(ServerPlayer player, BlockPos pos, BoardResolution.Prompt prompt) {
+    /**
+     * The question for the board at {@code pos}: join the settlement whose padding it stands in ({@link BoardResolution.Padding},
+     * the candidate is set and only joining is offered), or found one ({@link BoardResolution.Unbound}, no candidate).
+     * Nothing is saved: the question is derived.
+     */
+    public static void sendPrompt(ServerPlayer player, BlockPos pos, BoardResolution question) {
         var server = player.level().getServer();
         GarrisonData data = GarrisonData.get(server);
-        String name = prompt.candidate().map(c -> data.name(c.id())).orElse("");
-        GarrisonNetwork.send(player, new BoardPromptPayload(pos.immutable(), prompt.candidate().map(Settlement::id), name,
-                prompt.distance(), SettlementService.foundState(server, player.getUUID()), GarrisonConfig.OWNED_SETTLEMENT_LIMIT.get()));
+        Settlement candidate = question instanceof BoardResolution.Padding p ? p.settlement() : null;
+        String name = candidate == null ? "" : data.name(candidate.id());
+        GarrisonNetwork.send(player, new BoardPromptPayload(pos.immutable(), Optional.ofNullable(candidate).map(Settlement::id), name,
+                SettlementService.foundState(server, player.getUUID()), GarrisonConfig.OWNED_SETTLEMENT_LIMIT.get()));
     }
 
     /**
-     * The answer to the board prompt. Found: rank, limit and name are checked and the sender becomes the owner. Join:
-     * refused when the candidate blacklists the sender. The question must still stand with the same candidate; an
-     * already bound board is left alone.
+     * The answer to the board prompt. The question is resolved again here, never taken from what the client was shown:
+     * a board in claimed land is already bound, a board in a padding ring may only join (an answer that founds is refused),
+     * a board on free land may only found. Found: rank, limit, name and free land are checked and the sender becomes the
+     * owner. Join: refused when the settlement blacklists the sender. The candidate must still be the same; an already
+     * bound board is left alone.
      */
     public static void onPromptAnswer(Player sender, BoardPromptAnswerPayload payload) {
         if (!(sender instanceof ServerPlayer player) || !admit(player)) return;
@@ -131,37 +138,40 @@ public final class ServerHandlers {
         switch (GarrisonBoardBlock.resolve(level, pos, true)) {
             case BoardResolution.Bound b -> {
                 if (SettlementRule.blacklisted(data.access(b.settlement().id()), player.getUUID())) send(player, false, reason("blacklisted"));
-                // Answered meanwhile: nothing to do.
+                // Answered meanwhile, or the land is claimed: nothing to found or join.
                 return;
             }
-            case BoardResolution.Prompt p when !p.candidate().map(Settlement::id).equals(payload.candidate()) -> {
-                send(player, false, reason("prompt_stale"));
-                sendPrompt(player, pos, p);
-                return;
-            }
-            case BoardResolution.Prompt p -> {
-                if (payload.join()) {
-                    if (p.candidate().isEmpty()) return;
-                    Settlement candidate = p.candidate().get();
-                    if (SettlementRule.blacklisted(data.access(candidate.id()), player.getUUID())) {
-                        send(player, false, reason("join_blacklisted"));
-                        return;
-                    }
-                    data.bind(level.dimension(), pos, candidate.id());
-                    settlement = candidate;
-                } else {
-                    SettlementService.Founded founded = SettlementService.found(player, level, pos, payload.name());
-                    if (founded.settlement() == null) {
-                        send(player, founded.result());
-                        return;
-                    }
-                    settlement = founded.settlement();
+            case BoardResolution.Padding p -> {
+                if (!payload.candidate().equals(Optional.of(p.settlement().id()))) {
+                    send(player, false, reason("prompt_stale"));
+                    sendPrompt(player, pos, p);
+                    return;
                 }
+                if (!payload.join()) {
+                    send(player, false, reason("found_in_padding", data.name(p.settlement().id())));
+                    sendPrompt(player, pos, p);
+                    return;
+                }
+                if (SettlementRule.blacklisted(data.access(p.settlement().id()), player.getUUID())) {
+                    send(player, false, reason("join_blacklisted"));
+                    return;
+                }
+                data.bind(level.dimension(), pos, p.settlement().id());
+                settlement = p.settlement();
             }
             case BoardResolution.Unbound u -> {
-                // Cannot happen with mayFound; refuse rather than guess.
-                send(player, false, reason("board_unbound"));
-                return;
+                if (payload.join() || payload.candidate().isPresent()) {
+                    // The client still shows a settlement (or joining) that is not there any more.
+                    send(player, false, reason("prompt_stale"));
+                    sendPrompt(player, pos, u);
+                    return;
+                }
+                SettlementService.Founded founded = SettlementService.found(player, level, pos, payload.name());
+                if (founded.settlement() == null) {
+                    send(player, founded.result());
+                    return;
+                }
+                settlement = founded.settlement();
             }
         }
         showBoard(player, level, pos, settlement);

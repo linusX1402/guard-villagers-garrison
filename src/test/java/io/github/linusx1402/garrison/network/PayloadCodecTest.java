@@ -98,11 +98,11 @@ class PayloadCodecTest {
 
     @Test
     void boardPromptPayloadsRoundTrip() {
-        BoardPromptPayload prompt = new BoardPromptPayload(new BlockPos(150, -3, 7), Optional.of(A), "Ä".repeat(32), 150,
+        BoardPromptPayload prompt = new BoardPromptPayload(new BlockPos(150, -3, 7), Optional.of(A), "Ä".repeat(32),
                 io.github.linusx1402.garrison.rules.FoundState.OK, 3);
         assertEquals(prompt, roundTrip(BoardPromptPayload.STREAM_CODEC, prompt));
         for (var state : io.github.linusx1402.garrison.rules.FoundState.values()) {
-            BoardPromptPayload plain = new BoardPromptPayload(BlockPos.ZERO, Optional.empty(), "", 0, state, 0);
+            BoardPromptPayload plain = new BoardPromptPayload(BlockPos.ZERO, Optional.empty(), "", state, 0);
             assertEquals(plain, roundTrip(BoardPromptPayload.STREAM_CODEC, plain));
         }
         for (boolean join : new boolean[] {true, false}) {
