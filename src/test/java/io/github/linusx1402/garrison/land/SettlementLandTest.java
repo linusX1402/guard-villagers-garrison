@@ -68,14 +68,12 @@ class SettlementLandTest {
     }
 
     @Test
-    void overBoundListFails() {
-        long[] values = new long[Limits.LAND_CHUNKS_MAX + 1];
-        for (int i = 0; i < values.length; i++) {
-            values[i] = ChunkPos.pack(i, 0);
-        }
-        JsonObject o = base();
-        o.add("chunks", chunks(values));
-        assertTrue(SettlementLand.CODEC.parse(JsonOps.INSTANCE, o).error().isPresent());
+    void aLandOverTheNetworkBoundIsSavedAndLoadedWhole() {
+        Set<ChunkPos> chunks = new java.util.HashSet<>();
+        for (int i = 0; i < Limits.LAND_CHUNKS_MAX + 100; i++) chunks.add(new ChunkPos(i % 40, i / 40));
+        SettlementLand land = new SettlementLand(UUID.randomUUID(), SettlementLevel.CASTLE, chunks, false);
+        var json = SettlementLand.CODEC.encodeStart(JsonOps.INSTANCE, land).getOrThrow();
+        assertEquals(land, SettlementLand.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow());
     }
 
     @Test
