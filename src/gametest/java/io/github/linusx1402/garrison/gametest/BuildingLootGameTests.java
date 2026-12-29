@@ -22,6 +22,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.RandomizableContainer;
 import net.minecraft.world.level.block.ChiseledBookShelfBlock;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.ShelfBlock;
@@ -91,6 +92,7 @@ public final class BuildingLootGameTests {
         register(event, "decor_shelf_contents", BuildingLootGameTests::shelfContents);
         register(event, "decor_armour_stands", BuildingLootGameTests::armourStands);
         register(event, "desert_barracks", BuildingLootGameTests::desertBarracks);
+        register(event, "plains_barracks", BuildingLootGameTests::plainsBarracks);
     }
 
     private static void register(RegisterGameTestsEvent event, String name, Consumer<GameTestHelper> body) {
@@ -310,7 +312,7 @@ public final class BuildingLootGameTests {
         ServerLevel level = helper.getLevel();
         List<String> problems = new ArrayList<>();
         int shelves = 0, withBooks = 0, n = 0;
-        for (String building : List.of("plains/guard_tower", "savanna/guard_tower", "taiga/barracks")) for (int k = 0; k < 8; k++) {
+        for (String building : List.of("plains/guard_tower", "savanna/guard_tower", "taiga/barracks", "plains/barracks")) for (int k = 0; k < 8; k++) {
             String[] sp = building.split("/");
             Placed p = place(helper, sp[0], sp[1], n++, 4);
             try {
@@ -338,7 +340,7 @@ public final class BuildingLootGameTests {
                 remove(level, p);
             }
         }
-        if (shelves < 24) problems.add("only " + shelves + " chiseled bookshelves placed");
+        if (shelves < 24 + 16) problems.add("only " + shelves + " chiseled bookshelves placed");
         if (withBooks == 0) problems.add("no chiseled bookshelf got books");
         helper.assertTrue(problems.isEmpty(), "bookshelf decor: " + String.join("; ", problems));
         helper.succeed();
@@ -445,6 +447,73 @@ public final class BuildingLootGameTests {
                 if (stack.has(DataComponents.FOOD)) problems.add("armoury rolled " + describe(stack));
         }
         helper.assertTrue(problems.isEmpty(), "shelf decor: " + String.join("; ", problems));
+        helper.succeed();
+    }
+
+    private static final net.minecraft.world.level.block.Block GREEN_WOOL = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("green_wool"));
+    private static final Set<Item> PLAINS_BARRACKS_SHELF_ITEMS = Set.of(Items.BREAD, Items.GOLDEN_APPLE, Items.POTION);
+
+    /**
+     * The plains barracks: no green wool is left, the shelves on the second floor (template y >= 4) are empty, the ground
+     * floor shelves hold only bread, golden apples and potions, both chests keep their loot table and roll items, both chiseled
+     * bookshelves hold books that match their slot_N_occupied states.
+     */
+    private static void plainsBarracks(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<String> problems = new ArrayList<>();
+        LootParams params = new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.ZERO).create(LootContextParamSets.CHEST);
+        LootTable chestTable = level.getServer().reloadableRegistries().getLootTable(key(GarrisonMod.MOD_ID + ":chests/village/plains/barracks"));
+        int lowerShelves = 0, shelvesWithItems = 0, items = 0, chests = 0, chestsWithLoot = 0, bookshelves = 0, bookshelvesWithBooks = 0;
+        for (int n = 0; n < 12; n++) {
+            Placed p = place(helper, "plains", "barracks", n, n % 3 == 0 ? 1 : 4);
+            try {
+                for (BlockPos pos : blocks(p)) {
+                    BlockState state = level.getBlockState(pos);
+                    if (state.is(GREEN_WOOL)) problems.add(p.name() + ": green wool at " + pos.toShortString());
+                    int templateY = pos.getY() - p.box().minY();
+                    if (state.getBlock() instanceof ShelfBlock) {
+                        boolean upper = BuildingDecor.shelfStaysEmpty("plains", "barracks", templateY);
+                        if (!upper) lowerShelves++;
+                        boolean any = false;
+                        for (ItemStack stack : items(level, pos)) {
+                            if (stack.isEmpty()) continue;
+                            any = true;
+                            items++;
+                            if (upper) problems.add(p.name() + ": upper shelf " + pos.toShortString() + " holds " + describe(stack));
+                            else if (!PLAINS_BARRACKS_SHELF_ITEMS.contains(stack.getItem()) || stack.getCount() != 1)
+                                problems.add(p.name() + ": shelf " + pos.toShortString() + " holds " + describe(stack));
+                        }
+                        if (any) shelvesWithItems++;
+                    } else if (state.getBlock() instanceof ChiseledBookShelfBlock) {
+                        bookshelves++;
+                        List<ItemStack> books = items(level, pos);
+                        boolean any = false;
+                        for (int i = 0; i < Math.min(6, books.size()); i++) {
+                            boolean occupied = state.getValue(ChiseledBookShelfBlock.SLOT_OCCUPIED_PROPERTIES.get(i));
+                            if (occupied == books.get(i).isEmpty())
+                                problems.add(p.name() + ": bookshelf " + pos.toShortString() + " slot " + i + " occupied=" + occupied + " holds " + describe(books.get(i)));
+                            if (!books.get(i).isEmpty()) any = true;
+                        }
+                        if (books.size() != 6) problems.add(p.name() + ": bookshelf " + pos.toShortString() + " has " + books.size() + " slots");
+                        if (any) bookshelvesWithBooks++;
+                    } else if (state.is(Blocks.CHEST)) {
+                        chests++;
+                        if (level.getBlockEntity(pos) instanceof RandomizableContainer c
+                                && c.getLootTable() != null && c.getLootTable().identifier().toString().equals(GarrisonMod.MOD_ID + ":chests/village/plains/barracks")) {
+                            if (!chestTable.getRandomItems(params, RandomSource.create(pos.asLong() + n)).isEmpty()) chestsWithLoot++;
+                        } else problems.add(p.name() + ": chest " + pos.toShortString() + " lost its loot table");
+                    }
+                }
+            } finally {
+                remove(level, p);
+            }
+        }
+        if (lowerShelves != 36) problems.add(lowerShelves + " ground floor shelves placed, needs 36");
+        if (shelvesWithItems == 0) problems.add("no ground floor shelf got anything");
+        if (items == 0) problems.add("no shelf item at all");
+        if (chests != 24 || chestsWithLoot < 12) problems.add(chests + " chests, only " + chestsWithLoot + " rolled items");
+        if (bookshelves != 24 || bookshelvesWithBooks == 0) problems.add(bookshelves + " chiseled bookshelves, " + bookshelvesWithBooks + " with books");
+        helper.assertTrue(problems.isEmpty(), "plains barracks: " + String.join("; ", problems));
         helper.succeed();
     }
 

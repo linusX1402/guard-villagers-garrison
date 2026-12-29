@@ -5,7 +5,7 @@
       "element": {
         "element_type": "minecraft:legacy_single_pool_element",
         "location": "guardvillagersgarrison:village/plains/barracks",
-        "processors": "minecraft:mossify_10_percent",
+        "processors": "guardvillagersgarrison:barracks_plains",
         "projection": "rigid"
       },
       "weight": 2

@@ -43,7 +43,8 @@ public final class StructureShotDriver {
     private record Piece(String type, int sx, int sy, int sz, List<String> biomes) {}
 
     private static final List<Piece> PIECES = List.of(
-            new Piece("barracks", 10, 9, 13, BIOMES), new Piece("guard_tower", 9, 19, 9, BIOMES),
+            new Piece("barracks", 10, 9, 13, List.of("desert", "savanna", "taiga", "snowy")), new Piece("barracks", 7, 11, 11, List.of("plains")),
+            new Piece("guard_tower", 9, 19, 9, BIOMES),
             new Piece("armoury", 11, 10, 10, BIOMES), new Piece("stable", 14, 13, 13, List.of("plains")),
             new Piece("stable", 16, 13, 14, List.of("desert")));
     private static final List<String> GROUND = List.of("grass_block", "sandstone", "grass_block", "podzol", "snow_block");

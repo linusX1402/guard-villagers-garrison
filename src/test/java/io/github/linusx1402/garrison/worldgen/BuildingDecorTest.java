@@ -38,9 +38,20 @@ class BuildingDecorTest {
     }
 
     @Test
+    void onlyTheUpperShelvesOfThePlainsBarracksStayEmpty() {
+        for (int y = 0; y < 12; y++) assertEquals(y >= 4, BuildingDecor.shelfStaysEmpty("plains", "barracks", y), "plains barracks y=" + y);
+        for (String style : List.of("plains", "desert", "savanna", "taiga", "snowy"))
+            for (String type : List.of("barracks", "guard_tower", "armoury", "stable"))
+                if (!(style.equals("plains") && type.equals("barracks")))
+                    for (int y = 0; y < 20; y++) assertFalse(BuildingDecor.shelfStaysEmpty(style, type, y), style + "/" + type + " y=" + y);
+    }
+
+    @Test
     void shelfKinds() {
         assertEquals("barracks_snowy", BuildingDecor.shelfKind("snowy", "barracks"));
-        assertEquals("barracks", BuildingDecor.shelfKind("plains", "barracks"));
+        assertEquals("barracks_plains", BuildingDecor.shelfKind("plains", "barracks"));
+        assertEquals("barracks", BuildingDecor.shelfKind("desert", "barracks"));
+        assertEquals("barracks", BuildingDecor.shelfKind("taiga", "barracks"));
         assertEquals("armoury", BuildingDecor.shelfKind("snowy", "armoury"));
         assertEquals("guard_tower", BuildingDecor.shelfKind("taiga", "guard_tower"));
     }

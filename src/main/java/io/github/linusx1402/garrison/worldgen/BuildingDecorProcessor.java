@@ -108,7 +108,7 @@ public record BuildingDecorProcessor(String style, String type) implements Struc
             if (block instanceof BedBlock bed) return bed(processed, bed, original, template, worldSeed, position);
             ServerLevel server = level instanceof ServerLevelAccessor s ? s.getLevel() : null;
             if (server == null) return processed;
-            if (block instanceof ShelfBlock) return shelf(processed, server, worldSeed);
+            if (block instanceof ShelfBlock) return shelf(processed, original, server, worldSeed);
             return bookshelf(processed, server, worldSeed);
         } catch (RuntimeException e) {
             LOGGER.error("Garrison building decor failed for {} at {}", processed.state(), processed.pos(), e);
@@ -149,8 +149,16 @@ public record BuildingDecorProcessor(String style, String type) implements Struc
         return result;
     }
 
-    private StructureTemplate.StructureBlockInfo shelf(StructureTemplate.StructureBlockInfo processed, ServerLevel server, long worldSeed) {
+    private StructureTemplate.StructureBlockInfo shelf(StructureTemplate.StructureBlockInfo processed, StructureTemplate.StructureBlockInfo original,
+            ServerLevel server, long worldSeed) {
         if (!BuildingDecor.hasShelfLoot(type)) return processed;
+        // original is the block as stored in the template, so its y is template relative (rotation does not change it)
+        if (BuildingDecor.shelfStaysEmpty(style, type, original.pos().getY())) {
+            if (processed.nbt() == null || !processed.nbt().contains("Items")) return processed;
+            CompoundTag cleared = processed.nbt().copy();
+            cleared.remove("Items");
+            return new StructureTemplate.StructureBlockInfo(processed.pos(), processed.state(), cleared);
+        }
         List<ItemStack> items = new ArrayList<>();
         for (ItemStack stack : roll(server, shelfTable(style, type), processed.pos(), BuildingDecor.mix(worldSeed, processed.pos().asLong(), BuildingDecor.SALT_SHELF)))
             if (!stack.isEmpty() && items.size() < SHELF_SLOTS) items.add(stack);

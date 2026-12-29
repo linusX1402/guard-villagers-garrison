@@ -42,9 +42,21 @@ public final class BuildingDecor {
         return m.matches() ? Optional.of(new Building(m.group(1), m.group(2))) : Optional.empty();
     }
 
-    /** The shelf loot kind of a building: barracks (barracks_snowy in snowy villages), armoury or guard_tower. */
+    /** The shelf loot kind of a building: barracks (barracks_snowy in snowy villages, barracks_plains in plains ones), armoury or guard_tower. */
     public static String shelfKind(String style, String type) {
+        if (style.equals("plains") && type.equals("barracks")) return "barracks_plains";
         return type.equals("barracks") && style.equals("snowy") ? "barracks_snowy" : type;
+    }
+
+    /** First template y (the layer above the ground) of the plains barracks second floor, whose shelves stay empty. */
+    public static final int PLAINS_BARRACKS_UPPER_FLOOR_Y = 4;
+
+    /**
+     * Whether the shelf at template-relative height {@code templateY} stays empty although its building has shelf loot: the
+     * shelves on the second floor of the plains barracks (y >= {@link #PLAINS_BARRACKS_UPPER_FLOOR_Y}).
+     */
+    public static boolean shelfStaysEmpty(String style, String type, int templateY) {
+        return style.equals("plains") && type.equals("barracks") && templateY >= PLAINS_BARRACKS_UPPER_FLOOR_Y;
     }
 
     /** Whether the shelves of a building get loot; the shelves of a stable stay empty. */

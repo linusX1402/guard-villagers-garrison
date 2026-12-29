@@ -49,6 +49,9 @@
  * grass_block. All other ground is dropped as everywhere. Row z=0 is never shipped, because the street runs there when a
  * north entrance connects; andesite is not in GROUND and stays (the processor list turns 40% into gravel).
  *
+ * The plains barracks keeps minecraft:green_wool (18 blocks at y=0, the porch floor); it is not in GROUND. barracks_plains.json turns
+ * it into cobblestone (40%), dirt_path (40%) or grass_block (20%), so no wool is left in the world.
+ *
  * The stables differ: only grass_block is dropped at y=0 (their floor is real: coarse_dirt, smooth_stone, sand); besides
  * the one entrance jigsaw they have spawn jigsaws (minecraft:bottom, facing up, non-empty final_state, pool in SPAWN_POOLS
  * or the villager pool of their style; counts are printed) and at most 2 guard markers; they are at most 17 wide with at
