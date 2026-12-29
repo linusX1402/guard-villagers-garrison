@@ -7,6 +7,7 @@ import io.github.linusx1402.garrison.worldgen.GuardSpawns;
 import io.github.linusx1402.garrison.worldgen.VillagePieces;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -71,6 +72,15 @@ import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 public final class BuildingLootGameTests {
     private static final List<String> STYLES = List.of("plains", "desert", "savanna", "taiga", "snowy");
     private static final List<String> TYPES = List.of("barracks", "guard_tower", "armoury");
+    /** The template names of the given building types in a style: the plains has guard_tower_1 and guard_tower_2 in place of guard_tower. */
+    static List<String> templateNames(String style, List<String> types) {
+        List<String> out = new ArrayList<>();
+        for (String type : types) {
+            if (style.equals("plains") && type.equals("guard_tower")) { out.add("guard_tower_1"); out.add("guard_tower_2"); }
+            else out.add(type);
+        }
+        return out;
+    }
     private static final String ENTRANCE = "minecraft:building_entrance";
     private static final int ROLLS = 50;
 
@@ -93,6 +103,7 @@ public final class BuildingLootGameTests {
         register(event, "decor_armour_stands", BuildingLootGameTests::armourStands);
         register(event, "desert_barracks", BuildingLootGameTests::desertBarracks);
         register(event, "plains_barracks", BuildingLootGameTests::plainsBarracks);
+        register(event, "plains_guard_tower_2", BuildingLootGameTests::plainsGuardTower2);
     }
 
     private static void register(RegisterGameTestsEvent event, String name, Consumer<GameTestHelper> body) {
@@ -111,7 +122,7 @@ public final class BuildingLootGameTests {
         MinecraftServer server = helper.getLevel().getServer();
         var manager = helper.getLevel().getStructureTemplateManager();
         List<String> problems = new ArrayList<>();
-        for (String style : STYLES) for (String type : TYPES) {
+        for (String style : STYLES) for (String type : templateNames(style, TYPES)) {
             String name = style + "/" + type;
             StructureTemplate template = manager.getOrEmpty(Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "village/" + name));
             if (template.getSize().getX() == 0) { problems.add(name + ": template did not load"); continue; }
@@ -266,7 +277,7 @@ public final class BuildingLootGameTests {
         ServerLevel level = helper.getLevel();
         List<String> problems = new ArrayList<>();
         int recoloured = 0, kept = 0, n = 0;
-        for (String style : STYLES) for (String type : List.of("barracks", "guard_tower")) for (int k = 0; k < 4; k++) {
+        for (String style : STYLES) for (String type : templateNames(style, List.of("barracks", "guard_tower"))) for (int k = 0; k < 4; k++) {
             Placed p = place(helper, style, type, n++, k % 2 == 0 ? 4 : 2);
             try {
                 Set<String> original = BuildingDecorProcessor.templateBeds(p.template());
@@ -312,7 +323,7 @@ public final class BuildingLootGameTests {
         ServerLevel level = helper.getLevel();
         List<String> problems = new ArrayList<>();
         int shelves = 0, withBooks = 0, n = 0;
-        for (String building : List.of("plains/guard_tower", "savanna/guard_tower", "taiga/barracks", "plains/barracks")) for (int k = 0; k < 8; k++) {
+        for (String building : List.of("plains/guard_tower_1", "plains/guard_tower_2", "savanna/guard_tower", "taiga/barracks", "plains/barracks")) for (int k = 0; k < 8; k++) {
             String[] sp = building.split("/");
             Placed p = place(helper, sp[0], sp[1], n++, 4);
             try {
@@ -374,7 +385,7 @@ public final class BuildingLootGameTests {
         List<String> problems = new ArrayList<>();
         int n = 0;
         boolean anyItems = false;
-        for (String building : List.of("plains/armoury", "savanna/barracks", "plains/guard_tower", "snowy/barracks", "desert/armoury")) {
+        for (String building : List.of("plains/armoury", "savanna/barracks", "plains/guard_tower_1", "plains/guard_tower_2", "snowy/barracks", "desert/armoury")) {
             String[] sp = building.split("/");
             for (int k = 0; k < 2; k++, n++) {
                 Placed first = place(helper, sp[0], sp[1], n, 4);
@@ -451,6 +462,88 @@ public final class BuildingLootGameTests {
     }
 
     private static final net.minecraft.world.level.block.Block GREEN_WOOL = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("green_wool"));
+    /** The block a cobblestone, stairs or wall block of the tower template may be after its processor list, by template block. */
+    private static final Map<net.minecraft.world.level.block.Block, Set<net.minecraft.world.level.block.Block>> TOWER_2_REPLACEMENTS = Map.of(
+            Blocks.COBBLESTONE, Set.of(Blocks.COBBLESTONE, Blocks.STONE_BRICKS, Blocks.CRACKED_STONE_BRICKS, Blocks.ANDESITE),
+            Blocks.COBBLESTONE_STAIRS, Set.of(Blocks.COBBLESTONE_STAIRS, Blocks.STONE_BRICK_STAIRS, Blocks.ANDESITE_STAIRS),
+            Blocks.COBBLESTONE_WALL, Set.of(Blocks.COBBLESTONE_WALL, Blocks.STONE_BRICK_WALL, Blocks.ANDESITE_WALL));
+
+    /**
+     * The second plains guard tower, placed 16 times: no green wool is left; every former cobblestone, stairs and wall block
+     * is one of its allowed replacements, and stairs and walls keep their block state; some mushrooms are gone (and some stay);
+     * its shelves hold only items of the guard tower shelf table; it has 2 guard markers.
+     */
+    private static void plainsGuardTower2(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<String> problems = new ArrayList<>();
+        var mushroom = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("shelf_mushroom"));
+        LootTable shelfTable = level.getServer().reloadableRegistries().getLootTable(key(GarrisonMod.MOD_ID + ":shelves/village/guard_tower"));
+        LootParams params = new LootParams.Builder(level).create(LootContextParamSets.EMPTY);
+        Set<Item> allowed = new HashSet<>();
+        for (int i = 0; i < 400; i++) for (ItemStack s : shelfTable.getRandomItems(params, RandomSource.create(i))) allowed.add(s.getItem());
+        if (allowed.isEmpty()) problems.add("the guard tower shelf table gave nothing");
+        int tries = 16, mushroomsInTemplate = 0, mushroomsKept = 0, shelfItems = 0;
+        Map<net.minecraft.world.level.block.Block, Set<net.minecraft.world.level.block.Block>> seen = new java.util.HashMap<>();
+        for (int n = 0; n < tries; n++) {
+            Placed p = place(helper, "plains", "guard_tower_2", n, n % 3 == 0 ? 1 : 4);
+            Rotation rotation = Rotation.values()[n % 4];
+            try {
+                var settings = new StructurePlaceSettings().setRotation(rotation);
+                // filterBlocks with the placement origin as pivot gives the world positions of the template blocks
+                BlockPos pivot = helper.absolutePos(new BlockPos(n % 7, 48 + (n / 7) % 5, (n / 35) % 7));
+                for (BlockPos pos : blocks(p)) {
+                    BlockState state = level.getBlockState(pos);
+                    if (state.is(GREEN_WOOL)) problems.add(p.name() + ": green wool at " + pos.toShortString());
+                    if (state.getBlock() instanceof ShelfBlock) {
+                        for (ItemStack stack : items(level, pos)) {
+                            if (stack.isEmpty()) continue;
+                            shelfItems++;
+                            if (!allowed.contains(stack.getItem())) problems.add(p.name() + ": shelf " + pos.toShortString() + " holds " + describe(stack));
+                        }
+                    }
+                }
+                for (var replaced : TOWER_2_REPLACEMENTS.entrySet()) {
+                    for (var info : p.template().filterBlocks(pivot, settings, replaced.getKey())) {
+                        BlockState got = level.getBlockState(info.pos());
+                        if (!replaced.getValue().contains(got.getBlock())) { problems.add(p.name() + ": " + describe(info.pos(), got) + " replaces " + replaced.getKey()); continue; }
+                        seen.computeIfAbsent(replaced.getKey(), k -> new HashSet<>()).add(got.getBlock());
+                        for (var property : info.state().getProperties()) {
+                            if (!got.hasProperty(property)) { problems.add(p.name() + ": " + describe(info.pos(), got) + " lost " + property.getName()); continue; }
+                            if (property.getName().equals("facing")) continue; // rotation is tested by the tolerant check below
+                            if (!got.getValue(property).equals(info.state().getValue(property)))
+                                problems.add(p.name() + ": " + describe(info.pos(), got) + " changed " + property.getName());
+                        }
+                        if (info.state().hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING)) {
+                            var facing = net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING;
+                            if (got.getValue(facing) != info.state().getValue(facing) && got.getValue(facing) != rotation.rotate(info.state().getValue(facing)))
+                                problems.add(p.name() + ": " + describe(info.pos(), got) + " turned");
+                        }
+                    }
+                }
+                for (var info : p.template().filterBlocks(pivot, settings, mushroom)) {
+                    mushroomsInTemplate++;
+                    if (level.getBlockState(info.pos()).is(mushroom)) mushroomsKept++;
+                    else if (!level.getBlockState(info.pos()).isAir()) problems.add(p.name() + ": mushroom turned into " + describe(info.pos(), level.getBlockState(info.pos())));
+                }
+                int guards = (int) p.template().filterBlocks(pivot, settings, Blocks.STRUCTURE_BLOCK).stream()
+                        .filter(b -> b.nbt() != null && GuardSpawns.MARKER.equals(b.nbt().getStringOr("metadata", ""))).count();
+                if (guards != 2) problems.add(p.name() + " has " + guards + " guard markers, needs 2");
+            } finally {
+                remove(level, p);
+            }
+        }
+        if (!seen.getOrDefault(Blocks.COBBLESTONE, Set.of()).containsAll(TOWER_2_REPLACEMENTS.get(Blocks.COBBLESTONE)))
+            problems.add("over " + tries + " towers cobblestone never became all of " + TOWER_2_REPLACEMENTS.get(Blocks.COBBLESTONE) + ", only " + seen.get(Blocks.COBBLESTONE));
+        if (mushroomsInTemplate == 0 || mushroomsKept == mushroomsInTemplate)
+            problems.add(mushroomsKept + " of " + mushroomsInTemplate + " mushrooms kept, some should go");
+        helper.assertTrue(problems.isEmpty(), "plains guard tower 2: " + String.join("; ", problems.stream().limit(20).toList()));
+        helper.succeed();
+    }
+
+    private static String describe(BlockPos pos, BlockState state) {
+        return pos.toShortString() + " " + state;
+    }
+
     private static final Set<Item> PLAINS_BARRACKS_SHELF_ITEMS = Set.of(Items.BREAD, Items.GOLDEN_APPLE, Items.POTION);
 
     /**

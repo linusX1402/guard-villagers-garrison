@@ -60,7 +60,7 @@ public final class GarrisonQuota {
         }
     }
 
-    private static final Pattern BUILDING = Pattern.compile("^guardvillagersgarrison:village/([a-z]+)/(barracks|guard_tower|armoury|stable)$");
+    private static final Pattern BUILDING = Pattern.compile("^guardvillagersgarrison:village/([a-z]+)/(barracks|guard_tower|armoury|stable)(?:_[0-9]+)?$");
     private static final Pattern STREET = Pattern.compile("^guardvillagersgarrison:village/([a-z]+)/streets/garrison_[a-z0-9_]+$");
 
     /** Weights for 0, 1, 2 and 3 garrison buildings; copied from the config when a server starts. */
@@ -100,6 +100,40 @@ public final class GarrisonQuota {
     static int weightOf(String id, int own, Map<String, Integer> weights) {
         Classified c = classify(id);
         return c.kind() == Kind.BUILDING ? weights.getOrDefault(c.type(), own) : own;
+    }
+
+    /**
+     * The weights of the entries of a garrison pool. A type with n variants (templates such as guard_tower_1 and
+     * guard_tower_2) shares its configured weight equally: all weights are scaled by the least common multiple of the
+     * variant counts, then each variant gets its type's share divided by n. A type with weight 0 gets 0. Entries that are not
+     * buildings keep their own weight (scaled like the others). A pool without variants keeps its weights.
+     *
+     * @param ids  template id of each entry (may be null)
+     * @param own  the weight each entry has in the pool file
+     */
+    static List<Integer> poolWeights(List<String> ids, List<Integer> own, Map<String, Integer> weights) {
+        Map<String, Integer> variants = new HashMap<>();
+        for (String id : ids) {
+            Classified c = classify(id);
+            if (c.kind() == Kind.BUILDING) variants.merge(c.type(), 1, Integer::sum);
+        }
+        long scale = 1;
+        for (int n : variants.values()) scale = scale / gcd(scale, n) * n;
+        List<Integer> result = new ArrayList<>();
+        for (int i = 0; i < ids.size(); i++) {
+            Classified c = classify(ids.get(i));
+            if (c.kind() != Kind.BUILDING) {
+                result.add((int) (own.get(i) * scale));
+                continue;
+            }
+            int configured = weights.getOrDefault(c.type(), own.get(i));
+            result.add(configured <= 0 ? 0 : (int) (configured * scale / variants.get(c.type())));
+        }
+        return result;
+    }
+
+    private static long gcd(long a, long b) {
+        return b == 0 ? a : gcd(b, a % b);
     }
 
     /** The number of distinct building types among the template ids of a pool. */

@@ -73,11 +73,11 @@ public final class StreetGameTests {
             helper.assertTrue(garrison != null, "garrison pool for " + style + " should exist");
             List<String> buildings = garrison.getTemplates().stream().map(p -> VillagePieces.templateId(p.getFirst())).toList();
             // the buildings that exist for this style: only plains and desert have a stable
-            List<String> types = Stream.of("barracks", "guard_tower", "armoury", "stable")
+            List<String> types = BuildingLootGameTests.templateNames(style, List.of("barracks", "guard_tower", "armoury", "stable")).stream()
                     .filter(type -> helper.getLevel().getStructureTemplateManager()
                             .get(Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "village/" + style + "/" + type)).isPresent())
                     .toList();
-            int wanted = style.equals("plains") || style.equals("desert") ? 4 : 3;
+            int wanted = style.equals("plains") ? 5 : style.equals("desert") ? 4 : 3;
             helper.assertTrue(types.size() == wanted, style + " should have " + wanted + " building templates, has " + types);
             helper.assertTrue(buildings.size() == wanted, style + " garrison pool should hold " + wanted + " buildings, has " + buildings);
             for (String type : types) {

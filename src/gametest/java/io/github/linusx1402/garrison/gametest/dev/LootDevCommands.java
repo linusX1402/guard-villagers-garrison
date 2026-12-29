@@ -95,7 +95,7 @@ public final class LootDevCommands {
     private static final Rotation[] ROTATIONS = {Rotation.NONE, Rotation.CLOCKWISE_90, Rotation.CLOCKWISE_180,
             Rotation.COUNTERCLOCKWISE_90, Rotation.NONE, Rotation.CLOCKWISE_90};
     private static final EquipmentSlot[] ARMOUR = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
-    private static final Pattern PIECE = Pattern.compile(GarrisonMod.MOD_ID + ":village/(plains|desert|savanna|taiga|snowy)/(barracks|guard_tower|armoury|stable)");
+    private static final Pattern PIECE = Pattern.compile(GarrisonMod.MOD_ID + ":village/(plains|desert|savanna|taiga|snowy)/(barracks|guard_tower|armoury|stable)(?:_[0-9]+)?");
 
     /** Number of finished lootcheck commands, so the driver can wait for them. */
     public static volatile int finished;
@@ -172,7 +172,7 @@ public final class LootDevCommands {
                         calls++;
                     }
                 DevCommands.placeSpawns(level, template, pos, rotation);
-                Placed p = new Placed(style + "/" + type + " #" + k, style, type, pos, rotation, box, template);
+                Placed p = new Placed(style + "/" + type + " #" + k, style, type.replaceFirst("_[0-9]+$", ""), pos, rotation, box, template);
                 LOG.info(P + "placed {} at {} rotation {} box {}..{} in {} chunk calls", p.name(), pos.toShortString(), rotation,
                         new BlockPos(box.minX(), box.minY(), box.minZ()).toShortString(), new BlockPos(box.maxX(), box.maxY(), box.maxZ()).toShortString(), calls);
                 placed.add(p);

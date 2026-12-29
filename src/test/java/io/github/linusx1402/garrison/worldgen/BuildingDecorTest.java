@@ -38,6 +38,16 @@ class BuildingDecorTest {
     }
 
     @Test
+    void aVariantSuffixIsLeftOutOfTheType() {
+        for (String name : List.of("guard_tower", "guard_tower_1", "guard_tower_2", "guard_tower_12"))
+            assertEquals(Optional.of(new BuildingDecor.Building("plains", "guard_tower")), BuildingDecor.building(MOD, MOD, "village/plains/" + name), name);
+        assertEquals(Optional.of(new BuildingDecor.Building("snowy", "barracks")), BuildingDecor.building(MOD, MOD, "village/snowy/barracks_1"));
+        assertTrue(BuildingDecor.building(MOD, MOD, "village/plains/guard_tower_").isEmpty());
+        assertTrue(BuildingDecor.building(MOD, MOD, "village/plains/guard_tower_x").isEmpty());
+        assertTrue(BuildingDecor.building(MOD, MOD, "village/plains/guard_tower_1_2").isEmpty());
+    }
+
+    @Test
     void onlyTheUpperShelvesOfThePlainsBarracksStayEmpty() {
         for (int y = 0; y < 12; y++) assertEquals(y >= 4, BuildingDecor.shelfStaysEmpty("plains", "barracks", y), "plains barracks y=" + y);
         for (String style : List.of("plains", "desert", "savanna", "taiga", "snowy"))

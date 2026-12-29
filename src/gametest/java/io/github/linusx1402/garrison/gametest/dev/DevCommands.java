@@ -111,8 +111,9 @@ public final class DevCommands {
     public static final BlockPos ORIGIN = new BlockPos(0, -61, 0); // grass layer of the default superflat
     public static final int EDIT_OFFSET = 80;
     static final List<String> STYLES = List.of("plains", "desert", "savanna", "taiga", "snowy");
-    static final List<String> TYPES = List.of("barracks", "guard_tower", "armoury", "stable");
-    static final int[] COLUMN_X = {0, 18, 35, 53};
+    static final List<String> TYPES = List.of("barracks", "guard_tower", "guard_tower_1", "guard_tower_2", "armoury", "stable");
+    /** One column per type. guard_tower (other styles) and guard_tower_1 (plains) share a column; guard_tower_2 is 11 wide and has its own. */
+    static final int[] COLUMN_X = {0, 18, 18, 29, 42, 55};
     static final int ROW_PITCH = 24;
     private static UUID spearGuard, spearZombie;
     /** Number of finished /garrisondev commands, so the dev driver can wait for long ones. */

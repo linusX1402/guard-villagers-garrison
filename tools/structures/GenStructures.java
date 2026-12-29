@@ -1,9 +1,13 @@
 /*
  * Imports and builds the village buildings of Guard Villagers: Garrison as vanilla structure templates.
  *
- * 17 pieces: barracks, guard_tower and armoury for each of the 5 village styles (plains, desert, savanna, taiga, snowy),
- * the plains stable and the desert armoury cellar. Only the buildings in BUILDINGS exist; the other styles have no stable.
+ * 18 pieces: barracks, guard_tower and armoury for each of the 5 village styles (plains, desert, savanna, taiga, snowy),
+ *  the plains stable and the desert armoury cellar. The plains has two guard towers, plains/guard_tower_1 and
+ * plains/guard_tower_2 (a building with several variants gets a _<number> suffix; the rules use the type without it). Only the buildings in BUILDINGS exist; the other styles have no stable.
  * Output: src/main/resources/data/guardvillagersgarrison/structure/village/<biome>/<type>.nbt
+ *
+ * plains/guard_tower.nbt (without suffix) is NOT built here any more. It is the legacy template of version 0.1.0 and is shipped
+ * unchanged, in no template pool, so villages saved by 0.1.0 and guard replacement in old worlds still find it.
  *
  * The buildings are built by hand in the test world and saved there with a structure block. This tool turns those saves
  * into the shipped templates. It needs only a plain JDK 25 (no build, no dependencies). Run it from the repository root:
@@ -85,7 +89,12 @@ public class GenStructures {
     /** Styles whose armoury has a cellar template (an optional jigsaw child, see template_pool/village/STYLE/armoury_cellar). */
     static final List<String> CELLAR_STYLES = List.of("desert");
 
-    record Building(String style, String type) {}
+    /** variant is "" or "_<number>" (a building with several templates, e.g. plains/guard_tower_1); rules use the type only. */
+    record Building(String style, String type, String variant) {
+        Building(String style, String type) { this(style, type, ""); }
+        String name() { return style + "/" + type + variant; }
+        String file() { return type + variant; }
+    }
 
     /** Every building that exists. --import copies only these. */
     static final List<Building> BUILDINGS = buildings();
@@ -99,7 +108,12 @@ public class GenStructures {
     static List<Building> buildings() {
         List<Building> list = new ArrayList<>();
         for (String style : List.of("plains", "desert", "savanna", "taiga", "snowy"))
-            for (String type : List.of("barracks", "guard_tower", "armoury")) list.add(new Building(style, type));
+            for (String type : List.of("barracks", "guard_tower", "armoury")) {
+                if (style.equals("plains") && type.equals("guard_tower")) {
+                    list.add(new Building(style, type, "_1"));
+                    list.add(new Building(style, type, "_2"));
+                } else list.add(new Building(style, type));
+            }
         for (String style : List.of("plains", "desert")) list.add(new Building(style, STABLE));
         for (String style : CELLAR_STYLES) list.add(new Building(style, CELLAR));
         return List.copyOf(list);
@@ -155,7 +169,7 @@ public class GenStructures {
         if (importDir != null) importSaves(importDir, only);
         Set<String> used = new TreeSet<>();
         StringBuilder report = new StringBuilder();
-        for (Building b : BUILDINGS) build(b.style(), b.type(), used, report);
+        for (Building b : BUILDINGS) build(b, used, report);
         System.out.print(report);
         if (validateDir != null) validate(validateDir, used);
     }
@@ -171,14 +185,14 @@ public class GenStructures {
      */
     static void importSaves(Path dir, String only) throws IOException {
         Files.createDirectories(HAND_BUILT);
-        List<Building> buildings = BUILDINGS.stream().filter(b -> only == null || only.equals(b.style() + "/" + b.type())).toList();
+        List<Building> buildings = BUILDINGS.stream().filter(b -> only == null || only.equals(b.name())).toList();
         if (buildings.isEmpty()) throw new IOException("import: no building named " + only);
         for (Building b : buildings) {
-            Path from = dir.resolve(b.style()).resolve(b.type() + ".nbt");
+            Path from = dir.resolve(b.style()).resolve(b.file() + ".nbt");
             if (!Files.exists(from)) throw new IOException("import: missing " + from);
         }
         for (Building b : buildings) {
-            Path from = dir.resolve(b.style()).resolve(b.type() + ".nbt"), to = HAND_BUILT.resolve(b.style() + "_" + b.type() + ".nbt");
+            Path from = dir.resolve(b.style()).resolve(b.file() + ".nbt"), to = HAND_BUILT.resolve(b.style() + "_" + b.file() + ".nbt");
             boolean same = Files.exists(to) && Files.mismatch(from, to) == -1;
             Files.copy(from, to, StandardCopyOption.REPLACE_EXISTING);
             System.out.println("import " + from + " -> " + to + (same ? " (unchanged)" : ""));
@@ -187,9 +201,9 @@ public class GenStructures {
 
     // ------------------------------------------------------------------ build one template
 
-    static void build(String style, String type, Set<String> used, StringBuilder report) throws IOException {
-        String name = style + "/" + type;
-        Path file = HAND_BUILT.resolve(style + "_" + type + ".nbt");
+    static void build(Building b, Set<String> used, StringBuilder report) throws IOException {
+        String style = b.style(), type = b.type(), name = b.name();
+        Path file = HAND_BUILT.resolve(style + "_" + b.file() + ".nbt");
         if (!Files.exists(file))
             throw new IOException(name + ": missing hand build " + file + " (run with --import to copy it from the test world)");
         Grid g = load(file);
@@ -201,7 +215,7 @@ public class GenStructures {
         cleanBlockEntities(g, style, type, s);
         checks(g, type, name, s);
         g.finish();
-        write(style, type, g, used, s);
+        write(style, b.file(), g, used, s);
         report.append(s.render(name, g));
     }
 
@@ -493,6 +507,18 @@ public class GenStructures {
             if (marked ? !MARKER_BLOCK.equals(b) : (x == 5 && z == 5 ? b == null : b != null))
                 throw new IllegalStateException("selftest: armoury marker at " + x + "," + z + ": " + b);
         }
+        // variants: file names and rules
+        Building t2 = new Building("plains", "guard_tower", "_2");
+        if (!t2.name().equals("plains/guard_tower_2") || !t2.file().equals("guard_tower_2") || !t2.type().equals("guard_tower"))
+            throw new IllegalStateException("selftest: variant names");
+        if (new Building("plains", "barracks").name().equals("plains/barracks_1") || !new Building("plains", "barracks").file().equals("barracks"))
+            throw new IllegalStateException("selftest: building without variant");
+        for (String n : List.of("plains/guard_tower_1", "plains/guard_tower_2"))
+            if (BUILDINGS.stream().noneMatch(b -> b.name().equals(n))) throw new IllegalStateException("selftest: missing " + n);
+        if (BUILDINGS.stream().anyMatch(b -> b.name().equals("plains/guard_tower")))
+            throw new IllegalStateException("selftest: the legacy plains/guard_tower must not be built");
+        if (!lootTable("plains", t2.type(), "minecraft:barrel", 1, 1, 1, 1).equals(NS + ":barrels/village/plains/guard_tower"))
+            throw new IllegalStateException("selftest: tower variant loot table");
         System.out.println("selftest passed");
     }
 
@@ -624,7 +650,7 @@ public class GenStructures {
         return g;
     }
 
-    static void write(String style, String type, Grid g, Set<String> used, Summary s) throws IOException {
+    static void write(String style, String file, Grid g, Set<String> used, Summary s) throws IOException {
         List<String> palette = new ArrayList<>();
         Map<String, Integer> index = new HashMap<>();
         List<Map<String, Object>> solid = new ArrayList<>(), rest = new ArrayList<>();
@@ -653,14 +679,14 @@ public class GenStructures {
         root.put("palette", pal);
         root.put("DataVersion", DATA_VERSION);
 
-        Path file = OUT.resolve(style).resolve(type + ".nbt");
-        Files.createDirectories(file.getParent());
-        try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(file))))) {
+        Path path = OUT.resolve(style).resolve(file + ".nbt");
+        Files.createDirectories(path.getParent());
+        try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(path))))) {
             out.writeByte(10);
             out.writeUTF("");
             writePayload(out, root);
         }
-        System.out.println("wrote " + file + " (" + g.sx + "x" + g.sy + "x" + g.sz + ", " + pal.size() + " states, "
+        System.out.println("wrote " + path + " (" + g.sx + "x" + g.sy + "x" + g.sz + ", " + pal.size() + " states, "
                 + blocks.size() + " blocks, " + g.entities.size() + " entities)");
     }
 

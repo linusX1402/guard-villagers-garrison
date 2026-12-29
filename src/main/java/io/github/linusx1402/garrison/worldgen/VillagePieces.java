@@ -74,9 +74,14 @@ public final class VillagePieces {
      * Processor list a garrison building uses in {@code template_pool/village/<style>/garrison.json}: the one of the vanilla
      * houses of its style, e.g. {@code minecraft:mossify_10_percent} for plains. The desert barracks, the plains barracks
      * ({@code barracks_plains}), the plains armoury
-     * ({@code armoury_plains}) and the stables have their own.
+     * ({@code armoury_plains}), the second plains guard tower ({@code guard_tower_2_plains}) and the stables have their own.
+     *
+     * @param name the template name below the style, with its variant suffix if it has one: {@code guard_tower_2}. The
+     *             legacy {@code guard_tower} and {@code guard_tower_1} of the plains keep the vanilla list.
      */
-    public static String processorsFor(String style, String type) {
+    public static String processorsFor(String style, String name) {
+        String type = name.replaceFirst("_[0-9]+$", "");
+        if (style.equals("plains") && name.equals("guard_tower_2")) return GarrisonMod.MOD_ID + ":guard_tower_2_plains";
         if (style.equals("desert") && type.equals("barracks")) return GarrisonMod.MOD_ID + ":barracks_desert";
         if (style.equals("plains") && type.equals("armoury")) return GarrisonMod.MOD_ID + ":armoury_plains";
         if (style.equals("plains") && type.equals("barracks")) return GarrisonMod.MOD_ID + ":barracks_plains";
@@ -149,9 +154,11 @@ public final class VillagePieces {
     private static void reweight(StructureTemplatePool pool, Map<String, Integer> weights) {
         StructureTemplatePoolAccessor accessor = (StructureTemplatePoolAccessor) pool;
         List<Pair<StructurePoolElement, Integer>> raw = new ArrayList<>();
-        for (Pair<StructurePoolElement, Integer> entry : accessor.garrison$rawTemplates()) {
-            int weight = GarrisonQuota.weightOf(templateId(entry.getFirst()), entry.getSecond(), weights);
-            if (weight > 0) raw.add(Pair.of(entry.getFirst(), weight));
+        List<Pair<StructurePoolElement, Integer>> old = accessor.garrison$rawTemplates();
+        List<Integer> shared = GarrisonQuota.poolWeights(old.stream().map(p -> templateId(p.getFirst())).toList(),
+                old.stream().map(Pair::getSecond).toList(), weights);
+        for (int i = 0; i < old.size(); i++) {
+            if (shared.get(i) > 0) raw.add(Pair.of(old.get(i).getFirst(), shared.get(i)));
         }
         accessor.garrison$setRawTemplates(raw);
         accessor.garrison$templates().clear();

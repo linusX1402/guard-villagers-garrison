@@ -18,7 +18,7 @@ public final class BuildingDecor {
      * Template path (in the mod namespace) of the garrison buildings; streets and everything else never match. Not every
      * style has a stable (only plains and desert do), a style without one just has no such template.
      */
-    private static final Pattern BUILDING = Pattern.compile("village/(plains|desert|savanna|taiga|snowy)/(barracks|guard_tower|armoury|stable)");
+    private static final Pattern BUILDING = Pattern.compile("village/(plains|desert|savanna|taiga|snowy)/(barracks|guard_tower|armoury|stable)(?:_[0-9]+)?");
 
     /** Bed colours vanilla uses in the houses of each village style (plan §0.2). */
     public static final Map<String, List<String>> BED_PALETTE = Map.of(
