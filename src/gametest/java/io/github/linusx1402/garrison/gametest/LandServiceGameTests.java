@@ -315,7 +315,7 @@ public final class LandServiceGameTests {
         a.level.setBlock(second, ModBlocks.GARRISON_BOARD.get().defaultBlockState(), 3);
         a.onRelease(() -> a.level.removeBlock(second, false));
         ServerPlayer p = survival(f, true);
-        is(a, LandService.apply(p, f.board(), release(east)), false, "land.blocked");
+        is(a, LandService.apply(p, f.board(), release(east)), false, "land.desk");
         a.check(f.land().contains(east), "the chunk is still ours");
         a.check(LandSnapshots.of(p, f.data(), f.s(), f.board()).blockedChunks().contains(east.pack()), "the snapshot lists it as blocked");
         a.finish();
