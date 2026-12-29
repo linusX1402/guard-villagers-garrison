@@ -2,7 +2,6 @@ package io.github.linusx1402.garrison.land;
 
 import io.github.linusx1402.garrison.rules.SettlementLevels;
 import io.github.linusx1402.garrison.rules.SettlementLevels.LevelTable;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -65,14 +64,5 @@ public final class LandConversion {
     private static boolean otherOwns(Map<ChunkPos, UUID> owner, ChunkPos c, UUID self) {
         UUID o = owner.get(c);
         return o != null && !o.equals(self);
-    }
-
-    /** Chunks of the block square {@code [minX,maxX] x [minZ,maxZ]}. */
-    public static List<ChunkPos> chunksOfBox(int minX, int minZ, int maxX, int maxZ) {
-        List<ChunkPos> list = new ArrayList<>();
-        for (int x = minX >> 4; x <= maxX >> 4; x++) {
-            for (int z = minZ >> 4; z <= maxZ >> 4; z++) list.add(new ChunkPos(x, z));
-        }
-        return list;
     }
 }
