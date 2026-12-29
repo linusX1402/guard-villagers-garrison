@@ -38,6 +38,8 @@ public class GarrisonMod {
         ModEnchantments.register(modBus);
         container.registerConfig(ModConfig.Type.LOCAL, EnchantConfig.SPEC, "guardvillagersgarrison-enchantments.toml");
         BaseGuardSpawns.listenToBaseConfig();
+        modBus.addListener((net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent e) ->
+                e.enqueueWork(io.github.linusx1402.garrison.settlement.SettlementNaming::listenForWaystoneNames));
     }
 
     private static void migrateOldConfig() {

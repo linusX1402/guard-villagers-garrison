@@ -4,40 +4,33 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 /**
- * The names a settlement has. All three are kept, so the shown one is derived and a fallback never changes the
- * generated name: a player's {@code custom} name wins, else the {@code waystone} name found in the settlement, else
- * the {@code generated} one. Empty means "none".
+ * The names a settlement has. A player's {@code custom} name wins over the {@code generated} one; empty means "none".
+ *
+ * <p>Old worlds stored a {@code waystone} name that was shown when there was no custom name. It is read once: a
+ * settlement that showed it keeps that name as its custom name, and the field is not written again.
  */
-public record SettlementName(String generated, String waystone, String custom) {
+public record SettlementName(String generated, String custom) {
     public static final Codec<SettlementName> CODEC = RecordCodecBuilder.create(i -> i.group(
             Codec.STRING.fieldOf("generated").forGetter(SettlementName::generated),
-            Codec.STRING.lenientOptionalFieldOf("waystone", "").forGetter(SettlementName::waystone),
-            Codec.STRING.lenientOptionalFieldOf("custom", "").forGetter(SettlementName::custom)).apply(i, SettlementName::new));
+            Codec.STRING.lenientOptionalFieldOf("waystone", "").forGetter(n -> ""),
+            Codec.STRING.lenientOptionalFieldOf("custom", "").forGetter(SettlementName::custom))
+            .apply(i, (generated, legacyWaystone, custom) ->
+                    new SettlementName(generated, custom.isEmpty() ? legacyWaystone : custom)));
 
     public static SettlementName generated(String name) {
-        return new SettlementName(name, "", "");
+        return new SettlementName(name, "");
     }
 
     /** The name shown everywhere. */
     public String name() {
-        return switch (source()) {
-            case CUSTOM -> custom;
-            case WAYSTONE -> waystone;
-            case GENERATED -> generated;
-        };
+        return custom.isEmpty() ? generated : custom;
     }
 
     public NameSource source() {
-        if (!custom.isEmpty()) return NameSource.CUSTOM;
-        if (!waystone.isEmpty()) return NameSource.WAYSTONE;
-        return NameSource.GENERATED;
-    }
-
-    public SettlementName withWaystone(String name) {
-        return new SettlementName(generated, name, custom);
+        return custom.isEmpty() ? NameSource.GENERATED : NameSource.CUSTOM;
     }
 
     public SettlementName withCustom(String name) {
-        return new SettlementName(generated, waystone, name);
+        return new SettlementName(generated, name);
     }
 }

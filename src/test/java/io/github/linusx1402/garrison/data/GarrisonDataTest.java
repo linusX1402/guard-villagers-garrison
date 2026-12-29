@@ -175,7 +175,7 @@ class GarrisonDataTest {
         assertEquals(NameSource.GENERATED, data.names(a.id()).source());
         assertNotEquals(Names.key(data.name(a.id())), Names.key(data.name(b.id())));
         data.setCustomName(b.id(), "Burg Eisenwacht");
-        data.setWaystoneName(a.id(), "Rastplatz");
+        data.setGivenWaystoneName("w-1", "Rastplatz");
 
         var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow();
         GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
@@ -183,8 +183,8 @@ class GarrisonDataTest {
         assertEquals(data.names(b.id()), back.names(b.id()));
         assertEquals("Burg Eisenwacht", back.name(b.id()));
         assertEquals(NameSource.CUSTOM, back.names(b.id()).source());
-        assertEquals("Rastplatz", back.name(a.id()));
-        assertEquals(NameSource.WAYSTONE, back.names(a.id()).source());
+        assertEquals(Optional.of("Rastplatz"), back.givenWaystoneName("w-1"));
+        assertEquals(NameSource.GENERATED, back.names(a.id()).source());
     }
 
     @Test
@@ -216,33 +216,99 @@ class GarrisonDataTest {
     }
 
     @Test
-    void waystoneRefreshKeepsCustomAndFallsBackToGenerated() {
+    void refreshGivesTheSettlementNameToAnAutomaticWaystone() {
         GarrisonData data = new GarrisonData();
         Settlement s = data.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
         String generated = data.name(s.id());
         java.util.List<WaystoneLookup.Waystone> stones = new java.util.ArrayList<>();
-        WaystonesCompat compat = new WaystonesCompat(server -> stones);
+        java.util.List<String> renames = new java.util.ArrayList<>();
+        WaystoneLookup fake = new WaystoneLookup() {
+            @Override public java.util.List<Waystone> all(net.minecraft.server.MinecraftServer server) { return stones; }
+            @Override public java.util.Set<String> automaticNames(net.minecraft.server.MinecraftServer server) { return java.util.Set.of("Mühlenrast"); }
+            @Override public boolean rename(net.minecraft.server.MinecraftServer server, String id, String name) {
+                renames.add(name);
+                stones.replaceAll(w -> w.id().equals(id) ? new Waystone(id, w.dimension(), w.pos(), name) : w);
+                return true;
+            }
+        };
+        WaystonesCompat compat = new WaystonesCompat(fake);
 
-        stones.add(new WaystoneLookup.Waystone(Level.OVERWORLD, new BlockPos(10, 70, 10), "Mühlenrast"));
+        stones.add(new WaystoneLookup.Waystone("w1", Level.OVERWORLD, new BlockPos(10, 70, 10), "Mühlenrast"));
         SettlementNaming.refresh(data, compat, null, s, RADIUS);
-        assertEquals("Mühlenrast", data.name(s.id()));
-        assertEquals(NameSource.WAYSTONE, data.names(s.id()).source());
+        assertEquals(generated, data.name(s.id()), "the settlement keeps its own name");
+        assertEquals(java.util.List.of(generated), renames, "the waystone takes it");
+        assertEquals(Optional.of(generated), data.givenWaystoneName("w1"));
 
+        // the settlement is renamed: the waystone that still carries our name follows
         data.setCustomName(s.id(), "Mein Dorf");
         SettlementNaming.refresh(data, compat, null, s, RADIUS);
-        assertEquals("Mein Dorf", data.name(s.id()), "a custom name always wins");
+        assertEquals("Mein Dorf", stones.get(0).name());
+        assertEquals(Optional.of("Mein Dorf"), data.givenWaystoneName("w1"));
 
-        stones.clear();
-        SettlementNaming.refresh(data, compat, null, s, RADIUS);
-        assertEquals("Mein Dorf", data.name(s.id()));
+        // blank rename: the generated name again, on the waystone too
         data.setCustomName(s.id(), "");
-        assertEquals(generated, data.name(s.id()), "the waystone is gone: back to the stored generated name");
-        assertEquals(NameSource.GENERATED, data.names(s.id()).source());
+        SettlementNaming.refresh(data, compat, null, s, RADIUS);
+        assertEquals(generated, stones.get(0).name());
 
-        // A lookup that fails keeps what is stored.
-        data.setWaystoneName(s.id(), "Alt");
+        // a player types a name: no later refresh overwrites it
+        stones.set(0, new WaystoneLookup.Waystone("w1", Level.OVERWORLD, new BlockPos(10, 70, 10), "Mein Turm"));
+        data.setCustomName(s.id(), "Neuer Name");
+        SettlementNaming.refresh(data, compat, null, s, RADIUS);
+        assertEquals("Mein Turm", stones.get(0).name());
+
+        // a lookup that fails keeps what is stored
+        data.setGivenWaystoneName("w1", "Alt");
         SettlementNaming.refresh(data, new WaystonesCompat(server -> { throw new IllegalStateException(); }), null, s, RADIUS);
-        assertEquals("Alt", data.name(s.id()));
+        assertEquals(Optional.of("Alt"), data.givenWaystoneName("w1"));
+    }
+
+    @Test
+    void givenWaystoneNamesRoundTripAndDirtyOnlyOnChange() {
+        GarrisonData data = new GarrisonData();
+        data.setGivenWaystoneName("w1", "Dorf");
+        assertTrue(data.isDirty());
+        var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow();
+        GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(Optional.of("Dorf"), back.givenWaystoneName("w1"));
+        assertEquals(Optional.empty(), back.givenWaystoneName("other"));
+        assertFalse(back.isDirty(), "loading changes nothing");
+        back.setGivenWaystoneName("w1", "Dorf");
+        assertFalse(back.isDirty(), "the same name is no change");
+        back.setGivenWaystoneName("w1", "Neu");
+        assertTrue(back.isDirty());
+    }
+
+    @Test
+    void aMissingOrBrokenWaystoneNamesKeyLoadsEmpty() {
+        var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, new GarrisonData()).getOrThrow().getAsJsonObject();
+        json.remove("waystone_names");
+        assertEquals(Optional.empty(), GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow().givenWaystoneName("w1"));
+        json.add("waystone_names", new com.google.gson.JsonPrimitive("junk"));
+        assertEquals(Optional.empty(), GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow().givenWaystoneName("w1"));
+        var mixed = new com.google.gson.JsonArray();
+        var good = new com.google.gson.JsonObject();
+        good.addProperty("id", "w1");
+        good.addProperty("name", "Dorf");
+        mixed.add(good);
+        mixed.add(new com.google.gson.JsonPrimitive(7));
+        json.add("waystone_names", mixed);
+        assertEquals(Optional.of("Dorf"), GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow().givenWaystoneName("w1"), "a bad entry is skipped");
+    }
+
+    @Test
+    void oldWorldWaystoneNameBecomesTheCustomName() {
+        var shown = new com.google.gson.JsonObject();
+        shown.addProperty("generated", "Gen");
+        shown.addProperty("waystone", "Rastplatz");
+        assertEquals(new SettlementName("Gen", "Rastplatz"), SettlementName.CODEC.parse(JsonOps.INSTANCE, shown).getOrThrow(), "it showed that name, so it keeps it");
+        var typed = new com.google.gson.JsonObject();
+        typed.addProperty("generated", "Gen");
+        typed.addProperty("waystone", "Rastplatz");
+        typed.addProperty("custom", "Mein Dorf");
+        assertEquals("Mein Dorf", SettlementName.CODEC.parse(JsonOps.INSTANCE, typed).getOrThrow().custom(), "a custom name was shown before and still is");
+        var written = SettlementName.CODEC.encodeStart(JsonOps.INSTANCE, new SettlementName("Gen", "Rastplatz")).getOrThrow().getAsJsonObject();
+        assertFalse(written.has("waystone"), "the old field is not written again");
+        assertFalse(written.has("given"), "no longer written");
     }
 
     // ---- board bindings (M2-S3) -----------------------------------------------------------------------------

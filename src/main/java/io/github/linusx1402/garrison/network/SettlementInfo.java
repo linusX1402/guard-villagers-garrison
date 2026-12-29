@@ -10,7 +10,7 @@ import net.minecraft.network.codec.StreamCodec;
  *
  * @param shapeReach horizontal blocks from the centre that areas, posts and patrol points may reach
  * @param name the shown name (at most {@link ActionCodecs#NAME} long)
- * @param nameSource where the name comes from, so the screen can say "named after the waystone"
+ * @param nameSource where the name comes from, so the screen can say where it comes from
  */
 public record SettlementInfo(int shapeReach, String name, NameSource nameSource) {
     public static final SettlementInfo DEFAULT = new SettlementInfo(0, "", NameSource.GENERATED);

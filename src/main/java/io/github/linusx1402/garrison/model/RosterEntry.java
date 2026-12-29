@@ -118,7 +118,7 @@ public record RosterEntry(UUID guard, String name, Optional<UUID> owner, Optiona
     }
 
     /** A list codec that skips elements it cannot read instead of failing as a whole (also used by other saved lists). */
-    static <E> Codec<List<E>> skipBad(Codec<E> element) {
+    public static <E> Codec<List<E>> skipBad(Codec<E> element) {
         Codec<List<E>> strict = element.listOf();
         return new Codec<>() {
             @Override
