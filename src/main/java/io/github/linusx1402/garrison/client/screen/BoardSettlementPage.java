@@ -45,7 +45,7 @@ final class BoardSettlementPage {
         var land = s.land();
         y = Ui.text(host, x, y, w, Component.translatable(K + "settlement.land_line",
                 Component.translatable(K + "settlement.level." + land.level().key()), land.chunks().size(), land.maxChunks()));
-        // The "Open land page" button comes with the Land page (m5-s1b): c.open(BoardScreen.Page.LAND).
+        y = Ui.buttons(host, x, y, w, java.util.List.of(new Ui.Btn(Component.translatable(K + "settlement.open_land"), b -> c.open(BoardScreen.Page.LAND))));
         AccessView a = s.access();
         boolean owned = a.claim() == ClaimState.OWNED;
         y = Ui.text(host, x, y, w, owned
