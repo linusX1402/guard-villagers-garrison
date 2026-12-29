@@ -20,7 +20,7 @@ public final class GarrisonClientConfig {
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
         HIGHLIGHT_SECONDS = b.translation(GarrisonConfig.translationKey("highlightSeconds", null))
-                .comment("How many seconds a guard stays outlined after you pick it from a list or screen.")
+                .comment("How many seconds a guard stays outlined after you pick one from a list or screen.")
                 .defineInRange("highlightSeconds", 10, 1, 60);
         FOLLOW_MARKER = b.translation(GarrisonConfig.translationKey("followMarker", null))
                 .comment("Show a small icon above the head of guards that follow you.")

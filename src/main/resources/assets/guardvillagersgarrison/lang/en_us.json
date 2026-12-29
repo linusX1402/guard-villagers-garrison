@@ -1127,7 +1127,7 @@
   "screen.guardvillagersgarrison.board.help.roles.open_personal": "Your personal guards are also on the Personal Guards screen, see Personal guards and camp.",
   "screen.guardvillagersgarrison.board.help.roles.full_village": "Village guards can only be assigned to their own settlement.",
   "screen.guardvillagersgarrison.board.help.roles.far": "Guards never teleport home. A guard you lead far away and then stop settles where the guard stands.",
-  "screen.guardvillagersgarrison.board.help.h.states": "When a guard cannot do its duty",
+  "screen.guardvillagersgarrison.board.help.h.states": "When a guard cannot do the job",
   "screen.guardvillagersgarrison.board.help.states.lead": "A guard can be stuck, blocked, on hold or out of reach. The Guards page and the map show most of these.",
   "screen.guardvillagersgarrison.board.help.states.stuck.label": "Stuck",
   "screen.guardvillagersgarrison.board.help.states.stuck": "A guard who fails to reach the post, area, route or home %1$s times in a row is stuck. The guard stays put, still fights, and tries again every %2$s minutes.",

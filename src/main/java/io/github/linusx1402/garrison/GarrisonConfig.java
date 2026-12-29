@@ -225,11 +225,11 @@ public final class GarrisonConfig {
                 .defineInRange("killsForService", 25, 1, 10000);
         b.pop();
 
-        enter(b, "chase", "How far beyond its territory a guard chases a target before dropping it");
-        CHASE_AREA = chase(b, "area", "Blocks beyond its area that a guard on an area chases a target.", 24);
-        CHASE_HOME = chase(b, "home", "Blocks beyond its home radius that a home guard chases a target.", 24);
-        CHASE_POST = chase(b, "post", "Blocks from its post that a posted guard chases a target.", 8);
-        CHASE_PATROL = chase(b, "patrol", "Blocks from its route that a patrolling guard chases a target.", 24);
+        enter(b, "chase", "How far beyond the territory a guard chases a target before dropping it");
+        CHASE_AREA = chase(b, "area", "Blocks beyond the area that a guard on an area chases a target.", 24);
+        CHASE_HOME = chase(b, "home", "Blocks beyond the home radius that a home guard chases a target.", 24);
+        CHASE_POST = chase(b, "post", "Blocks from the post that a posted guard chases a target.", 8);
+        CHASE_PATROL = chase(b, "patrol", "Blocks from the route that a patrolling guard chases a target.", 24);
         b.pop();
 
         enter(b, "help", "Guards of a settlement coming to help each other against a threat");
@@ -250,13 +250,13 @@ public final class GarrisonConfig {
         enter(b, "retreat", "Badly hurt guards falling back from a fight and coming back once healed");
         RETREAT_ENABLED = key(b, "enabled").comment("Guards below the health limit run to a cleric, the bell or a healthy guard instead of fighting on.")
                 .define("enabled", true);
-        RETREAT_BELOW_PERCENT = key(b, "belowPercent").comment("A guard in a fight retreats once its health is below this percentage.")
+        RETREAT_BELOW_PERCENT = key(b, "belowPercent").comment("A guard in a fight retreats once the guard's health is below this percentage.")
                 .defineInRange("belowPercent", 30, 1, 90);
-        RETREAT_RETURN_PERCENT = key(b, "returnPercent").comment("A retreating guard goes back to its duty at this health percentage (at least one above belowPercent).")
+        RETREAT_RETURN_PERCENT = key(b, "returnPercent").comment("A retreating guard goes back to duty at this health percentage (at least one above belowPercent).")
                 .defineInRange("returnPercent", 70, 10, 100);
         RETREAT_MAX_DISTANCE = key(b, "maxDistance").comment("Farthest blocks a guard runs to a cleric, the bell or a healthy guard.")
                 .defineInRange("maxDistance", 48, 8, 128);
-        RETREAT_GIVE_UP_SECONDS = key(b, "giveUpSeconds").comment("Seconds a guard may stay in danger while retreating before it gives up and fights; it does not retreat again for as long.")
+        RETREAT_GIVE_UP_SECONDS = key(b, "giveUpSeconds").comment("Seconds a guard may stay in danger while retreating before giving up and fighting. The guard does not retreat again for as long.")
                 .defineInRange("giveUpSeconds", 30, 5, 600);
         b.pop();
 
@@ -276,7 +276,7 @@ public final class GarrisonConfig {
                 .defineInRange("minDays", 1, 0, 30);
         REPLENISH_MAX_DAYS = key(b, "maxDays").comment("Most in-game days until a village gets one back (0 turns this off; if below minDays the two swap).")
                 .defineInRange("maxDays", 2, 0, 30);
-        REPLENISH_CLEAR_RADIUS = key(b, "playerClearRadius").comment("A guard only appears when no player is within this many blocks of its spot (0 = no check).")
+        REPLENISH_CLEAR_RADIUS = key(b, "playerClearRadius").comment("A guard only appears when no player is within this many blocks of the spot (0 = no check).")
                 .defineInRange("playerClearRadius", 16, 0, 64);
         b.pop();
 
@@ -285,7 +285,7 @@ public final class GarrisonConfig {
                 .defineInRange("homeRadius", 32, 4, 128);
         SETTLEMENT_RADIUS = key(b, "settlementRadius").comment("Horizontal distance from a settlement centre that still belongs to the settlement.")
                 .defineInRange("settlementRadius", 96, 16, 512);
-        MAX_RETURN_DISTANCE = key(b, "maxReturnDistance").comment("A dismissed guard farther than this from its home takes the spot as its new home (home guards) or waits there (assigned guards).")
+        MAX_RETURN_DISTANCE = key(b, "maxReturnDistance").comment("A dismissed guard farther than this from the guard's home takes the spot as the new home (home guards) or waits there (assigned guards).")
                 .defineInRange("maxReturnDistance", 160, 16, 1024);
         SCROLL_ORDER_RANGE = key(b, "scrollOrderRange").comment("Farthest a guard may be from the player to get orders with the Garrison Orders scroll.",
                         "Guards farther away get their orders at a Scribe's Desk or in their orders screen.")
@@ -309,17 +309,17 @@ public final class GarrisonConfig {
         CLAIM_PRICE = key(b, "claimPrice").comment("Emeralds claiming an unowned settlement costs. Taken from the player's inventory; creative players pay nothing.")
                 .defineInRange("claimPrice", 64, 0, 2304);
         MANAGERS_MAY_REMOVE_GUARDS = key(b, "managersMayRemoveGuards").comment("Whether the owner and whitelisted players may take out or release a guard another player moved into the settlement.",
-                        "Off: only the guard's own player can. On: the guard then goes back to its own player under the normal personal-slot rule.")
+                        "Off: only the guard's own player can. On: the guard then goes back to the owning player under the normal personal-slot rule.")
                 .define("managersMayRemoveGuards", false);
         b.pop();
 
         enter(b, "duty", "Guards on duty: stuck guards, followers whose leader is gone, patrol routes, path searches");
         AVOID_PORTALS = key(b, "avoidPortals").comment("Guards walk around nether portal blocks (except while following a player).")
                 .define("avoidPortals", true);
-        STUCK_AFTER_FAILURES = key(b, "stuckAfterFailures").comment("Failed attempts to reach a post, home or area after which a guard stays where it is,",
-                        "defends itself and is shown as stuck.")
+        STUCK_AFTER_FAILURES = key(b, "stuckAfterFailures").comment("Failed attempts to reach a post, home or area after which a guard stays in place,",
+                        "fights back when attacked and is shown as stuck.")
                 .defineInRange("stuckAfterFailures", 5, 1, 100);
-        STUCK_RETRY_TICKS = key(b, "stuckRetryTicks").comment("Ticks between two tries of a stuck guard to reach its duty (20 ticks = 1 second).")
+        STUCK_RETRY_TICKS = key(b, "stuckRetryTicks").comment("Ticks between two tries of a stuck guard to reach the duty (20 ticks = 1 second).")
                 .defineInRange("stuckRetryTicks", 2400, 100, 72000);
         FOLLOW_HOLD_TIMEOUT_TICKS = key(b, "followHoldTimeoutTicks").comment("Ticks a following guard waits for a leader who went offline or to another dimension",
                         "before it returns to its duty or home (6000 = 5 minutes).")
@@ -336,9 +336,9 @@ public final class GarrisonConfig {
                 .defineInRange("guardRepairThreshold", 0.25, 0.01, 1.0);
         GUARD_REPAIR_AMOUNT = key(b, "guardRepairAmount").comment("Fraction of an item's maximum durability a grindstone visit restores, per worn-out item (0.25 = 25%). Free.")
                 .defineInRange("guardRepairAmount", 0.25, 0.01, 1.0);
-        GUARD_REPAIR_RANGE = key(b, "guardRepairRange").comment("Distance in blocks within which a guard looks for a grindstone to repair its gear.")
+        GUARD_REPAIR_RANGE = key(b, "guardRepairRange").comment("Distance in blocks within which a guard looks for a grindstone to repair gear.")
                 .defineInRange("guardRepairRange", 16, 4, 48);
-        GUARD_REPAIR_COOLDOWN_TICKS = key(b, "guardRepairCooldownTicks").comment("Ticks a guard waits after a repair before it visits a grindstone again (20 ticks = 1 second; 6000 = 5 minutes).")
+        GUARD_REPAIR_COOLDOWN_TICKS = key(b, "guardRepairCooldownTicks").comment("Ticks a guard waits after a repair before visiting a grindstone again (20 ticks = 1 second; 6000 = 5 minutes).")
                 .defineInRange("guardRepairCooldownTicks", 6000, 200, 72000);
         b.pop();
 
@@ -348,9 +348,9 @@ public final class GarrisonConfig {
                 .defineInRange("tombstoneDays", 30, 1, 3650);
         NO_VILLAGE_CACHE_TICKS = key(b, "noVillageCacheTicks").comment("Ticks a chunk where no village was found is not searched again (20 ticks = 1 second).")
                 .defineInRange("noVillageCacheTicks", 6000, 0, 72000);
-        ROSTER_STALE_DAYS = key(b, "rosterStaleDays").comment("In-game days a guard listed on a roster may go unseen before it is forgotten; guards that are loaded are never forgotten.")
+        ROSTER_STALE_DAYS = key(b, "rosterStaleDays").comment("In-game days a guard listed on a roster may go unseen before being forgotten. Guards that are loaded are never forgotten.")
                 .defineInRange("rosterStaleDays", 30, 1, 3650);
-        ROSTER_UPDATE_TICKS = key(b, "rosterUpdateTicks").comment("Ticks between roster updates of a loaded guard (20 ticks = 1 second); changes to its orders are saved at once.")
+        ROSTER_UPDATE_TICKS = key(b, "rosterUpdateTicks").comment("Ticks between roster updates of a loaded guard (20 ticks = 1 second); changes to orders are saved at once.")
                 .defineInRange("rosterUpdateTicks", 200, 20, 6000);
         b.pop();
 
@@ -369,7 +369,7 @@ public final class GarrisonConfig {
                 .defineInRange("guardHealth", 30.0, 1.0, 1024.0);
         GUARD_HEALTH_HARD_BONUS = key(b, "guardHealthHardBonus").comment("Extra maximum health of guards on Hard difficulty. 0 turns it off.")
                 .defineInRange("guardHealthHardBonus", 5.0, 0.0, 1024.0);
-        REGEN_DELAY_SECONDS = key(b, "regenDelaySeconds").comment("Seconds a guard must go without fighting before it starts to regenerate.")
+        REGEN_DELAY_SECONDS = key(b, "regenDelaySeconds").comment("Seconds a guard must go without fighting before regeneration starts.")
                 .defineInRange("regenDelaySeconds", 30, 1, 600);
         REGEN_INTERVAL_SECONDS = key(b, "regenIntervalSeconds").comment("Seconds between the single health points a resting guard regains. 0 turns regeneration off.")
                 .defineInRange("regenIntervalSeconds", 2, 0, 600);
@@ -453,7 +453,7 @@ public final class GarrisonConfig {
                 .defineInRange("mountedSpawnSearchRadius", 8, 1, 32);
         MOUNT_SEARCH_RADIUS = key(b, "mountSearchRadius").comment("What counts as nearby for the Mount order, in blocks.")
                 .defineInRange("mountSearchRadius", 16, 1, 64);
-        MOUNT_WALK_TIMEOUT_TICKS = key(b, "mountWalkTimeoutTicks").comment("Ticks a guard may walk to its horse before the Mount order is given up.")
+        MOUNT_WALK_TIMEOUT_TICKS = key(b, "mountWalkTimeoutTicks").comment("Ticks a guard may walk to the horse before the Mount order is given up.")
                 .defineInRange("mountWalkTimeoutTicks", 400, 20, 24000);
         REMOUNT_RADIUS = key(b, "remountRadius").comment("The horse must be this close (blocks) for the self-remount after an unseat.")
                 .defineInRange("remountRadius", 6, 1, 32);
@@ -464,14 +464,14 @@ public final class GarrisonConfig {
         CAMEL_SPEED_FACTOR = key(b, "camelSpeedFactor").comment("Speed of a mounted guard on a camel at full pace, as a multiple of what a player gets riding the same camel (1.0 = as fast as a player rides it).",
                         "The default makes a camel about as fast as a guard on foot.")
                 .defineInRange("camelSpeedFactor", 1.4, 0.1, 3.0);
-        CAMEL_CHARGE_FACTOR = key(b, "camelChargeFactor").comment("Speed of a guard that drives a camel in a spear fight (approach, charge, ride away) and when it catches up with the one it follows,",
-                        "as a multiple of its travel speed on that camel.")
+        CAMEL_CHARGE_FACTOR = key(b, "camelChargeFactor").comment("Speed of a guard that drives a camel in a spear fight (approach, charge, ride away) and when the guard catches up with the one followed,",
+                        "as a multiple of the guard's travel speed on that camel.")
                 .defineInRange("camelChargeFactor", 1.6, 1.0, 3.0);
-        MOUNTED_RANGED_DISTANCE = key(b, "mountedRangedDistance").comment("Distance in blocks a mounted guard with a bow or crossbow tries to keep from all enemies around it.",
-                        "Never more than its shooting range.")
+        MOUNTED_RANGED_DISTANCE = key(b, "mountedRangedDistance").comment("Distance in blocks a mounted guard with a bow or crossbow tries to keep from all enemies around.",
+                        "Never more than the shooting range.")
                 .defineInRange("mountedRangedDistance", 12, 3, 32);
-        MOUNTED_FIGHT_ROOM = key(b, "mountedFightRoom").comment("Blocks beyond its chase limit that a mounted guard on Stay or a post keeps fighting the enemy that attacks it or its mount or partner.",
-                        "A charge rides away from the enemy; this much room keeps that from counting as leaving the post. An enemy that lures it further is given up.")
+        MOUNTED_FIGHT_ROOM = key(b, "mountedFightRoom").comment("Blocks beyond the chase limit that a mounted guard on Stay or a post keeps fighting the enemy that attacks the guard, the mount or the partner.",
+                        "A charge rides away from the enemy; this much room keeps that from counting as leaving the post. An enemy that lures the guard further is given up.")
                 .defineInRange("mountedFightRoom", 16, 0, 64);
         MOUNTED_FOLLOW_START_DISTANCE = key(b, "mountedFollowStartDistance").comment("A mounted guard starts following at this distance (blocks).")
                 .defineInRange("mountedFollowStartDistance", 10, 1, 128);
