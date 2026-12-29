@@ -1484,5 +1484,21 @@
   "message.guardvillagersgarrison.land.upgrade_cost": "You do not carry everything the next level costs.",
   "message.guardvillagersgarrison.land.upgrade_max": "This settlement is already at the highest level.",
   "message.guardvillagersgarrison.land.upgrade_no_cost": "The next level has no price set, so it cannot be bought.",
-  "message.guardvillagersgarrison.land.not_manager": "Only the managers of this settlement can change its land."
+  "message.guardvillagersgarrison.land.not_manager": "Only the managers of this settlement can change its land.",
+  "screen.guardvillagersgarrison.board.land.map.title": "Land map",
+  "screen.guardvillagersgarrison.board.land.map.tip.chunk": "Chunk %s, %s",
+  "screen.guardvillagersgarrison.board.land.map.tip.own": "Land of this settlement.",
+  "screen.guardvillagersgarrison.board.land.map.tip.free": "Free land.",
+  "screen.guardvillagersgarrison.board.land.map.tip.neighbour": "Land of %s.",
+  "screen.guardvillagersgarrison.board.land.map.tip.too_close": "Too close to the land of %s to claim.",
+  "screen.guardvillagersgarrison.board.land.map.tip.you": "You are here.",
+  "screen.guardvillagersgarrison.board.land.map.tip.centre": "The settlement centre. This chunk cannot be released.",
+  "screen.guardvillagersgarrison.board.land.map.tip.desk": "A scribe's desk stands here. This chunk cannot be released.",
+  "screen.guardvillagersgarrison.board.land.map.tip.blocked": "An area, post, patrol point or guard spot lies here. This chunk cannot be released.",
+  "screen.guardvillagersgarrison.board.land.map.tip.claim": "Will be claimed.",
+  "screen.guardvillagersgarrison.board.land.map.tip.release": "Will be released.",
+  "screen.guardvillagersgarrison.board.land.map.tip.far": "Too far from this desk. You can change chunks up to %s away.",
+  "screen.guardvillagersgarrison.board.land.map.tip.full": "You can change %s chunks at a time. Apply first or unmark some.",
+  "screen.guardvillagersgarrison.board.land.map.tip.mark": "Click or drag to mark.",
+  "screen.guardvillagersgarrison.board.land.map.tip.zoom": "Scroll to zoom, right-drag to move."
 }
