@@ -1421,7 +1421,7 @@ public final class DutyGameTests {
         Settlement back = io.github.linusx1402.garrison.block.GarrisonBoardBlock.resolveSettlement(a.level, a.at(5, 0));
         a.check(back.kind() == SettlementKind.VILLAGE && back.center().equals(bell) && !back.id().equals(village.id()),
                 "a board used there registers it again: " + back);
-        a.check(!a.data().isDissolved(a.level.dimension(), bell, 10), "the mark is cleared");
+        a.check(!a.data().isDissolved(a.level.dimension(), bell), "the mark is cleared");
         a.check(SettlementDetector.findOrRegister(a.level, a.centre).orElseThrow().id().equals(back.id()), "found by the guard path again");
         a.level.removeBlock(bell, false);
         a.succeed();

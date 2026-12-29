@@ -50,8 +50,6 @@ public final class VillageClaims {
     static final int PER_TICK = 2;
     /** Same reach as the detector's village search. */
     private static final int POI_REACH = 64;
-    /** Block distance that covers any other point of the chunk of a dissolved centre (diagonal 22.6). */
-    private static final int SAME_CHUNK_BLOCKS = 23;
 
     private record Key(ResourceKey<Level> dimension, long chunk) {}
 
@@ -112,12 +110,12 @@ public final class VillageClaims {
         }
         if (!GarrisonConfig.AUTO_DETECT_VILLAGES.get() || found.zombie()) return;
         BlockPos centre = centreOf(level, found.boxes().get(0), found.firstMinY());
-        // The detector's dissolved list is by block position; any point of the same chunk counts as the same village.
-        if (data.isDissolved(dimension, centre, SAME_CHUNK_BLOCKS)) return;
+        if (data.isDissolved(dimension, centre)) return;
         // Another settlement's claim or padding on the centre chunk: no village is registered, so it never gets a
         // second owner's land or an empty claim. A later load or the detector retries once that has changed.
         if (data.settlementAt(dimension, centre).isPresent() || data.paddingSettlementAt(dimension, centre).isPresent()) return;
         Settlement settlement = data.registerSettlement(SettlementKind.VILLAGE, dimension, centre);
+        SettlementNaming.refresh(level.getServer(), settlement);
         SettlementDetector.invalidateNoVillage(dimension, centre);
         // registerSettlement answers the owner if the centre chunk was claimed after all: never apply our footprint to it.
         if (settlement.kind() != SettlementKind.VILLAGE || !contains(overall, settlement.center())) return;
@@ -161,7 +159,8 @@ public final class VillageClaims {
         data.setLand(next);
     }
 
-    private static Optional<Settlement> villageIn(GarrisonData data, ResourceKey<Level> dimension, BoundingBox overall) {
+    /** The registered village whose centre lies inside the box, if any. */
+    static Optional<Settlement> villageIn(GarrisonData data, ResourceKey<Level> dimension, BoundingBox overall) {
         for (Settlement s : data.settlements()) {
             if (s.dimension().equals(dimension) && s.kind() == SettlementKind.VILLAGE && contains(overall, s.center())) {
                 return Optional.of(s);

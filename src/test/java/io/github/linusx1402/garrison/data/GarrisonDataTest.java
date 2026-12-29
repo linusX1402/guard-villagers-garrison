@@ -419,22 +419,22 @@ class GarrisonDataTest {
         GarrisonData data = new GarrisonData();
         data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, BlockPos.ZERO, RADIUS);
         BlockPos bell = new BlockPos(500, 64, 500);
-        assertFalse(data.isDissolved(Level.OVERWORLD, bell, RADIUS));
+        assertFalse(data.isDissolved(Level.OVERWORLD, bell));
         data.markDissolved(Level.OVERWORLD, bell);
-        assertTrue(data.isDissolved(Level.OVERWORLD, bell.offset(50, 0, 0), RADIUS));
-        assertFalse(data.isDissolved(Level.OVERWORLD, bell.offset(200, 0, 0), RADIUS), "beyond the radius");
-        assertFalse(data.isDissolved(Level.NETHER, bell, RADIUS), "other dimension");
+        assertTrue(data.isDissolved(Level.OVERWORLD, bell.offset(5, 0, 5)));
+        assertFalse(data.isDissolved(Level.OVERWORLD, bell.offset(16, 0, 0)), "next chunk");
+        assertFalse(data.isDissolved(Level.NETHER, bell), "other dimension");
 
         var json = GarrisonData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow().getAsJsonObject();
         assertTrue(json.has("dissolved_villages"));
         GarrisonData back = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
-        assertTrue(back.isDissolved(Level.OVERWORLD, bell, RADIUS));
-        back.clearDissolved(Level.OVERWORLD, bell.offset(10, 0, 0), RADIUS);
-        assertFalse(back.isDissolved(Level.OVERWORLD, bell, RADIUS), "a board used there clears it");
+        assertTrue(back.isDissolved(Level.OVERWORLD, bell));
+        back.clearDissolved(Level.OVERWORLD, bell.offset(-4, 0, -4));
+        assertFalse(back.isDissolved(Level.OVERWORLD, bell), "a board used there clears it");
 
         json.remove("dissolved_villages");
         GarrisonData old = GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
-        assertFalse(old.isDissolved(Level.OVERWORLD, bell, RADIUS));
+        assertFalse(old.isDissolved(Level.OVERWORLD, bell));
         assertEquals(1, old.settlements().size());
         json.add("dissolved_villages", new com.google.gson.JsonPrimitive("junk"));
         assertEquals(1, GarrisonData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow().settlements().size(), "junk is skipped leniently");
@@ -444,8 +444,8 @@ class GarrisonDataTest {
     void dissolvedVillageMarksAreCapped() {
         GarrisonData data = new GarrisonData();
         for (int i = 0; i < GarrisonData.MAX_DISSOLVED + 5; i++) data.markDissolved(Level.OVERWORLD, new BlockPos(i * 1000, 64, 0));
-        assertFalse(data.isDissolved(Level.OVERWORLD, BlockPos.ZERO, 10), "the oldest went");
-        assertTrue(data.isDissolved(Level.OVERWORLD, new BlockPos((GarrisonData.MAX_DISSOLVED + 4) * 1000, 64, 0), 10));
+        assertFalse(data.isDissolved(Level.OVERWORLD, BlockPos.ZERO), "the oldest went");
+        assertTrue(data.isDissolved(Level.OVERWORLD, new BlockPos((GarrisonData.MAX_DISSOLVED + 4) * 1000, 64, 0)));
     }
 
     private static RosterEntry rosterEntry(UUID guard, java.util.Optional<UUID> owner, java.util.Optional<UUID> settlement) {
