@@ -12,7 +12,27 @@ import io.github.linusx1402.garrison.model.SettlementKind;
 import io.github.linusx1402.garrison.rules.SettlementLevels;
 import io.github.linusx1402.garrison.settlement.VillageClaims;
 import io.github.linusx1402.garrison.settlement.VillageStarts.Found;
+import io.github.linusx1402.garrison.settlement.VillageStarts;
+import io.github.linusx1402.garrison.worldgen.HorsePens;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import net.minecraft.core.Holder;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.levelgen.RandomState;
+import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
+import net.minecraft.world.level.levelgen.structure.Structure;
+import net.minecraft.world.level.levelgen.structure.StructurePiece;
+import net.minecraft.world.level.levelgen.structure.StructureStart;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.ChunkEvent;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
@@ -43,6 +63,9 @@ public final class VillageClaimGameTests {
         M3aArena.register(event, "village_claim_zombie_skipped", 200, -102_000, Z, VillageClaimGameTests::zombieSkipped);
         M3aArena.register(event, "village_claim_pending_registered", 200, -104_000, Z, VillageClaimGameTests::pendingRegistered);
         M3aArena.register(event, "village_claim_keeps_distance", 200, -106_000, Z, VillageClaimGameTests::keepsDistance);
+        M3aArena.register(event, "village_claim_bell_far_from_sea_level", 200, -108_000, Z, VillageClaimGameTests::bellFarFromSeaLevel);
+        M3aArena.register(event, "village_claim_centre_at_ground", 200, -110_000, Z, VillageClaimGameTests::centreAtGroundWithoutBell);
+        M3aArena.register(event, "village_claim_through_event", 200, -112_000, Z, VillageClaimGameTests::throughTheEvent);
     }
 
     /** Block x/z of the chunk corner of the arena. */
@@ -193,5 +216,85 @@ public final class VillageClaimGameTests {
         a.check(a.data().land(other.id()).orElseThrow().equals(before), "the neighbour keeps its land");
         a.check(land.chunks().contains(LandGeometry.of(centre(a))) && LandGeometry.connected(land.chunks()), "village is connected");
         a.finish();
+    }
+
+    private static void bellFarFromSeaLevel(M3aArena a) {
+        cleanUp(a);
+        BlockPos bell = new BlockPos(bx(a) + 9, 150, bz(a) + 9);
+        a.level.setBlock(bell, net.minecraft.world.level.block.Blocks.BELL.defaultBlockState(), 3);
+        a.onRelease(() -> a.level.setBlock(bell, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3));
+        handle(a, boxes(a));
+        Settlement s = a.data().settlementAt(a.level.dimension(), bell).orElse(null);
+        a.check(s != null && s.center().equals(bell), "the bell, 80 blocks above sea level, is the centre");
+        a.finish();
+    }
+
+    private static void centreAtGroundWithoutBell(M3aArena a) {
+        cleanUp(a);
+        handle(a, boxes(a));
+        Settlement s = a.data().settlementAt(a.level.dimension(), centre(a)).orElse(null);
+        a.check(s != null, "village registered");
+        int ground = a.level.getChunkSource().getChunkNow(centre(a).getX() >> 4, centre(a).getZ() >> 4)
+                .getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, 8, 8);
+        a.check(s.center().getY() == ground, "centre y " + s.center().getY() + " should be ground level " + ground);
+        a.finish();
+    }
+
+    /** A real generated village start on a loaded chunk, through the real event, then the server tick. */
+    private static void throughTheEvent(M3aArena a) {
+        cleanUp(a);
+        ServerLevel level = a.level;
+        RegistryAccess access = level.registryAccess();
+        ChunkGenerator generator = level.getChunkSource().getGenerator();
+        RandomState randomState = level.getChunkSource().randomState();
+        var sampler = randomState.createClimateSampler(SamplerContext.builder().build());
+        Holder<Structure> village = access.lookupOrThrow(Registries.STRUCTURE).getOrThrow(BuiltinStructures.VILLAGE_PLAINS);
+        ChunkPos base = LandGeometry.of(a.corner);
+        StructureStart start = null;
+        LevelChunk holder = null;
+        for (int dx = -1; dx <= 1 && start == null; dx++) {
+            for (int dz = -1; dz <= 1 && start == null; dz++) {
+                ChunkPos at = new ChunkPos(base.x() + dx, base.z() + dz);
+                StructureStart s = village.value().generate(village, level.dimension(), access, generator, generator.getBiomeSource(),
+                        sampler, randomState, level.getStructureTemplateManager(), level.getSeed(), at, level, biome -> true);
+                if (s != null && !s.getPieces().isEmpty() && !HorsePens.zombieVillage(HorsePens.refs(s.getPieces()))) {
+                    start = s;
+                    holder = level.getChunkSource().getChunkNow(at.x(), at.z());
+                }
+            }
+        }
+        a.check(start != null && holder != null, "setup: a living village start was generated on a loaded chunk");
+        StructureStart placed = start;
+        LevelChunk chunk = holder;
+        chunk.setStartForStructure(village.value(), placed);
+        a.onRelease(() -> {
+            Map<Structure, StructureStart> rest = new HashMap<>(chunk.getAllStarts());
+            rest.remove(village.value());
+            chunk.setAllStarts(rest);
+        });
+        List<PieceBox> boxes = new ArrayList<>();
+        for (StructurePiece p : placed.getPieces()) {
+            BoundingBox b = p.getBoundingBox();
+            boxes.add(new PieceBox(b.minX(), b.minZ(), b.maxX(), b.maxZ()));
+        }
+        a.check(villagesNear(a) == 0, "setup: no settlement yet");
+        NeoForge.EVENT_BUS.post(new ChunkEvent.Load(chunk, false));
+        a.later(10, () -> {
+            Settlement s = null;
+            for (Settlement o : a.data().settlements()) {
+                if (o.dimension().equals(level.dimension()) && VillageStarts.overall(boxes).isInside(o.center().getX(), 0, o.center().getZ())) s = o;
+            }
+            a.check(s != null && s.kind() == SettlementKind.VILLAGE, "the village was registered through the event and the tick");
+            SettlementLand land = a.data().land(s.id()).orElseThrow();
+            a.check(!land.footprintPending(), "footprint applied");
+            a.check(land.chunks().containsAll(VillageFootprint.claim(boxes)), "claim covers the pieces plus one chunk");
+            int count = villagesNear(a);
+            NeoForge.EVENT_BUS.post(new ChunkEvent.Load(chunk, false));
+            UUID id = s.id();
+            a.later(10, () -> {
+                a.check(villagesNear(a) == count && a.data().land(id).orElseThrow().equals(land), "a second load changes nothing");
+                a.finish();
+            });
+        });
     }
 }

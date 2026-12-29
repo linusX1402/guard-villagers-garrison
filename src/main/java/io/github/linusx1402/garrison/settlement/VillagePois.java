@@ -15,11 +15,11 @@ import net.minecraft.world.entity.ai.village.poi.PoiManager;
 public final class VillagePois {
     private VillagePois() {}
 
-    /** Positions of all village POIs (any occupancy) within {@code reach} blocks (horizontal) of {@code centre}, sorted x, z, y. */
+    /** Positions of all village POIs (any occupancy) within {@code reach} blocks (horizontal only: the height of {@code centre} is ignored) of {@code centre}, sorted x, z, y. */
     public static List<BlockPos> villagePois(ServerLevel level, BlockPos centre, int reach) {
         long reachSqr = (long) reach * reach;
         return level.getPoiManager()
-                .getInRange(type -> type.is(PoiTypeTags.VILLAGE), centre, reach, PoiManager.Occupancy.ANY)
+                .getInSquare(type -> type.is(PoiTypeTags.VILLAGE), centre, reach, PoiManager.Occupancy.ANY)
                 .map(record -> record.getPos().immutable())
                 .filter(p -> {
                     long dx = p.getX() - centre.getX();

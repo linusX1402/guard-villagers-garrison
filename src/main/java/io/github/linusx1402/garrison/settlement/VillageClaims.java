@@ -21,6 +21,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -39,7 +40,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  * <p>Nothing here loads or generates a chunk: no ticket, no forceload, no {@code getBlockState}/{@code getChunk} that
  * can load. World accesses: (1) the chunk load event reads {@code getAllStarts()} of the chunk it is given and the
  * (immutable) registry; (2) {@code getChunkSource().getChunkNow(x, z)} and {@code hasChunk(x, z)} return null/false for a
- * chunk that is not loaded and never start a load; (3) {@code PoiManager.getInRange} reads POI records of sections that
+ * chunk that is not loaded and never start a load; (3) {@code PoiManager.getInSquare} (x/z only) reads POI records of sections that
  * exist on disk or in memory and does nothing for ungenerated chunks (see {@link VillagePois}); (4) the loaded centre
  * chunk's {@code getAllReferences()}. Everything else is {@link GarrisonData}.
  */
@@ -110,7 +111,7 @@ public final class VillageClaims {
             return;
         }
         if (!GarrisonConfig.AUTO_DETECT_VILLAGES.get() || found.zombie()) return;
-        BlockPos centre = centreOf(level, found.boxes().get(0));
+        BlockPos centre = centreOf(level, found.boxes().get(0), found.firstMinY());
         // The detector's dissolved list is by block position; any point of the same chunk counts as the same village.
         if (data.isDissolved(dimension, centre, SAME_CHUNK_BLOCKS)) return;
         // Another settlement's claim or padding on the centre chunk: no village is registered, so it never gets a
@@ -173,21 +174,36 @@ public final class VillageClaims {
         return p.getX() >= box.minX() && p.getX() <= box.maxX() && p.getZ() >= box.minZ() && p.getZ() <= box.maxZ();
     }
 
-    /** The bell inside the first piece if all its chunks are loaded, else the middle of the piece (y: sea level). */
-    private static BlockPos centreOf(ServerLevel level, PieceBox first) {
+    /**
+     * The bell inside the first piece if all its chunks are loaded (nearest to the middle horizontally; its height does not
+     * matter, getInSquare filters x and z only), else the middle of the piece at ground level: the surface of the loaded
+     * chunk (heightmap without leaves), or the piece's lowest y + 1 when that chunk is not loaded. Never loads a chunk.
+     */
+    private static BlockPos centreOf(ServerLevel level, PieceBox first, int firstMinY) {
         int midX = (first.minX() + first.maxX()) >> 1;
         int midZ = (first.minZ() + first.maxZ()) >> 1;
-        BlockPos mid = new BlockPos(midX, level.getSeaLevel(), midZ);
+        boolean loaded = true;
         for (int cx = first.minX() >> 4; cx <= first.maxX() >> 4; cx++) {
             for (int cz = first.minZ() >> 4; cz <= first.maxZ() >> 4; cz++) {
-                if (!level.getChunkSource().hasChunk(cx, cz)) return mid;
+                loaded &= level.getChunkSource().hasChunk(cx, cz);
             }
         }
-        int reach = Math.max(first.maxX() - first.minX(), first.maxZ() - first.minZ()) / 2 + 2;
-        return level.getPoiManager().getInRange(type -> type.is(PoiTypes.MEETING), mid, reach, net.minecraft.world.entity.ai.village.poi.PoiManager.Occupancy.ANY)
-                .map(r -> r.getPos().immutable())
-                .filter(p -> p.getX() >= first.minX() && p.getX() <= first.maxX() && p.getZ() >= first.minZ() && p.getZ() <= first.maxZ())
-                .min(java.util.Comparator.comparingDouble(p -> p.distSqr(mid)))
-                .orElse(mid);
+        if (loaded) {
+            int reach = Math.max(first.maxX() - first.minX(), first.maxZ() - first.minZ()) / 2 + 2;
+            Optional<BlockPos> bell = level.getPoiManager()
+                    .getInSquare(type -> type.is(PoiTypes.MEETING), new BlockPos(midX, 0, midZ), reach, PoiManager.Occupancy.ANY)
+                    .map(r -> r.getPos().immutable())
+                    .filter(p -> p.getX() >= first.minX() && p.getX() <= first.maxX() && p.getZ() >= first.minZ() && p.getZ() <= first.maxZ())
+                    .min(java.util.Comparator.comparingLong(p -> {
+                        long dx = p.getX() - midX;
+                        long dz = p.getZ() - midZ;
+                        return dx * dx + dz * dz;
+                    }));
+            if (bell.isPresent()) return bell.get();
+        }
+        ChunkAccess chunk = level.getChunkSource().getChunkNow(midX >> 4, midZ >> 4);
+        int y = chunk != null ? chunk.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, midX & 15, midZ & 15)
+                : firstMinY != Integer.MIN_VALUE ? firstMinY + 1 : level.getSeaLevel();
+        return new BlockPos(midX, y, midZ);
     }
 }

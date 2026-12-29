@@ -31,7 +31,12 @@ public final class VillageStarts {
     static final int REACH_CHUNKS = 10;
 
     /** The boxes of a village start's pieces (first piece first) and whether it is an abandoned (zombie) village. */
-    public record Found(List<PieceBox> boxes, boolean zombie) {}
+    public record Found(List<PieceBox> boxes, boolean zombie, int firstMinY) {
+        /** Without a known height (test seam): the centre falls back to the surface or sea level. */
+        public Found(List<PieceBox> boxes, boolean zombie) {
+            this(boxes, zombie, Integer.MIN_VALUE);
+        }
+    }
 
     private VillageStarts() {}
 
@@ -71,7 +76,7 @@ public final class VillageStarts {
                 String id = piece instanceof PoolElementStructurePiece pool ? VillagePieces.templateId(pool.getElement()) : null;
                 refs.add(new PieceRef(id, box));
             }
-            return Optional.of(new Found(List.copyOf(boxes), HorsePens.zombieVillage(refs)));
+            return Optional.of(new Found(List.copyOf(boxes), HorsePens.zombieVillage(refs), start.getPieces().get(0).getBoundingBox().minY()));
         }
         return Optional.empty();
     }
