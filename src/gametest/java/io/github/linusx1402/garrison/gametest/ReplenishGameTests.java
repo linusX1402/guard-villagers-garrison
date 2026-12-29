@@ -117,7 +117,7 @@ public final class ReplenishGameTests {
          */
         private static Settlement settlementScannedLate(M3aArena a, BlockPos origin) {
             while (true) {
-                Settlement s = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), origin);
+                Settlement s = TestLand.settlement(a.level, SettlementKind.VILLAGE, origin, 1);
                 int sinceScan = Math.floorMod(Rosters.now(a.level.getServer()) + s.id().hashCode(), Replenisher.SCAN_TICKS);
                 if (sinceScan >= 1 && sinceScan < 60) return s;
                 a.data().removeSettlement(s.id());

@@ -13,6 +13,7 @@ import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.naming.GuardNaming;
 import io.github.linusx1402.garrison.rules.ReplenishRules;
 import io.github.linusx1402.garrison.settlement.Caps;
+import io.github.linusx1402.garrison.settlement.Zone;
 import io.github.linusx1402.garrison.worldgen.BuildingSpots;
 import io.github.linusx1402.garrison.worldgen.GuardSpawns;
 import java.util.ArrayList;
@@ -94,7 +95,7 @@ public final class Replenisher {
         Replenishing.Entry saved = store.entry(settlement.id());
         // Loaded ones count even before their first tick puts them on the roster.
         Set<UUID> loaded = new LinkedHashSet<>();
-        for (Guard guard : loadedBuildingGuards(level, settlement)) loaded.add(guard.getUUID());
+        for (Guard guard : loadedBuildingGuards(level, data, settlement)) loaded.add(guard.getUUID());
         Set<UUID> tracked = new LinkedHashSet<>(saved.tracked());
         tracked.retainAll(unownedMembers(data, settlement));
         tracked.addAll(loaded);
@@ -115,15 +116,28 @@ public final class Replenisher {
     }
 
     /** The loaded building guards without an owner that belong to the settlement, or will on their first tick. */
-    private static List<Guard> loadedBuildingGuards(ServerLevel level, Settlement settlement) {
-        int r = GarrisonConfig.SETTLEMENT_RADIUS.get();
-        BlockPos c = settlement.center();
-        AABB box = new AABB(c.getX() - r, level.getMinY(), c.getZ() - r, c.getX() + r + 1, level.getMaxY() + 1, c.getZ() + r + 1);
+    private static List<Guard> loadedBuildingGuards(ServerLevel level, GarrisonData data, Settlement settlement) {
+        AABB box = claimBox(level, data, settlement);
+        if (box == null) return List.of();
         return level.getEntitiesOfClass(Guard.class, box, g -> {
-            if (!g.isAlive() || !g.entityTags().contains(GuardNaming.BUILDING_TAG) || g.entityTags().contains(GuardNaming.STABLE_TAG)) return false;
+            if (!g.isAlive() || data.zoneAt(level.dimension(), g.blockPosition(), settlement.id()) != Zone.INSIDE || !g.entityTags().contains(GuardNaming.BUILDING_TAG) || g.entityTags().contains(GuardNaming.STABLE_TAG)) return false;
             GuardDuty duty = g.getData(ModAttachments.GUARD_DUTY);
             return duty.owner().isEmpty() && (Memberships.isMemberOf(duty, settlement.id()) || duty.membership().pendingVillage());
         });
+    }
+
+    /** Bounding box (full height) of the settlement's claimed chunks, or null for a settlement without land. */
+    private static @org.jspecify.annotations.Nullable AABB claimBox(ServerLevel level, GarrisonData data, Settlement settlement) {
+        var land = data.land(settlement.id());
+        if (land.isEmpty() || land.get().chunks().isEmpty()) return null;
+        int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
+        for (net.minecraft.world.level.ChunkPos c : land.get().chunks()) {
+            minX = Math.min(minX, c.x());
+            minZ = Math.min(minZ, c.z());
+            maxX = Math.max(maxX, c.x());
+            maxZ = Math.max(maxZ, c.z());
+        }
+        return new AABB(minX << 4, level.getMinY(), minZ << 4, (maxX + 1) << 4, level.getMaxY() + 1, (maxZ + 1) << 4);
     }
 
     /** The unowned members on the roster, which has unloaded guards but no dead ones. */
@@ -136,9 +150,9 @@ public final class Replenisher {
     private static Optional<Guard> trySpawn(ServerLevel level, GarrisonData data, Settlement settlement,
             List<BuildingSpots.Spot> spots, long now) {
         BlockPos centre = settlement.center();
-        int r = GarrisonConfig.SETTLEMENT_RADIUS.get();
-        AABB area = new AABB(centre.getX() - r, level.getMinY(), centre.getZ() - r, centre.getX() + r + 1, level.getMaxY() + 1, centre.getZ() + r + 1);
-        if (level.getEntitiesOfClass(Villager.class, area, LivingEntity::isAlive).isEmpty()) return Optional.empty();
+        AABB area = claimBox(level, data, settlement);
+        if (area == null || level.getEntitiesOfClass(Villager.class, area,
+                v -> v.isAlive() && data.zoneAt(level.dimension(), v.blockPosition(), settlement.id()) == Zone.INSIDE).isEmpty()) return Optional.empty();
         if (ClericRaid.ongoing(level, centre) || !Caps.settlementRoom(data, settlement)) return Optional.empty();
 
         List<BuildingSpots.Spot> good = new ArrayList<>();
