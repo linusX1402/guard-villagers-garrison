@@ -7,6 +7,7 @@ import io.github.linusx1402.garrison.land.SettlementLand;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.SettlementKind;
 import io.github.linusx1402.garrison.settlement.SettlementDetector;
+import io.github.linusx1402.garrison.settlement.VillageClaims;
 import java.util.ArrayList;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.PoiTypeTags;
@@ -34,6 +35,11 @@ public final class VillageDetectorGameTests {
         M3aArena.register(event, "village_detect_desk_registers_with_land", 200, -94_000, Z, VillageDetectorGameTests::deskRegistersWithLand);
         M3aArena.register(event, "village_detect_centre_in_padding", 200, -96_000, Z, VillageDetectorGameTests::centreInPadding);
         M3aArena.register(event, "village_detect_dissolved_comes_back", 200, -98_000, Z, VillageDetectorGameTests::dissolvedComesBack);
+        M3aArena.register(event, "village_detect_pending_gets_poi_claim", 200, -100_000, Z, VillageDetectorGameTests::pendingGetsPoiClaim);
+        M3aArena.register(event, "village_detect_dissolved_second_bell", 200, -102_000, Z, VillageDetectorGameTests::dissolvedSecondBell);
+        M3aArena.register(event, "village_detect_desk_far_from_dissolved", 200, -104_000, Z, VillageDetectorGameTests::deskFarFromDissolved);
+        M3aArena.register(event, "village_detect_pending_second_bell", 200, -108_000, Z, VillageDetectorGameTests::pendingSecondBell);
+        M3aArena.register(event, "village_detect_desk_inside_dissolved_clears_marks", 200, -106_000, Z, VillageDetectorGameTests::deskInsideDissolved);
     }
 
     private static BlockPos bell(M3aArena a) {
@@ -134,6 +140,76 @@ public final class VillageDetectorGameTests {
         a.check(s != null && s.center().equals(bell), "a desk brings it back: " + s);
         a.check(a.data().land(s.id()).map(l -> !l.chunks().isEmpty()).orElse(false), "with land");
         a.check(!a.data().isDissolved(a.level.dimension(), bell), "the mark is cleared");
+        a.finish();
+    }
+
+    /** A pending village without a structure: handling its centre chunk (tryNow, as the tick does) claims from the POIs. */
+    private static void pendingGetsPoiClaim(M3aArena a) {
+        BlockPos bell = placeVillage(a);
+        BlockPos bed = bell.offset(40, 0, 0);
+        a.level.setBlockAndUpdate(bed, Blocks.STRAW_BED.defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.PART,
+                net.minecraft.world.level.block.state.properties.BedPart.HEAD));
+        Settlement village = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), bell);
+        a.onRelease(() -> a.level.removeBlock(bed, false));
+        a.check(a.data().land(village.id()).orElseThrow().footprintPending(), "setup: pending without any structure start");
+        VillageClaims.tryNow(a.level, a.data(), village);
+        SettlementLand land = a.data().land(village.id()).orElseThrow();
+        a.check(!land.footprintPending(), "resolved: no longer pending");
+        a.check(land.contains(LandGeometry.of(bed)), "the bed's chunk is claimed from the POIs");
+        a.finish();
+    }
+
+    private static void takeBell(M3aArena a, BlockPos bell) {
+        a.level.setBlockAndUpdate(bell, Blocks.BELL.defaultBlockState());
+        SettlementDetector.clearNoVillageCache();
+        a.check(a.level.getPoiManager().take(type -> type.is(PoiTypeTags.VILLAGE), (t, p) -> p.equals(bell), bell, 1).isPresent(),
+                "setup: the second bell's point of interest is taken");
+        a.onRelease(() -> a.level.removeBlock(bell, false));
+    }
+
+    /** A village dissolved at bell A stays dissolved when a guard 40 blocks away finds bell B (no structure start). */
+    private static void dissolvedSecondBell(M3aArena a) {
+        BlockPos bell = placeVillage(a);
+        BlockPos second = bell.offset(40, 0, 0);
+        takeBell(a, second);
+        a.data().markDissolved(a.level.dimension(), bell);
+        a.check(SettlementDetector.findOrRegister(a.level, second).isEmpty(), "the guard path registers nothing near the second bell");
+        a.check(villagesNear(a) == 0, "still no village");
+        a.finish();
+    }
+
+    /** While a village's land is not known yet, a guard at its second bell finds that village and registers no other. */
+    private static void pendingSecondBell(M3aArena a) {
+        BlockPos bell = placeVillage(a);
+        BlockPos second = bell.offset(40, 0, 0);
+        takeBell(a, second);
+        Settlement village = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), bell);
+        a.check(a.data().land(village.id()).orElseThrow().footprintPending(), "setup: pending");
+        Settlement found = SettlementDetector.findOrRegister(a.level, second).orElse(null);
+        a.check(found != null && found.id().equals(village.id()), "the pending village is found: " + found);
+        a.check(villagesNear(a) == 1, "no second village");
+        a.finish();
+    }
+
+    /** A desk about 60 blocks from the dissolved village's bell, outside what it would claim and pad, changes nothing. */
+    private static void deskFarFromDissolved(M3aArena a) {
+        BlockPos bell = placeVillage(a);
+        BlockPos mark = bell.offset(3, 0, -2);
+        a.data().markDissolved(a.level.dimension(), mark);
+        a.check(SettlementDetector.findOrRegisterFresh(a.level, bell.offset(60, 0, 0)).isEmpty(), "the desk joins nothing");
+        a.check(villagesNear(a) == 0, "no village registered");
+        a.check(a.data().isDissolved(a.level.dimension(), bell), "the mark is still there");
+        a.finish();
+    }
+
+    /** A desk inside the dissolved village brings it back and leaves no old mark, also one 40 blocks off. */
+    private static void deskInsideDissolved(M3aArena a) {
+        BlockPos bell = placeVillage(a);
+        a.data().markDissolved(a.level.dimension(), bell.offset(3, 0, -2));
+        a.data().markDissolved(a.level.dimension(), bell.offset(40, 0, 0));
+        Settlement s = SettlementDetector.findOrRegisterFresh(a.level, bell.offset(2, 0, 2)).orElse(null);
+        a.check(s != null && s.center().equals(bell), "the village is back: " + s);
+        a.check(a.data().dissolvedMarks(a.level.dimension(), bell, null, 64).isEmpty(), "no old mark is left");
         a.finish();
     }
 }

@@ -338,8 +338,14 @@ public final class GarrisonData extends SavedData {
     public void setLand(SettlementLand land) {
         Settlement owner = settlements.get(land.settlementId());
         if (owner == null) throw new IllegalArgumentException("Unknown settlement " + land.settlementId());
-        landIndex.put(owner.dimension(), land);
-        lands.put(land.settlementId(), land);
+        java.util.Set<ChunkPos> dropped = landIndex.put(owner.dimension(), land);
+        if (dropped.isEmpty()) {
+            lands.put(land.settlementId(), land);
+        } else {
+            java.util.Set<ChunkPos> kept = new java.util.HashSet<>(land.chunks());
+            kept.removeAll(dropped);
+            lands.put(land.settlementId(), land.withChunks(kept));
+        }
         setDirty();
     }
 
@@ -734,6 +740,35 @@ public final class GarrisonData extends SavedData {
     /** Drops the mark that {@link #isDissolved} finds for {@code centre}: a player used a board there. */
     public void clearDissolved(ResourceKey<Level> dimension, BlockPos centre) {
         if (dissolved.removeIf(e -> sameCentre(e, dimension, centre))) setDirty();
+    }
+
+    /**
+     * The dissolved marks that make a village at {@code centre} count as dissolved: the ones in or next to the centre's
+     * chunk, plus, when {@code startBox} (a loaded start covering the centre) is given, the ones inside that box, else the
+     * ones within {@code radius} blocks (horizontally). Height is ignored.
+     */
+    public List<BlockPos> dissolvedMarks(ResourceKey<Level> dimension, BlockPos centre, @Nullable BoundingBox startBox, int radius) {
+        List<BlockPos> out = new ArrayList<>();
+        for (DissolvedEntry e : dissolved) {
+            if (!e.centre().dimension().equals(dimension)) continue;
+            BlockPos m = e.centre().pos();
+            boolean hit = sameCentre(e, dimension, centre);
+            if (!hit && startBox != null) {
+                hit = m.getX() >= startBox.minX() && m.getX() <= startBox.maxX() && m.getZ() >= startBox.minZ() && m.getZ() <= startBox.maxZ();
+            } else if (!hit) {
+                long dx = m.getX() - centre.getX();
+                long dz = m.getZ() - centre.getZ();
+                hit = dx * dx + dz * dz <= (long) radius * radius;
+            }
+            if (hit) out.add(m);
+        }
+        return out;
+    }
+
+    /** Drops exactly these marks (as found by {@link #dissolvedMarks}). */
+    public void removeDissolved(ResourceKey<Level> dimension, List<BlockPos> marks) {
+        if (marks.isEmpty()) return;
+        if (dissolved.removeIf(e -> e.centre().dimension().equals(dimension) && marks.contains(e.centre().pos()))) setDirty();
     }
 
     private static boolean sameCentre(DissolvedEntry e, ResourceKey<Level> dimension, BlockPos centre) {

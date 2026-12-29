@@ -12,6 +12,7 @@ import io.github.linusx1402.garrison.model.RectArea;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.SettlementKind;
 import io.github.linusx1402.garrison.model.Territory;
+import io.github.linusx1402.garrison.network.LandSnapshots;
 import io.github.linusx1402.garrison.registry.ModBlocks;
 import io.github.linusx1402.garrison.rules.LandRules.LandBatch;
 import io.github.linusx1402.garrison.rules.SettlementCaps;
@@ -50,12 +51,14 @@ public final class LandServiceGameTests {
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         String[] names = {"claim_ok", "claim_not_connected", "claim_in_padding", "release_blocked_by_area", "release_centre",
                 "batch_atomic", "non_manager_refused", "commander_manages_unowned", "upgrade_needs_reputation",
-                "upgrade_takes_cost_and_raises_cap", "upgrade_creative_free", "upgrade_castle_refused", "over_limit_release_not_claim"};
+                "upgrade_takes_cost_and_raises_cap", "upgrade_creative_free", "upgrade_castle_refused", "over_limit_release_not_claim",
+                "release_second_desk_refused", "upgrade_pending_refused"};
         List<java.util.function.Consumer<M3aArena>> bodies = List.of(LandServiceGameTests::claimOk, LandServiceGameTests::claimNotConnected,
                 LandServiceGameTests::claimInPadding, LandServiceGameTests::releaseBlockedByArea, LandServiceGameTests::releaseCentre,
                 LandServiceGameTests::batchAtomic, LandServiceGameTests::nonManagerRefused, LandServiceGameTests::commanderManagesUnowned,
                 LandServiceGameTests::upgradeNeedsReputation, LandServiceGameTests::upgradeTakesCost, LandServiceGameTests::upgradeCreative,
-                LandServiceGameTests::upgradeCastle, LandServiceGameTests::overLimit);
+                LandServiceGameTests::upgradeCastle, LandServiceGameTests::overLimit,
+                LandServiceGameTests::releaseSecondDesk, LandServiceGameTests::upgradePending);
         for (int i = 0; i < names.length; i++) {
             M3aArena.register(event, "land_service_" + names[i], 100, -800_000 - 2_000 * i, Z, bodies.get(i));
         }
@@ -302,6 +305,30 @@ public final class LandServiceGameTests {
         enoughReputation(f, p, SettlementLevel.CASTLE);
         is(a, LandService.upgrade(p, f.board()), false, "land.upgrade_max");
         a.check(f.land().level() == SettlementLevel.CASTLE, "still Castle");
+        a.finish();
+    }
+
+    private static void releaseSecondDesk(M3aArena a) {
+        Fx f = fixture(a);
+        ChunkPos east = f.at(1, 0);
+        BlockPos second = new BlockPos(east.getMiddleBlockX(), f.board().getY(), east.getMiddleBlockZ()); // a desk nobody has used: no saved binding
+        a.level.setBlock(second, ModBlocks.GARRISON_BOARD.get().defaultBlockState(), 3);
+        a.onRelease(() -> a.level.removeBlock(second, false));
+        ServerPlayer p = survival(f, true);
+        is(a, LandService.apply(p, f.board(), release(east)), false, "land.desk");
+        a.check(f.land().contains(east), "the chunk is still ours");
+        a.check(LandSnapshots.of(p, f.data(), f.s(), f.board()).blockedChunks().contains(east.pack()), "the snapshot lists it as blocked");
+        a.finish();
+    }
+
+    private static void upgradePending(M3aArena a) {
+        Fx f = fixture(a);
+        f.data().setLand(new SettlementLand(f.s().id(), SettlementLevel.OUTPOST, f.land().chunks(), true));
+        ServerPlayer p = survival(f, true);
+        giveHamletCost(p);
+        enoughReputation(f, p, SettlementLevel.HAMLET);
+        is(a, LandService.upgrade(p, f.board()), false, "land.upgrade_pending");
+        a.check(f.land().level() == SettlementLevel.OUTPOST && count(p, Items.EMERALD) == 32, "level unchanged and nothing taken");
         a.finish();
     }
 

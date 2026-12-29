@@ -19,6 +19,7 @@ import io.github.linusx1402.garrison.rules.UpgradeCosts;
 import io.github.linusx1402.garrison.rules.UpgradeInventory;
 import io.github.linusx1402.garrison.rules.UpgradeRefusal;
 import io.github.linusx1402.garrison.rules.UpgradeRules;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -81,7 +82,7 @@ public final class LandService {
         for (ChunkPos c : batch.claim()) if (outOfWorld(c)) return LandResult.fail("land.too_far");
         for (ChunkPos c : batch.release()) if (outOfWorld(c)) return LandResult.fail("land.too_far");
 
-        LandView view = view(ctx.data, ctx.settlement, ctx.land, boardPos);
+        LandView view = view(player, ctx.data, ctx.settlement, ctx.land, boardPos, batch.release());
         LandCheck check = LandRules.check(view, batch, LandGeometry.of(boardPos));
         if (check.refusal().isPresent()) {
             String name = check.refusal().get().name().toLowerCase(java.util.Locale.ROOT);
@@ -102,6 +103,8 @@ public final class LandService {
         SettlementLevel current = ctx.land.level();
         Optional<SettlementLevel> next = current.next();
         if (next.isEmpty()) return LandResult.fail("land.upgrade_max");
+        // The footprint may still fit a higher level for free; nobody pays for it just before.
+        if (ctx.land.footprintPending()) return LandResult.fail("land.upgrade_pending");
         Optional<UpgradeCost> cost = UpgradeCosts.costFor(next.get());
         if (cost.isEmpty()) return LandResult.fail("land.upgrade_no_cost");
 
@@ -158,9 +161,11 @@ public final class LandService {
         return Math.abs((long) c.x()) > MAX_CHUNK || Math.abs((long) c.z()) > MAX_CHUNK;
     }
 
-    private static LandView view(GarrisonData data, Settlement settlement, SettlementLand land, BlockPos board) {
+    private static LandView view(ServerPlayer player, GarrisonData data, Settlement settlement, SettlementLand land, BlockPos board,
+                                 Collection<ChunkPos> release) {
         Map<ChunkPos, String> shapes = LandBlockers.shapes(data, settlement);
         Set<ChunkPos> desks = LandBlockers.desks(data, settlement, board);
+        if (player.level() instanceof ServerLevel sl) desks.addAll(LandBlockers.loadedDesks(sl, release));
         ChunkPos centre = LandGeometry.of(settlement.center());
         int max = SettlementLevels.spec(land.level()).maxChunks();
         return new LandView() {

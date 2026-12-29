@@ -955,4 +955,36 @@ class GarrisonDataTest {
         assertEquals(Set.of(new ChunkPos(3, -1), new ChunkPos(3, 0), new ChunkPos(3, 1), new ChunkPos(4, -1),
                 new ChunkPos(4, 0), new ChunkPos(4, 1)), data.land(b.id()).orElseThrow().chunks());
     }
+
+    @Test
+    void dissolvedMarksFollowTheStartBoxOrTheRadius() {
+        GarrisonData data = new GarrisonData();
+        BlockPos markA = new BlockPos(500, 64, 500);
+        BlockPos markB = new BlockPos(540, 64, 500);
+        data.markDissolved(Level.OVERWORLD, markA);
+        data.markDissolved(Level.OVERWORLD, markB);
+        // A second bell 40 blocks away: no chunk match, but the same start box holds both marks.
+        var box = new net.minecraft.world.level.levelgen.structure.BoundingBox(480, 0, 480, 560, 0, 520);
+        assertEquals(2, data.dissolvedMarks(Level.OVERWORLD, new BlockPos(560, 64, 510), box, 64).size());
+        // Without a start: within 64 blocks finds the one, 100 blocks away finds none.
+        assertEquals(List.of(markB), data.dissolvedMarks(Level.OVERWORLD, new BlockPos(590, 64, 500), null, 64));
+        assertTrue(data.dissolvedMarks(Level.OVERWORLD, new BlockPos(700, 64, 500), null, 64).isEmpty());
+        assertTrue(data.dissolvedMarks(Level.NETHER, markA, null, 64).isEmpty(), "other dimension");
+        // removeDissolved drops exactly the marks it is given.
+        data.removeDissolved(Level.OVERWORLD, List.of(markB));
+        assertTrue(data.isDissolved(Level.OVERWORLD, markA));
+        assertFalse(data.isDissolved(Level.OVERWORLD, markB));
+    }
+
+    @Test
+    void setLandStoresWithoutTheChunksTheIndexRefused() {
+        GarrisonData data = new GarrisonData();
+        Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(0, 0));
+        Settlement b = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(10, 0));
+        data.setLand(new SettlementLand(b.id(), SettlementLevel.OUTPOST,
+                Set.of(new ChunkPos(10, 0), new ChunkPos(0, 0), new ChunkPos(9, 0)), false));
+        Set<ChunkPos> stored = data.land(b.id()).orElseThrow().chunks();
+        assertFalse(stored.contains(new ChunkPos(0, 0)), "owned by " + a.id());
+        assertTrue(stored.contains(new ChunkPos(10, 0)) && stored.contains(new ChunkPos(9, 0)));
+    }
 }

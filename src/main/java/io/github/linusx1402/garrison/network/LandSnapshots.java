@@ -40,7 +40,7 @@ public final class LandSnapshots {
         }
         SettlementLand land = found.get();
         SettlementLevels.LevelSpec spec = SettlementLevels.spec(land.level());
-        Set<ChunkPos> blocked = new HashSet<>(LandBlockers.blocked(data, settlement, boardPos));
+        Set<ChunkPos> blocked = new HashSet<>(LandBlockers.blocked((net.minecraft.server.level.ServerLevel) player.level(), data, settlement, boardPos, land.chunks()));
         blocked.retainAll(land.chunks());
         return new LandInfo(land.level(), spec.maxChunks(), spec.maxGuards(), desk,
                 OrdersFrame.bounded(settlement.center(), land.chunks()), land.footprintPending(),
