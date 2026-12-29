@@ -142,6 +142,7 @@ public final class BlacklistGameTests {
     private static void attacksAndChaseLimit(M3aArena a) {
         UUID id = UUID.randomUUID();
         Settlement s = settlement(a, a.ground(0, 0), UUID.randomUUID(), id);
+        TestLand.give(a.data(), s, 6); // reaches past the chase limit wherever the arena lies on the chunk grid
         a.check(a.level.getDifficulty() != Difficulty.PEACEFUL, "difficulty is not peaceful");
         Guard guard = armedGuard(a, a.ground(0, 0), memberDuty(a, s), new ItemStack(Items.IRON_SWORD));
         int far = GarrisonConfig.HOME_RADIUS.get() + (int) GarrisonConfig.CHASE_HOME.get().doubleValue() + 20;
