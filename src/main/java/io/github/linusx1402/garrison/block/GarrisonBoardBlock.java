@@ -68,7 +68,7 @@ public class GarrisonBoardBlock extends HorizontalDirectionalBlock {
      * <ol>
      *   <li>a saved binding of this position whose settlement still exists;</li>
      *   <li>the settlement that claims the board's chunk: BOUND;</li>
-     *   <li>the settlement whose padding ring holds the board's chunk (first registered when two share it): PADDING, join only;</li>
+     *   <li>the settlement whose padding ring holds the board's chunk (the nearer centre when two share it): PADDING, join only;</li>
      *   <li>village detection ({@code mayFound} only), when the village then claims the board's chunk: BOUND;</li>
      *   <li>otherwise UNBOUND. Founding never happens here; the prompt answer founds.</li>
      * </ol>

@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.ToDoubleFunction;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -68,19 +69,30 @@ public final class LandIndex {
         return map == null ? Optional.empty() : Optional.ofNullable(map.get(c.pack()));
     }
 
-    /** The owner of an unclaimed chunk's claimed neighbour (8 neighbours); with several, the one registered first. */
+    /** {@link #paddingOwner(ResourceKey, ChunkPos, ToDoubleFunction)} where the one registered first wins. */
     public Optional<UUID> paddingOwner(ResourceKey<Level> dimension, ChunkPos c) {
+        return paddingOwner(dimension, c, id -> 0);
+    }
+
+    /**
+     * The owner of an unclaimed chunk's claimed neighbour (8 neighbours); with several, the one with the smallest
+     * {@code distance}, then the one registered first.
+     */
+    public Optional<UUID> paddingOwner(ResourceKey<Level> dimension, ChunkPos c, ToDoubleFunction<UUID> distance) {
         Long2ObjectOpenHashMap<UUID> map = owners.get(dimension);
         if (map == null || map.containsKey(c.pack())) return Optional.empty();
         UUID best = null;
+        double bestDistance = Double.MAX_VALUE;
         int bestOrder = Integer.MAX_VALUE;
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
                 if (dx == 0 && dz == 0) continue;
                 UUID id = map.get(new ChunkPos(c.x() + dx, c.z() + dz).pack());
-                if (id == null) continue;
+                if (id == null || id.equals(best)) continue;
+                double d = distance.applyAsDouble(id);
                 int o = order.getOrDefault(id, Integer.MAX_VALUE - 1);
-                if (o < bestOrder) {
+                if (d < bestDistance || d == bestDistance && o < bestOrder) {
+                    bestDistance = d;
                     bestOrder = o;
                     best = id;
                 }

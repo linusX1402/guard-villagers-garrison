@@ -385,7 +385,7 @@ public final class TerritoryCommandGameTests {
         String notNear = "commands.guardvillagersgarrison.territory.not_near";
         same(helper, run(helper, far, "garrison territory delete Gate"), notNear, "two chunks beyond the land");
         same(helper, run(helper, far, "garrison territory delete Gate " + beyond.getX() + " 64 " + beyond.getZ()), notNear, "a position outside it");
-        same(helper, run(helper, far, "garrison territory list"), notNear, "list needs a position near the land too");
+        same(helper, run(helper, far, "garrison territory list"), 1, "list still finds the nearest one");
         expect(helper, exists(helper, gate), "nothing was deleted");
 
         ServerPlayer op = player(helper);

@@ -930,6 +930,17 @@ class GarrisonDataTest {
     }
 
     @Test
+    void sharedPaddingBelongsToTheNearerCentre() {
+        GarrisonData data = new GarrisonData();
+        Settlement first = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(0, 0));
+        data.setLand(new SettlementLand(first.id(), SettlementLevel.OUTPOST,
+                Set.of(new ChunkPos(0, 0), new ChunkPos(1, 0), new ChunkPos(2, 0)), false));
+        Settlement second = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(5, 0));
+        assertEquals(second, data.paddingSettlementAt(Level.OVERWORLD, inChunk(3, 0)).orElseThrow());
+        assertEquals(first, data.paddingSettlementAt(Level.OVERWORLD, inChunk(-1, 0)).orElseThrow());
+    }
+
+    @Test
     void registeringMergesOnlyInsideClaimedChunks() {
         GarrisonData data = new GarrisonData();
         Settlement a = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, inChunk(0, 0));

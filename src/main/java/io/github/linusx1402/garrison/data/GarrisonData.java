@@ -363,9 +363,12 @@ public final class GarrisonData extends SavedData {
         return landIndex.owner(dimension, c).map(settlements::get);
     }
 
-    /** The settlement whose padding ring contains {@code pos} (an unclaimed chunk next to claimed ones). */
+    /** The settlement whose padding ring contains {@code pos} (an unclaimed chunk next to claimed ones); of two, the nearer centre. */
     public Optional<Settlement> paddingSettlementAt(ResourceKey<Level> dimension, BlockPos pos) {
-        return landIndex.paddingOwner(dimension, LandGeometry.of(pos)).map(settlements::get);
+        ChunkPos c = LandGeometry.of(pos);
+        // Measured from the middle of the chunk, so that a whole chunk has one answer.
+        BlockPos middle = new BlockPos(c.getMiddleBlockX(), 0, c.getMiddleBlockZ());
+        return landIndex.paddingOwner(dimension, c, id -> settlements.get(id).horizontalDistance(middle)).map(settlements::get);
     }
 
     /** INSIDE a claimed chunk, OUTSKIRTS in the padding ring, else NONE; with {@code only}, just for that settlement. */

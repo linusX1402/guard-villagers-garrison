@@ -37,6 +37,7 @@ import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -46,7 +47,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  * {@code /garrison territory list [pos]} and {@code /garrison territory delete <territory> [pos]}: operators see
  * and delete the territories of a settlement, whoever owns them. The settlement is the one nearest to the
  * position, by default the source's own, in the source's dimension ({@code /execute in} reaches the others).
- * Deleting cannot be undone, so it also needs the position to lie within the settlement radius.
+ * Deleting cannot be undone, so it also needs the position to lie on the land of the settlement or right next to it.
  *
  * <p>Territory names are chosen by players. Output shows them cleaned and in quotes, so that they cannot pass for
  * other parts of the line, and names that look the same count as the same name.
@@ -101,8 +102,11 @@ public final class TerritoryCommand {
     // ---- actions --------------------------------------------------------------------------------------------
 
     private static int list(CommandSourceStack source, BlockPos near) throws CommandSyntaxException {
-        Settlement settlement = settlement(source, near);
         GarrisonData data = GarrisonData.get(source.getServer());
+        ResourceKey<Level> dimension = source.getLevel().dimension();
+        // Reading may address a settlement from anywhere: its own, else the nearest one. Deleting needs the land or its padding.
+        Settlement settlement = LandLookup.near(data, dimension, near).or(() -> LandLookup.nearest(data, dimension, near))
+                .orElseThrow(() -> NO_SETTLEMENT.create(dimension.identifier().toString()));
         Collection<Territory> territories = data.territoriesOf(settlement.id());
         Component centre = centre(source.getServer(), settlement);
         int count = territories.size();
