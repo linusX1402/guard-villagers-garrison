@@ -142,6 +142,12 @@ public final class BoardScreen extends GarrisonScreen {
         return py + Theme.BELOW_TITLE;
     }
 
+    /** The Land page's map takes the height that is there; the layout would change if the panel shrank around it. */
+    @Override
+    protected boolean fillsPanel() {
+        return page == Page.LAND;
+    }
+
     @Override
     protected void buildContent() {
         switch (page) {

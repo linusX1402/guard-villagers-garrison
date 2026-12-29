@@ -4,7 +4,6 @@ import io.github.linusx1402.garrison.client.screen.widget.EffectRow;
 import io.github.linusx1402.garrison.client.screen.widget.HeartRow;
 import io.github.linusx1402.garrison.client.screen.widget.IconButton;
 import io.github.linusx1402.garrison.client.screen.widget.InkText;
-import io.github.linusx1402.garrison.client.screen.widget.LineClipped;
 import io.github.linusx1402.garrison.menu.GuardMenu;
 import io.github.linusx1402.garrison.network.ActionResultPayload;
 import io.github.linusx1402.garrison.network.GuardOrdersSnapshot;
@@ -63,7 +62,6 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
     private final List<AbstractWidget> content = new ArrayList<>();
     private final List<AbstractWidget> fixedWidgets = new ArrayList<>();
     private final List<AbstractWidget> footerPending = new ArrayList<>();
-    private final List<List<AbstractWidget>> groups = new ArrayList<>();
 
     public GuardScreen(GuardMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title, FULL_W, IMAGE_H);
@@ -105,7 +103,6 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
         content.clear();
         fixedWidgets.clear();
         footerPending.clear();
-        groups.clear();
         int px = leftPos, py = topPos;
         cardX = px + LEFT;
         cardW = pw - LEFT - 8 - STRIP;
@@ -161,21 +158,9 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
     private void applyScroll() {
         int bottom = contentTop;
         for (AbstractWidget w : content) bottom = Math.max(bottom, w.getBottom());
-        int max = Math.max(0, bottom - contentBottom);
+        int max = ScrolledContent.maxScroll(bottom, contentBottom);
         contentScroll = Math.max(0, Math.min(max, contentScroll));
-        for (AbstractWidget w : content) {
-            w.setY(w.getY() - contentScroll);
-            if (w instanceof LineClipped text) {
-                text.clipTo(contentTop, contentBottom);
-                w.setVisible(w.getBottom() > contentTop && w.getY() < contentBottom);
-            } else {
-                w.setVisible(w.getY() >= contentTop && w.getBottom() <= contentBottom);
-            }
-        }
-        for (List<AbstractWidget> group : groups) {
-            boolean whole = group.stream().allMatch(w -> w.getY() >= contentTop && w.getBottom() <= contentBottom);
-            for (AbstractWidget w : group) w.setVisible(whole);
-        }
+        ScrolledContent.place(this, content, contentScroll, contentTop, contentBottom);
         if (max > 0) {
             int size = STRIP - 2;
             int sx = leftPos + pw - 8 - size;
@@ -188,6 +173,11 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
             addRenderableWidget(up);
             addRenderableWidget(down);
         }
+    }
+
+    @Override
+    public java.util.Optional<net.minecraft.client.gui.components.events.GuiEventListener> getChildAt(double x, double y) {
+        return ScrolledContent.childAt(children(), content, x, y, contentTop, contentBottom);
     }
 
     private void scrollContent(int delta) {
@@ -275,11 +265,6 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
         if (collecting && !fixedMode) content.add(widget);
         if (collecting && fixedMode) fixedWidgets.add(widget);
         return addRenderableWidget(widget);
-    }
-
-    @Override
-    public void keepTogether(AbstractWidget... widgets) {
-        if (collecting && !fixedMode && !footerCollecting) groups.add(List.of(widgets));
     }
 
     @Override

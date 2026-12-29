@@ -91,7 +91,6 @@ final class BoardSettlementPage {
             refresh.run();
         });
         host.add(rename);
-        host.keepTogether(field, rename);
         y += Ui.ROW_PITCH;
         y = Ui.text(host, x, y, w, Component.translatable(K + "settlement.rename_desc"), Theme.MUTED);
 

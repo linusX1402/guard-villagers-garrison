@@ -1,6 +1,5 @@
 package io.github.linusx1402.garrison.client.screen.help;
 
-import io.github.linusx1402.garrison.client.screen.widget.LineClipped;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -10,11 +9,9 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 /** A decorative item icon or GUI sprite of {@code size} pixels (16 = normal). Not interactive; narrates nothing (the text beside it does). */
-final class HelpIcon extends AbstractWidget implements LineClipped {
+final class HelpIcon extends AbstractWidget {
     private final ItemStack stack;
     private final Identifier sprite;
-    private int clipTop = Integer.MIN_VALUE;
-    private int clipBottom = Integer.MAX_VALUE;
 
     HelpIcon(int x, int y, int size, ItemStack stack) {
         super(x, y, size, size, Component.empty());
@@ -31,14 +28,7 @@ final class HelpIcon extends AbstractWidget implements LineClipped {
     }
 
     @Override
-    public void clipTo(int top, int bottom) {
-        clipTop = top;
-        clipBottom = bottom;
-    }
-
-    @Override
     protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
-        if (getY() < clipTop || getY() + height > clipBottom) return;
         if (sprite != null) {
             graphics.blitSprite(GuiPipeline.TEXTURED, sprite, getX(), getY(), width, height);
             return;

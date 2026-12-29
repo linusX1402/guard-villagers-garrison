@@ -43,7 +43,7 @@ class LandPageRulesTest {
     void tallWindowPutsTheUpgradeBesideTheMap() {
         var l = LandPageRules.layout(308, 300);
         assertTrue(l.upgradeBeside());
-        assertEquals(170, l.mapH());
+        assertEquals(300, l.mapH());
         assertTrue(l.mapW() + LandPageRules.GAP + l.sideW() <= 308);
     }
 

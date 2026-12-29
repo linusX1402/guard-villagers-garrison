@@ -34,7 +34,7 @@ final class LandPageRules {
         if (w - mapW - GAP < SIDE_MIN_W) mapW = Math.max(MAP_MIN_W, w - GAP - SIDE_MIN_W);
         int side = Math.max(0, w - mapW - GAP);
         boolean tall = availH >= TALL;
-        int mapH = tall ? Math.min(availH, 170) : Math.max(MAP_MIN_H + 18, Math.min(availH, 120));
+        int mapH = tall ? availH : Math.max(MAP_MIN_H + 18, Math.min(availH, 120));
         return new Layout(mapW, mapH, side, tall);
     }
 

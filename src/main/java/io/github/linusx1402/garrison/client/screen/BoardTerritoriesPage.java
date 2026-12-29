@@ -406,7 +406,6 @@ final class BoardTerritoriesPage {
         });
         RowButton row = new RowButton(x, y, w, ROW_H, data, host.font(), b -> data.onSelect().run());
         host.add(row);
-        host.keepTogether(row);
         y += ROW_H + 2;
         if (!expanded) return y;
 
@@ -425,7 +424,6 @@ final class BoardTerritoriesPage {
             SpriteButton saveButton = new SpriteButton(host.font(), x + w - saveW, y, saveW, Ui.BUTTON_H, save,
                     b -> sendEdit(c, territory, p.rename().apply(Limits.clampName(c.renameEntry))));
             host.add(saveButton);
-            host.keepTogether(field, saveButton);
             return y + Ui.BUTTON_H + 3;
         }
         boolean asking = p.id().equals(c.confirmRoute);
@@ -488,7 +486,6 @@ final class BoardTerritoriesPage {
             if (!may) off.whyNot(Component.translatable(K + "place.unassign_denied"));
             host.add(row);
             host.add(off);
-            host.keepTogether(row, off);
             y += 18;
         }
         boolean may = entry.mayEdit() && g.blocked() == null;
@@ -572,7 +569,6 @@ final class BoardTerritoriesPage {
             RowButton row = new RowButton(x, y, w, ROW_H, data, host.font(), b -> pick.run());
             if (!m.loaded()) row.active = false;
             host.add(row);
-            host.keepTogether(row);
             y += ROW_H + 2;
         }
         return y;

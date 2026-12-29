@@ -2,7 +2,6 @@ package io.github.linusx1402.garrison.client.screen;
 
 import io.github.linusx1402.garrison.client.screen.widget.IconButton;
 import io.github.linusx1402.garrison.client.screen.widget.InkText;
-import io.github.linusx1402.garrison.client.screen.widget.LineClipped;
 import io.github.linusx1402.garrison.network.ActionResultPayload;
 import net.minecraft.client.gui.GuiPipeline;
 import java.util.ArrayList;
@@ -39,7 +38,6 @@ abstract class GarrisonScreen extends Screen implements Host {
     protected final Map<String, Integer> scroll = new HashMap<>();
     private final List<ScrollList> lists = new ArrayList<>();
     private final List<AbstractWidget> content = new ArrayList<>();
-    private final List<List<AbstractWidget>> groups = new ArrayList<>();
     private boolean collecting;
     private boolean fixedMode;
     private boolean footerCollecting;
@@ -89,14 +87,22 @@ abstract class GarrisonScreen extends Screen implements Host {
     protected final void init() {
         pw = Math.min(prefW, width - 8);
         int most = Math.min(maxH, height - 8);
+        int wanted = contentScroll;
         layout(most);
+        if (fillsPanel()) return;
         // Measured with the most room; shrink the panel to what the content needs and lay out again.
         int needed = measuredBottom - py + (ph - (contentBottom - py)) + 2;
         int fitted = Math.min(most, Math.max(needed, Math.min(most, MIN_H)));
         if (fitted < most) {
             clearWidgets();
+            contentScroll = wanted; // the roomier pass had less to scroll and cut it back
             layout(fitted);
         }
+    }
+
+    /** Whether the page uses all the height there is, for example for a map, instead of shrinking the panel to its content. */
+    protected boolean fillsPanel() {
+        return false;
     }
 
     private void layout(int panelH) {
@@ -105,7 +111,6 @@ abstract class GarrisonScreen extends Screen implements Host {
         footerPending.clear();
         fixedWidgets.clear();
         content.clear();
-        groups.clear();
         ph = panelH;
         px = (width - pw) / 2;
         py = (height - ph) / 2;
@@ -160,22 +165,9 @@ abstract class GarrisonScreen extends Screen implements Host {
     private void applyScroll() {
         int bottom = contentTop;
         for (AbstractWidget w : content) bottom = Math.max(bottom, w.getBottom());
-        int max = Math.max(0, bottom - contentBottom);
+        int max = ScrolledContent.maxScroll(bottom, contentBottom);
         contentScroll = Math.max(0, Math.min(max, contentScroll));
-        for (AbstractWidget w : content) {
-            w.setY(w.getY() - contentScroll);
-            if (w instanceof LineClipped text) {
-                // Text may straddle an edge: it stays and draws the lines that fit.
-                text.clipTo(contentTop, contentBottom);
-                w.setVisible(w.getBottom() > contentTop && w.getY() < contentBottom);
-            } else {
-                w.setVisible(w.getY() >= contentTop && w.getBottom() <= contentBottom);
-            }
-        }
-        for (List<AbstractWidget> group : groups) {
-            boolean whole = group.stream().allMatch(w -> w.getY() >= contentTop && w.getBottom() <= contentBottom);
-            for (AbstractWidget w : group) w.setVisible(whole);
-        }
+        ScrolledContent.place(this, content, contentScroll, contentTop, contentBottom);
         if (max > 0) {
             int size = STRIP - 2;
             int sx = px + pw - 8 - size;
@@ -188,6 +180,11 @@ abstract class GarrisonScreen extends Screen implements Host {
             add(up);
             add(down);
         }
+    }
+
+    @Override
+    public java.util.Optional<net.minecraft.client.gui.components.events.GuiEventListener> getChildAt(double x, double y) {
+        return ScrolledContent.childAt(children(), content, x, y, contentTop, contentBottom);
     }
 
     private void scrollContent(int delta) {
@@ -307,11 +304,6 @@ abstract class GarrisonScreen extends Screen implements Host {
         if (collecting && !fixedMode) content.add(widget);
         if (collecting && fixedMode) fixedWidgets.add(widget);
         return addRenderableWidget(widget);
-    }
-
-    @Override
-    public void keepTogether(AbstractWidget... widgets) {
-        if (collecting && !fixedMode && !footerCollecting) groups.add(List.of(widgets));
     }
 
     @Override
