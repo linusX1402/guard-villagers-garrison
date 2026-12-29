@@ -181,7 +181,8 @@ public final class ServerHandlers {
         if (!(sender instanceof ServerPlayer player) || !admit(player)) return;
         // Refresh only reads; every other board action is player-driven and may found (DECISIONS.md, Settlements).
         // A stale dissolve must never found a new settlement on an unbound board, so it reads only.
-        boolean mayFound = !(payload.action() instanceof BoardAction.Refresh || payload.action() instanceof BoardAction.DissolveSettlement);
+        boolean mayFound = !(payload.action() instanceof BoardAction.Refresh || payload.action() instanceof BoardAction.DissolveSettlement
+                || payload.action() instanceof BoardAction.ApplyLand || payload.action() instanceof BoardAction.UpgradeLevel);
         BoardAccess access = BoardAccess.resolve(player, payload.boardPos(), mayFound);
         if (access.refusal() != null) {
             send(player, false, access.refusal());
@@ -194,6 +195,8 @@ public final class ServerHandlers {
         if (payload.action() instanceof BoardAction.DissolveSettlement) OrdersSync.trackBoard(player, payload.boardPos(), settlement.id());
         // The dissolve's success line with its outcome counts (set by the dissolve case only).
         Component[] dissolved = {null};
+        // The land line (applied, upgraded) of a successful land action.
+        Component[] landDone = {null};
         GuardOrders.Result result = switch (payload.action()) {
             case BoardAction.ConfirmRank x -> ReputationService.confirmRank(player)
                     ? GuardOrders.Result.OK : new GuardOrders.Result(reason("rank_not_ready"));
@@ -218,12 +221,16 @@ public final class ServerHandlers {
             case BoardAction.Transfer a -> OwnershipService.transfer(player, settlement, a.player());
             case BoardAction.ListAdd a -> OwnershipService.addToList(player, settlement, a.name(), a.blacklist());
             case BoardAction.ListRemove a -> OwnershipService.removeFromList(player, settlement, a.player(), a.blacklist());
+            case BoardAction.ApplyLand a -> landResult(io.github.linusx1402.garrison.command.LandService.apply(player, payload.boardPos(),
+                    io.github.linusx1402.garrison.command.LandService.batch(a.claim(), a.release())), landDone);
+            case BoardAction.UpgradeLevel a -> landResult(io.github.linusx1402.garrison.command.LandService.upgrade(player, payload.boardPos()), landDone);
             case BoardAction.Refresh a -> GuardOrders.Result.OK;
         };
         if (!refresh) {
             if (result.success() && payload.action() instanceof BoardAction.MoveIn) send(player, true, reason("moved_in"));
             else if (result.success() && payload.action() instanceof BoardAction.MoveOut) send(player, true, reason("moved_out"));
             else if (result.success() && dissolved[0] != null) send(player, true, dissolved[0]);
+            else if (result.success() && landDone[0] != null) send(player, true, landDone[0]);
             else send(player, result);
         }
         if (result.success() && payload.action() instanceof BoardAction.DissolveSettlement) return; // the settlement is gone: its views were closed
@@ -231,6 +238,12 @@ public final class ServerHandlers {
         GarrisonNetwork.send(player, new BoardViewPayload(payload.boardPos(), SnapshotFactory.board(player, level, settlement, payload.boardPos()), false));
         OrdersSync.trackBoard(player, payload.boardPos(), settlement.id());
         if (result.success() && !refresh) OrdersSync.pushViews(level.getServer(), settlement.id(), -1, player);
+    }
+
+    private static GuardOrders.Result landResult(io.github.linusx1402.garrison.command.LandService.LandResult r, Component[] done) {
+        if (!r.ok()) return new GuardOrders.Result(r.component());
+        done[0] = r.component();
+        return GuardOrders.Result.OK;
     }
 
     /** A member of the board's settlement that is not loaded; the same rights as unassigning a loaded one there. */
