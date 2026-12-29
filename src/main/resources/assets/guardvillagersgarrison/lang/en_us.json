@@ -86,6 +86,7 @@
   "guardvillagersgarrison.configuration.replenish.playerClearRadius.tooltip": "A replacement only appears when no player is within this distance of its spot. 0 skips the check.",
   "guardvillagersgarrison.configuration.distances": "Distances",
   "guardvillagersgarrison.configuration.distances.homeRadius": "Home radius",
+  "guardvillagersgarrison.configuration.distances.claimLongTripChance": "Long trip chance over the claim (1 in N)",
   "guardvillagersgarrison.configuration.distances.settlementRadius": "Settlement radius",
   "guardvillagersgarrison.configuration.distances.maxReturnDistance": "Longest way back",
   "guardvillagersgarrison.configuration.distances.scrollOrderRange": "Scroll order range",
