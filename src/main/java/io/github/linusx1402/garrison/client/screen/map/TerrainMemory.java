@@ -13,11 +13,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * The map colours the client has seen, per world and dimension, kept in {@link TerrainRegion}s on disk.
@@ -25,11 +27,11 @@ import java.util.concurrent.TimeUnit;
  * <p>Threads: every method except the worker tasks is for the client thread only, and it is the only one that touches the
  * regions and the level. The single worker thread only reads and writes files; it receives copies ({@link
  * TerrainRegion#copy()}) and hands loaded regions back through a queue, so it never shares a mutable array.
- * An IO error is logged once; the memory then goes on without that file.
+ * The first IO error is logged. A file that could not be read is never written over; a failed write is tried again.
  */
 public final class TerrainMemory {
-    /** Regions held in memory (about 256 KiB each). */
-    static final int MAX_REGIONS = 32;
+    /** Regions held in memory (about 256 KiB each). More than the largest map view covers, or it would reload them all the time. */
+    static final int MAX_REGIONS = 64;
     /** Changed regions are written this often (client ticks). */
     static final int SAVE_INTERVAL_TICKS = 600;
     private static final long CLOSE_WAIT_MILLIS = 3000;
@@ -65,7 +67,11 @@ public final class TerrainMemory {
     private final Map<Key, TerrainRegion> overlays = new HashMap<>();
     private final Set<Key> loading = new HashSet<>();
     private final ConcurrentLinkedQueue<Loaded> loaded = new ConcurrentLinkedQueue<>();
-    private volatile boolean failed;
+    /** Files that exist but could not be read this session: left alone. */
+    private final Set<Key> unreadable = ConcurrentHashMap.newKeySet();
+    /** Regions whose last write failed. */
+    private final Set<Key> unsaved = ConcurrentHashMap.newKeySet();
+    private final AtomicBoolean logged = new AtomicBoolean();
     private int version;
     private int ticks;
 
@@ -140,7 +146,7 @@ public final class TerrainMemory {
     /** Writes every changed region now (asynchronously). */
     public void saveChanged() {
         for (Map.Entry<Key, TerrainRegion> e : regions.entrySet()) {
-            if (e.getValue().isDirty()) save(e.getKey(), e.getValue());
+            if (e.getValue().isDirty() || unsaved.contains(e.getKey())) save(e.getKey(), e.getValue());
         }
     }
 
@@ -179,7 +185,7 @@ public final class TerrainMemory {
     }
 
     private void requestLoad(Key key) {
-        if (failed || !loading.add(key)) return;
+        if (!loading.add(key)) return;
         worker.execute(() -> loaded.add(new Loaded(key, readFile(key))));
     }
 
@@ -226,12 +232,14 @@ public final class TerrainMemory {
             if (!Files.isRegularFile(p) || Files.size(p) > TerrainRegion.MAX_FILE_BYTES) return new TerrainRegion();
             return TerrainRegion.read(Files.readAllBytes(p));
         } catch (IOException | RuntimeException e) {
+            unreadable.add(key);
             ioError(e);
             return new TerrainRegion();
         }
     }
 
     private void write(Key key, TerrainRegion snapshot) {
+        if (unreadable.contains(key)) return;
         try {
             Path p = file(key);
             Files.createDirectories(p.getParent());
@@ -242,15 +250,16 @@ public final class TerrainMemory {
             } catch (java.nio.file.AtomicMoveNotSupportedException e) {
                 Files.move(tmp, p, StandardCopyOption.REPLACE_EXISTING);
             }
+            unsaved.remove(key);
         } catch (IOException | RuntimeException e) {
+            unsaved.add(key);
             ioError(e);
         }
     }
 
     private void ioError(Exception e) {
-        if (!failed) {
-            failed = true;
-            LogUtils.getLogger().warn("Terrain memory: cannot use {}, the maps go on without it", folder, e);
+        if (logged.compareAndSet(false, true)) {
+            LogUtils.getLogger().warn("Terrain memory: a file in {} could not be read or written", folder, e);
         }
     }
 }

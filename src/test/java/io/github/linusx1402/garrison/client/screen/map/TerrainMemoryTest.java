@@ -73,6 +73,25 @@ class TerrainMemoryTest {
     }
 
     @Test
+    void aFailedWriteIsTriedAgain(@TempDir Path dir) throws IOException {
+        Path folder = dir.resolve("memory");
+        Files.writeString(folder, "a file where the folder should be");
+        TerrainMemory m = TerrainMemory.forTest(folder, Runnable::run, 4);
+        byte[] tile = new byte[TerrainRegion.TILE_BYTES];
+        java.util.Arrays.fill(tile, (byte) 9);
+        m.record("minecraft:overworld", 1, 2, tile);
+        m.tick();
+        m.saveChanged();
+        Files.delete(folder);
+        m.saveChanged();
+
+        TerrainMemory again = TerrainMemory.forTest(folder, Runnable::run, 4);
+        again.has("minecraft:overworld", 1, 2);
+        again.tick();
+        assertTrue(again.has("minecraft:overworld", 1, 2));
+    }
+
+    @Test
     void sampleQueueIsFifoDedupedAndBudgeted() {
         SampleQueue q = new SampleQueue();
         for (int i = 0; i < 10; i++) q.add(i);
