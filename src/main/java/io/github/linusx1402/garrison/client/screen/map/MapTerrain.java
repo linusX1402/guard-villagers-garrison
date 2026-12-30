@@ -17,6 +17,9 @@ import net.minecraft.client.multiplayer.ClientLevel;
 public final class MapTerrain implements AutoCloseable {
     /** Tiles sampled per frame. */
     static final int TILES_PER_FRAME = 6;
+    /** Cost of turning a remembered tile into colours, against {@link #TILES_PER_FRAME} * {@link #LIVE_COST} per frame. */
+    static final int REMEMBERED_COST = 1;
+    static final int LIVE_COST = 8;
     /** A sampled tile is sampled again after this many ticks while it is in view. */
     static final int REFRESH_TICKS = 100;
     private static final long REQUEUE_NANOS = 150_000_000L;
@@ -26,6 +29,8 @@ public final class MapTerrain implements AutoCloseable {
     private static final class Tile {
         final int[] argb = new int[MapTiles.TILE * MapTiles.TILE];
         long tick;
+        /** Sampled from the loaded chunk; false when only taken from the memory. */
+        boolean live;
     }
 
     private final Map<Long, Tile> tiles = new HashMap<>();
@@ -45,6 +50,9 @@ public final class MapTerrain implements AutoCloseable {
     private long queuedTick = -1;
     private long queuedNanos;
     private long composedNanos;
+    private String dim = "";
+    private int memoryVersion = -1;
+    private final byte[] packed = new byte[TerrainRegion.TILE_BYTES];
 
     /**
      * Advances the sampling and recomposes the texture when needed. Call once per frame before drawing
@@ -61,6 +69,7 @@ public final class MapTerrain implements AutoCloseable {
             queue = List.of();
             next = 0;
             queuedTick = -1;
+            if (level != this.level) dim = level.dimension().identifier().toString();
             this.level = level;
             this.bounds = bounds;
             dirty = true;
@@ -75,20 +84,41 @@ public final class MapTerrain implements AutoCloseable {
         }
         long now = level.getGameTime();
         long nanos = System.nanoTime();
+        TerrainMemory memory = TerrainMemory.current();
+        int memVersion = memory == null ? -1 : memory.version();
         boolean exhausted = next >= queue.size();
-        boolean tickDue = queuedTick < 0 || now < queuedTick || now - queuedTick >= REFRESH_TICKS;
+        boolean tickDue = queuedTick < 0 || now < queuedTick || now - queuedTick >= REFRESH_TICKS
+                || memVersion != memoryVersion;
         if ((exhausted && tickDue) || (moved && nanos - queuedNanos >= REQUEUE_NANOS)) {
-            requeue(now, nanos);
+            memoryVersion = memVersion;
+            requeue(now, nanos, memory);
         }
-        for (int i = 0; i < TILES_PER_FRAME && next < queue.size(); i++) {
+        int budget = TILES_PER_FRAME * LIVE_COST;
+        while (budget > 0 && next < queue.size()) {
             long key = queue.get(next++);
+            int cx = MapTiles.keyX(key);
+            int cz = MapTiles.keyZ(key);
             Tile tile = tiles.get(key);
             boolean created = tile == null;
             if (created) tile = new Tile();
-            if (TerrainSampler.sampleChunk(level, MapTiles.keyX(key), MapTiles.keyZ(key), tile.argb)) {
-                tile.tick = now;
-                if (created) tiles.put(key, tile);
-                dirty = true;
+            if (level.hasChunk(cx, cz)) {
+                budget -= LIVE_COST;
+                if (TerrainSampler.sampleChunkPacked(level, cx, cz, packed)) {
+                    TerrainSampler.toArgb(packed, tile.argb);
+                    if (memory != null) memory.record(dim, cx, cz, packed);
+                    tile.tick = now;
+                    tile.live = true;
+                    if (created) tiles.put(key, tile);
+                    dirty = true;
+                }
+            } else {
+                budget -= REMEMBERED_COST;
+                if (memory != null && memory.read(dim, cx, cz, packed)) {
+                    TerrainSampler.toArgb(packed, tile.argb);
+                    tile.tick = now;
+                    if (created) tiles.put(key, tile);
+                    dirty = true;
+                }
             }
         }
         if (dirty && (moved || next >= queue.size() || nanos - composedNanos >= COMPOSE_NANOS)) {
@@ -99,8 +129,11 @@ public final class MapTerrain implements AutoCloseable {
         }
     }
 
-    /** The chunks in view that are loaded and missing or stale, nearest to the middle of the view first. */
-    private void requeue(long now, long nanos) {
+    /**
+     * The chunks in view that are missing or stale, nearest to the middle of the view first: loaded ones are sampled,
+     * the others come from the memory when it knows them.
+     */
+    private void requeue(long now, long nanos, TerrainMemory memory) {
         queuedTick = now;
         queuedNanos = nanos;
         MapTiles.Range r = MapTiles.visible(viewX, viewZ, viewSpan, bounds);
@@ -109,9 +142,13 @@ public final class MapTerrain implements AutoCloseable {
             for (int cx = r.minX(); cx <= r.maxX(); cx++) {
                 long key = MapTiles.key(cx, cz);
                 Tile tile = tiles.get(key);
-                if (tile != null && now - tile.tick < REFRESH_TICKS && now >= tile.tick) continue;
                 if (tile == null && tiles.size() >= MapTiles.MAX_TILES) continue;
-                if (level.hasChunk(cx, cz)) wanted.add(key);
+                if (level.hasChunk(cx, cz)) {
+                    if (tile != null && tile.live && now - tile.tick < REFRESH_TICKS && now >= tile.tick) continue;
+                    wanted.add(key);
+                } else if (tile == null && memory != null && memory.has(dim, cx, cz)) {
+                    wanted.add(key);
+                }
             }
         }
         queue = MapTiles.nearestFirst(wanted, viewX + viewSpan / 2.0, viewZ + viewSpan / 2.0);

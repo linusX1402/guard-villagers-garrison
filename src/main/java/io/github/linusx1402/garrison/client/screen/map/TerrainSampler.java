@@ -26,12 +26,36 @@ public final class TerrainSampler {
      * first row when that neighbour is loaded. False (and {@code out} untouched) when the chunk is not loaded.
      */
     public static boolean sampleChunk(ClientLevel level, int cx, int cz, int[] out) {
+        if (!sampleChunkPacked(level, cx, cz, SCRATCH)) return false;
+        toArgb(SCRATCH, out);
+        return true;
+    }
+
+    /** Converts packed map colours (see {@link #sampleChunkPacked}) to ARGB; 0 stays 0 (nothing known). */
+    public static void toArgb(byte[] packed, int[] out) {
+        for (int i = 0; i < MapTiles.TILE * MapTiles.TILE; i++) {
+            int id = packed[i] & 0xFF;
+            out[i] = id == 0 ? 0 : MapColor.getColorFromPackedId(id);
+        }
+    }
+
+    // Client thread only (the world is only read there); reused so sampling makes no garbage per column.
+    private static final byte[] SCRATCH = new byte[MapTiles.TILE * MapTiles.TILE];
+    private static final BlockPos.MutableBlockPos POS = new BlockPos.MutableBlockPos();
+    private static final BlockPos.MutableBlockPos BELOW = new BlockPos.MutableBlockPos();
+    private static final int[] NORTH = new int[MapTiles.TILE];
+
+    /**
+     * Like {@link #sampleChunk}, but writes vanilla's packed map colour ({@code colour id * 4 + brightness}, one byte
+     * per column, 0 = nothing known). Client thread only.
+     */
+    public static boolean sampleChunkPacked(ClientLevel level, int cx, int cz, byte[] out) {
         if (!level.hasChunk(cx, cz)) return false;
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        BlockPos.MutableBlockPos below = new BlockPos.MutableBlockPos();
+        BlockPos.MutableBlockPos pos = POS;
+        BlockPos.MutableBlockPos below = BELOW;
         int x0 = cx * MapTiles.TILE;
         int z0 = cz * MapTiles.TILE;
-        int[] north = new int[MapTiles.TILE];
+        int[] north = NORTH;
         for (int px = 0; px < MapTiles.TILE; px++) {
             Column n = column(level, x0 + px, z0 - 1, pos, below);
             north[px] = n.loaded() ? n.height() : UNKNOWN;
@@ -41,15 +65,15 @@ public final class TerrainSampler {
                 int wx = x0 + px;
                 int wz = z0 + pz;
                 Column c = column(level, wx, wz, pos, below);
-                int argb = 0;
+                int packed = 0;
                 if (c.loaded()) {
                     int n = north[px] == UNKNOWN ? c.height() : north[px];
                     MapShading.Shade shade = c.colour() == MapColor.WATER
                             ? MapShading.water(c.waterDepth(), wx, wz)
                             : MapShading.land(c.height(), n, wx, wz);
-                    argb = c.colour().calculateARGBColor(brightness(shade));
+                    packed = c.colour() == MapColor.NONE ? 0 : c.colour().getPackedId(brightness(shade));
                 }
-                out[pz * MapTiles.TILE + px] = argb;
+                out[pz * MapTiles.TILE + px] = (byte) packed;
                 north[px] = c.loaded() ? c.height() : UNKNOWN;
             }
         }
