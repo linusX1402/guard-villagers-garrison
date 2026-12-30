@@ -22,7 +22,6 @@ class GarrisonConfigTest {
     void defaultsMatchDesign() {
         assertEquals(100.0, GarrisonConfig.REPUTATION_THRESHOLD.getDefault());
         assertEquals(32, GarrisonConfig.HOME_RADIUS.getDefault());
-        assertEquals(96, GarrisonConfig.SETTLEMENT_RADIUS.getDefault());
         assertEquals(160, GarrisonConfig.MAX_RETURN_DISTANCE.getDefault());
         assertEquals(8, GarrisonConfig.CHASE_POST.getDefault());
         assertEquals(32, GarrisonConfig.SCROLL_ORDER_RANGE.getDefault());
@@ -41,11 +40,7 @@ class GarrisonConfigTest {
 
     @Test
     void phaseTwoSettlementDefaultsMatchSpec() {
-        assertEquals(32, GarrisonConfig.VILLAGE_SHAPE_MARGIN.getDefault());
-        assertEquals(192, GarrisonConfig.BOARD_SHAPE_REACH.getDefault());
         assertEquals(true, GarrisonConfig.AUTO_DETECT_VILLAGES.getDefault());
-        // 96 + 32 = the 128 blocks the spec asks for
-        assertEquals(128, GarrisonConfig.SETTLEMENT_RADIUS.getDefault() + GarrisonConfig.VILLAGE_SHAPE_MARGIN.getDefault());
     }
 
     @Test

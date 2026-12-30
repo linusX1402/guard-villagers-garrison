@@ -56,6 +56,38 @@ class ConfigMigrationTest {
     }
 
     @Test
+    void removedSettlementKeysAreDroppedAndOtherSettingsSurvive() {
+        String toml = """
+                [distances]
+                homeRadius = 48
+                settlementRadius = 128
+                [settlements]
+                villageShapeMargin = 64
+                boardShapeReach = 256
+                autoDetectVillages = false
+                [guards]
+                settlementGuardCap = 20
+                personalGuardCap = 5
+                [reputation]
+                threshold = 150.0
+                """;
+        CommentedConfig old = TomlFormat.instance().createParser().parse(toml);
+        // migration of an old local file
+        var r = ConfigMigration.plan(ConfigMigration.flatten(old), Map.of(), ENTRIES);
+        assertEquals(java.util.Set.of("distances.settlementRadius", "settlements.villageShapeMargin", "settlements.boardShapeReach",
+                "guards.settlementGuardCap"), new java.util.HashSet<>(r.dropped()));
+        assertEquals(map("distances.homeRadius", 48, "settlements.autoDetectVillages", false, "guards.personalGuardCap", 5,
+                "reputation.threshold", 150.0), r.toSet());
+        // a world config copy that still holds the keys: NeoForge corrects it without losing the other values
+        GarrisonConfig.SPEC.correct(old);
+        assertTrue(GarrisonConfig.SPEC.isCorrect(old));
+        assertEquals(48, ((Number) old.get("distances.homeRadius")).intValue());
+        assertEquals(5, ((Number) old.get("guards.personalGuardCap")).intValue());
+        assertEquals(false, old.get("settlements.autoDetectVillages"));
+        assertEquals(150.0, ((Number) old.get("reputation.threshold")).doubleValue());
+    }
+
+    @Test
     void outOfRangeValuesAreClamped() {
         var r = ConfigMigration.plan(map("distances.homeRadius", 1000, "reputation.min", 50.0), Map.of(), ENTRIES);
         assertEquals(128, r.toSet().get("distances.homeRadius"));

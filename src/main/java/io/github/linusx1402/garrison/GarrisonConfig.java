@@ -72,9 +72,6 @@ public final class GarrisonConfig {
     // Distances
     public static final ModConfigSpec.IntValue HOME_RADIUS;
     public static final ModConfigSpec.IntValue CLAIM_LONG_TRIP_CHANCE;
-    public static final ModConfigSpec.IntValue SETTLEMENT_RADIUS;
-    public static final ModConfigSpec.IntValue VILLAGE_SHAPE_MARGIN;
-    public static final ModConfigSpec.IntValue BOARD_SHAPE_REACH;
     public static final ModConfigSpec.BooleanValue AUTO_DETECT_VILLAGES;
     public static final ModConfigSpec.IntValue OWNED_SETTLEMENT_LIMIT;
     public static final ModConfigSpec.IntValue CLAIM_PRICE;
@@ -301,8 +298,6 @@ public final class GarrisonConfig {
                 .defineInRange("homeRadius", 32, 4, 128);
         CLAIM_LONG_TRIP_CHANCE = key(b, "claimLongTripChance").comment("A home guard without a home of its own takes a long trip to a random loaded chunk of its settlement on average once per this many stroll rounds.")
                 .defineInRange("claimLongTripChance", 8, 1, 100);
-        SETTLEMENT_RADIUS = key(b, "settlementRadius").comment("Horizontal distance from a settlement centre that still belongs to the settlement.")
-                .defineInRange("settlementRadius", 96, 16, 512);
         MAX_RETURN_DISTANCE = key(b, "maxReturnDistance").comment("A dismissed guard farther than this from the guard's home takes the spot as the new home (home guards) or waits there (assigned guards).")
                 .defineInRange("maxReturnDistance", 160, 16, 1024);
         SCROLL_ORDER_RANGE = key(b, "scrollOrderRange").comment("Farthest a guard may be from the player to get orders with the Garrison Orders scroll.",
@@ -313,12 +308,7 @@ public final class GarrisonConfig {
                 .defineInRange("guardCrossbowRange", 15, 4, 32);
         b.pop();
 
-        enter(b, "settlements", "How far territory shapes may reach from a settlement centre, and how villages are found");
-        VILLAGE_SHAPE_MARGIN = key(b, "villageShapeMargin").comment("Added to settlementRadius for the shape reach of naturally generated villages.",
-                        "Areas, posts and patrol points must lie within that many blocks of the village centre.")
-                .defineInRange("villageShapeMargin", 32, 0, 256);
-        BOARD_SHAPE_REACH = key(b, "boardShapeReach").comment("Shape reach in blocks of settlements founded with a Scribe's Desk.")
-                .defineInRange("boardShapeReach", 192, 32, 512);
+        enter(b, "settlements", "How villages are found");
         AUTO_DETECT_VILLAGES = key(b, "autoDetectVillages").comment("Whether villages are registered automatically when guards or reputation first meet them.",
                         "When false only already known settlements are used; a village is then only registered when a player uses a Scribe's Desk in it.")
                 .define("autoDetectVillages", true);

@@ -49,7 +49,7 @@ public record HelpContext(@Nullable RankProgress rank) {
 
     /** Blocks from a village's centre within which its territory shapes must lie. */
     public String villageReach() {
-        return Integer.toString(LiveConfig.get(GarrisonConfig.SETTLEMENT_RADIUS) + LiveConfig.get(GarrisonConfig.VILLAGE_SHAPE_MARGIN));
+        return "128"; // settings removed; placeholder until the help rewrite drops this method
     }
 
     /** Blocks within which a guard takes orders from the scroll. */
@@ -59,17 +59,17 @@ public record HelpContext(@Nullable RankProgress rank) {
 
     /** Blocks from the centre within which shapes of a board settlement must lie. */
     public String boardReach() {
-        return LiveConfig.number(GarrisonConfig.BOARD_SHAPE_REACH);
+        return "192"; // see villageReach
     }
 
     /** The settlement radius: a board this close to a settlement centre joins it by itself, and a re-placed board reconnects within it. */
     public String promptNear() {
-        return LiveConfig.number(GarrisonConfig.SETTLEMENT_RADIUS);
+        return "96"; // see villageReach
     }
 
     /** Twice the settlement radius: the outer edge of the ring in which a new board asks to join or found. */
     public String promptFar() {
-        return Integer.toString(2 * LiveConfig.get(GarrisonConfig.SETTLEMENT_RADIUS));
+        return "192"; // see villageReach
     }
 
     /** In-game days a roster guard may go unseen before it is forgotten. */
