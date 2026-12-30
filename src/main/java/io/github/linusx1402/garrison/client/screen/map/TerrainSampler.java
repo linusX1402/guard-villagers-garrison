@@ -31,6 +31,11 @@ public final class TerrainSampler {
         return true;
     }
 
+    /** Whether the client has the chunk. {@code ClientLevel.hasChunk} is no help: it answers true for every chunk. */
+    static boolean isLoaded(ClientLevel level, int cx, int cz) {
+        return level.getChunkSource().hasChunk(cx, cz);
+    }
+
     /** Converts packed map colours (see {@link #sampleChunkPacked}) to ARGB; 0 stays 0 (nothing known). */
     public static void toArgb(byte[] packed, int[] out) {
         for (int i = 0; i < MapTiles.TILE * MapTiles.TILE; i++) {
@@ -50,7 +55,7 @@ public final class TerrainSampler {
      * per column, 0 = nothing known). Client thread only.
      */
     public static boolean sampleChunkPacked(ClientLevel level, int cx, int cz, byte[] out) {
-        if (!level.hasChunk(cx, cz)) return false;
+        if (!isLoaded(level, cx, cz)) return false;
         BlockPos.MutableBlockPos pos = POS;
         BlockPos.MutableBlockPos below = BELOW;
         int x0 = cx * MapTiles.TILE;
@@ -89,7 +94,7 @@ public final class TerrainSampler {
     }
 
     private static Column column(ClientLevel level, int x, int z, BlockPos.MutableBlockPos pos, BlockPos.MutableBlockPos below) {
-        if (!level.hasChunk(SectionPos.blockToSectionCoord(x), SectionPos.blockToSectionCoord(z))) {
+        if (!isLoaded(level, SectionPos.blockToSectionCoord(x), SectionPos.blockToSectionCoord(z))) {
             return UNLOADED;
         }
         int minY = level.getMinY();

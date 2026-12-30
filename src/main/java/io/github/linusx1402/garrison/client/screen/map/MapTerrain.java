@@ -101,7 +101,7 @@ public final class MapTerrain implements AutoCloseable {
             Tile tile = tiles.get(key);
             boolean created = tile == null;
             if (created) tile = new Tile();
-            if (level.hasChunk(cx, cz)) {
+            if (TerrainSampler.isLoaded(level, cx, cz)) {
                 budget -= LIVE_COST;
                 if (TerrainSampler.sampleChunkPacked(level, cx, cz, packed)) {
                     TerrainSampler.toArgb(packed, tile.argb);
@@ -143,7 +143,7 @@ public final class MapTerrain implements AutoCloseable {
                 long key = MapTiles.key(cx, cz);
                 Tile tile = tiles.get(key);
                 if (tile == null && tiles.size() >= MapTiles.MAX_TILES) continue;
-                if (level.hasChunk(cx, cz)) {
+                if (TerrainSampler.isLoaded(level, cx, cz)) {
                     if (tile != null && tile.live && now - tile.tick < REFRESH_TICKS && now >= tile.tick) continue;
                     wanted.add(key);
                 } else if (tile == null && memory != null && memory.has(dim, cx, cz)) {

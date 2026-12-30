@@ -51,8 +51,14 @@ public final class TerrainRegion {
         return true;
     }
 
-    /** Stores the chunk; marks the region changed only when the content differs. */
+    private static boolean blank(byte[] bytes, int off) {
+        for (int i = off; i < off + TILE_BYTES; i++) if (bytes[i] != 0) return false;
+        return true;
+    }
+
+    /** Stores the chunk; marks the region changed only when the content differs. A tile without any colour is ignored. */
     public void put(int cx, int cz, byte[] tile) {
+        if (blank(tile, 0)) return;
         int i = indexOf(cx, cz);
         int off = i * TILE_BYTES;
         if (known[i] && Arrays.equals(data, off, off + TILE_BYTES, tile, 0, TILE_BYTES)) return;
@@ -127,7 +133,7 @@ public final class TerrainRegion {
                 for (int i = 0; i < CHUNKS; i++) {
                     if ((bitmap[i >> 3] & (1 << (i & 7))) == 0) continue;
                     in.readFully(parsed.data, i * TILE_BYTES, TILE_BYTES);
-                    parsed.known[i] = true;
+                    parsed.known[i] = !blank(parsed.data, i * TILE_BYTES);
                 }
                 if (in.read() != -1) return r; // more than the bitmap promised
             }

@@ -92,4 +92,18 @@ class TerrainRegionTest {
         System.arraycopy(z, 0, bomb, 5, n);
         assertEquals(0, TerrainRegion.read(bomb).knownCount());
     }
+
+    @Test
+    void aBlankTileNeverReplacesKnownTerrain() {
+        TerrainRegion r = new TerrainRegion();
+        byte[] tile = new byte[TerrainRegion.TILE_BYTES];
+        r.put(1, 1, tile);
+        org.junit.jupiter.api.Assertions.assertFalse(r.has(1, 1));
+        tile[7] = 5;
+        r.put(1, 1, tile);
+        r.put(1, 1, new byte[TerrainRegion.TILE_BYTES]);
+        byte[] out = new byte[TerrainRegion.TILE_BYTES];
+        org.junit.jupiter.api.Assertions.assertTrue(r.get(1, 1, out));
+        org.junit.jupiter.api.Assertions.assertEquals(5, out[7]);
+    }
 }
