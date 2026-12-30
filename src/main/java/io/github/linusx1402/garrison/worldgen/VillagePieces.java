@@ -65,6 +65,9 @@ public final class VillagePieces {
     /** The styles with a village stable; each has its own processor list {@code stable_<style>}. */
     private static final Set<String> STABLE_STYLES = Set.of("plains", "desert");
 
+    /** The styles whose armoury has its own processor list {@code armoury_<style>}. */
+    private static final Set<String> ARMOURY_LIST_STYLES = Set.of("plains", "savanna");
+
     /** The garrison street templates of every style, under {@code village/<style>/streets/}. */
     public static final List<String> STREETS = List.of("garrison_straight_01", "garrison_straight_02");
 
@@ -73,8 +76,8 @@ public final class VillagePieces {
     /**
      * Processor list a garrison building uses in {@code template_pool/village/<style>/garrison.json}: the one of the vanilla
      * houses of its style, e.g. {@code minecraft:mossify_10_percent} for plains. The desert barracks, the plains barracks
-     * ({@code barracks_plains}), the plains armoury
-     * ({@code armoury_plains}), the second plains guard tower ({@code guard_tower_2_plains}) and the stables have their own.
+     * ({@code barracks_plains}), the plains and savanna armouries
+     * ({@code armoury_<style>}), the second plains guard tower ({@code guard_tower_2_plains}) and the stables have their own.
      *
      * @param name the template name below the style, with its variant suffix if it has one: {@code guard_tower_2}. The
      *             legacy {@code guard_tower} and {@code guard_tower_1} of the plains keep the vanilla list.
@@ -83,8 +86,8 @@ public final class VillagePieces {
         String type = name.replaceFirst("_[0-9]+$", "");
         if (style.equals("plains") && name.equals("guard_tower_2")) return GarrisonMod.MOD_ID + ":guard_tower_2_plains";
         if (style.equals("desert") && type.equals("barracks")) return GarrisonMod.MOD_ID + ":barracks_desert";
-        if (style.equals("plains") && type.equals("armoury")) return GarrisonMod.MOD_ID + ":armoury_plains";
         if (style.equals("plains") && type.equals("barracks")) return GarrisonMod.MOD_ID + ":barracks_plains";
+        if (type.equals("armoury") && ARMOURY_LIST_STYLES.contains(style)) return GarrisonMod.MOD_ID + ":armoury_" + style;
         if (type.equals("stable") && STABLE_STYLES.contains(style)) return GarrisonMod.MOD_ID + ":stable_" + style;
         return STYLES.stream().filter(s -> s.name().equals(style)).map(Style::houseProcessors).findFirst().orElse("minecraft:empty");
     }

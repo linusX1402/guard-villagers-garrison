@@ -23,7 +23,7 @@
       "element": {
         "element_type": "minecraft:legacy_single_pool_element",
         "location": "guardvillagersgarrison:village/savanna/armoury",
-        "processors": "minecraft:empty",
+        "processors": "guardvillagersgarrison:armoury_savanna",
         "projection": "rigid"
       },
       "weight": 1
