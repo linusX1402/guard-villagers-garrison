@@ -258,7 +258,7 @@ public final class GuardSpawns {
         horse.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(Items.SADDLE));
         horse.setItemSlot(EquipmentSlot.BODY, rollHorseArmour(horse, level, pos, random));
 
-        applyGear(guard, server, MOUNTED_GEAR, random.nextLong());
+        applyMountedGear(guard, server, random.nextLong());
         joinVillage(guard);
         guard.setData(ModAttachments.MOUNT, new MountLink(Optional.of(horse.getUUID()), true, 0L));
         // before adding: during world generation an entity is saved, passengers included, the moment it is added
@@ -305,7 +305,7 @@ public final class GuardSpawns {
             return List.of();
         }
         camel.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(Items.SADDLE));
-        applyGear(driver, server, MOUNTED_GEAR, random.nextLong());
+        applyMountedGear(driver, server, random.nextLong());
         applyGear(gunner, server, CAMEL_GUNNER_GEAR, random.nextLong());
         for (Guard guard : List.of(driver, gunner)) joinVillage(guard);
         driver.setData(ModAttachments.MOUNT, new MountLink(Optional.of(camel.getUUID()), true, 0L));
@@ -367,6 +367,13 @@ public final class GuardSpawns {
     /** A member of its village from the start, with no owner. The village is registered on its first tick (DutyState). */
     private static void joinVillage(Guard guard) {
         GuardDuties.initial(guard, GuardDuty.UNASSIGNED.withMembership(Membership.PENDING_VILLAGE));
+    }
+
+    /** Rolls {@code entities/mounted_guard} (armour and the spear, with its {@link SpearExtras extra enchantment}) onto {@code guard}. */
+    public static void applyMountedGear(Guard guard, ServerLevel server, long seed) {
+        applyGear(guard, server, MOUNTED_GEAR, seed);
+        ItemStack spear = guard.getMainHandItem();
+        if (SpearExtras.roll(spear, server.registryAccess(), RandomSource.create(seed ^ 0x5DEECE66DL))) guard.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, spear);
     }
 
     /**

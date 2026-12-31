@@ -56,6 +56,11 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue HELP_COOLDOWN_TICKS;
     public static final ModConfigSpec.IntValue HELP_DURATION_TICKS;
     public static final ModConfigSpec.IntValue HELP_ARRIVE_DISTANCE;
+    public static final ModConfigSpec.BooleanValue HORN_ENABLED;
+    public static final ModConfigSpec.IntValue HORN_RANGE;
+    public static final ModConfigSpec.IntValue HORN_COOLDOWN_TICKS;
+    public static final ModConfigSpec.IntValue HORN_MAX_HELPERS;
+    public static final ModConfigSpec.DoubleValue HORN_SPAWN_CHANCE;
     public static final ModConfigSpec.BooleanValue RETREAT_ENABLED;
     public static final ModConfigSpec.IntValue RETREAT_BELOW_PERCENT;
     public static final ModConfigSpec.IntValue RETREAT_RETURN_PERCENT;
@@ -259,6 +264,19 @@ public final class GarrisonConfig {
                 .defineInRange("durationTicks", 600, 100, 6000);
         HELP_ARRIVE_DISTANCE = key(b, "arriveDistance").comment("Blocks from the threat at which a helper counts as arrived and fights on its own.")
                 .defineInRange("arriveDistance", 16, 4, 32);
+        b.pop();
+
+        enter(b, "horn", "Guards with a goat horn calling every free guard to a serious fight");
+        HORN_ENABLED = key(b, "enabled").comment("A guard with a goat horn blows it before a serious fight and calls free guards.")
+                .define("enabled", true);
+        HORN_RANGE = key(b, "range").comment("Blocks from the guard within which guards answer a horn.")
+                .defineInRange("range", 96, 16, 256);
+        HORN_COOLDOWN_TICKS = key(b, "cooldownTicks").comment("Ticks before a settlement's guards may blow a horn again (a guard without a settlement: ticks for that guard).")
+                .defineInRange("cooldownTicks", 1200, 100, 24000);
+        HORN_MAX_HELPERS = key(b, "maxHelpers").comment("Most guards one horn call brings.")
+                .defineInRange("maxHelpers", 12, 1, 32);
+        HORN_SPAWN_CHANCE = key(b, "spawnChance").comment("Chance that a newly spawned guard carries a goat horn. Existing guards never get one.")
+                .defineInRange("spawnChance", 0.10, 0.0, 1.0);
         b.pop();
 
         enter(b, "retreat", "Badly hurt guards falling back from a fight and coming back once healed");

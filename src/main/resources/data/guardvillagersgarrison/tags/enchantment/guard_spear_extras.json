@@ -1,0 +1,11 @@
+{
+  "values": [
+    "minecraft:sharpness",
+    "minecraft:smite",
+    "minecraft:bane_of_arthropods",
+    "minecraft:fire_aspect",
+    "minecraft:unbreaking",
+    "minecraft:looting",
+    { "id": "minecraft:lunge", "required": false }
+  ]
+}
