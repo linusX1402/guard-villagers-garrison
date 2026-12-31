@@ -1206,7 +1206,7 @@
   "screen.guardvillagersgarrison.board.help.roles.reload": "A guard with a crossbow that has nothing to shoot at reloads it, so a fight starts with a bolt in the string.",
   "screen.guardvillagersgarrison.board.help.roles.ground": "A home is always on the ground. A home set while a guard is in the air goes to the floor below, and an old home hanging in the air is moved down when the guard loads.",
   "screen.guardvillagersgarrison.board.help.roles.ground.label": "Homes on the ground",
-  "screen.guardvillagersgarrison.board.help.roles.roam": "A settlement guard that has a home set can give the home up with Roam settlement in the Duty tab. The guard then strolls over all the land of the settlement again, and idle guards slowly spread out over it instead of staying clumped. Set home brings the circle back. Guards without a settlement always keep a home circle.",
+  "screen.guardvillagersgarrison.board.help.roles.roam": "A settlement guard that has a home set can give the home up with Roam settlement in the Duty tab. The guard then strolls over all the land of the settlement again, and idle guards slowly spread out instead of staying close together. Set home brings the circle back. Guards without a settlement always keep a home circle.",
   "screen.guardvillagersgarrison.board.help.roles.roam.label": "Roam settlement",
   "screen.guardvillagersgarrison.board.help.roles.open.label": "Open the screen",
   "screen.guardvillagersgarrison.board.help.roles.open": "Right-click a guard to open the guard screen. Sneak + right-click does the same. You can also pick the guard on the Guards page.",
