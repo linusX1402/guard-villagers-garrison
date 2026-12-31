@@ -94,6 +94,7 @@ public final class DutyEvents {
             MountTargets.tick(guard);
             DutyState.of(guard).tick(guard, level);
             DutyState.of(guard).retreat().tick(guard, level);
+            DrawSlow.tick(guard);
         }
     }
 

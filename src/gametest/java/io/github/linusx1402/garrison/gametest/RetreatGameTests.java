@@ -69,8 +69,7 @@ public final class RetreatGameTests {
         reg(event, "retreat_open_screen_does_not_freeze", 120, RetreatGameTests::openScreen);
         reg(event, "retreat_cornered_with_offhand_food_hits_enemy", 300, RetreatGameTests::corneredWithFood);
         reg(event, "retreat_duty_resumes_afterwards", 300, RetreatGameTests::dutyResumes);
-        // TODO flaky (the AI zombie re-targets or falls behind): see s2-handoff.md
-        // reg(event, "retreat_keeps_running_while_hunted_behind_friends", 140, RetreatGameTests::huntedKeepsRunning);
+        reg(event, "retreat_keeps_running_while_hunted_behind_friends", 400, RetreatGameTests::huntedKeepsRunning);
         reg(event, "retreat_rests_behind_friends_when_enemy_switches_target", 300, RetreatGameTests::huntedEnds);
     }
 
@@ -476,18 +475,42 @@ public final class RetreatGameTests {
         return zombie;
     }
 
+    /**
+     * The enemy stays on the hurt guard: a friend on the way is no reason to stop. The hunter has no goals of its own (they
+     * drop the target or lose the race by chance); it is put 5 blocks behind the guard on every tick.
+     */
     private static void huntedKeepsRunning(M3aArena a) {
+        // Room to run: outside the loaded chunks the guard would freeze.
+        for (int z : new int[] {-40, 0, 40}) a.force(a.ground(-20, z));
+        for (int z : new int[] {-40, 40}) a.force(a.ground(-60, z));
+        a.forceThen(a.ground(-60, 0), () -> runPastFriend(a));
+    }
+
+    private static void runPastFriend(M3aArena a) {
         Settlement s = HelpingGameTests.settlement(a);
         Guard guard = hurtGuard(a, s, 0, 0.2F);
-        a.guard(a.ground(-10, 0), HelpingGameTests.duty(a, s, GuardRole.HOME), false);
-        Zombie zombie = chaser(a, guard, 8);
-        a.later(2, () -> fight(guard, zombie));
-        double[][] at = new double[1][];
-        a.later(50, () -> at[0] = new double[] {guard.getX(), guard.getZ(), zombie.getX(), zombie.getZ()});
-        a.later(110, () -> {
-            a.check(RetreatState.isRetreating(guard), "still retreating");
-            a.check(RetreatState.phase(guard) == RetreatRules.Phase.FLEE, "it does not rest while hunted, phase " + RetreatState.phase(guard) + " dist " + guard.distanceTo(zombie) + " target " + zombie.getTarget());
-            a.check(Math.hypot(guard.getX() - at[0][0], guard.getZ() - at[0][1]) > 3, "it kept moving past the friend, from " + java.util.Arrays.toString(at[0]) + " to " + guard.position());
+        Guard friend = a.guard(a.ground(-10, 0), HelpingGameTests.duty(a, s, GuardRole.HOME), false);
+        Zombie hunter = chaser(a, guard, 6);
+        hunter.removeAllGoals(goal -> true);
+        hunter.targetSelector.removeAllGoals(goal -> true);
+        a.later(2, () -> fight(guard, hunter));
+        double[] longestStop = new double[2];
+        net.minecraft.world.phys.Vec3[] last = {guard.position()};
+        for (int t = 3; t < 160; t++) {
+            boolean fleeing = t > 30;
+            a.later(t, () -> {
+                hunter.setTarget(guard);
+                hunter.setPos(guard.getX() + 5, guard.getY(), guard.getZ());
+                boolean stands = guard.position().distanceTo(last[0]) < 0.02;
+                last[0] = guard.position();
+                longestStop[1] = fleeing && stands ? longestStop[1] + 1 : 0;
+                longestStop[0] = Math.max(longestStop[0], longestStop[1]);
+            });
+        }
+        a.later(160, () -> {
+            a.check(RetreatState.isRetreating(guard) && RetreatState.phase(guard) == RetreatRules.Phase.FLEE, "still fleeing, phase " + RetreatState.phase(guard));
+            a.check(guard.getX() < friend.getX() - 6 || guard.distanceTo(friend) > 10, "it ran on past the friend, " + guard.position() + " friend " + friend.position());
+            a.check(longestStop[0] <= 20, "it never stood still for long: " + longestStop[0] + " ticks");
             a.finish();
         });
     }
