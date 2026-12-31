@@ -665,6 +665,8 @@
   "screen.guardvillagersgarrison.board.home.kind.village": "Village",
   "screen.guardvillagersgarrison.board.home.kind.board": "Settlement",
   "screen.guardvillagersgarrison.board.home.where": "Centre at %1$s, %2$s, %3$s",
+  "screen.guardvillagersgarrison.board.home.group.settlement": "Settlement",
+  "screen.guardvillagersgarrison.board.home.group.standing": "Your standing",
   "screen.guardvillagersgarrison.board.home.level": "Level: %1$s (%2$s/%3$s)",
   "screen.guardvillagersgarrison.board.home.chunks": "Chunks %1$s/%2$s",
   "screen.guardvillagersgarrison.board.home.chunks.narration": "Land: %1$s of %2$s chunks claimed.",
