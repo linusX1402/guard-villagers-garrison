@@ -15,6 +15,10 @@ public final class RetreatRules {
     public static final int STALL_TICKS = 1200;
     /** Threats this close, or whose target is the guard, count. */
     public static final double THREAT_RADIUS = 16;
+    /** A follower counts as hunted only when the enemy that targets it is this close. */
+    public static final double HUNTED_FOLLOWER_RADIUS = 6;
+    /** Ticks a guard stays hunted after the enemy was last close and on it. */
+    public static final int HUNTED_HOLD_TICKS = 40;
     /** Distance of a threat that can hit the guard. */
     public static final double CORNER_REACH = 3;
     public static final int CORNER_FAILURES = 3;
@@ -200,6 +204,26 @@ public final class RetreatRules {
 
     public static boolean arrived(double distance) {
         return distance <= ARRIVED;
+    }
+
+    /** An enemy that targets the guard and is within {@code radius} blocks (a negative distance means there is none). */
+    public static boolean hunted(double hunterDistance, double radius) {
+        return hunterDistance >= 0 && hunterDistance <= radius;
+    }
+
+    /** Until when the guard counts as hunted: {@link #HUNTED_HOLD_TICKS} after the last tick the enemy was close (no flicker). */
+    public static long huntedUntil(long now, double hunterDistance, double radius, long previousUntil) {
+        return hunted(hunterDistance, radius) ? now + HUNTED_HOLD_TICKS : previousUntil;
+    }
+
+    /** A hunted guard is not safe behind friends: it neither rests nor stops at a refuge while that lasts. */
+    public static boolean stillHunted(long now, long huntedUntil) {
+        return now < huntedUntil;
+    }
+
+    /** The give-up timer stands still while a guard that runs is hunted; a cornered guard fights and keeps it. */
+    public static boolean holdsGiveUp(boolean hunted, Phase phase) {
+        return hunted && phase == Phase.FLEE;
     }
 
     /** An arrived guard picks another refuge when a threat comes this close. */

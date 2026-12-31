@@ -211,4 +211,29 @@ class RetreatRulesTest {
         assertFalse(RetreatRules.helperReplan(false, 0, 4.9, 19, false), "at least 20 ticks between plans");
         assertTrue(RetreatRules.helperReplan(true, 0, -1, 0, true), "hurried: at once");
     }
+
+    @Test
+    void huntedNeedsAnEnemyInRadius() {
+        assertTrue(RetreatRules.hunted(10, 16));
+        assertTrue(RetreatRules.hunted(16, 16));
+        assertFalse(RetreatRules.hunted(17, 16));
+        assertFalse(RetreatRules.hunted(-1, 16));
+        assertFalse(RetreatRules.hunted(10, RetreatRules.HUNTED_FOLLOWER_RADIUS));
+    }
+
+    @Test
+    void huntedLastsFortyTicksAfterTheEnemyLeft() {
+        long until = RetreatRules.huntedUntil(100, 5, 16, 0);
+        assertEquals(140, until);
+        assertEquals(140, RetreatRules.huntedUntil(110, -1, 16, until)); // no enemy: unchanged
+        assertTrue(RetreatRules.stillHunted(139, until));
+        assertFalse(RetreatRules.stillHunted(140, until));
+    }
+
+    @Test
+    void giveUpTimerOnlyStandsStillForARunningHuntedGuard() {
+        assertTrue(RetreatRules.holdsGiveUp(true, RetreatRules.Phase.FLEE));
+        assertFalse(RetreatRules.holdsGiveUp(false, RetreatRules.Phase.FLEE));
+        assertFalse(RetreatRules.holdsGiveUp(true, RetreatRules.Phase.CORNERED));
+    }
 }

@@ -58,6 +58,10 @@ public final class RetreatState {
     private long lastRefugeUpdate;
     private @Nullable UUID threatId;
     private double threatDistance = -1;
+    /** Distance of the nearest enemy that targets the guard (-1: none), and until when the guard counts as hunted by it. */
+    private double hunterDistance = -1;
+    private long huntedUntil;
+    private long huntedCloseUntil;
     private boolean hurtRecently;
     private int failures;
     private @Nullable UUID corneredTarget;
@@ -295,6 +299,9 @@ public final class RetreatState {
         arrived = false;
         hurry();
         catchingUp = false;
+        huntedUntil = 0;
+        huntedCloseUntil = 0;
+        hunterDistance = -1;
         unreachable.clear();
         escortSpot = null;
         escortAnchor = null;
@@ -349,6 +356,7 @@ public final class RetreatState {
             unsafeSince = -1;
         } else {
             if (unsafeSince < 0) unsafeSince = now;
+            if (RetreatRules.holdsGiveUp(RetreatRules.stillHunted(now, huntedUntil), phase)) unsafeSince = now;
             safeSince = -1;
         }
         int below = GarrisonConfig.RETREAT_BELOW_PERCENT.get();
@@ -422,8 +430,18 @@ public final class RetreatState {
         List<LivingEntity> candidates = new ArrayList<>();
         if (guard.getTarget() != null) candidates.add(guard.getTarget());
         if (hurtByLiving(guard)) candidates.add(guard.getLastHurtByMob());
-        candidates.addAll(level.getEntitiesOfClass(Mob.class, guard.getBoundingBox().inflate(RetreatRules.THREAT_RADIUS),
-                m -> m != guard && m.isAlive() && m.getTarget() == guard));
+        List<Mob> found = level.getEntitiesOfClass(Mob.class, guard.getBoundingBox().inflate(RetreatRules.THREAT_RADIUS),
+                m -> m != guard && m.isAlive() && m.getTarget() == guard);
+        List<Mob> hunters = found.stream().filter(m -> !m.isNoAi()).toList(); // a mob without AI cannot chase
+        candidates.addAll(found);
+        long tick = level.getGameTime();
+        hunterDistance = -1;
+        for (Mob m : hunters) {
+            double d = guard.distanceTo(m);
+            if (hunterDistance < 0 || d < hunterDistance) hunterDistance = d;
+        }
+        huntedUntil = RetreatRules.huntedUntil(tick, hunterDistance, RetreatRules.THREAT_RADIUS, huntedUntil);
+        huntedCloseUntil = RetreatRules.huntedUntil(tick, hunterDistance, RetreatRules.HUNTED_FOLLOWER_RADIUS, huntedCloseUntil);
         for (LivingEntity e : candidates) {
             if (!e.isAlive()) continue;
             double d = guard.distanceTo(e);
@@ -505,6 +523,18 @@ public final class RetreatState {
         }
         if (r != null) {
             boolean near = RetreatRules.arrived(Math.sqrt(guard.blockPosition().distSqr(r.pos())));
+            if (near && RetreatRules.stillHunted(now, huntedUntil)) {
+                // Behind friends is not safe while the enemy still hunts the guard: on to another refuge, or away.
+                unreachable.put(r.key(), now + RetreatRules.UNREACHABLE_TICKS);
+                refuge = null;
+                r = null;
+                arrived = false;
+                wantsPath = true;
+                hurry();
+            }
+        }
+        if (r != null) {
+            boolean near = RetreatRules.arrived(Math.sqrt(guard.blockPosition().distSqr(r.pos())));
             if (near && !arrived) nav.stop();
             arrived = near;
             // Resting behind a helper: on to a cleric or the bell when there is one (checked with every refuge scan).
@@ -575,6 +605,17 @@ public final class RetreatState {
             arrived = false;
             wantsPath = true;
         }
+        if (threat != null && RetreatRules.stillHunted(now, huntedCloseUntil)) {
+            // Behind the player is not safe while the enemy hunts the guard up close: back away, then return to the player.
+            if (escortSpot != null) {
+                escortSpot = null;
+                wantsPath = true;
+            }
+            if (!wantsPath && !nav.isDone() && !RetreatMove.pathEnding(guard)) return;
+            if (!mayPlan(guard, level, now)) return;
+            backAway(guard, threat, new RetreatMove.Searches(DutyGoal.budget(level.dimension()), now, enemies(guard, level, threat)));
+            return;
+        }
         BlockPos spot = escortSpot;
         boolean leaderMoved = spot != null && escortAnchor != null && leader.blockPosition().distSqr(escortAnchor) > 9;
         if (spot != null && !leaderMoved && !wantsPath) {
@@ -636,7 +677,7 @@ public final class RetreatState {
             if (fit && goTo(guard, current, speed, searches, now)) return;
             refuge = null;
         }
-        open.addAll(scanHelpers(guard, level, searches.enemies()));
+        scanHelpers(guard, level, searches.enemies()).stream().filter(c -> !unreachable.containsKey(c.key())).forEach(open::add);
         for (int i : RetreatRules.rank(open.stream().map(c -> candidate(guard, threat, c)).toList(), max, phase)) {
             if (goTo(guard, open.get(i), speed, searches, now)) return;
             if (searches.denied()) {
