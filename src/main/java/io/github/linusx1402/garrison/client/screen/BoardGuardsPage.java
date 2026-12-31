@@ -35,7 +35,7 @@ final class BoardGuardsPage {
         }
         // The list column stays put while the detail column scrolls.
         host.fixed(() -> {
-        int y = Ui.text(host, cx, c.top(), listW, Component.translatable(K + "guards_note"), Theme.MUTED);
+        int y = c.top();
         if (!unloaded.isEmpty()) y = Ui.text(host, cx, y, listW, Component.translatable(K + "guards_unloaded", unloaded.size()), Theme.MUTED);
         y = filterStrip(c, cx, y, listW);
         RowFilter.Filter filter = c.guardFilter;
@@ -43,28 +43,28 @@ final class BoardGuardsPage {
         var split = BoardGuardSections.split(s.guards(), g -> g.status().kind(), BoardGuardsPage::controllable);
         List<ScrollList.Row> rows = new ArrayList<>();
         int headerRoom = listW - 12 - 8; // scroll arrows and the row's padding
-        List<ScrollList.Row> settlementRows = new ArrayList<>();
+        List<GuardRows.Keyed> settlementRows = new ArrayList<>();
         addGuardRows(c, split.settlement(), settlementRows);
         for (RosterRow r : unloaded) {
             if (!RowFilter.matches(filter, r.role(), 1f, 1f, r.name(), text) || filter == RowFilter.Filter.HURT) continue;
             boolean selected = r.guard().equals(c.selectedUnloaded);
             List<Component> tooltip = new ArrayList<>(GuardPanel.unloadedRowTooltip(r, s.territories()));
             if (r.mounted()) tooltip.add(GuardPanel.mountedLine(false));
-            var unloadedLines = GuardPanel.unloadedRowLines(r, s.territories());
-            settlementRows.add(ScrollList.Row.dimmed(unloadedLines, tooltip, selected, () -> {
+            List<Component> unloadedLines = List.of(GuardPanel.unloadedName(r));
+            settlementRows.add(new GuardRows.Keyed(unloadedLines.get(0).getString(), ScrollList.Row.dimmed(unloadedLines, tooltip, selected, () -> {
                         c.selectedUnloaded = r.guard();
                         c.selectedGuard = null;
                         host.rebuildFromTop();
-                    }).mounted(r.mounted()).withCompact(new ScrollList.Compact(List.of(unloadedLines.get(0)),
-                            unloadedLines.size() > 1 ? unloadedLines.get(1) : Component.empty(), r.stuck(), List.of())));
+                    }).mounted(r.mounted())
+                    .withCompact(new ScrollList.Compact(List.of(unloadedLines.get(0)), r.stuck()))));
         }
-        addSection(c, rows, "settlement", settlementHeader(host, s.members(), headerRoom), settlementRows, true);
-        List<ScrollList.Row> personalRows = new ArrayList<>();
+        addSection(c, rows, "settlement", settlementHeader(host, s.members(), headerRoom), GuardRows.sorted(settlementRows), true);
+        List<GuardRows.Keyed> personalRows = new ArrayList<>();
         addGuardRows(c, split.personal(), personalRows);
-        if (!split.personal().isEmpty()) addSection(c, rows, "personal", personalHeader(host, split.personalCount(), headerRoom), personalRows, false);
-        List<ScrollList.Row> strayRows = new ArrayList<>();
+        if (!split.personal().isEmpty()) addSection(c, rows, "personal", personalHeader(host, split.personalCount(), headerRoom), GuardRows.sorted(personalRows), false);
+        List<GuardRows.Keyed> strayRows = new ArrayList<>();
         addGuardRows(c, split.strays(), strayRows);
-        if (!split.strays().isEmpty()) addSection(c, rows, "strays", strayHeader(host, split.strays().size(), headerRoom), strayRows, false);
+        if (!split.strays().isEmpty()) addSection(c, rows, "strays", strayHeader(host, split.strays().size(), headerRoom), GuardRows.sorted(strayRows), false);
         if (rows.stream().allMatch(ScrollList.Row::header)) {
             rows.add(ScrollList.Row.dimmed(List.of(Component.translatable(K + "no_match")), List.of(Component.translatable(K + "no_match")), false, () -> {}));
         }
@@ -144,7 +144,7 @@ final class BoardGuardsPage {
     }
 
     /** The guards of one section as compact rows (a camel pair is one row), after the filter and the search. */
-    private static void addGuardRows(BoardContext c, List<GuardEntry> guards, List<ScrollList.Row> out) {
+    private static void addGuardRows(BoardContext c, List<GuardEntry> guards, List<GuardRows.Keyed> out) {
         List<io.github.linusx1402.garrison.client.PairRows.Row<GuardEntry>> grouped = io.github.linusx1402.garrison.client.PairRows.group(guards);
         for (var row : grouped) {
             if (!GuardRows.passes(row, c.guardFilter, c.guardSearch)) continue;

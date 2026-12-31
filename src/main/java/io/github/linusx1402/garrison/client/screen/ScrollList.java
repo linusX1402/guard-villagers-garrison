@@ -98,14 +98,11 @@ final class ScrollList {
         }
     }
 
-    /** A health bar: how full it is (0 to 1) and its colour. */
-    record Bar(float fraction, int colour) {}
-
     /**
-     * The data of a one-line compact guard row: the names (one, or two for a camel pair, front first), the place, whether the guard
-     * is stuck and the health bars (none when not loaded; two for a pair, front on top). Drawn by RowButton's own compact path.
+     * The data of a one-line compact guard row: the names (one, or two for a camel pair, front first) and whether the guard
+     * is stuck. Drawn by RowButton's own compact path.
      */
-    record Compact(List<Component> names, Component place, boolean stuck, List<Bar> bars) {}
+    record Compact(List<Component> names, boolean stuck) {}
 
     private static final int ARROW_W = 12;
     /** A row cut to less than this is not drawn. */

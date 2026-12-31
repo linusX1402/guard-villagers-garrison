@@ -161,12 +161,11 @@ final class RowButton extends Button.Plain {
         }
     }
 
-    private static final int BAR_W = 26;
     private static final int WARN_W = 6;
 
     /**
-     * The one-line compact guard row: role icon, name, place, then at the right stuck mark, follow and saddle icons, lock and the
-     * health bar(s). Widths come from {@link RowWidths}; texts are cut with an ellipsis and never run under the icons.
+     * The one-line compact guard row: role icon, the name(s), then at the right stuck mark, follow and saddle icons and lock. Names use all the width
+     * left; they are cut with an ellipsis and never run under the icons.
      */
     private void extractCompact(GuiGraphicsExtractor graphics) {
         ScrollList.Compact c = compact;
@@ -184,21 +183,6 @@ final class RowButton extends Button.Plain {
         }
         left += 15;
         int right = getX() + getWidth() - 3;
-        if (!c.bars().isEmpty()) {
-            int n = c.bars().size();
-            int bh = n == 1 ? 4 : 3;
-            int total = n * bh + (n - 1) * 2;
-            int top = cy - total / 2;
-            for (int i = 0; i < n; i++) {
-                ScrollList.Bar bar = c.bars().get(i);
-                int by = top + i * (bh + 2);
-                int bx = right - BAR_W;
-                graphics.fill(bx, by, bx + BAR_W, by + bh, dim ? 0xFF8A8070 : 0xFF2B2118);
-                int filled = Math.round(BAR_W * Math.max(0f, Math.min(1f, bar.fraction())));
-                if (filled > 0) graphics.fill(bx, by, bx + filled, by + bh, dim ? 0xFFB0A590 : bar.colour());
-            }
-            right -= BAR_W + 3;
-        }
         if (locked) {
             graphics.blitSprite(GuiPipeline.TEXTURED, Theme.LOCK, right - 9, cy - 4, 9, 9);
             right -= 9 + 3;
@@ -226,16 +210,12 @@ final class RowButton extends Button.Plain {
         int sepW = font.width(" & ");
         int[] needs = new int[c.names().size()];
         for (int i = 0; i < needs.length; i++) needs[i] = font.width(c.names().get(i));
-        int nameNeed = 0;
-        for (int need : needs) nameNeed += need;
-        nameNeed += sepW * (needs.length - 1);
-        RowWidths.Split split = RowWidths.split(free, nameNeed, font.width(c.place()), 4);
         int textColour = active && !dim ? Theme.TEXT : Theme.MUTED;
         int ty = cy - 4;
         if (needs.length == 1) {
-            graphics.text(font, Ui.fit(c.names().get(0), font, split.name()), left, ty, textColour, false);
+            graphics.text(font, Ui.fit(c.names().get(0), font, free), left, ty, textColour, false);
         } else {
-            int[] parts = RowWidths.evenShares(split.name() - sepW * (needs.length - 1), needs);
+            int[] parts = RowWidths.evenShares(free - sepW * (needs.length - 1), needs);
             int x = left;
             for (int i = 0; i < needs.length; i++) {
                 if (i > 0) {
@@ -245,9 +225,6 @@ final class RowButton extends Button.Plain {
                 graphics.text(font, Ui.fit(c.names().get(i), font, parts[i]), x, ty, textColour, false);
                 x += parts[i];
             }
-        }
-        if (split.place() > 0) {
-            graphics.text(font, Ui.fit(c.place(), font, split.place()), left + split.name() + 4, ty, Theme.MUTED, false);
         }
     }
 }

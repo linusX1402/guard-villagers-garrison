@@ -15,7 +15,7 @@ import java.util.List;
 final class ActionCards {
     /** The three tabs of the details column, in the order they are drawn. */
     enum Tab {
-        DUTY("duty"), ORDERS("orders"), GUARD("guard");
+        ORDERS("orders"), DUTY("duty"), GUARD("guard");
 
         final String key;
 

@@ -122,7 +122,7 @@ final class BoardContext {
     }
 
     int listW() {
-        return w() * 45 / 100;
+        return w() * 38 / 100;
     }
 
     int detailX() {
