@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.client.screen;
 
 import io.github.linusx1402.garrison.client.highlight.FollowMarkers;
 import io.github.linusx1402.garrison.client.screen.widget.Swatch;
+import io.github.linusx1402.garrison.client.RowWidths;
 import java.util.List;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -39,6 +40,7 @@ final class RowButton extends Button.Plain {
     private final boolean mounted;
     private final boolean locked;
     private final boolean header;
+    private final ScrollList.@Nullable Compact compact;
     /** The height of the whole row; the widget itself is lower when the row is cut at the edge of its list. */
     private int fullHeight;
     private int cutTop;
@@ -59,6 +61,7 @@ final class RowButton extends Button.Plain {
         this.mounted = row.mounted();
         this.locked = row.locked();
         this.header = row.header();
+        this.compact = row.compact();
         Component all = Component.empty();
         for (int i = 0; i < row.tooltip().size(); i++) {
             if (i > 0) all = all.copy().append("\n");
@@ -103,6 +106,10 @@ final class RowButton extends Button.Plain {
         if (selected) {
             graphics.outline(getX(), rowY(), getWidth(), fullHeight, Theme.SELECTED);
             graphics.outline(getX() + 1, rowY() + 1, getWidth() - 2, fullHeight - 2, Theme.SELECTED);
+        }
+        if (compact != null) {
+            extractCompact(graphics);
+            return;
         }
         if (item != null) {
             var pose = graphics.pose();
@@ -151,6 +158,96 @@ final class RowButton extends Button.Plain {
         }
         for (int i = 0; i < lines.size(); i++) {
             graphics.text(font, Ui.fit(lines.get(i), font, i == 0 ? firstRoom : full), left, (single ? textY() : rowY() + 2) + i * 10, i == 0 && active && !dim ? Theme.TEXT : Theme.MUTED, false);
+        }
+    }
+
+    private static final int BAR_W = 26;
+    private static final int WARN_W = 6;
+
+    /**
+     * The one-line compact guard row: role icon, name, place, then at the right stuck mark, follow and saddle icons, lock and the
+     * health bar(s). Widths come from {@link RowWidths}; texts are cut with an ellipsis and never run under the icons.
+     */
+    private void extractCompact(GuiGraphicsExtractor graphics) {
+        ScrollList.Compact c = compact;
+        int cy = rowY() + fullHeight / 2;
+        int left = getX() + 3;
+        if (item != null) {
+            var pose = graphics.pose();
+            pose.pushMatrix();
+            pose.translate(left, cy - 6);
+            pose.scale(0.75f, 0.75f);
+            graphics.item(item, 0, 0);
+            pose.popMatrix();
+        } else if (icon != null) {
+            graphics.blitSprite(GuiPipeline.TEXTURED, icon, left, cy - 6, 12, 12);
+        }
+        left += 15;
+        int right = getX() + getWidth() - 3;
+        if (!c.bars().isEmpty()) {
+            int n = c.bars().size();
+            int bh = n == 1 ? 4 : 3;
+            int total = n * bh + (n - 1) * 2;
+            int top = cy - total / 2;
+            for (int i = 0; i < n; i++) {
+                ScrollList.Bar bar = c.bars().get(i);
+                int by = top + i * (bh + 2);
+                int bx = right - BAR_W;
+                graphics.fill(bx, by, bx + BAR_W, by + bh, dim ? 0xFF8A8070 : 0xFF2B2118);
+                int filled = Math.round(BAR_W * Math.max(0f, Math.min(1f, bar.fraction())));
+                if (filled > 0) graphics.fill(bx, by, bx + filled, by + bh, dim ? 0xFFB0A590 : bar.colour());
+            }
+            right -= BAR_W + 3;
+        }
+        if (locked) {
+            graphics.blitSprite(GuiPipeline.TEXTURED, Theme.LOCK, right - 9, cy - 4, 9, 9);
+            right -= 9 + 3;
+        }
+        if (mounted) {
+            int mx = right - MOUNT_ICON;
+            var pose = graphics.pose();
+            pose.pushMatrix();
+            pose.translate(mx, cy - MOUNT_ICON / 2);
+            pose.scale(MOUNT_ICON / 16f, MOUNT_ICON / 16f);
+            graphics.item(SADDLE, 0, 0);
+            pose.popMatrix();
+            if (dim && !locked) graphics.fill(mx, cy - MOUNT_ICON / 2, mx + MOUNT_ICON, cy + MOUNT_ICON / 2, MOUNT_GREY);
+            right -= MOUNT_ICON + 3;
+        }
+        if (following) {
+            graphics.blitSprite(GuiPipeline.TEXTURED, FollowMarkers.ICON, right - FOLLOW_ICON, cy - FOLLOW_ICON / 2, FOLLOW_ICON, FOLLOW_ICON);
+            right -= FOLLOW_ICON + 3;
+        }
+        if (c.stuck()) {
+            graphics.text(font, "!", right - WARN_W + 1, cy - 4, Theme.WARNING, false);
+            right -= WARN_W + 3;
+        }
+        int free = right - left;
+        int sepW = font.width(" & ");
+        int[] needs = new int[c.names().size()];
+        for (int i = 0; i < needs.length; i++) needs[i] = font.width(c.names().get(i));
+        int nameNeed = 0;
+        for (int need : needs) nameNeed += need;
+        nameNeed += sepW * (needs.length - 1);
+        RowWidths.Split split = RowWidths.split(free, nameNeed, font.width(c.place()), 4);
+        int textColour = active && !dim ? Theme.TEXT : Theme.MUTED;
+        int ty = cy - 4;
+        if (needs.length == 1) {
+            graphics.text(font, Ui.fit(c.names().get(0), font, split.name()), left, ty, textColour, false);
+        } else {
+            int[] parts = RowWidths.evenShares(split.name() - sepW * (needs.length - 1), needs);
+            int x = left;
+            for (int i = 0; i < needs.length; i++) {
+                if (i > 0) {
+                    graphics.text(font, " & ", x, ty, Theme.MUTED, false);
+                    x += sepW;
+                }
+                graphics.text(font, Ui.fit(c.names().get(i), font, parts[i]), x, ty, textColour, false);
+                x += parts[i];
+            }
+        }
+        if (split.place() > 0) {
+            graphics.text(font, Ui.fit(c.place(), font, split.place()), left + split.name() + 4, ty, Theme.MUTED, false);
         }
     }
 }

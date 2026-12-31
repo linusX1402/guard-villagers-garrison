@@ -21,7 +21,7 @@ class GarrisonConfigTest {
     @Test
     void defaultsMatchDesign() {
         assertEquals(100.0, GarrisonConfig.REPUTATION_THRESHOLD.getDefault());
-        assertEquals(32, GarrisonConfig.HOME_RADIUS.getDefault());
+        assertEquals(16, GarrisonConfig.HOME_RADIUS.getDefault());
         assertEquals(160, GarrisonConfig.MAX_RETURN_DISTANCE.getDefault());
         assertEquals(8, GarrisonConfig.CHASE_POST.getDefault());
         assertEquals(32, GarrisonConfig.SCROLL_ORDER_RANGE.getDefault());
