@@ -37,7 +37,6 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
     private static final int WINDOW_MARGIN = 8;
     private static final int STRIP = 12;
     private static final int SCROLL_STEP = 18;
-    private static final int STATUS_H = 20;
     // Preview box, relative to the panel: armour column ends at x 24 (+1 frame), hand slots start at x 152 (-1 frame);
     // y runs from the first gear slot (31) down; the note line sits under it, above the inventory label (y 106).
     private static final int PREVIEW_W = 64;
@@ -139,17 +138,20 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
         addRenderableWidget(new EffectRow(font, previewX, effectsY, PREVIEW_W, effectsH, menu.guardId()));
 
         contentTop = py + Theme.BELOW_TITLE;
-        int statusY = py + imageHeight - 8 - STATUS_H + 3;
+        int bottomLine = GuardScreenLayout.bottomLine(py, imageHeight);
+        boolean hasStatus = !status.getString().isEmpty();
+        int statusY = GuardScreenLayout.statusY(bottomLine);
         rideShown = io.github.linusx1402.garrison.client.RideBlockersState.buttonNow();
-        contentBottom = statusY - 6 - (rideShown == io.github.linusx1402.garrison.client.RideBlockersState.Button.NONE ? 0 : Ui.BUTTON_H + 2);
+        contentBottom = GuardScreenLayout.contentBottom(bottomLine, hasStatus,
+                rideShown == io.github.linusx1402.garrison.client.RideBlockersState.Button.NONE ? 0 : Ui.BUTTON_H);
         collecting = true;
         GuardPanel.build(this, cardX, contentTop, cardW, snapshot.guard(), snapshot.territories(), Optional.empty(), state);
         collecting = false;
         for (AbstractWidget w : footerPending) addRenderableWidget(w);
         applyScroll();
-        addRenderableWidget(new InkText(font, cardX, statusY, cardW + STRIP, status, statusColour).maxLines(2));
+        if (hasStatus) addRenderableWidget(new InkText(font, cardX, statusY, cardW + STRIP, status, statusColour).maxLines(2));
         if (rideShown != io.github.linusx1402.garrison.client.RideBlockersState.Button.NONE) {
-            addRenderableWidget(Ui.rideBlockersButton(cardX, statusY - 2 - Ui.BUTTON_H, cardW + STRIP, rideShown, this::rebuild));
+            addRenderableWidget(Ui.rideBlockersButton(cardX, (hasStatus ? statusY - 2 : bottomLine) - Ui.BUTTON_H, cardW + STRIP, rideShown, this::rebuild));
         }
     }
 
