@@ -19,6 +19,10 @@ final class BoardContext {
     Integer selectedGuard;
     /** A member that is not loaded, selected for its read-only detail. Only one of the two selections is set. */
     UUID selectedUnloaded;
+    /** The desk list's filter, name search and the sections folded shut; they live while the screen is open. */
+    io.github.linusx1402.garrison.client.RowFilter.Filter guardFilter = io.github.linusx1402.garrison.client.RowFilter.Filter.ALL;
+    String guardSearch = "";
+    final java.util.Set<String> guardSectionsFolded = new java.util.HashSet<>();
     UUID selectedTerritory;
     final GuardPanel.State guardState = new GuardPanel.State();
     String createName = "";
