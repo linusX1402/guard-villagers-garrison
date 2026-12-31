@@ -44,6 +44,9 @@ public sealed interface BoardAction {
     /** Claims the board's unowned settlement for the sender (rank, limit and price are checked on the server). */
     record Claim() implements BoardAction {}
 
+    /** Owner only: leaves the settlement; it keeps everything else and, with a whitelist, stays with those players. */
+    record Abandon() implements BoardAction {}
+
     /** Owner only: hands the settlement to a whitelisted player. */
     record Transfer(UUID player) implements BoardAction {}
 
@@ -91,6 +94,7 @@ public sealed interface BoardAction {
                 case ListRemove x -> 16;
                 case ApplyLand x -> 17;
                 case UpgradeLevel x -> 18;
+                case Abandon x -> 19;
             },
             StreamCodec.<ByteBuf, ConfirmRank>unit(new ConfirmRank()),
             StreamCodec.composite(ActionCodecs.NAME, CreateTerritory::name, CreateTerritory::new),
@@ -110,5 +114,6 @@ public sealed interface BoardAction {
             StreamCodec.composite(ActionCodecs.NAME, ListAdd::name, ByteBufCodecs.BOOL, ListAdd::blacklist, ListAdd::new),
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, ListRemove::player, ByteBufCodecs.BOOL, ListRemove::blacklist, ListRemove::new),
             StreamCodec.composite(CHUNKS, ApplyLand::claim, CHUNKS, ApplyLand::release, ApplyLand::new),
-            StreamCodec.<ByteBuf, UpgradeLevel>unit(new UpgradeLevel()));
+            StreamCodec.<ByteBuf, UpgradeLevel>unit(new UpgradeLevel()),
+            StreamCodec.<ByteBuf, Abandon>unit(new Abandon()));
 }

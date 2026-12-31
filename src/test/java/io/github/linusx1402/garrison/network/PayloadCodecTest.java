@@ -483,6 +483,9 @@ class PayloadCodecTest {
         io.netty.buffer.ByteBuf buf = io.netty.buffer.Unpooled.buffer();
         BoardAction.STREAM_CODEC.encode(buf, new BoardAction.UnassignOffline(A));
         assertEquals(12, buf.readUnsignedByte());
+        buf.clear();
+        BoardAction.STREAM_CODEC.encode(buf, new BoardAction.Abandon());
+        assertEquals(19, buf.readUnsignedByte());
         for (int tag = 13; tag <= 16; tag++) {
             BoardAction action = switch (tag) {
                 case 13 -> new BoardAction.Claim();
@@ -495,7 +498,7 @@ class PayloadCodecTest {
             assertEquals(tag, b.readUnsignedByte());
         }
         io.netty.buffer.ByteBuf bad = io.netty.buffer.Unpooled.buffer();
-        bad.writeByte(19);
+        bad.writeByte(20);
         assertThrows(DecoderException.class, () -> BoardAction.STREAM_CODEC.decode(bad));
     }
 

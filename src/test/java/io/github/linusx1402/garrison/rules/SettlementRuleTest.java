@@ -30,6 +30,22 @@ class SettlementRuleTest {
     }
 
     @Test
+    void abandonedWithWhitelistIsManagedByThemOnly() {
+        SettlementAccess left = owned.withOwner(Optional.empty());
+        assertTrue(SettlementRule.manages(left, white, false));
+        assertFalse(SettlementRule.manages(left, other, true));
+        assertFalse(SettlementRule.manages(left, owner, true));
+        assertFalse(SettlementRule.manages(left, black, true));
+    }
+
+    @Test
+    void abandonedWithoutWhitelistNeedsRank() {
+        SettlementAccess left = SettlementAccess.NONE.withOwner(Optional.of(owner)).withBlacklisted(black).withOwner(Optional.empty());
+        assertTrue(SettlementRule.manages(left, black, true));
+        assertFalse(SettlementRule.manages(left, other, false));
+    }
+
+    @Test
     void ownerOnly() {
         assertTrue(SettlementRule.ownerOnly(owned, owner));
         assertFalse(SettlementRule.ownerOnly(owned, white));

@@ -13,8 +13,8 @@ import java.util.UUID;
 import net.minecraft.core.UUIDUtil;
 
 /**
- * Who owns a settlement and who may or may not manage it. Invariants, enforced here and nowhere else: no owner means
- * both lists are empty; the owner is on neither list; nobody is on both lists (the blacklist wins); each list holds at
+ * Who owns a settlement and who may or may not manage it. Invariants, enforced here and nowhere else: no owner and an empty whitelist means
+ * both lists are empty (an abandoned settlement keeps its whitelist and then its blacklist); the owner is on neither list; nobody is on both lists (the blacklist wins); each list holds at
  * most {@link NetLimits#TRUSTED_PLAYERS} players; the sets are immutable and keep their order.
  *
  * @param owner     the owner, empty for an unowned settlement
@@ -35,15 +35,10 @@ public record SettlementAccess(Optional<UUID> owner, Set<UUID> whitelist, Set<UU
 
     public SettlementAccess {
         owner = owner == null ? Optional.empty() : owner;
-        if (owner.isEmpty()) {
-            whitelist = Set.of();
-            blacklist = Set.of();
-        } else {
-            UUID o = owner.get();
-            Set<UUID> black = capped(blacklist, o, Set.of());
-            whitelist = capped(whitelist, o, black);
-            blacklist = black;
-        }
+        UUID o = owner.orElse(null);
+        Set<UUID> black = capped(blacklist, o, Set.of());
+        whitelist = capped(whitelist, o, black);
+        blacklist = whitelist.isEmpty() && owner.isEmpty() ? Set.of() : black;
     }
 
     private static Set<UUID> capped(Set<UUID> in, UUID owner, Set<UUID> exclude) {
@@ -55,7 +50,12 @@ public record SettlementAccess(Optional<UUID> owner, Set<UUID> whitelist, Set<UU
         return Collections.unmodifiableSet(new LinkedHashSet<>(out));
     }
 
-    /** A new owner. The new owner leaves both lists; no owner clears both lists. */
+    /** True when nobody owns it and the whitelist is empty: anyone with the rank may claim it. */
+    public boolean openToRank() {
+        return owner.isEmpty() && whitelist.isEmpty();
+    }
+
+    /** A new owner. The new owner leaves both lists; no owner and an empty whitelist clears the blacklist too. */
     public SettlementAccess withOwner(Optional<UUID> newOwner) {
         return new SettlementAccess(newOwner, whitelist, blacklist);
     }

@@ -29,7 +29,7 @@ public final class GuardAccess {
         if (kind == GuardKind.SETTLEMENT_OWNED || kind == GuardKind.VILLAGE) {
             Optional<Settlement> settlement = Memberships.settlementOf(data, duty);
             if (settlement.isPresent()) {
-                owned = data.access(settlement.get().id()).owner().isPresent();
+                owned = !data.access(settlement.get().id()).openToRank();
                 manages = Authority.manages(player, settlement.get().id());
             }
         }

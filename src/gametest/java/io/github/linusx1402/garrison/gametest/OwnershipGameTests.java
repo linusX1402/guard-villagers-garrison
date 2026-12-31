@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.gametest;
 
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.command.Authority;
 import io.github.linusx1402.garrison.command.OwnershipService;
 import io.github.linusx1402.garrison.command.Recruiting;
 import io.github.linusx1402.garrison.data.GarrisonData;
@@ -68,6 +69,9 @@ public final class OwnershipGameTests {
         M3aArena.register(event, "ownership_access_view", 100, -102_000, Z, OwnershipGameTests::accessView);
         M3aArena.register(event, "ownership_list_owner_column", 100, -104_000, Z, OwnershipGameTests::listOwnerColumn);
         M3aArena.register(event, "ownership_players_card_hidden", 100, -106_000, Z, OwnershipGameTests::playersCardHidden);
+        M3aArena.register(event, "ownership_abandon_open", 100, -108_000, Z, OwnershipGameTests::abandonOpen);
+        M3aArena.register(event, "ownership_abandon_whitelist", 100, -110_000, Z, OwnershipGameTests::abandonWhitelist);
+        M3aArena.register(event, "ownership_abandon_refused_and_packet", 100, -112_000, Z, OwnershipGameTests::abandonRefusedAndPacket);
     }
 
     // ---- helpers --------------------------------------------------------------------------------------------
@@ -491,6 +495,102 @@ public final class OwnershipGameTests {
         own(a, s, viewer.getUUID());
         ClaimState mine = SnapshotFactory.board(viewer, a.level, s).access().claim();
         a.check(mine == ClaimState.OWNED && ClaimState.hasPlayersPage(mine), "owned: Players page, claim " + mine);
+        a.finish();
+    }
+
+    // ---- abandon --------------------------------------------------------------------------------------------
+
+    private static Settlement kindOf(M3aArena a, SettlementKind kind, BlockPos centre) {
+        Settlement s = a.data().registerSettlement(kind, a.level.dimension(), centre);
+        a.onRelease(() -> a.data().removeSettlement(s.id()));
+        return s;
+    }
+
+    /** No whitelist: abandoning leaves an open settlement (blacklist cleared) that a stranger with the rank claims for the price. */
+    private static void abandonOpen(M3aArena a) {
+        int price = GarrisonConfig.CLAIM_PRICE.get();
+        int i = 0;
+        for (SettlementKind kind : SettlementKind.values()) {
+            Settlement s = kindOf(a, kind, a.ground(300 * i++, 0));
+            BlockPos near = a.ground(300 * (i - 1) + 1, 1);
+            ServerPlayer owner = player(a, near, true, GameType.SURVIVAL, null);
+            ServerPlayer stranger = player(a, near, true, GameType.SURVIVAL, null);
+            UUID banned = known(a, "Banned" + kind.ordinal(), false);
+            own(a, s, owner.getUUID());
+            a.data().setAccess(s.id(), access(a, s).withBlacklisted(banned));
+            String name = a.data().name(s.id());
+            a.check(OwnershipService.abandon(owner, s).success(), kind + ": the owner abandons");
+            a.check(access(a, s).equals(SettlementAccess.NONE), kind + ": no owner, both lists empty: " + access(a, s));
+            a.check(a.data().settlement(s.id()).isPresent() && name.equals(a.data().name(s.id())), kind + ": the settlement and its name stay");
+            give(stranger, price + 3);
+            a.check(OwnershipService.claimState(stranger, s.id()) == ClaimState.OK, kind + ": a stranger with the rank may claim");
+            a.check(OwnershipService.claim(stranger, s).success() && Recruiting.emeralds(stranger) == 3, kind + ": claim pays the normal price");
+            a.check(access(a, s).owner().equals(Optional.of(stranger.getUUID())), kind + ": the claimer owns it");
+            a.check((KEY + "not_owned").equals(refusal(OwnershipService.abandon(owner, s))) || (KEY + "only_owner").equals(refusal(OwnershipService.abandon(owner, s))),
+                    kind + ": the former owner can't abandon it again");
+        }
+        a.finish();
+    }
+
+    /** With a whitelist: only those players manage and claim, the lists stay, the claimer leaves the whitelist. */
+    private static void abandonWhitelist(M3aArena a) {
+        int price = GarrisonConfig.CLAIM_PRICE.get();
+        int i = 0;
+        for (SettlementKind kind : SettlementKind.values()) {
+            Settlement s = kindOf(a, kind, a.ground(300 * i++, 0));
+            BlockPos near = a.ground(300 * (i - 1) + 1, 1);
+            ServerPlayer owner = player(a, near, true, GameType.SURVIVAL, null);
+            ServerPlayer listed = player(a, near, true, GameType.SURVIVAL, null);
+            ServerPlayer stranger = player(a, near, true, GameType.SURVIVAL, null);
+            UUID banned = known(a, "Banned" + kind.ordinal(), false);
+            own(a, s, owner.getUUID());
+            a.data().setAccess(s.id(), access(a, s).withWhitelisted(listed.getUUID()).withBlacklisted(banned));
+            a.check(OwnershipService.abandon(owner, s).success(), kind + ": abandoned");
+            SettlementAccess left = access(a, s);
+            a.check(left.owner().isEmpty() && left.whitelist().contains(listed.getUUID()) && left.blacklist().contains(banned),
+                    kind + ": no owner, both lists stay: " + left);
+            a.check(a.data().settlement(s.id()).isPresent(), kind + ": settlement stays");
+            a.check(Authority.manages(listed, s.id()) && !Authority.manages(stranger, s.id()) && !Authority.manages(owner, s.id()),
+                    kind + ": only the whitelisted player manages, not a ranked stranger or the former owner");
+            a.check(!Authority.mayUseGuardSlots(stranger, s.id()) && Authority.mayUseGuardSlots(listed, s.id()), kind + ": guard slots follow the whitelist");
+            give(stranger, price + 3);
+            a.check(OwnershipService.claimState(stranger, s.id()) == ClaimState.WHITELIST_ONLY, kind + ": stranger state WHITELIST_ONLY");
+            a.check((KEY + "claim_whitelist_only").equals(refusal(OwnershipService.claim(stranger, s))) && Recruiting.emeralds(stranger) == price + 3,
+                    kind + ": stranger's claim is refused and unpaid");
+            a.check(access(a, s).owner().isEmpty(), kind + ": still unowned");
+            give(listed, price + 3);
+            a.check(OwnershipService.claimState(listed, s.id()) == ClaimState.OK, kind + ": the whitelisted player may claim");
+            a.check(OwnershipService.claim(listed, s).success() && Recruiting.emeralds(listed) == 3, kind + ": claims at the normal price");
+            SettlementAccess claimed = access(a, s);
+            a.check(claimed.owner().equals(Optional.of(listed.getUUID())) && !claimed.whitelist().contains(listed.getUUID())
+                    && claimed.blacklist().contains(banned), kind + ": claimer owns it, left the whitelist, blacklist stays: " + claimed);
+        }
+        a.finish();
+    }
+
+    /** Non-owners are refused; the board action does the same and the answer shows the new state. */
+    private static void abandonRefusedAndPacket(M3aArena a) {
+        Settlement s = settlement(a, a.ground(0, 0));
+        BlockPos boardPos = board(a, s, a.ground(0, 0));
+        ServerPlayer owner = player(a, a.ground(1, 1), true, GameType.SURVIVAL, null);
+        ServerPlayer other = player(a, a.ground(1, 1), true, GameType.SURVIVAL, null);
+        List<CustomPacketPayload> ownerBox = new ArrayList<>();
+        List<CustomPacketPayload> otherBox = new ArrayList<>();
+        GarrisonNetwork.intercept(owner.getUUID(), ownerBox::add);
+        GarrisonNetwork.intercept(other.getUUID(), otherBox::add);
+        own(a, s, owner.getUUID());
+        a.data().setAccess(s.id(), access(a, s).withWhitelisted(other.getUUID()));
+        a.check((KEY + "only_owner").equals(refusal(OwnershipService.abandon(other, s))), "a whitelisted player cannot abandon");
+        ServerHandlers.onBoardAction(other, new BoardActionPayload(boardPos, new BoardAction.Abandon()));
+        a.check((KEY + "only_owner").equals(lastResult(otherBox)) && access(a, s).owner().equals(Optional.of(owner.getUUID())),
+                "the packet of a non-owner is refused: " + lastResult(otherBox));
+        ServerHandlers.onBoardAction(owner, new BoardActionPayload(boardPos, new BoardAction.Abandon()));
+        a.check("ok".equals(lastResult(ownerBox)) && access(a, s).owner().isEmpty(), "the owner's packet abandons: " + lastResult(ownerBox));
+        BoardViewPayload view = lastView(ownerBox);
+        a.check(view != null && view.snapshot().access().claim() == ClaimState.WHITELIST_ONLY && !view.snapshot().access().viewerIsOwner(),
+                "the answer shows the former owner as a stranger of an abandoned settlement");
+        ServerHandlers.onBoardAction(owner, new BoardActionPayload(boardPos, new BoardAction.Abandon()));
+        a.check(!"ok".equals(lastResult(ownerBox)), "abandoning twice is refused");
         a.finish();
     }
 }

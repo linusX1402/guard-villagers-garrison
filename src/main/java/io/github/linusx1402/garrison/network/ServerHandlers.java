@@ -227,6 +227,7 @@ public final class ServerHandlers {
                     .orElseGet(() -> new GuardOrders.Result(reason("unknown_guard")));
             case BoardAction.UnassignOffline a -> unassignOffline(player, settlement, a.guard());
             case BoardAction.Claim a -> OwnershipService.claim(player, settlement);
+            case BoardAction.Abandon a -> OwnershipService.abandon(player, settlement);
             case BoardAction.Transfer a -> OwnershipService.transfer(player, settlement, a.player());
             case BoardAction.ListAdd a -> OwnershipService.addToList(player, settlement, a.name(), a.blacklist());
             case BoardAction.ListRemove a -> OwnershipService.removeFromList(player, settlement, a.player(), a.blacklist());

@@ -40,6 +40,8 @@ final class BoardContext {
     boolean confirmDelete;
     /** The Settlement page's dissolve confirmation is showing. */
     boolean confirmDissolve;
+    /** The Settlement page's abandon confirmation is showing. */
+    boolean confirmAbandon;
     /** The post or route whose name is being edited in the Territories list, its text, and the route waiting for a delete confirmation. */
     UUID renaming;
     /** The marked place whose row is expanded in the Territories details (one at a time). */

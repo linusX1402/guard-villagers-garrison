@@ -52,7 +52,7 @@ public final class TerritoryService {
 
     public static Created create(ServerPlayer player, Settlement settlement, String rawName) {
         if (!Authority.manages(player, settlement.id())) {
-            boolean owned = GarrisonData.get(player.level().getServer()).access(settlement.id()).owner().isPresent();
+            boolean owned = !GarrisonData.get(player.level().getServer()).access(settlement.id()).openToRank();
             return new Created(refuse(owned ? "denied" : "no_rank"), null);
         }
         if (!sameDimension(player, settlement)) return new Created(refuse("wrong_dimension"), null);

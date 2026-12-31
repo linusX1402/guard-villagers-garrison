@@ -88,6 +88,7 @@ public final class BoardScreen extends GarrisonScreen {
         ctx.pickerScroll = 0;
         ctx.confirmDelete = false;
         ctx.confirmDissolve = false;
+        ctx.confirmAbandon = false;
         ctx.confirmUpgrade = false;
         rebuildFromTop();
     }

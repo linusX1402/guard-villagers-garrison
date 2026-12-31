@@ -7,10 +7,13 @@ import java.util.UUID;
 public final class SettlementRule {
     private SettlementRule() {}
 
-    /** Owned: the owner or a whitelisted player, no rank needed. Unowned: whoever has the commander rank. */
+    /**
+     * Owned: the owner or a whitelisted player, no rank needed. Abandoned with a whitelist: only the whitelisted players.
+     * Unowned without a whitelist: whoever has the commander rank.
+     */
     public static boolean manages(SettlementAccess access, UUID player, boolean hasRank) {
-        if (access.owner().isEmpty()) return hasRank;
-        return access.owner().get().equals(player) || access.whitelist().contains(player);
+        if (access.openToRank()) return hasRank;
+        return access.owner().filter(player::equals).isPresent() || access.whitelist().contains(player);
     }
 
     /** True for the owner of an owned settlement. */

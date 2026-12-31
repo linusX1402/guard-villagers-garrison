@@ -21,7 +21,7 @@ class SettlementAccessTest {
 
     @Test
     void unownedHasNoLists() {
-        SettlementAccess x = new SettlementAccess(Optional.empty(), Set.of(a), Set.of(b));
+        SettlementAccess x = new SettlementAccess(Optional.empty(), Set.of(), Set.of(b));
         assertEquals(SettlementAccess.NONE, x);
         assertEquals(SettlementAccess.NONE, SettlementAccess.NONE.withWhitelisted(a).withBlacklisted(b));
     }
@@ -55,8 +55,23 @@ class SettlementAccessTest {
     }
 
     @Test
-    void clearingTheOwnerClearsTheLists() {
-        assertEquals(SettlementAccess.NONE, owned().withWhitelisted(a).withBlacklisted(b).withOwner(Optional.empty()));
+    void clearingTheOwnerWithoutWhitelistClearsTheBlacklistToo() {
+        SettlementAccess left = owned().withBlacklisted(b).withOwner(Optional.empty());
+        assertEquals(SettlementAccess.NONE, left);
+        assertTrue(left.openToRank());
+    }
+
+    @Test
+    void clearingTheOwnerWithWhitelistKeepsBothLists() {
+        SettlementAccess left = owned().withWhitelisted(a).withBlacklisted(b).withOwner(Optional.empty());
+        assertTrue(left.owner().isEmpty());
+        assertEquals(Set.of(a), left.whitelist());
+        assertEquals(Set.of(b), left.blacklist());
+        assertFalse(left.openToRank());
+        // a claimer leaves the whitelist, the lists otherwise stay
+        SettlementAccess claimed = left.withOwner(Optional.of(a));
+        assertEquals(Set.of(), claimed.whitelist());
+        assertEquals(Set.of(b), claimed.blacklist());
     }
 
     @Test
