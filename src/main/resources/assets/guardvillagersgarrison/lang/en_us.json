@@ -950,6 +950,8 @@
   "screen.guardvillagersgarrison.board.help.guards.page": "Lists all members of the settlement, also those not loaded. Orders need a loaded guard.",
   "screen.guardvillagersgarrison.board.help.guards.list.label": "Forgotten",
   "screen.guardvillagersgarrison.board.help.guards.list": "Guards not loaded are greyed and read-only, with the place they were last seen. A guard nobody has seen for %s in-game days is forgotten.",
+  "screen.guardvillagersgarrison.board.help.guards.horn.label": "Goat horn",
+  "screen.guardvillagersgarrison.board.help.guards.horn": "Some guards carry a goat horn. Before a serious fight, such as three or more enemies or one strong one, the guard stops, blows the horn and charges. Free guards of the settlement, guards on posts or holding, and strays come from far away, and go back to their duty afterwards. Once a minute per settlement.",
   "screen.guardvillagersgarrison.board.help.guards.join": "Guards born in a village belong to it. Strays join a village they drift into, but not one founded with a desk.",
   "screen.guardvillagersgarrison.board.help.guards.join_move": "An owned guard becomes a member only when the owner moves the guard in at the settlement's desk, with Move in on the card.",
   "screen.guardvillagersgarrison.board.help.guards.join_out": "Move out makes the guard personal again. Where a guard stands changes nothing.",

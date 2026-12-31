@@ -30,6 +30,7 @@ public final class GuardsSection {
         y = HelpWidgets.iconRow(host, x, y, w, new ItemStack(Items.EMERALD), t("guards.who.label"), t("guards.who", c.strayRecruitCost()));
         y = HelpWidgets.iconRow(host, x, y, w, new ItemStack(Items.FILLED_MAP), t("guards.page.label"), t("guards.page"));
         y = HelpWidgets.iconRow(host, x, y, w, new ItemStack(Items.CLOCK), t("guards.list.label"), t("guards.list", c.rosterStaleDays()));
+        y = HelpWidgets.iconRow(host, x, y, w, new ItemStack(Items.GOAT_HORN), t("guards.horn.label"), t("guards.horn"));
         return HelpWidgets.inset(host, x, y, w, t("good"),
                 List.of(t("guards.join"), t("guards.join_move"), t("guards.join_out"), t("guards.members"), t("guards.card"), t("guards.safe")));
     }

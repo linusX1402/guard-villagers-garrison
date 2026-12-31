@@ -37,6 +37,7 @@ public final class DutyEvents {
         guard.targetSelector.addGoal(0, new BlacklistTargetGoal(guard));
         // Above duty, repair, food and combat: a hurt guard in a fight runs instead; only runs while a retreat is active.
         guard.goalSelector.addGoal(1, new RetreatGoal(guard));
+        guard.goalSelector.addGoal(1, new HornGoal(guard));
         // Above duty (3), repair (2) and drift (4); it only runs without a target, so combat is never held back.
         guard.goalSelector.addGoal(1, new ViewerHoldGoal(guard));
         guard.goalSelector.addGoal(3, new DutyGoal(guard));

@@ -1,0 +1,122 @@
+package io.github.linusx1402.garrison.ai;
+
+import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.data.GarrisonData;
+import io.github.linusx1402.garrison.model.GuardDuty;
+import io.github.linusx1402.garrison.model.Settlement;
+import io.github.linusx1402.garrison.registry.ModAttachments;
+import io.github.linusx1402.garrison.settlement.Memberships;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.item.Instrument;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.phys.AABB;
+import org.jspecify.annotations.Nullable;
+import tallestegg.guardvillagers.common.entities.Guard;
+
+/**
+ * The goat horn call. A guard with a horn that takes a new target in a serious fight (see {@link HornRules}) holds its
+ * target change, stops, faces the enemy and blows ({@link HornGoal}); the blow calls free guards from up to
+ * {@code horn.range} blocks with a {@link HelpCall} that carries that range; then the blower charges. All state is transient.
+ */
+public final class HornCall {
+    public static final TagKey<EntityType<?>> STRONG_ENEMIES =
+            TagKey.create(Registries.ENTITY_TYPE, Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "strong_enemies"));
+    /** Ticks a horn call lasts for its helpers, enough to cross 96 blocks. */
+    public static final int CALL_TICKS = 1200;
+    /** Ticks after the blow in which the blower's target change passes. */
+    private static final int DONE_TICKS = 200;
+    /** Next allowed blow per settlement (a guard without one: per guard). */
+    private static final Map<UUID, Long> NEXT = new HashMap<>();
+
+    private HornCall() {}
+
+    public static void reset() {
+        NEXT.clear();
+    }
+
+    /** True when the target change of {@code guard} must be held back: it begins to blow now, or is blowing. */
+    public static boolean intercept(ServerLevel level, Guard guard, LivingEntity target) {
+        if (!GarrisonConfig.HORN_ENABLED.get()) return false;
+        DutyState state = DutyState.of(guard);
+        long now = level.getGameTime();
+        if (state.hornTarget() != null) {
+            if (now - state.hornStart() <= HornRules.BLOW_TICKS + 20) return true;
+            state.endHorn(); // the goal never ran (or died): do not hold targets forever
+        }
+        if (state.hornDoneFor(target.getUUID(), now) || guard.getTarget() != null || state.help(guard) != null) return false;
+        if (!(target instanceof Enemy) || !target.isAlive() || GuardHorns.find(guard) == null) return false;
+        UUID key = cooldownKey(level, guard);
+        Long next = NEXT.get(key);
+        boolean cooled = next == null || HelpRules.cooldownPassed(now, next);
+        boolean hurt = guard.getLastHurtByMob() != null && guard.tickCount - guard.getLastHurtByMobTimestamp() < HornRules.HURT_TICKS;
+        boolean away = RetreatState.isRetreating(guard) || RavagerEvadeGoal.isEvading(guard);
+        if (!cooled || hurt || away || Seats.isGunner(guard) || guard.distanceTo(target) <= HornRules.MIN_DISTANCE) return false;
+        boolean strong = target.is(STRONG_ENEMIES);
+        int enemies = strong ? HornRules.MIN_ENEMIES : level.getEntitiesOfClass(LivingEntity.class, target.getBoundingBox().inflate(HornRules.FIGHT_RADIUS),
+                e -> e instanceof Enemy && e.isAlive() && e.distanceTo(target) <= HornRules.FIGHT_RADIUS).size();
+        if (!HornRules.mayBlow(HornRules.serious(enemies, strong), guard.distanceTo(target), false, hurt, away, false, cooled)) return false;
+        NEXT.put(key, now + GarrisonConfig.HORN_COOLDOWN_TICKS.get());
+        state.startHorn(target.getUUID(), now);
+        return true;
+    }
+
+    private static UUID cooldownKey(ServerLevel level, Guard guard) {
+        return Memberships.settlementOf(GarrisonData.get(level.getServer()), guard.getData(ModAttachments.GUARD_DUTY))
+                .map(Settlement::id).orElse(guard.getUUID());
+    }
+
+    /** The sound and the game event of the horn, then the call to the guards. Returns how many were called. */
+    public static int blow(ServerLevel level, Guard blower, LivingEntity target, @Nullable ItemStack horn) {
+        Instrument instrument = horn == null ? null : GuardHorns.instrumentOf(horn, level.registryAccess());
+        if (instrument != null) {
+            level.playSound(null, blower, instrument.soundEvent().value(), SoundSource.RECORDS, instrument.range() / 16.0F, 1.0F);
+        }
+        level.gameEvent(GameEvent.INSTRUMENT_PLAY, blower.position(), GameEvent.Context.of(blower));
+        return callHelpers(level, blower, target);
+    }
+
+    /** Calls the free guards within the horn range; the nearest ones, at most {@code horn.maxHelpers}. */
+    static int callHelpers(ServerLevel level, Guard blower, LivingEntity target) {
+        GarrisonData data = GarrisonData.get(level.getServer());
+        GuardDuty mine = blower.getData(ModAttachments.GUARD_DUTY);
+        Settlement settlement = Memberships.settlementOf(data, mine).orElse(null);
+        int range = GarrisonConfig.HORN_RANGE.get();
+        List<Guard> nearby = level.getEntitiesOfClass(Guard.class, blower.getBoundingBox().inflate(range, 64, range),
+                g -> g != blower && g.isAlive() && !g.isNoAi() && g.level() == level && DutyZone.horizontal(g.blockPosition(), blower.blockPosition()) <= range);
+        List<Guard> candidates = new ArrayList<>();
+        for (Guard seat : nearby) {
+            Guard g = Seats.isGunner(seat) ? Seats.driver(seat.getVehicle()).orElse(null) : seat;
+            if (g == null || g == blower || !g.isAlive() || candidates.contains(g) || g.getRootVehicle() == blower.getRootVehicle()) continue;
+            if (g.isPassenger() && !Mounts.ridesOwnMount(g)) continue;
+            GuardDuty duty = g.getData(ModAttachments.GUARD_DUTY);
+            boolean stray = !duty.membership().isMember() && duty.commander().isEmpty();
+            boolean sameOwner = mine.commander().isPresent() && mine.commander().equals(duty.commander());
+            boolean related = HornRules.related(settlement != null && Memberships.isMemberOf(duty, settlement.id()), settlement != null, sameOwner, stray);
+            DutyState state = DutyState.of(g);
+            if (HornRules.mayAnswer(duty.role(), g.isFollowing(), DutyState.isHoldingForLeader(g), g.getTarget() != null,
+                    state.help(g) != null, RetreatState.isRetreating(g), related)) {
+                candidates.add(g);
+            }
+        }
+        candidates.sort(Comparator.comparingDouble(g -> g.distanceToSqr(blower)));
+        int count = Math.min(candidates.size(), GarrisonConfig.HORN_MAX_HELPERS.get());
+        HelpCall call = new HelpCall(target.getUUID(), target.blockPosition(), level.getGameTime() + CALL_TICKS, range);
+        for (int i = 0; i < count; i++) DutyState.of(candidates.get(i)).answer(call, candidates.get(i).blockPosition());
+        return count;
+    }
+}

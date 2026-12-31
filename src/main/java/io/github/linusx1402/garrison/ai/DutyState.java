@@ -148,6 +148,39 @@ public final class DutyState {
         this.helpStart = null;
     }
 
+    /** The horn this guard is blowing before a fight: the enemy it will charge and when it began; transient, never saved. */
+    private @Nullable UUID hornTarget;
+    private long hornStart;
+    /** The enemy the guard has blown for and charges now, until when; the target change then passes without another horn. */
+    private @Nullable UUID hornDoneTarget;
+    private long hornDoneUntil;
+
+    public @Nullable UUID hornTarget() {
+        return hornTarget;
+    }
+
+    public long hornStart() {
+        return hornStart;
+    }
+
+    public void startHorn(UUID target, long now) {
+        this.hornTarget = target;
+        this.hornStart = now;
+    }
+
+    public void endHorn() {
+        this.hornTarget = null;
+    }
+
+    public void hornDone(UUID target, long until) {
+        this.hornDoneTarget = target;
+        this.hornDoneUntil = until;
+    }
+
+    public boolean hornDoneFor(UUID target, long now) {
+        return target.equals(hornDoneTarget) && now < hornDoneUntil;
+    }
+
     public MountGoal.@Nullable Target mountTarget() {
         return mountTarget;
     }
@@ -246,6 +279,8 @@ public final class DutyState {
         if (stuckSpot != null && stuck.holds(level.getGameTime())) return DutyZone.spot(level.dimension(), stuckSpot);
         DutyZone zone = DutyZone.of(duty, GarrisonData.get(level.getServer()))
                 .filter(z -> z.dimension().equals(level.dimension())).orElse(null);
+        // A guard without a zone (a stray) that answers a call goes from where it stands, and the call is its zone while it lasts.
+        if (zone == null && help != null && help(guard) != null) return DutyZone.spot(level.dimension(), helpStart());
         dutyZoneActive = zone != null;
         return zone;
     }
