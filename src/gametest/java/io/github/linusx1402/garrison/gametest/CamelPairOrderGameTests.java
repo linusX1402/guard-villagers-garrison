@@ -38,6 +38,7 @@ public final class CamelPairOrderGameTests {
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         GameTestArena.register(event, "follow_on_gunner_moves_driver", 100, CamelPairOrderGameTests::follow);
         GameTestArena.register(event, "post_on_gunner_goes_to_driver", 100, CamelPairOrderGameTests::stayOnGunner);
+        GameTestArena.register(event, "back_rider_shows_the_drivers_orders", 100, CamelPairOrderGameTests::backRiderView);
         GameTestArena.register(event, "release_takes_both", 100, CamelPairOrderGameTests::release);
         GameTestArena.register(event, "move_needs_two_places", 100, CamelPairOrderGameTests::move);
         GameTestArena.register(event, "pair_recruit_with_one_free_slot_refused", 100, CamelPairOrderGameTests::oneSlot);
@@ -148,6 +149,23 @@ public final class CamelPairOrderGameTests {
         a.succeed();
     }
 
+    /** What the back rider shows (follow, hold position) is the driver's; Cancel stay from the back rider ends the driver's hold. */
+    private static void backRiderView(GameTestArena a) {
+        ServerPlayer player = player(a, 0);
+        Guard[] g = pair(a, camel(a), owned(player));
+        a.check(GuardOrders.follow(player, g[1]).success(), "Follow on the back rider");
+        a.check(rowOf(player, g[1]).follow().unfollowOffered() && rowOf(player, g[0]).follow().unfollowOffered(), "both rows offer Unfollow");
+        a.check(io.github.linusx1402.garrison.ai.FollowStates.of(g[1], player).unfollowOffered(), "the back rider's follow state is the driver's");
+        a.check(GuardOrders.stopFollowing(player, g[0]).success() && !rowOf(player, g[1]).follow().unfollowOffered(), "Unfollow from the front ends it for both");
+        a.check(GuardOrders.stay(player, g[1]).success(), "Stay on the back rider");
+        a.check(rowOf(player, g[1]).role() == GuardRole.STAY && rowOf(player, g[0]).role() == GuardRole.STAY, "both rows show the hold");
+        a.check(duty(g[1]).role() == GuardRole.HOME, "the back rider's own duty is untouched");
+        a.check(GuardOrders.cancelStay(player, g[1]).success(), "Cancel stay on the back rider");
+        a.check(rowOf(player, g[1]).role() == GuardRole.HOME && rowOf(player, g[0]).role() == GuardRole.HOME && duty(g[0]).role() == GuardRole.HOME,
+                "the hold is over for both");
+        a.succeed();
+    }
+
     /** A post order is the same path as Stay (territory data would add nothing): it goes to the driver. */
     private static void stayOnGunner(GameTestArena a) {
         ServerPlayer player = player(a, 0);
@@ -155,7 +173,7 @@ public final class CamelPairOrderGameTests {
         a.check(GuardOrders.stay(player, g[1]).success(), "Stay on the gunner is accepted");
         a.check(duty(g[0]).role() == GuardRole.STAY, "the driver stays");
         a.check(duty(g[1]).role() == GuardRole.HOME, "the gunner's duty is untouched");
-        a.check(GuardOrders.setHome(player, g[1]).success() && duty(g[0]).role() == GuardRole.HOME, "Home on the gunner goes to the driver");
+        a.check(GuardOrders.cancelStay(player, g[1]).success() && duty(g[0]).role() == GuardRole.HOME, "Cancel stay on the gunner goes to the driver");
         // A player without the right on the driver is refused even when the gunner is theirs.
         ServerPlayer other = player(a, 0);
         a.check(!GuardOrders.stay(other, g[1]).success() && duty(g[0]).role() == GuardRole.HOME, "a stranger is refused");

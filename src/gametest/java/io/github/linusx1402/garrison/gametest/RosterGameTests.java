@@ -178,7 +178,7 @@ public final class RosterGameTests {
         a.check(a.data().ownedGuards(player.getUUID()).equals(personal), "owned = personal while it is a member of nothing");
         a.check(a.data().rosterEntry(free.getUUID()).isEmpty(), "the unclaimed guard is on no roster");
 
-        a.check(GuardOrders.setHome(player, claimed).success(), "a second order");
+        a.check(GuardOrders.cancelStay(player, claimed).success(), "a second order");
         a.check(a.data().rosterEntry(claimed.getUUID()).map(RosterEntry::role).equals(Optional.of(GuardRole.HOME)),
                 "the order changed the entry at once: " + a.data().rosterEntry(claimed.getUUID()));
 

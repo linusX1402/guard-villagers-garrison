@@ -189,6 +189,8 @@ class CodecTest {
         assertEquals(Optional.empty(), loaded.routeId());
     }
 
+    private static final GlobalPos HELD = GlobalPos.of(Level.OVERWORLD, new BlockPos(7, 64, 8));
+
     private static final GuardDuty FULL_DUTY = new GuardDuty(GuardRole.POST, Optional.of(A), Optional.of(B),
             Optional.of(A), Optional.of(B), Optional.of(GlobalPos.of(Level.OVERWORLD, new BlockPos(1, 2, 3))),
             Optional.of(A), new Membership(Optional.of(B), Optional.of(A), 123_456L, false), GuardDuty.MODEL_VERSION);
@@ -209,6 +211,22 @@ class CodecTest {
             assertTrue(full.has(k), "flat key " + k + " in " + full);
         }
         assertFalse(full.has("membership"), "membership is flattened, not nested");
+    }
+
+    @Test
+    void heldHomeIsOptionalAndOnlyKeptWhileStaying() {
+        GuardDuty staying = FULL_DUTY.withRole(GuardRole.STAY).withHeldHome(Optional.of(HELD));
+        roundTrip(GuardDuty.CODEC, staying);
+        assertEquals(Optional.of(HELD), GuardDuty.CODEC.parse(JsonOps.INSTANCE, GuardDuty.CODEC.encodeStart(JsonOps.INSTANCE, staying).getOrThrow()).getOrThrow().heldHome());
+        var json = GuardDuty.CODEC.encodeStart(JsonOps.INSTANCE, staying).getOrThrow().getAsJsonObject();
+        assertTrue(json.has("held_home"));
+        json.remove("held_home");
+        GuardDuty old = GuardDuty.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(Optional.empty(), old.heldHome(), "an old save has no held home");
+        assertEquals(GuardRole.STAY, old.role());
+        assertFalse(GuardDuty.CODEC.encodeStart(JsonOps.INSTANCE, FULL_DUTY).getOrThrow().getAsJsonObject().has("held_home"));
+        assertEquals(Optional.empty(), staying.withRole(GuardRole.HOME).heldHome(), "dropped when the role is not STAY");
+        assertEquals(Optional.empty(), FULL_DUTY.withHeldHome(Optional.of(HELD)).heldHome());
     }
 
     @Test

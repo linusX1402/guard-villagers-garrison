@@ -71,6 +71,9 @@ public sealed interface GuardAction {
     /** A settlement member drops its own home and roams all claimed chunks; the same permission as setting a home. */
     record RoamSettlement() implements GuardAction {}
 
+    /** A guard that holds position goes back to the home it had before; the same permission as Stay. */
+    record CancelStay() implements GuardAction {}
+
     StreamCodec<ByteBuf, GuardAction> STREAM_CODEC = ActionCodecs.byTag(
             a -> switch (a) {
                 case Follow x -> 0;
@@ -90,6 +93,7 @@ public sealed interface GuardAction {
                 case SwapSeats x -> 14;
                 case DismountBoth x -> 15;
                 case RoamSettlement x -> 16;
+                case CancelStay x -> 17;
             },
             StreamCodec.<ByteBuf, Follow>unit(new Follow()),
             StreamCodec.<ByteBuf, StopFollowing>unit(new StopFollowing()),
@@ -109,5 +113,6 @@ public sealed interface GuardAction {
             StreamCodec.<ByteBuf, MoveOut>unit(new MoveOut()),
             StreamCodec.<ByteBuf, SwapSeats>unit(new SwapSeats()),
             StreamCodec.<ByteBuf, DismountBoth>unit(new DismountBoth()),
-            StreamCodec.<ByteBuf, RoamSettlement>unit(new RoamSettlement()));
+            StreamCodec.<ByteBuf, RoamSettlement>unit(new RoamSettlement()),
+            StreamCodec.<ByteBuf, CancelStay>unit(new CancelStay()));
 }

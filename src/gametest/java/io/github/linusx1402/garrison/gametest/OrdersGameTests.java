@@ -213,9 +213,8 @@ public final class OrdersGameTests {
         expect(helper, GuardOrders.stay(owner, own, new BlockPos(5, 6, 7)).success(), "own recruit stays");
         expect(helper, !own.isFollowing() && duty(own).leader().isEmpty() && duty(own).role() == GuardRole.STAY
                 && duty(own).home().get().pos().equals(new BlockPos(5, 6, 7)), "stay ends following and sets the spot");
-        own.setPatrolling(true);
-        expect(helper, GuardOrders.setHome(owner, own).success() && duty(own).role() == GuardRole.HOME, "own recruit sets home");
-        expect(helper, !own.isPatrolling(), "set home clears the base Patrolling flag");
+        expect(helper, GuardOrders.setHome(owner, own).success() && duty(own).role() == GuardRole.STAY, "set home during a hold keeps the hold");
+        expect(helper, GuardOrders.cancelStay(owner, own).success() && duty(own).role() == GuardRole.HOME, "own recruit cancels the hold");
         expect(helper, GuardOrders.follow(owner, own).success(), "follows again");
         expect(helper, GuardOrders.stopFollowing(owner, own).success() && !own.isFollowing()
                 && duty(own).leader().isEmpty(), "stop following clears leader");

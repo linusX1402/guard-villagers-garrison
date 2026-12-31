@@ -139,7 +139,7 @@ class PayloadCodecTest {
                 new GuardAction.Assign(A, GuardRole.PATROL, Optional.empty(), Optional.empty()), new GuardAction.Rename("Bob"), new GuardAction.Rename("Bob", Optional.of(io.github.linusx1402.garrison.naming.GuardGender.NEUTRAL)), new GuardAction.Release(), new GuardAction.Recruit(),
                 new GuardAction.Unassign(), new GuardAction.MoveHome(B, new BlockPos(-3, 70, 12)), new GuardAction.Mount(),
                 new GuardAction.Dismount(), new GuardAction.MountHorse(A), new GuardAction.MoveOut(),
-                new GuardAction.SwapSeats(), new GuardAction.DismountBoth(), new GuardAction.RoamSettlement())) {
+                new GuardAction.SwapSeats(), new GuardAction.DismountBoth(), new GuardAction.RoamSettlement(), new GuardAction.CancelStay())) {
             for (Optional<BlockPos> board : List.of(Optional.<BlockPos>empty(), Optional.of(new BlockPos(5, 6, 7)))) {
                 GuardActionPayload p = new GuardActionPayload(77, board, a);
                 assertEquals(p, roundTrip(GuardActionPayload.STREAM_CODEC, p));
@@ -149,15 +149,15 @@ class PayloadCodecTest {
 
     @Test
     void mountActionsHaveTheirFixedTags() {
-        for (var e : java.util.Map.<GuardAction, Integer>of(new GuardAction.Mount(), 10, new GuardAction.Dismount(), 11, new GuardAction.MoveOut(), 13, new GuardAction.SwapSeats(), 14, new GuardAction.DismountBoth(), 15, new GuardAction.RoamSettlement(), 16).entrySet()) {
+        for (var e : java.util.Map.<GuardAction, Integer>of(new GuardAction.Mount(), 10, new GuardAction.Dismount(), 11, new GuardAction.MoveOut(), 13, new GuardAction.SwapSeats(), 14, new GuardAction.DismountBoth(), 15, new GuardAction.RoamSettlement(), 16, new GuardAction.CancelStay(), 17).entrySet()) {
             ByteBuf buf = Unpooled.buffer();
             GuardAction.STREAM_CODEC.encode(buf, e.getKey());
             assertEquals(e.getValue(), buf.readUnsignedByte(), "tag of " + e.getKey());
             assertEquals(0, buf.readableBytes(), "a unit action has no body");
         }
         ByteBuf unknown = Unpooled.buffer();
-        unknown.writeByte(17);
-        assertThrows(DecoderException.class, () -> GuardAction.STREAM_CODEC.decode(unknown), "tag 17 is free, not defined");
+        unknown.writeByte(18);
+        assertThrows(DecoderException.class, () -> GuardAction.STREAM_CODEC.decode(unknown), "tag 18 is free, not defined");
     }
 
     @Test
@@ -787,7 +787,7 @@ class PayloadCodecTest {
         assertThrows(DecoderException.class, () -> PersonalAction.STREAM_CODEC.decode(tooMany));
     }
 
-    /** Every personal action round-trips with its fixed tag (0-12); an unknown tag and an overlong name fail to decode. */
+    /** Every personal action round-trips with its fixed tag (0-15); an unknown tag and an overlong name fail to decode. */
     @Test
     void personalActionsRoundTripWithTheirTags() {
         List<PersonalAction> actions = List.of(new PersonalAction.Refresh(), new PersonalAction.Follow(A), new PersonalAction.Unfollow(B),
@@ -795,7 +795,7 @@ class PayloadCodecTest {
                 new PersonalAction.MoveOut(A), new PersonalAction.Dismiss(B), new PersonalAction.Rename(A, "Rex"), new PersonalAction.RecallAll(),
                 new PersonalAction.Unassign(B), new PersonalAction.FollowAll(true),
                 new PersonalAction.Multi(List.of(A, B), PersonalAction.MultiOrder.STAY, Optional.empty()),
-                new PersonalAction.AddTrusted("Steve"), new PersonalAction.RemoveTrusted(B));
+                new PersonalAction.AddTrusted("Steve"), new PersonalAction.RemoveTrusted(B), new PersonalAction.CancelStay(A));
         for (int tag = 0; tag < actions.size(); tag++) {
             PersonalActionPayload p = new PersonalActionPayload(actions.get(tag));
             assertEquals(p, roundTrip(PersonalActionPayload.STREAM_CODEC, p));
@@ -807,8 +807,10 @@ class PayloadCodecTest {
         assertEquals(stopAll, roundTrip(PersonalActionPayload.STREAM_CODEC, stopAll));
         PersonalActionPayload noPost = new PersonalActionPayload(new PersonalAction.GuardCamp(A, Optional.empty()));
         assertEquals(noPost, roundTrip(PersonalActionPayload.STREAM_CODEC, noPost));
+        PersonalActionPayload cancelAll = new PersonalActionPayload(new PersonalAction.Multi(List.of(A, B), PersonalAction.MultiOrder.CANCEL_STAY, Optional.empty()));
+        assertEquals(cancelAll, roundTrip(PersonalActionPayload.STREAM_CODEC, cancelAll));
         ByteBuf unknown = Unpooled.buffer();
-        unknown.writeByte(15);
+        unknown.writeByte(16);
         assertThrows(DecoderException.class, () -> PersonalAction.STREAM_CODEC.decode(unknown));
         ByteBuf longName = Unpooled.buffer();
         longName.writeByte(8);

@@ -128,7 +128,7 @@ public final class CapsAuthorityGameTests {
                 "stay, home, assign and rename: " + Integer.toBinaryString(Authority.allowed(commander, village)));
 
         a.check(key(GuardOrders.stay(commander, village)).equals("ok") && duty(village).role() == GuardRole.STAY, "stay: " + duty(village));
-        a.check(key(GuardOrders.setHome(commander, village)).equals("ok") && duty(village).role() == GuardRole.HOME, "home: " + duty(village));
+        a.check(key(GuardOrders.setHome(commander, village)).equals("ok") && key(GuardOrders.cancelStay(commander, village)).equals("ok") && duty(village).role() == GuardRole.HOME, "home: " + duty(village));
         a.check(key(GuardOrders.assign(commander, village, gate.id(), GuardRole.AREA, Optional.empty())).equals("ok")
                 && duty(village).role() == GuardRole.AREA && isMember(village, s), "assigned within its settlement: " + duty(village));
         GuardDuty before = duty(village);
@@ -191,7 +191,8 @@ public final class CapsAuthorityGameTests {
         Guard guard = guard(a, a.ground(3, 2), ownedBy(owner));
         a.check(key(GuardOrders.follow(owner, guard)).equals("ok") && guard.isFollowing(), "follow");
         a.check(key(GuardOrders.stay(owner, guard)).equals("ok") && duty(guard).role() == GuardRole.STAY, "stay");
-        a.check(key(GuardOrders.setHome(owner, guard)).equals("ok") && duty(guard).role() == GuardRole.HOME, "home");
+        a.check(key(GuardOrders.setHome(owner, guard)).equals("ok") && duty(guard).role() == GuardRole.STAY, "home during a hold keeps the hold");
+        a.check(key(GuardOrders.cancelStay(owner, guard)).equals("ok") && duty(guard).role() == GuardRole.HOME, "home");
         a.check(key(GuardOrders.assign(owner, guard, gate.id(), GuardRole.AREA, Optional.empty())).equals("denied"), "assign denied");
         a.check(key(GuardOrders.rename(owner, guard, "Bob")).equals("ok"), "P1: an owner renames a personal guard without the rank");
         // P1: release of a personal guard needs no rank either (PersonalViewGameTests dismissWithoutRank); it would end ownership here.

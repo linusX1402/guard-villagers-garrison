@@ -297,6 +297,9 @@ public final class SnapshotFactory {
     /** {@code move}: the board's Move in / Move out card (board snapshots only; the Guard Orders view has none). */
     static GuardEntry entry(ServerPlayer player, Guard guard, GarrisonData data, GuardStatus.MoveOffer move) {
         GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
+        // A pair acts as one (the driver holds the duty): the back rider shows what the driver does; name, health, owner, kind and rights stay its own.
+        GuardDuty shown = io.github.linusx1402.garrison.ai.Seats.pairOf(guard).isPresent()
+                ? io.github.linusx1402.garrison.ai.Seats.driverOf(guard).getData(ModAttachments.GUARD_DUTY) : duty;
         Optional<UUID> owner = duty.owner();
         GuardEntry.Relation relation = owner.isEmpty() ? GuardEntry.Relation.UNCLAIMED
                 : owner.get().equals(player.getUUID()) ? GuardEntry.Relation.OWN : GuardEntry.Relation.OTHER;
@@ -304,17 +307,17 @@ public final class SnapshotFactory {
         int orders = Authority.allowed(player, guard);
         // Away from the desk the guard screen still offers Take out, to whoever the server rule allows.
         if (!move.shown()) move = Moving.takeOutOffer(player, guard, data);
-        return new GuardEntry(guard.getId(), name, duty.role(), duty.territoryId(),
+        return new GuardEntry(guard.getId(), name, shown.role(), shown.territoryId(),
                 owner.map(c -> nameOf(player.level().getServer(), data, c)).orElse(""),
                 GuardVitals.of(guard), relation,
                 (orders & CommandPolicy.SIMPLE_ORDERS) != 0, (orders & CommandPolicy.FULL_ORDERS) != 0,
-                DutyState.of(guard).isAway(), GuardEquipment.of(guard), duty.routeId(),
+                DutyState.of(guard).isAway(), GuardEquipment.of(guard), shown.routeId(),
                 new GuardStatus(DutyState.of(guard).isStuck(), Authority.kindOf(data, duty), orders,
                         io.github.linusx1402.garrison.command.Recruiting.offer(player, guard), move,
                         ownership(player, data, duty),
                         new GuardStatus.Follow(io.github.linusx1402.garrison.ai.FollowStates.of(guard, player)), guard.getUUID(),
-                        GuardAssignment.of(duty.postId(), duty.routeId(), data.guardNumber(guard.getUUID()), duty.home(),
-                                PlaceNames.of(data, PlaceNames.campFor(data::camp, duty.owner(), player.getUUID()), duty), duty.role(),
+                        GuardAssignment.of(shown.postId(), shown.routeId(), data.guardNumber(guard.getUUID()), shown.home(),
+                                PlaceNames.of(data, PlaceNames.campFor(data::camp, duty.owner(), player.getUUID()), shown), duty.role(),
                                 Homes.centre(data, duty.membership().settlement())),
                         io.github.linusx1402.garrison.ai.Seats.ridesLinkedMount(guard), canSwap(player, guard),
                         io.github.linusx1402.garrison.ai.Seats.mountOrdered(guard),

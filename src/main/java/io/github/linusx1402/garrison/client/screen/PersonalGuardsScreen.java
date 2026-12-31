@@ -677,7 +677,9 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
             followExpected = unfollow ? FollowState.NONE : FollowState.FOLLOWING_YOU;
             rebuild();
         }));
-        cmds.add(new Cmd("stay", loaded && sel.maySimple(), noOrders, () -> act(new PersonalAction.Stay(id))));
+        boolean holding = sel.role() == io.github.linusx1402.garrison.model.GuardRole.STAY;
+        cmds.add(new Cmd(holding ? "cancel_stay" : "stay", loaded && sel.maySimple(), noOrders,
+                () -> act(holding ? new PersonalAction.CancelStay(id) : new PersonalAction.Stay(id))));
         var camp = view.camp();
         boolean posts = camp.isPresent() && !camp.get().posts().isEmpty();
         cmds.add(new Cmd("camp", loaded && sel.maySimple() && camp.isPresent(), Component.translatable(K + (camp.isEmpty() && loaded ? "no_camp" : loaded ? "no_orders" : "not_loaded")), () -> {
@@ -895,6 +897,8 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
                 && (r.follow().unfollowOffered() || sameDimension(r)));
         boolean unfollowOk = rows.stream().anyMatch(r -> r.kind() == GuardKind.PERSONAL && r.loaded() && r.maySimple()
                 && r.follow().unfollowOffered());
+        boolean holdOk = rows.stream().anyMatch(r -> r.kind() == GuardKind.PERSONAL && r.loaded() && r.maySimple()
+                && r.role() == io.github.linusx1402.garrison.model.GuardRole.STAY);
         boolean outOk = rows.stream().anyMatch(PersonalRow::mayMoveOut);
         boolean anyLoadedPersonal = rows.stream().anyMatch(r -> r.kind() == GuardKind.PERSONAL && r.loaded());
         var board = view.nearBoard();
@@ -907,6 +911,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
                 () -> sendMulti(PersonalAction.MultiOrder.FOLLOW, Optional.empty())));
         cmds.add(new Cmd("unfollow", unfollowOk, noOrders, () -> sendMulti(PersonalAction.MultiOrder.UNFOLLOW, Optional.empty())));
         cmds.add(new Cmd("stay", simple, noOrders, () -> sendMulti(PersonalAction.MultiOrder.STAY, Optional.empty())));
+        cmds.add(new Cmd("cancel_stay", holdOk, noOrders, () -> sendMulti(PersonalAction.MultiOrder.CANCEL_STAY, Optional.empty())));
         cmds.add(new Cmd("set_home", simple, noOrders, () -> sendMulti(PersonalAction.MultiOrder.SET_HOME, Optional.empty())));
         cmds.add(new Cmd("move_in", room && anyLoadedPersonal, moveWhy,
                 () -> sendMulti(PersonalAction.MultiOrder.MOVE_IN, board.map(PersonalView.NearBoard::pos))));

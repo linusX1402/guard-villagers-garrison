@@ -64,10 +64,18 @@ class ActionCardsTest {
     }
 
     @Test
-    void camelPairAsksWhoGetsOff() {
+    void camelPairOffersDismountAndDismountBoth() {
         ActionCards.Input in = new ActionCards.Input(ALL, GuardKind.SETTLEMENT_OWNED, GuardRole.HOME, true, false, false, false, MoveRules.Kind.NONE,
                 false, false, ActionCards.MountState.DISMOUNT, true, true, false, true);
-        assertEquals(List.of(Kind.FOLLOW, Kind.DISMOUNT_CHOOSE, Kind.SWAP, Kind.STAY), kinds(in, Tab.ORDERS));
+        assertEquals(List.of(Kind.FOLLOW, Kind.DISMOUNT, Kind.DISMOUNT_BOTH, Kind.SWAP, Kind.STAY), kinds(in, Tab.ORDERS));
+    }
+
+    @Test
+    void stayTurnsIntoCancelStayWhileHolding() {
+        assertEquals(List.of(Kind.FOLLOW, Kind.MOUNT, Kind.CANCEL_STAY),
+                kinds(input(ALL, GuardKind.SETTLEMENT_OWNED, GuardRole.STAY, false, false), Tab.ORDERS));
+        assertEquals(List.of(Kind.FOLLOW, Kind.MOUNT, Kind.STAY),
+                kinds(input(ALL, GuardKind.SETTLEMENT_OWNED, GuardRole.HOME, false, false), Tab.ORDERS));
     }
 
     @Test

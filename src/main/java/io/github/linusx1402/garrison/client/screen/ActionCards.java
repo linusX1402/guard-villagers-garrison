@@ -28,7 +28,7 @@ final class ActionCards {
     enum Kind {
         ASSIGN("assign", Tab.DUTY), UNASSIGN("unassign", Tab.DUTY), HOME("home", Tab.DUTY), ROAM("roam", Tab.DUTY),
         FOLLOW("follow", Tab.ORDERS), UNFOLLOW("unfollow", Tab.ORDERS), MOUNT("mount", Tab.ORDERS), CANCEL_MOUNT("cancel_mount", Tab.ORDERS),
-        DISMOUNT("dismount", Tab.ORDERS), DISMOUNT_CHOOSE("dismount_choose", Tab.ORDERS), SWAP("swap", Tab.ORDERS), STAY("stay", Tab.ORDERS),
+        DISMOUNT("dismount", Tab.ORDERS), DISMOUNT_BOTH("dismount_both", Tab.ORDERS), SWAP("swap", Tab.ORDERS), STAY("stay", Tab.ORDERS), CANCEL_STAY("cancel_stay", Tab.ORDERS),
         RECRUIT("recruit", Tab.GUARD), MOVE_IN("move_in", Tab.GUARD), MOVE_OUT("move_out", Tab.GUARD), SELECT("select", Tab.GUARD),
         RENAME("rename", Tab.GUARD), RELEASE("release", Tab.GUARD);
 
@@ -47,8 +47,7 @@ final class ActionCards {
     record Card(Kind kind, boolean active) {}
 
     /**
-     * Everything the card list depends on. {@code pair}: two guards ride one camel (the Dismount card then asks who gets
-     * off). {@code recruitOk}/{@code moveOk}: the offer is possible, else its card is greyed out. {@code selectOk}: the viewer
+     * Everything the card list depends on. {@code pair}: two guards ride one camel (the Dismount card gets off the shown guard, a second card both). {@code recruitOk}/{@code moveOk}: the offer is possible, else its card is greyed out. {@code selectOk}: the viewer
      * holds the scroll and the guard is known.
      */
     record Input(int orders, GuardKind kind, GuardRole role, boolean boardPresent, boolean recruitShown, boolean recruitOk,
@@ -71,15 +70,15 @@ final class ActionCards {
         // Orders: what the guard does now.
         if (Order.FOLLOW.in(orders)) all.add(new Card(in.unfollow() ? Kind.UNFOLLOW : Kind.FOLLOW, true));
         if (Order.MOUNT.in(orders)) {
-            if (in.pair()) all.add(new Card(Kind.DISMOUNT_CHOOSE, true));
-            else all.add(new Card(switch (in.mount()) {
+            all.add(new Card(switch (in.mount()) {
                 case MOUNT -> Kind.MOUNT;
                 case CANCEL -> Kind.CANCEL_MOUNT;
                 case DISMOUNT -> Kind.DISMOUNT;
             }, true));
+            if (in.pair()) all.add(new Card(Kind.DISMOUNT_BOTH, true));
             if (in.canSwap()) all.add(new Card(Kind.SWAP, true));
         }
-        if (Order.STAY.in(orders)) all.add(new Card(Kind.STAY, true));
+        if (Order.STAY.in(orders)) all.add(new Card(role == GuardRole.STAY ? Kind.CANCEL_STAY : Kind.STAY, true));
         // Guard: the guard itself.
         if (in.recruitShown()) all.add(new Card(Kind.RECRUIT, in.recruitOk()));
         if (in.moveShown() && (in.moveKind() != MoveRules.Kind.IN || in.boardPresent())) {
