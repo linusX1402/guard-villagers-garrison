@@ -649,14 +649,6 @@ class PayloadCodecTest {
             Optional.of(GlobalPos.of(Level.NETHER, new BlockPos(-7, 70, 9))));
 
     @Test
-    void roamOrderIsLastMultiOrderAndRoundTrips() {
-        PersonalAction.MultiOrder[] all = PersonalAction.MultiOrder.values();
-        assertEquals(PersonalAction.MultiOrder.ROAM_SETTLEMENT, all[all.length - 1]);
-        PersonalAction.Multi roam = new PersonalAction.Multi(List.of(A, B), PersonalAction.MultiOrder.ROAM_SETTLEMENT, Optional.empty());
-        assertEquals(roam, roundTrip(PersonalActionPayload.STREAM_CODEC, new PersonalActionPayload(roam)).action());
-    }
-
-    @Test
     void assignmentModeIsWorkedOutFromRoleHomeAndCentreAndRoundTrips() {
         GlobalPos centre = GlobalPos.of(Level.OVERWORLD, new BlockPos(10, 64, 10));
         GlobalPos own = GlobalPos.of(Level.OVERWORLD, new BlockPos(14, 64, 12));

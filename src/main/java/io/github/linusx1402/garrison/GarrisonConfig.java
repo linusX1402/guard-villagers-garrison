@@ -294,7 +294,7 @@ public final class GarrisonConfig {
         b.pop();
 
         enter(b, "distances", "Distances in blocks");
-        HOME_RADIUS = key(b, "homeRadius").comment("Radius around the settlement centre in which home guards stay.")
+        HOME_RADIUS = key(b, "homeRadius").comment("Radius around a home set by a player in which the guard stays. Guards without one roam the whole settlement.")
                 .defineInRange("homeRadius", 16, 4, 128);
         CLAIM_LONG_TRIP_CHANCE = key(b, "claimLongTripChance").comment("A home guard without a home of its own takes a long trip to a random loaded chunk of its settlement on average once per this many stroll rounds.")
                 .defineInRange("claimLongTripChance", 8, 1, 100);

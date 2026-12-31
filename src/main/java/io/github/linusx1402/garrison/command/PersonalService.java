@@ -256,7 +256,6 @@ public final class PersonalService {
                 case MOVE_OUT -> moveOut(player, id);
                 case GUARD_CAMP -> guardCamp(player, id, Optional.empty());
                 case DISMISS -> dismiss(player, id);
-                case ROAM_SETTLEMENT -> roamSettlement(player, id);
             };
             if (d.success()) ok++;
             else if (!useful(blockers) && useful(d.result().blockers())) blockers = d.result().blockers(); // the first refused guard with blockers to show wins
@@ -273,10 +272,5 @@ public final class PersonalService {
     public static Done setHome(ServerPlayer player, UUID id) {
         Found f = findPersonal(player, id);
         return f.refusal() != null ? Done.of(f.refusal()) : Done.of(GuardOrders.setHome(player, f.guard()));
-    }
-
-    public static Done roamSettlement(ServerPlayer player, UUID id) {
-        Found f = findPersonal(player, id);
-        return f.refusal() != null ? Done.of(f.refusal()) : Done.of(GuardOrders.roamSettlement(player, f.guard()));
     }
 }

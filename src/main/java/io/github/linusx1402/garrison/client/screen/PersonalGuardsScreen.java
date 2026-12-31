@@ -677,7 +677,6 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
             rebuild();
         }));
         cmds.add(new Cmd("stay", loaded && sel.maySimple(), noOrders, () -> act(new PersonalAction.Stay(id))));
-        cmds.add(roamCmd(sel.loaded() && sel.maySimple() && sel.assignment().mayRoam(), id));
         var camp = view.camp();
         boolean posts = camp.isPresent() && !camp.get().posts().isEmpty();
         cmds.add(new Cmd("camp", loaded && sel.maySimple() && camp.isPresent(), Component.translatable(K + (camp.isEmpty() && loaded ? "no_camp" : loaded ? "no_orders" : "not_loaded")), () -> {
@@ -729,13 +728,6 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
             onClose();
         }));
         return cmds;
-    }
-
-    /** Roam settlement: removes the home. Alone ({@code id}) or for the whole selection ({@code id} null); the server decides. */
-    private Cmd roamCmd(boolean enabled, UUID id) {
-        Runnable run = id != null ? () -> act(new PersonalAction.Multi(List.of(id), PersonalAction.MultiOrder.ROAM_SETTLEMENT, Optional.empty()))
-                : () -> sendMulti(PersonalAction.MultiOrder.ROAM_SETTLEMENT, Optional.empty());
-        return new Cmd("roam", enabled, Component.translatable(K + "roam_no"), run).tip(Component.translatable(K + "roam_tip"));
     }
 
     private int grid(int x, int y, int w, List<Cmd> cmds) {
@@ -915,7 +907,6 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         cmds.add(new Cmd("unfollow", unfollowOk, noOrders, () -> sendMulti(PersonalAction.MultiOrder.UNFOLLOW, Optional.empty())));
         cmds.add(new Cmd("stay", simple, noOrders, () -> sendMulti(PersonalAction.MultiOrder.STAY, Optional.empty())));
         cmds.add(new Cmd("set_home", simple, noOrders, () -> sendMulti(PersonalAction.MultiOrder.SET_HOME, Optional.empty())));
-        cmds.add(roamCmd(rows.stream().anyMatch(r -> r.kind() == GuardKind.PERSONAL && r.loaded() && r.maySimple() && r.assignment().mayRoam()), null));
         cmds.add(new Cmd("move_in", room && anyLoadedPersonal, moveWhy,
                 () -> sendMulti(PersonalAction.MultiOrder.MOVE_IN, board.map(PersonalView.NearBoard::pos))));
         cmds.add(new Cmd("move_out", outOk, noOrders, () -> sendMulti(PersonalAction.MultiOrder.MOVE_OUT, Optional.empty())));
