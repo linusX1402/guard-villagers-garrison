@@ -40,6 +40,10 @@ public final class HomeGroundGameTests {
         GameTestArena.register(event, "home_ground_no_floor_refused", 60, HomeGroundGameTests::noFloor);
         GameTestArena.register(event, "home_ground_saved_home_repaired", 100, HomeGroundGameTests::repaired);
         GameTestArena.register(event, "home_ground_unloaded_chunk_untouched", 60, HomeGroundGameTests::unloaded);
+        GameTestArena.register(event, "home_ground_over_slab_lands_on_slab", 60, HomeGroundGameTests::overSlab);
+        GameTestArena.register(event, "home_ground_over_water_refused", 60, HomeGroundGameTests::overWater);
+        GameTestArena.register(event, "home_ground_slab_home_repaired_not_dropped_to_cellar", 100, HomeGroundGameTests::slabRepair);
+        GameTestArena.register(event, "home_ground_scroll_foreign_guard_like_unknown", 60, HomeGroundGameTests::foreignLikeUnknown);
     }
 
     /** A stone floor under the arena, with air above it; returns the standing spot above the floor at (x, z). */
@@ -143,5 +147,67 @@ public final class HomeGroundGameTests {
             a.check(!a.level.isLoaded(far), "the chunk was not loaded by the repair");
             a.succeed();
         });
+    }
+
+    /** Turns the floor under (x, z) into a bottom slab with a stone cellar floor 6 blocks lower; returns the spot above the slab. */
+    private static BlockPos slabOverCellar(GameTestArena a, int x, int z) {
+        BlockPos ground = floor(a, x, z);
+        BlockPos floorPos = ground.below();
+        a.level.setBlockAndUpdate(floorPos, Blocks.STONE_SLAB.defaultBlockState());
+        for (int dy = 1; dy <= 6; dy++) a.level.setBlockAndUpdate(floorPos.below(dy), Blocks.AIR.defaultBlockState());
+        a.level.setBlockAndUpdate(floorPos.below(7), Blocks.STONE.defaultBlockState());
+        return ground;
+    }
+
+    private static void overSlab(GameTestArena a) {
+        ServerPlayer player = player(a);
+        BlockPos ground = slabOverCellar(a, 3, 3);
+        Guard guard = guardIn(a, ground.above(AIR), owned(player));
+        a.check(GuardOrders.setHome(player, guard).success(), "set home should work");
+        a.check(home(guard).map(GlobalPos::pos).equals(Optional.of(ground)), "the home is on the slab, not in the cellar, got " + home(guard));
+        a.succeed();
+    }
+
+    private static void overWater(GameTestArena a) {
+        ServerPlayer player = player(a);
+        BlockPos ground = floor(a, 3, 3);
+        // A lake instead of the floor, a stone bottom 6 blocks lower: water is no ground, the bottom is never reached.
+        a.level.setBlockAndUpdate(ground.below(), Blocks.WATER.defaultBlockState());
+        for (int dy = 2; dy <= 6; dy++) a.level.setBlockAndUpdate(ground.below(dy), Blocks.WATER.defaultBlockState());
+        a.level.setBlockAndUpdate(ground.below(7), Blocks.STONE.defaultBlockState());
+        Guard guard = guardIn(a, ground.above(AIR), owned(player));
+        a.check(!GuardOrders.setHome(player, guard).success(), "set home is refused over water");
+        a.check(home(guard).isEmpty(), "no home was written, got " + home(guard));
+        a.succeed();
+    }
+
+    private static void slabRepair(GameTestArena a) {
+        BlockPos ground = slabOverCellar(a, 3, 3);
+        GlobalPos mid = GlobalPos.of(a.level.dimension(), ground.above(AIR));
+        Guard guard = guardIn(a, ground, GuardDuty.UNASSIGNED.withRole(GuardRole.STAY).withHome(Optional.of(mid)));
+        a.helper.runAfterDelay(20, () -> {
+            a.check(home(guard).map(GlobalPos::pos).equals(Optional.of(ground)), "the repaired home is on the slab, not in the cellar, got " + home(guard));
+            a.succeed();
+        });
+    }
+
+    /** A scroll order for a guard the player may not command is answered exactly like one for an unknown guard. */
+    private static void foreignLikeUnknown(GameTestArena a) {
+        ServerPlayer stranger = player(a);
+        stranger.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,
+                new ItemStack(io.github.linusx1402.garrison.registry.ModItems.ORDERS_SCROLL.get()));
+        BlockPos ground = floor(a, 3, 3);
+        Guard foreign = guardIn(a, ground, GuardDuty.UNASSIGNED.withCommander(Optional.of(java.util.UUID.randomUUID())).withRole(GuardRole.HOME));
+        java.util.List<net.minecraft.network.protocol.common.custom.CustomPacketPayload> got = new java.util.ArrayList<>();
+        io.github.linusx1402.garrison.network.GarrisonNetwork.intercept(stranger.getUUID(), got::add);
+        var send = (java.util.function.Consumer<java.util.UUID>) id -> io.github.linusx1402.garrison.network.ServerHandlers.onCampAction(stranger,
+                new io.github.linusx1402.garrison.network.CampActionPayload(
+                        new io.github.linusx1402.garrison.network.CampAction.AssignGuard(id, Optional.empty())));
+        send.accept(foreign.getUUID());
+        java.util.List<net.minecraft.network.protocol.common.custom.CustomPacketPayload> forForeign = new java.util.ArrayList<>(got);
+        got.clear();
+        send.accept(java.util.UUID.randomUUID());
+        a.check(!forForeign.isEmpty() && forForeign.equals(got), "same answer for a foreign and an unknown guard: " + forForeign + " vs " + got);
+        a.succeed();
     }
 }

@@ -317,6 +317,9 @@ public final class ServerHandlers {
             settlement = Memberships.actingSettlement(GarrisonData.get(player.level().getServer()), guard);
         }
 
+        // The screen may show the rider next to the target (a pair on one camel): remember it, its view changes too.
+        Guard partner = io.github.linusx1402.garrison.ai.Seats.partner(guard).orElse(null);
+        boolean viewsPartner = partner != null && OrdersSync.viewedGuard(player) == partner;
         int paid = 0;
         GuardOrders.Result result = switch (payload.action()) {
             case GuardAction.Follow a -> GuardOrders.follow(player, guard);
@@ -364,6 +367,11 @@ public final class ServerHandlers {
             // The view only goes to someone who could open it; a refused stranger gets the result alone.
             GarrisonNetwork.send(player, new GuardOrdersViewPayload(SnapshotFactory.orders(player, guard)));
             OrdersSync.trackGuard(player, guard);
+            // A screen open at the partner is answered with the partner's view, which the client keeps; the target's view alone would be dropped.
+            if (result.success() && viewsPartner && partner.isAlive() && mayView(player, partner)) {
+                GarrisonNetwork.send(player, new GuardOrdersViewPayload(SnapshotFactory.orders(player, partner)));
+                OrdersSync.trackGuard(player, partner);
+            }
         }
     }
 
@@ -462,7 +470,7 @@ public final class ServerHandlers {
 
     /** Gives a placement order to the guard with this UUID in the player's level, once {@link #scrollPlacement} allows it: no distance limit. */
     private static GuardOrders.Result toScrollGuard(ServerPlayer player, UUID guardId, Function<Guard, GuardOrders.Result> order) {
-        if (!(player.level().getEntity(guardId) instanceof Guard guard) || !guard.isAlive() || guard.isRemoved()) {
+        if (!(moveHomeGuard(player, guardId) instanceof Guard guard) || !guard.isAlive() || guard.isRemoved()) {
             return new GuardOrders.Result(reason("unknown_guard"));
         }
         GuardOrders.Result scroll = scrollPlacement(player);

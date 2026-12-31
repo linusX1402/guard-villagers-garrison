@@ -36,6 +36,16 @@ public final class Homes {
     }
 
     /**
+     * False while the saved home is in this dimension and its chunk is not loaded: the repair has to wait for the chunk.
+     * True when it can be decided now (also when there is nothing to repair). Never loads a chunk.
+     */
+    public static boolean repairReady(Guard guard) {
+        if (!(guard.level() instanceof ServerLevel level)) return true;
+        GlobalPos home = guard.getData(ModAttachments.GUARD_DUTY).home().orElse(null);
+        return home == null || !home.dimension().equals(level.dimension()) || level.isLoaded(home.pos());
+    }
+
+    /**
      * A saved home that hangs in the air gets the floor below it. Empty when nothing has to change: no home, another
      * dimension, the home's chunk is not loaded, the home is already fine, there is no floor, or the home is the
      * settlement's centre (an automatic home must stay exactly the centre, or the guard would stop roaming the settlement).

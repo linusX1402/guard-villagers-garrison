@@ -702,7 +702,7 @@ public final class AuthReviewGameTests {
         p.setPos(spot.x + 33, spot.y, spot.z);
         OrdersActionPayload assign = new OrdersActionPayload(t.id(), new OrdersAction.AssignArea(guard.getUUID()));
         ServerHandlers.onOrdersAction(p, assign);
-        expect(helper, duty(guard).equals(owned), "orders scroll assign from 33 blocks is refused");
+        expect(helper, duty(guard).role() == GuardRole.AREA, "orders scroll assign has no range limit (placement order): " + duty(guard));
         p.setPos(spot.x + 9, spot.y, spot.z);
         List<CustomPacketPayload> got = new ArrayList<>();
         GarrisonNetwork.intercept(p.getUUID(), got::add);

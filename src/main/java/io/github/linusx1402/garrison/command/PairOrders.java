@@ -42,7 +42,7 @@ public final class PairOrders {
         to.setFollowing(fits && following);
         to.setPatrolling(fits && patrolling);
         GuardDuties.set(to, fits ? HandOver.received(fromDuty, toDuty)
-                : HandOver.staying(toDuty, net.minecraft.core.GlobalPos.of(to.level().dimension(), to.blockPosition())));
+                : HandOver.staying(toDuty, net.minecraft.core.GlobalPos.of(to.level().dimension(), Homes.groundSpot(to).orElseGet(to::blockPosition).immutable())));
         DutyState.of(from).orderGiven();
         DutyState.of(to).orderGiven();
         stopMount(from);
