@@ -18,20 +18,20 @@ import org.jspecify.annotations.Nullable;
 final class ScrollList {
     record Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
                boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape, boolean dim, boolean locked, boolean header,
-               boolean following, boolean mounted, List<Bar> bars) {
+               boolean following, boolean mounted, @Nullable Compact compact) {
         Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
             boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape, boolean dim, boolean locked, boolean header) {
-            this(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, false, false, List.of());
+            this(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, false, false, null);
         }
 
         /** The same row with the saddle icon (the guard rides its own mount); greyed on a dimmed, unlocked (not loaded) row. */
         Row mounted(boolean mounted) {
-            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, following, mounted, bars);
+            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, following, mounted, compact);
         }
 
-        /** The same row with health bars along its bottom edge (one, or two side by side for a camel pair). */
-        Row withBars(List<Bar> bars) {
-            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, following, mounted, bars);
+        /** The same row drawn in the one-line compact style (see {@link Compact}). */
+        Row withCompact(Compact compact) {
+            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, following, mounted, compact);
         }
 
         /** A section header that folds and unfolds its rows when clicked. */
@@ -41,7 +41,7 @@ final class ScrollList {
 
         /** The same row with the follow icon (the guard follows the viewer). */
         Row following(boolean following) {
-            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, following, mounted, bars);
+            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, following, mounted, compact);
         }
         Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
             boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape) {
@@ -60,7 +60,7 @@ final class ScrollList {
 
         /** Greyed and marked with a small lock: a guard the viewer cannot give orders to. Still selectable. */
         Row asLocked() {
-            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, true, true, header, following, mounted, bars);
+            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, true, true, header, following, mounted, compact);
         }
 
         /** A greyed row (every line muted, icon and badge dimmed): a guard that is not loaded. Still selectable. */
@@ -100,6 +100,12 @@ final class ScrollList {
 
     /** A health bar: how full it is (0 to 1) and its colour. */
     record Bar(float fraction, int colour) {}
+
+    /**
+     * The data of a one-line compact guard row: the names (one, or two for a camel pair, front first), the place, whether the guard
+     * is stuck and the health bars (none when not loaded; two for a pair, front on top). Drawn by RowButton's own compact path.
+     */
+    record Compact(List<Component> names, Component place, boolean stuck, List<Bar> bars) {}
 
     private static final int ARROW_W = 12;
     /** A row cut to less than this is not drawn. */

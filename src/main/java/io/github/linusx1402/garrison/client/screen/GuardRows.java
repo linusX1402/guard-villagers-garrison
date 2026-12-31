@@ -21,8 +21,8 @@ import org.jspecify.annotations.Nullable;
 final class GuardRows {
     private GuardRows() {}
 
-    /** Row height with two text lines and the health bar. */
-    static final int ROW_H = 27;
+    /** One line of 16 pixels: icon, name, place, then icons and the health bar(s) at the right. */
+    static final int ROW_H = 16;
 
     /** One guard's health in a row: the bar and the "18/20" text. */
     record Health(float health, float maxHealth) {
@@ -41,19 +41,19 @@ final class GuardRows {
     }
 
     /**
-     * The shared compact row. {@code healths}: one entry per rider (a pair has two), shown as the text on the first line and as
-     * the bars; empty for a guard whose health is not known (not loaded).
+     * The shared compact row. {@code names}: one per rider (front first); {@code healths}: one per rider, empty for a guard
+     * whose health is not known (not loaded). Health numbers are not in the row, they belong in the tooltip.
      */
-    static ScrollList.Row compact(Component name, Component place, List<Health> healths, List<Component> tooltip,
+    static ScrollList.Row compact(List<Component> names, Component place, boolean stuck, List<Health> healths, List<Component> tooltip,
                                   @Nullable Identifier roleIcon, @Nullable ItemStack noDutyItem, boolean selected, Runnable onSelect) {
-        Component badge = null;
         List<ScrollList.Bar> bars = new ArrayList<>();
-        for (Health h : healths) {
-            bars.add(new ScrollList.Bar(h.fraction(), h.colour()));
-            badge = badge == null ? h.text() : badge.copy().append(" · ").append(h.text());
-        }
-        return new ScrollList.Row(List.of(name, place), tooltip, roleIcon, noDutyItem, badge, selected, onSelect).withBars(bars);
+        for (Health h : healths) bars.add(new ScrollList.Bar(h.fraction(), h.colour()));
+        Component joined = names.get(0);
+        for (int i = 1; i < names.size(); i++) joined = joined.copy().append(" & ").append(names.get(i));
+        return new ScrollList.Row(List.of(joined, place), tooltip, roleIcon, noDutyItem, null, selected, onSelect)
+                .withCompact(new ScrollList.Compact(names, place, stuck, bars));
     }
+
 
     /** The rows' own name: for a pair "Ada & Bo", the one in front first. */
     static Component pairName(GuardEntry front, GuardEntry back) {
@@ -71,7 +71,8 @@ final class GuardRows {
         boolean selected = false;
         for (GuardEntry g : row.members()) selected |= selectedGuard != null && selectedGuard == g.entityId();
         List<Component> lines = GuardPanel.rowLines(first, territories);
-        Component name = pair ? pairName(first, row.members().get(1)) : lines.get(0);
+        List<Component> names = new ArrayList<>();
+        for (GuardEntry g : row.members()) names.add(GuardPanel.rowName(g));
         Component place = lines.get(1);
         List<Health> healths = new ArrayList<>();
         for (GuardEntry g : row.members()) healths.add(new Health(g.health(), g.maxHealth()));
@@ -86,7 +87,8 @@ final class GuardRows {
         if (mounted) tooltip.add(GuardPanel.mountedLine(true));
         if (!controllable) tooltip.add(Component.translatable(BoardContext.K + "guard_locked").withStyle(net.minecraft.ChatFormatting.GRAY));
         boolean noDuty = GuardPanel.noDuty(first);
-        ScrollList.Row built = compact(name, place, healths, tooltip, noDuty ? null : Ui.roleIcon(first.role()),
+        boolean stuck = row.members().stream().anyMatch(g -> g.status().stuck());
+        ScrollList.Row built = compact(names, place, stuck, healths, tooltip, noDuty ? null : Ui.roleIcon(first.role()),
                 noDuty ? new ItemStack(Items.IRON_SWORD) : null, selected, () -> {
                     boolean alreadyOne = false;
                     for (GuardEntry g : row.members()) alreadyOne |= selectedGuard != null && selectedGuard == g.entityId();

@@ -50,11 +50,13 @@ final class BoardGuardsPage {
             boolean selected = r.guard().equals(c.selectedUnloaded);
             List<Component> tooltip = new ArrayList<>(GuardPanel.unloadedRowTooltip(r, s.territories()));
             if (r.mounted()) tooltip.add(GuardPanel.mountedLine(false));
-            settlementRows.add(ScrollList.Row.dimmed(GuardPanel.unloadedRowLines(r, s.territories()), tooltip, selected, () -> {
+            var unloadedLines = GuardPanel.unloadedRowLines(r, s.territories());
+            settlementRows.add(ScrollList.Row.dimmed(unloadedLines, tooltip, selected, () -> {
                         c.selectedUnloaded = r.guard();
                         c.selectedGuard = null;
                         host.rebuildFromTop();
-                    }).mounted(r.mounted()));
+                    }).mounted(r.mounted()).withCompact(new ScrollList.Compact(List.of(unloadedLines.get(0)),
+                            unloadedLines.size() > 1 ? unloadedLines.get(1) : Component.empty(), r.stuck(), List.of())));
         }
         addSection(c, rows, "settlement", settlementHeader(host, s.members(), headerRoom), settlementRows, true);
         List<ScrollList.Row> personalRows = new ArrayList<>();
