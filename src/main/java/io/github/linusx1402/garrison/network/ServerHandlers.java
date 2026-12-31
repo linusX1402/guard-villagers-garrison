@@ -281,7 +281,9 @@ public final class ServerHandlers {
     public static void onGuardAction(Player sender, GuardActionPayload payload) {
         if (!(sender instanceof ServerPlayer player) || !admit(player)) return;
         // Entities are looked up in the player's own level only: a guard elsewhere simply does not exist here.
-        Entity entity = player.level().getEntity(payload.entityId());
+        // A home move names its guard by UUID: the guard need not be in the client's tracking range, only loaded here.
+        Entity entity = payload.action() instanceof GuardAction.MoveHome move ? moveHomeGuard(player, move.guard())
+                : player.level().getEntity(payload.entityId());
         if (!(entity instanceof Guard guard) || !guard.isAlive() || guard.isRemoved()) {
             send(player, false, reason("unknown_guard"));
             return;
@@ -289,7 +291,8 @@ public final class ServerHandlers {
         Optional<Settlement> settlement;
         BoardAccess board = null;
         if (payload.action() instanceof GuardAction.MoveHome || payload.action() instanceof GuardAction.MountHorse) {
-            GuardOrders.Result scroll = scrollOrder(player, guard);
+            boolean placement = payload.action() instanceof GuardAction.MoveHome;
+            GuardOrders.Result scroll = placement ? scrollPlacement(player) : scrollOrder(player, guard);
             if (!scroll.success()) {
                 send(player, scroll);
                 return;
@@ -334,6 +337,7 @@ public final class ServerHandlers {
                     : GuardOrders.Result.refuse("move_not_member");
             case GuardAction.Unassign a -> GuardOrders.unassign(player, guard);
             case GuardAction.MoveHome a -> GuardOrders.moveHome(player, guard, a.pos());
+            case GuardAction.RoamSettlement a -> GuardOrders.roamSettlement(player, guard);
             case GuardAction.Mount a -> GuardOrders.mount(player, guard);
             case GuardAction.Dismount a -> GuardOrders.dismount(player, guard);
             case GuardAction.MountHorse a -> GuardOrders.mountHorse(player, guard, a.horse());
@@ -440,12 +444,28 @@ public final class ServerHandlers {
         return GuardOrders.Result.OK;
     }
 
-    /** Gives a scroll order to the guard with this UUID in the player's level, once {@link #scrollOrder} allows it. */
+    /**
+     * What a placement order (move the home, assign to an area, post or route) needs: a scroll in a hand. The guard may
+     * be any distance away; it only has to be loaded in the player's level. The spot itself stays within
+     * {@link NetLimits#ORDERS_REACH} of the player (checked with the spot).
+     */
+    private static GuardOrders.Result scrollPlacement(ServerPlayer player) {
+        if (!TerritoryService.holdsOrders(player)) return new GuardOrders.Result(reason("no_scroll"));
+        return GuardOrders.Result.OK;
+    }
+
+    /** The guard of a home move by UUID; null (so "unknown guard") when it is not loaded here or the player may give it no order at all. */
+    private static @Nullable Entity moveHomeGuard(ServerPlayer player, UUID id) {
+        Entity entity = player.level().getEntity(id);
+        return entity instanceof Guard guard && io.github.linusx1402.garrison.command.Authority.allowed(player, guard) != 0 ? entity : null;
+    }
+
+    /** Gives a placement order to the guard with this UUID in the player's level, once {@link #scrollPlacement} allows it: no distance limit. */
     private static GuardOrders.Result toScrollGuard(ServerPlayer player, UUID guardId, Function<Guard, GuardOrders.Result> order) {
         if (!(player.level().getEntity(guardId) instanceof Guard guard) || !guard.isAlive() || guard.isRemoved()) {
             return new GuardOrders.Result(reason("unknown_guard"));
         }
-        GuardOrders.Result scroll = scrollOrder(player, guard);
+        GuardOrders.Result scroll = scrollPlacement(player);
         return scroll.success() ? order.apply(guard) : scroll;
     }
 

@@ -204,6 +204,28 @@ public final class GuardOrders {
         return placeAt(player, guard, spot, GuardRole.HOME);
     }
 
+    /**
+     * A settlement member drops the home somebody set and roams all claimed chunks of its settlement: its home becomes the
+     * settlement centre, which {@code DutyZone.isAutomaticHome} reads as "roam the whole claim". Needs the permission of
+     * the home order. Like a placed home it ends a follow and any territory duty. Setting a home switches back.
+     */
+    public static Result roamSettlement(ServerPlayer player, Guard guard) {
+        Result viaDriver = viaDriver(player, guard, Order.HOME, g -> roamSettlement(player, g));
+        if (viaDriver != null) return viaDriver;
+        Result check = check(player, guard, Order.HOME);
+        if (!check.success()) return check;
+        GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
+        Optional<Settlement> member = Memberships.settlementOf(GarrisonData.get(guard.level().getServer()), before);
+        if (member.isEmpty()) return Result.refuse("roam_not_member");
+        if (before.role() == GuardRole.STAY) return Result.refuse("home_stay");
+        GlobalPos centre = GlobalPos.of(member.get().dimension(), member.get().center());
+        DutyState.of(guard).orderGiven();
+        endFollowing(guard);
+        update(guard, d -> d.withRole(GuardRole.HOME).withHome(Optional.of(centre)).withLeader(Optional.empty())
+                .withTerritoryId(Optional.empty()).withPostId(Optional.empty()).withRouteId(Optional.empty()));
+        return Result.OK;
+    }
+
     public static Result assign(ServerPlayer player, Guard guard, UUID territoryId, GuardRole role,
                                 Optional<UUID> postId) {
         return assign(player, guard, territoryId, role, postId, Optional.empty());

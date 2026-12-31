@@ -5,6 +5,7 @@ import io.github.linusx1402.garrison.ai.DutyState;
 import io.github.linusx1402.garrison.ai.FollowStates;
 import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
 import io.github.linusx1402.garrison.command.Authority;
+import io.github.linusx1402.garrison.command.Homes;
 import io.github.linusx1402.garrison.reputation.ReputationService;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Camp;
@@ -79,7 +80,7 @@ public final class PersonalSnapshots {
             String settlement = e.settlement().filter(id -> data.settlement(id).isPresent()).map(data::name).orElse("");
             return new PersonalRow(e.guard(), -1, e.name(), e.kind(), e.role(), place, e.lastPos(), false,
                     distance(here, e.lastPos()), e.stuck(), FollowState.NONE, e.following(), false, false, settlement, false,
-                    new GuardAssignment(e.post(), e.route(), data.guardNumber(e.guard()), e.home(), place), e.mounted(), Optional.empty(), "", false,
+                    GuardAssignment.of(e.post(), e.route(), data.guardNumber(e.guard()), e.home(), place, e.role(), Homes.centre(data, e.settlement())), e.mounted(), Optional.empty(), "", false,
                     io.github.linusx1402.garrison.naming.GuardGender.NEUTRAL, e.settlement().filter(id -> data.settlement(id).isPresent()));
         }
         Guard g = live.get();
@@ -94,7 +95,7 @@ public final class PersonalSnapshots {
         return new PersonalRow(g.getUUID(), g.getId(), g.hasCustomName() ? g.getCustomName().getString() : "", kind, duty.role(), place,
                 at, true, distance(here, at), DutyState.of(g).isStuck(), FollowStates.of(g, player), g.isFollowing(),
                 (orders & CommandPolicy.SIMPLE_ORDERS) != 0, (orders & CommandPolicy.FULL_ORDERS) != 0, settlement, moveOut,
-                new GuardAssignment(duty.postId(), duty.routeId(), data.guardNumber(g.getUUID()), duty.home(), place),
+                GuardAssignment.of(duty.postId(), duty.routeId(), data.guardNumber(g.getUUID()), duty.home(), place, duty.role(), Homes.centre(data, duty.membership().settlement())),
                 io.github.linusx1402.garrison.ai.Seats.ridesLinkedMount(g), partner.map(Guard::getUUID),
                 partner.map(o -> o.hasCustomName() ? o.getCustomName().getString() : "").orElse(""),
                 partner.isPresent() && (Authority.allowed(player, partner.get()) & CommandPolicy.FULL_ORDERS) != 0,

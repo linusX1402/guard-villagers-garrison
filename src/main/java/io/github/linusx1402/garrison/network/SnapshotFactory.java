@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.network;
 import io.github.linusx1402.garrison.ai.DutyState;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.command.Authority;
+import io.github.linusx1402.garrison.command.Homes;
 import io.github.linusx1402.garrison.command.OwnershipService;
 import io.github.linusx1402.garrison.command.SettlementService;
 import io.github.linusx1402.garrison.model.SettlementAccess;
@@ -312,8 +313,9 @@ public final class SnapshotFactory {
                         io.github.linusx1402.garrison.command.Recruiting.offer(player, guard), move,
                         ownership(player, data, duty),
                         new GuardStatus.Follow(io.github.linusx1402.garrison.ai.FollowStates.of(guard, player)), guard.getUUID(),
-                        new GuardAssignment(duty.postId(), duty.routeId(), data.guardNumber(guard.getUUID()), duty.home(),
-                                PlaceNames.of(data, PlaceNames.campFor(data::camp, duty.owner(), player.getUUID()), duty)),
+                        GuardAssignment.of(duty.postId(), duty.routeId(), data.guardNumber(guard.getUUID()), duty.home(),
+                                PlaceNames.of(data, PlaceNames.campFor(data::camp, duty.owner(), player.getUUID()), duty), duty.role(),
+                                Homes.centre(data, duty.membership().settlement())),
                         io.github.linusx1402.garrison.ai.Seats.ridesLinkedMount(guard), canSwap(player, guard),
                         io.github.linusx1402.garrison.ai.Seats.mountOrdered(guard),
                         RideInfo.of(guard)),

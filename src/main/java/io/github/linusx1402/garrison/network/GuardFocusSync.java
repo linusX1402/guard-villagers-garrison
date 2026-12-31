@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.network;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.ai.Rosters;
 import io.github.linusx1402.garrison.command.Authority;
+import io.github.linusx1402.garrison.command.Homes;
 import io.github.linusx1402.garrison.command.GuardOrders;
 import io.github.linusx1402.garrison.command.TerritoryService;
 import io.github.linusx1402.garrison.data.GarrisonData;
@@ -95,6 +96,6 @@ public final class GuardFocusSync {
         RosterEntry e = live.map(g -> Rosters.entryOf(g, 0)).orElse(saved.get());
         int entityId = live.filter(g -> g.level() == player.level()).map(Guard::getId).orElse(-1);
         return Optional.of(new GuardFocus(id, entityId, e.name(), orders, e.role(), e.territory(),
-                new GuardAssignment(e.post(), e.route(), data.guardNumber(id), e.home(), PlaceNames.of(data, PlaceNames.campFor(data::camp, e.owner(), player.getUUID()), e)), GarrisonConfig.HOME_RADIUS.get(), e.lastPos()));
+                GuardAssignment.of(e.post(), e.route(), data.guardNumber(id), e.home(), PlaceNames.of(data, PlaceNames.campFor(data::camp, e.owner(), player.getUUID()), e), e.role(), Homes.centre(data, e.settlement())), GarrisonConfig.HOME_RADIUS.get(), e.lastPos()));
     }
 }

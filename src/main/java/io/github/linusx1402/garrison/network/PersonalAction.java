@@ -50,7 +50,7 @@ public sealed interface PersonalAction {
 
     /** The orders the multi-select of the Personal Guards screen gives to several guards at once. Append-only: the codec uses the ordinal. */
     enum MultiOrder {
-        FOLLOW, UNFOLLOW, STAY, SET_HOME, MOVE_IN, MOVE_OUT, GUARD_CAMP, DISMISS;
+        FOLLOW, UNFOLLOW, STAY, SET_HOME, MOVE_IN, MOVE_OUT, GUARD_CAMP, DISMISS, ROAM_SETTLEMENT;
 
         public static final StreamCodec<ByteBuf, MultiOrder> STREAM_CODEC = ByteBufCodecs.enumCodec(MultiOrder.class, MultiOrder::ordinal);
     }

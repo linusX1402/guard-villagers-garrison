@@ -59,7 +59,7 @@ public sealed interface CampAction {
 
     /**
      * Puts the guard with this entity UUID on the sender's camp: the area, or the post {@code post} (tag 7). A scroll order:
-     * the sender holds an orders scroll and the guard is within {@code scrollOrderRange}.
+     * the sender holds an orders scroll (any guard distance, the guard only has to be loaded).
      */
     record AssignGuard(UUID guard, Optional<UUID> post) implements CampAction {}
 
