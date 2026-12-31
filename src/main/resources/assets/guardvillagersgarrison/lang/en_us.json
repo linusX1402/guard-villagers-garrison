@@ -485,6 +485,8 @@
   "screen.guardvillagersgarrison.guard.gender_they": "They",
   "screen.guardvillagersgarrison.guard.health_narration": "Health %s of %s",
   "screen.guardvillagersgarrison.guard.preview": "%s, 3D preview",
+  "screen.guardvillagersgarrison.guard.preview.front": "Front: %s",
+  "screen.guardvillagersgarrison.guard.preview.back": "Back: %s",
   "screen.guardvillagersgarrison.guard.card.follow": "Follow me",
   "screen.guardvillagersgarrison.guard.card.follow.desc": "Have your guard follow you",
   "screen.guardvillagersgarrison.guard.card.unfollow": "Unfollow",
