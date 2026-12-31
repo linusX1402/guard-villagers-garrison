@@ -50,12 +50,12 @@ public final class LandServiceGameTests {
     @SubscribeEvent
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         String[] names = {"claim_ok", "claim_not_connected", "claim_in_padding", "release_blocked_by_area", "release_centre",
-                "batch_atomic", "non_manager_refused", "commander_manages_unowned", "upgrade_needs_reputation",
+                "batch_atomic", "non_manager_refused", "unowned_refused", "upgrade_needs_reputation",
                 "upgrade_takes_cost_and_raises_cap", "upgrade_creative_free", "upgrade_castle_refused", "over_limit_release_not_claim",
                 "release_second_desk_refused", "upgrade_pending_refused"};
         List<java.util.function.Consumer<M3aArena>> bodies = List.of(LandServiceGameTests::claimOk, LandServiceGameTests::claimNotConnected,
                 LandServiceGameTests::claimInPadding, LandServiceGameTests::releaseBlockedByArea, LandServiceGameTests::releaseCentre,
-                LandServiceGameTests::batchAtomic, LandServiceGameTests::nonManagerRefused, LandServiceGameTests::commanderManagesUnowned,
+                LandServiceGameTests::batchAtomic, LandServiceGameTests::nonManagerRefused, LandServiceGameTests::unownedRefused,
                 LandServiceGameTests::upgradeNeedsReputation, LandServiceGameTests::upgradeTakesCost, LandServiceGameTests::upgradeCreative,
                 LandServiceGameTests::upgradeCastle, LandServiceGameTests::overLimit,
                 LandServiceGameTests::releaseSecondDesk, LandServiceGameTests::upgradePending);
@@ -92,11 +92,12 @@ public final class LandServiceGameTests {
         return new Fx(a, s, centre, LandGeometry.of(centre));
     }
 
-    /** Survival player next to the desk; {@code rank} makes them a commander. */
+    /** Survival player next to the desk; {@code rank} makes them a commander, and the owner when there is none. */
     private static ServerPlayer survival(Fx f, boolean rank) {
         ServerPlayer p = (ServerPlayer) f.a().helper.makeMockServerPlayer(GameType.SURVIVAL);
         p.setPos(f.board().getX() + 1.5, f.board().getY(), f.board().getZ() + 0.5);
         if (rank) f.data().updateStanding(p.getUUID(), st -> st.withCommander(true));
+        if (rank && f.data().access(f.s().id()).owner().isEmpty()) own(f, p.getUUID());
         p.getInventory().clearContent();
         return p;
     }
@@ -104,6 +105,7 @@ public final class LandServiceGameTests {
     /** The in-level mock is always creative. */
     private static ServerPlayer creative(Fx f, boolean rank) {
         ServerPlayer p = f.a().player(f.board(), rank);
+        if (rank && f.data().access(f.s().id()).owner().isEmpty()) own(f, p.getUUID());
         p.getInventory().clearContent();
         return p;
     }
@@ -240,13 +242,24 @@ public final class LandServiceGameTests {
         a.finish();
     }
 
-    private static void commanderManagesUnowned(M3aArena a) {
+    /** Nobody changes the land or the level of a settlement without an owner, such as a natural village. */
+    private static void unownedRefused(M3aArena a) {
         Fx f = fixture(a);
-        ServerPlayer plain = survival(f, false);
-        is(a, LandService.apply(plain, f.board(), claim(f.at(2, 0))), false, "land.not_manager");
         ServerPlayer commander = survival(f, true);
+        f.data().setAccess(f.s().id(), io.github.linusx1402.garrison.model.SettlementAccess.NONE);
+        Set<ChunkPos> before = Set.copyOf(f.land().chunks());
+        is(a, LandService.apply(commander, f.board(), claim(f.at(2, 0))), false, "land.unowned");
+        giveHamletCost(commander);
+        enoughReputation(f, commander, SettlementLevel.HAMLET);
+        is(a, LandService.upgrade(commander, f.board()), false, "land.unowned");
+        a.check(f.land().chunks().equals(before) && f.land().level() == SettlementLevel.OUTPOST, "nothing changed");
+        own(f, commander.getUUID());
         is(a, LandService.apply(commander, f.board(), claim(f.at(2, 0))), true, "land.applied");
-        a.check(f.land().contains(f.at(2, 0)), "the commander claimed it");
+        // The whitelist decides for everyone but the owner, whatever their rank.
+        ServerPlayer friend = survival(f, false);
+        is(a, LandService.apply(friend, f.board(), release(f.at(2, 0))), false, "land.not_manager");
+        f.data().setAccess(f.s().id(), f.data().access(f.s().id()).withWhitelisted(friend.getUUID()));
+        is(a, LandService.apply(friend, f.board(), release(f.at(2, 0))), true, "land.applied");
         a.finish();
     }
 
