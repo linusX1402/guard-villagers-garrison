@@ -226,12 +226,10 @@ public final class GuardOrders {
         if (!check.success()) return check;
         GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
         if (before.role() != GuardRole.STAY) return Result.refuse("not_staying");
-        Optional<GlobalPos> home = before.heldHome();
-        if (home.isEmpty()) {
-            Optional<Settlement> member = Memberships.settlementOf(GarrisonData.get(guard.level().getServer()), before);
-            home = member.isPresent() ? Optional.of(GlobalPos.of(member.get().dimension(), member.get().center())) : before.home();
-        }
-        Optional<GlobalPos> back = home;
+        // The home from before the hold, else the settlement, else the spot; never one in another dimension.
+        Optional<GlobalPos> back = before.heldHome()
+                .or(() -> Memberships.settlementOf(GarrisonData.get(guard.level().getServer()), before).map(s -> GlobalPos.of(s.dimension(), s.center())))
+                .filter(h -> h.dimension().equals(guard.level().dimension())).or(before::home);
         DutyState.of(guard).orderGiven();
         update(guard, d -> d.withRole(GuardRole.HOME).withHome(back));
         return Result.OK;

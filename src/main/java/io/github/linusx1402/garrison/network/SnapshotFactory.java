@@ -317,7 +317,7 @@ public final class SnapshotFactory {
                         ownership(player, data, duty),
                         new GuardStatus.Follow(io.github.linusx1402.garrison.ai.FollowStates.of(guard, player)), guard.getUUID(),
                         GuardAssignment.of(shown.postId(), shown.routeId(), data.guardNumber(guard.getUUID()), shown.home(),
-                                PlaceNames.of(data, PlaceNames.campFor(data::camp, duty.owner(), player.getUUID()), shown), duty.role(),
+                                PlaceNames.of(data, PlaceNames.campFor(data::camp, duty.owner(), player.getUUID()), shown), shown.role(),
                                 Homes.centre(data, duty.membership().settlement())),
                         io.github.linusx1402.garrison.ai.Seats.ridesLinkedMount(guard), canSwap(player, guard),
                         io.github.linusx1402.garrison.ai.Seats.mountOrdered(guard),

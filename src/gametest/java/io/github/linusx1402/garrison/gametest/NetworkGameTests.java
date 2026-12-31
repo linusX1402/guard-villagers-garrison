@@ -591,6 +591,8 @@ public final class NetworkGameTests {
         accepted(a, box, "stay", () -> guardAction(owner, near, noBoard, new GuardAction.Stay()));
         a.check(duty(near).role() == GuardRole.STAY && duty(near).commander().equals(Optional.of(owner.getUUID())), "stay keeps the owner");
         accepted(a, box, "home", () -> guardAction(owner, near, noBoard, new GuardAction.SetHome()));
+        a.check(duty(near).role() == GuardRole.STAY && duty(near).heldHome().isPresent(), "a new home does not end the hold");
+        accepted(a, box, "cancel stay", () -> guardAction(owner, near, noBoard, new GuardAction.CancelStay()));
         a.check(duty(near).role() == GuardRole.HOME, "home");
         accepted(a, box, "assign", () -> guardAction(owner, near, noBoard, new GuardAction.Assign(territory.id(), GuardRole.POST, Optional.of(postId), Optional.empty())));
         a.check(duty(near).role() == GuardRole.POST && duty(near).postId().equals(Optional.of(postId)), "assigned to the post");
