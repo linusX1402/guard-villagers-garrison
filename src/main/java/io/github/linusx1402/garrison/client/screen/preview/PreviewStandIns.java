@@ -1,22 +1,20 @@
 package io.github.linusx1402.garrison.client.screen.preview;
 
 import com.mojang.logging.LogUtils;
+import io.github.linusx1402.garrison.mixin.server.HorseVariantAccessor;
 import io.github.linusx1402.garrison.network.GuardEquipment;
 import io.github.linusx1402.garrison.network.MountLook;
 import io.github.linusx1402.garrison.rules.MountKind;
-import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.entity.animal.equine.Horse;
-import net.minecraft.world.entity.animal.equine.Variant;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.api.distmarker.Dist;
@@ -147,21 +145,8 @@ public final class PreviewStandIns {
         if (mount instanceof Horse horse) setHorseLook(horse, look.variant());
     }
 
-    private static Field variantField;
-
-    /** The colour has a public component; the markings share one private synched int, set by reflection (none if that fails). */
+    /** Colour and markings share one private synched int. */
     private static void setHorseLook(Horse horse, int packed) {
-        horse.setComponent(DataComponents.HORSE_VARIANT, Variant.byId(packed & 0xFF));
-        try {
-            if (variantField == null) {
-                variantField = Horse.class.getDeclaredField("DATA_ID_TYPE_VARIANT");
-                variantField.setAccessible(true);
-            }
-            @SuppressWarnings("unchecked")
-            var accessor = (net.minecraft.network.syncher.EntityDataAccessor<Integer>) variantField.get(null);
-            horse.getEntityData().set(accessor, packed & 0xFFFF);
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            LOG.debug("Horse markings are not shown in the preview", e);
-        }
+        ((HorseVariantAccessor) horse).garrison$setTypeVariant(packed & 0xFFFF);
     }
 }

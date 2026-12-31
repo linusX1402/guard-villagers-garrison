@@ -18,7 +18,6 @@ import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
-import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.EquineRenderState;
@@ -203,7 +202,7 @@ final class GuardPreviewWidget extends AbstractWidget {
         Quaternionf tilt = new Quaternionf().rotateX(TILT_RAD);
         Quaternionf rotation = new Quaternionf().rotateZ((float) Math.PI).mul(tilt);
         graphics.submitPictureInPictureRenderState(new MountedPreviewState(parts, new Vector3f(0.0F, fit.centreY(), 0.0F), rotation, tilt,
-                x0, y0, x1, y1, fit.scale(), new ScreenRectangle(getX() + 1, getY() + 1, width - 2, height - 2)));
+                x0, y0, x1, y1, fit.scale(), graphics.peekScissorStack()));
 
         if (seatTags && kind.seats() >= 2) drawSeatTags(graphics, riders, seatOf);
         return true;
