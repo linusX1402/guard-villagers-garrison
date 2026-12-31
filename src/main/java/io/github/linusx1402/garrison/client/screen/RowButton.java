@@ -39,6 +39,7 @@ final class RowButton extends Button.Plain {
     private final boolean mounted;
     private final boolean locked;
     private final boolean header;
+    private final List<ScrollList.Bar> bars;
     /** The height of the whole row; the widget itself is lower when the row is cut at the edge of its list. */
     private int fullHeight;
     private int cutTop;
@@ -59,6 +60,7 @@ final class RowButton extends Button.Plain {
         this.mounted = row.mounted();
         this.locked = row.locked();
         this.header = row.header();
+        this.bars = row.bars();
         Component all = Component.empty();
         for (int i = 0; i < row.tooltip().size(); i++) {
             if (i > 0) all = all.copy().append("\n");
@@ -149,8 +151,26 @@ final class RowButton extends Button.Plain {
             graphics.text(font, badge.getVisualOrderText(), getX() + getWidth() - 3 - lockW - bw - followW, single ? textY() : rowY() + 2, Theme.MUTED, false);
             firstRoom -= bw + 4;
         }
+        drawBars(graphics);
         for (int i = 0; i < lines.size(); i++) {
             graphics.text(font, Ui.fit(lines.get(i), font, i == 0 ? firstRoom : full), left, (single ? textY() : rowY() + 2) + i * 10, i == 0 && active && !dim ? Theme.TEXT : Theme.MUTED, false);
+        }
+    }
+
+    /** Health bars along the bottom edge: one full width, or several side by side with a gap (a camel pair). */
+    private void drawBars(GuiGraphicsExtractor graphics) {
+        if (bars.isEmpty()) return;
+        int by = rowY() + fullHeight - 5;
+        int from = getX() + 3;
+        int total = getWidth() - 6;
+        int gap = 2;
+        int each = (total - gap * (bars.size() - 1)) / bars.size();
+        for (int i = 0; i < bars.size(); i++) {
+            int bx = from + i * (each + gap);
+            ScrollList.Bar bar = bars.get(i);
+            graphics.fill(bx, by, bx + each, by + 3, dim ? 0xFF8A8070 : 0xFF2B2118);
+            int filled = Math.round(each * Math.max(0f, Math.min(1f, bar.fraction())));
+            if (filled > 0) graphics.fill(bx, by, bx + filled, by + 3, dim ? 0xFFB0A590 : bar.colour());
         }
     }
 }
