@@ -1,5 +1,8 @@
 package io.github.linusx1402.garrison.ai;
 
+import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.rules.GuardSpeed;
+import io.github.linusx1402.garrison.rules.MountedSpeedRules;
 import io.github.linusx1402.garrison.rules.RavagerRules;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -137,13 +140,16 @@ public final class RavagerEvadeGoal extends Goal {
         return RavagerRules.phase(r.getAttackTick(), r.getStunnedTick(), r.getRoarTick());
     }
 
-    /** Blocks per tick the guard (or the mount under it) covers, from its movement speed. */
+    /** Blocks per tick the guard (or the mount under it) really covers: a mob's pace grows with the square of its speed value. */
     private double speed() {
-        double attribute = guard.getAttributeValue(Attributes.MOVEMENT_SPEED);
+        double perSecond;
         if (Mounts.ridesOwnMount(guard) && guard.getVehicle() instanceof LivingEntity mount) {
-            attribute = Math.max(attribute, mount.getAttributeValue(Attributes.MOVEMENT_SPEED));
+            perSecond = MountedSpeedRules.groundSpeed(mount.getAttributeValue(Attributes.MOVEMENT_SPEED), SPEED);
+        } else {
+            double modifier = GuardSpeed.limit(SPEED, guard.getAttributeBaseValue(Attributes.MOVEMENT_SPEED), GarrisonConfig.GUARD_TOP_SPEED.get(), false);
+            perSecond = MountedSpeedRules.groundSpeed(guard.getAttributeValue(Attributes.MOVEMENT_SPEED), modifier);
         }
-        return Math.max(0.1, attribute * 0.9);
+        return Math.min(MountedSpeedRules.TOP_SPEED, perSecond) / 20.0;
     }
 
     private double gap(Ravager r) {

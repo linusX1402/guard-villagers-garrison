@@ -13,11 +13,9 @@ public final class RavagerRules {
     /** The roar reaches everything in the ravager's bounding box inflated by this much. */
     public static final double ROAR_RADIUS = 4.0;
     /** Extra room a guard keeps beyond the roar box. */
-    public static final double MARGIN = 2.0;
+    public static final double MARGIN = 1.0;
     /** Ticks from the stun to the roar: 40 stun ticks plus the 10 roar ticks before it fires. */
     public static final int STUN_TO_ROAR_TICKS = 50;
-    /** Guards attack a stunned ravager for about this long (1.5 s) before they are out of time. */
-    public static final int STRIKE_WINDOW_TICKS = 30;
     /** A guard wants to be out of the box this many ticks before the roar. */
     public static final int LEAD_TICKS = 6;
     /** Distance between a guard and the ravager within which a bite can land and the shield goes up. */
@@ -86,11 +84,6 @@ public final class RavagerRules {
     /** True once the roar is over or none is coming: guards may close in again. */
     public static boolean mayReturn(Phase phase) {
         return phase == Phase.IDLE || phase == Phase.RECOVER || phase == Phase.WINDUP;
-    }
-
-    /** True while the guard is still within the time in which it attacks a stunned ravager before leaving. */
-    public static boolean withinStrikeWindow(int ticksToRoar) {
-        return STUN_TO_ROAR_TICKS - ticksToRoar <= STRIKE_WINDOW_TICKS;
     }
 
     /** A shield guard blocks while the ravager can bite: ready to attack, a bite just landing, and in reach. */

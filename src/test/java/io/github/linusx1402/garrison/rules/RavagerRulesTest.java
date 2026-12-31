@@ -39,9 +39,9 @@ class RavagerRulesTest {
 
     @Test
     void staysAndStrikesWhileThereIsTime() {
-        // 6 blocks to cover at 0.2 per tick = 30 ticks: 50 ticks to the roar leaves time.
+        // 5 blocks to cover at 0.2 per tick = 25 ticks: 50 ticks to the roar leaves time.
         double travel = RavagerRules.travelTicks(0, 0.2);
-        assertEquals(30, travel, 1e-9);
+        assertEquals(25, travel, 1e-9);
         assertFalse(RavagerRules.mustLeave(Phase.STUNNED, 50, 0, travel));
         assertFalse(RavagerRules.mustLeave(Phase.STUNNED, 37, 0, travel));
     }
@@ -49,7 +49,7 @@ class RavagerRulesTest {
     @Test
     void leavesWhenTimeIsJustEnough() {
         double travel = RavagerRules.travelTicks(0, 0.2);
-        assertTrue(RavagerRules.mustLeave(Phase.STUNNED, 36, 0, travel)); // 30 + lead 6
+        assertTrue(RavagerRules.mustLeave(Phase.STUNNED, 31, 0, travel)); // 25 + lead 6
         assertTrue(RavagerRules.mustLeave(Phase.ROAR_PENDING, 9, 2, RavagerRules.travelTicks(2, 0.2)));
     }
 
@@ -57,7 +57,7 @@ class RavagerRulesTest {
     void closerGuardsLeaveLater() {
         assertTrue(RavagerRules.travelTicks(4, 0.2) < RavagerRules.travelTicks(0, 0.2));
         assertFalse(RavagerRules.mustLeave(Phase.STUNNED, 20, 4, RavagerRules.travelTicks(4, 0.2)));
-        assertTrue(RavagerRules.mustLeave(Phase.STUNNED, 16, 4, RavagerRules.travelTicks(4, 0.2)));
+        assertTrue(RavagerRules.mustLeave(Phase.STUNNED, 11, 4, RavagerRules.travelTicks(4, 0.2)));
     }
 
     @Test
@@ -103,10 +103,4 @@ class RavagerRulesTest {
         assertFalse(RavagerRules.strikeNow(Phase.ROAR_PENDING, true));
     }
 
-    @Test
-    void strikeWindowIsThirtyTicksAfterTheStun() {
-        assertTrue(RavagerRules.withinStrikeWindow(50));
-        assertTrue(RavagerRules.withinStrikeWindow(20));
-        assertFalse(RavagerRules.withinStrikeWindow(19));
-    }
 }
