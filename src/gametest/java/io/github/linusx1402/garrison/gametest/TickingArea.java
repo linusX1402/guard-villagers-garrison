@@ -4,6 +4,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
 
 /**
  * A chunk square far from the test grid and from every other test, forced for this test alone. {@code setChunkForced} is a plain
@@ -11,8 +14,8 @@ import net.minecraft.server.level.ServerLevel;
  */
 final class TickingArea {
     private static final AtomicInteger COUNTER = new AtomicInteger();
-    /** Far from the grid and from DutyGameTests' arenas (z 1000 + 400n). */
-    private static final int BASE_Z = 60_000;
+    /** A column of its own: GameTestArena puts one arena per test along x 0 (z 1000 + 400n), however many tests there are. */
+    private static final int BASE_X = 500_000;
     private static final int CHUNKS = 2;
 
     final ServerLevel level;
@@ -20,7 +23,7 @@ final class TickingArea {
 
     TickingArea(GameTestHelper helper) {
         this.level = helper.getLevel();
-        BlockPos corner = helper.absolutePos(BlockPos.ZERO).offset(0, 0, BASE_Z + 400 * COUNTER.getAndIncrement());
+        BlockPos corner = helper.absolutePos(BlockPos.ZERO).offset(BASE_X, 0, 400 * COUNTER.getAndIncrement());
         // Same height as the test spot: the terrain there may not be generated yet, so a heightmap lookup is unreliable.
         this.centre = corner;
         force(true);
@@ -61,7 +64,11 @@ final class TickingArea {
         }
     }
 
+    /** Also removes every mob and item left in the area: a persistent one would be loaded again with its chunks. */
     void release() {
+        int r = CHUNKS * 16 + 16;
+        AABB all = new AABB(centre).inflate(r, 32, r);
+        for (Entity e : level.getEntities((Entity) null, all, e -> !(e instanceof Player))) e.discard();
         force(false);
     }
 }
