@@ -54,6 +54,34 @@ final class MultiSelection {
         }
     }
 
+    /**
+     * A click on a combined row (a camel pair). A plain click selects the pair's guard that is already focused, else the first
+     * one ({@code ids} is front first). A shift-click toggles both riders together: all selected, they are all removed, else all are
+     * added, so the count is the number of guards, not of rows.
+     */
+    void clickGroup(java.util.List<UUID> ids, boolean shift) {
+        if (ids.size() == 1) {
+            click(ids.get(0), shift);
+            return;
+        }
+        if (!shift) {
+            multi.clear();
+            if (focus == null || !ids.contains(focus)) focus = ids.get(0);
+            return;
+        }
+        Set<UUID> now = new LinkedHashSet<>(ids());
+        if (now.containsAll(ids)) now.removeAll(ids);
+        else now.addAll(ids);
+        multi.clear();
+        if (now.size() >= 2) {
+            multi.addAll(now);
+            UUID last = ids.get(ids.size() - 1);
+            focus = now.contains(last) ? last : now.iterator().next();
+        } else {
+            focus = now.isEmpty() ? null : now.iterator().next();
+        }
+    }
+
     /** A refreshed view: drops every selected id that is no longer listed. */
     void retain(Set<UUID> present) {
         multi.retainAll(present);

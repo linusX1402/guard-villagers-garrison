@@ -613,7 +613,8 @@ final class GuardPanel {
         if (home.isPresent()) y = Ui.text(host, x, y, w, home.get(), Theme.TEXT, 2);
         // Which of the two modes: a home circle or the whole settlement.
         switch (guard.status().assignment().mode()) {
-            case CIRCLE -> y = Ui.text(host, x, y, w, Component.translatable(K + "mode.circle"), Theme.MUTED);
+            case CIRCLE -> y = Ui.text(host, x, y, w, Component.translatable(K + "mode.circle",
+                    io.github.linusx1402.garrison.config.LiveConfig.number(io.github.linusx1402.garrison.GarrisonConfig.HOME_RADIUS)), Theme.MUTED);
             case SETTLEMENT -> y = Ui.text(host, x, y, w, Component.translatable(K + "mode.settlement"), Theme.MUTED);
             default -> { }
         }

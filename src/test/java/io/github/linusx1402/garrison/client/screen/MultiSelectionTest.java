@@ -82,4 +82,46 @@ class MultiSelectionTest {
         assertFalse(s.isMulti());
         assertEquals(B, s.focus());
     }
+
+    @Test
+    void plainClickOnAPairFocusesTheFrontRiderAndKeepsAFocusedOne() {
+        MultiSelection s = new MultiSelection();
+        s.clickGroup(List.of(A, B), false);
+        assertEquals(A, s.focus());
+        assertEquals(Set.of(A), s.ids());
+        s.click(B, false); // the rider switch
+        s.clickGroup(List.of(A, B), false);
+        assertEquals(B, s.focus());
+    }
+
+    @Test
+    void shiftClickOnAPairSelectsBothRidersAndCountsTwoGuards() {
+        MultiSelection s = new MultiSelection();
+        s.click(C, false);
+        s.clickGroup(List.of(A, B), true);
+        assertTrue(s.isMulti());
+        assertEquals(Set.of(C, A, B), s.ids());
+        s.clickGroup(List.of(A, B), true);
+        assertEquals(Set.of(C), s.ids());
+        assertFalse(s.isMulti());
+    }
+
+    @Test
+    void shiftClickOnAPairAloneGivesTwoSelectedAndAnotherClickRemovesBoth() {
+        MultiSelection s = new MultiSelection();
+        s.clickGroup(List.of(A, B), true);
+        assertTrue(s.isMulti());
+        assertEquals(2, s.ids().size());
+        s.clickGroup(List.of(A, B), true);
+        assertTrue(s.ids().isEmpty());
+        assertNull(s.focus());
+    }
+
+    @Test
+    void shiftClickOnAHalfSelectedPairSelectsTheRest() {
+        MultiSelection s = new MultiSelection();
+        s.click(A, false);
+        s.clickGroup(List.of(A, B), true);
+        assertEquals(Set.of(A, B), s.ids());
+    }
 }

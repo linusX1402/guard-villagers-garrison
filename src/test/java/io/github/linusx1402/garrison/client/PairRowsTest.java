@@ -65,4 +65,29 @@ class PairRowsTest {
     private static List<Integer> ids(Row<G> row) {
         return row.members().stream().map(G::id).toList();
     }
+
+    private static io.github.linusx1402.garrison.network.PersonalRow personal(java.util.UUID id, java.util.UUID partner) {
+        return new io.github.linusx1402.garrison.network.PersonalRow(id, 1, "g", io.github.linusx1402.garrison.model.GuardKind.PERSONAL,
+                io.github.linusx1402.garrison.model.GuardRole.STAY, "",
+                net.minecraft.core.GlobalPos.of(net.minecraft.world.level.Level.OVERWORLD, net.minecraft.core.BlockPos.ZERO), true, 0, false,
+                io.github.linusx1402.garrison.network.FollowState.NONE, false, true, true, "", false,
+                io.github.linusx1402.garrison.network.GuardAssignment.NONE, true, Optional.ofNullable(partner), "", true);
+    }
+
+    @Test
+    void personalRowsPairByPartnerUuidAndKeepBothRidersInTheRow() {
+        java.util.UUID a = new java.util.UUID(0, 1), b = new java.util.UUID(0, 2), c = new java.util.UUID(0, 3);
+        var rows = PairRows.groupPersonal(List.of(personal(a, b), personal(c, null), personal(b, a)));
+        assertEquals(2, rows.size());
+        assertEquals(List.of(a, b), rows.get(0).members().stream().map(r -> r.guard()).toList());
+        assertInstanceOf(Row.Single.class, rows.get(1));
+    }
+
+    @Test
+    void personalRowWhoseCamelPartnerIsNotListedStaysSingle() {
+        java.util.UUID a = new java.util.UUID(0, 1), b = new java.util.UUID(0, 2);
+        var rows = PairRows.groupPersonal(List.of(personal(a, b)));
+        assertEquals(1, rows.size());
+        assertInstanceOf(Row.Single.class, rows.get(0));
+    }
 }

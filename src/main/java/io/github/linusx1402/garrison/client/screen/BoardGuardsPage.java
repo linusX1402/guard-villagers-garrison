@@ -78,7 +78,21 @@ final class BoardGuardsPage {
             int dy = Ui.text(host, c.detailX(), c.top(), c.detailW(), Component.translatable(K + "pick_guard").withStyle(ChatFormatting.BOLD));
             Ui.text(host, c.detailX(), dy, c.detailW(), Component.translatable(K + "pick_guard_how"), Theme.MUTED);
         } else {
-            GuardPanel.build(host, c.detailX(), c.top(), c.detailW(), chosen, s.territories(), Optional.of(c.view.boardPos()), c.guardState);
+            int detailY = c.top();
+            // A camel pair: Front/Back switch above the details; the list row stays one row for both.
+            GuardEntry partner = chosen.status().ride().flatMap(io.github.linusx1402.garrison.network.RideInfo::partner)
+                    .flatMap(p -> s.guards().stream().filter(g -> g.entityId() == p.entityId()).findFirst()).orElse(null);
+            if (partner != null) {
+                boolean frontIsChosen = chosen.status().ride().get().front();
+                GuardEntry front = frontIsChosen ? chosen : partner;
+                GuardEntry back = frontIsChosen ? partner : chosen;
+                detailY = RiderSwitch.build(host, c.detailX(), detailY, c.detailW(), GuardPanel.rowName(front).getString(),
+                        GuardPanel.rowName(back).getString(), frontIsChosen, chooseFront -> {
+                            c.selectedGuard = (chooseFront ? front : back).entityId();
+                            host.rebuild();
+                        });
+            }
+            GuardPanel.build(host, c.detailX(), detailY, c.detailW(), chosen, s.territories(), Optional.of(c.view.boardPos()), c.guardState);
         }
     }
 
