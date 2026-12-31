@@ -86,7 +86,7 @@ class RavagerRulesTest {
     @Test
     void shieldUpWhileItCanBite() {
         assertTrue(RavagerRules.shieldUp(Phase.IDLE, 3.0));
-        assertTrue(RavagerRules.shieldUp(Phase.WINDUP, 2.0));
+        assertFalse(RavagerRules.shieldUp(Phase.WINDUP, 2.0));
         assertFalse(RavagerRules.shieldUp(Phase.IDLE, 8.0));
         assertFalse(RavagerRules.shieldUp(Phase.STUNNED, 1.0));
         assertFalse(RavagerRules.shieldUp(Phase.ROAR_PENDING, 1.0));
@@ -95,12 +95,19 @@ class RavagerRulesTest {
 
     @Test
     void strikeWhenItCannotFightBack() {
-        assertTrue(RavagerRules.strikeNow(Phase.STUNNED, false));
-        assertTrue(RavagerRules.strikeNow(Phase.RECOVER, false));
-        assertTrue(RavagerRules.strikeNow(Phase.WINDUP, true));
-        assertFalse(RavagerRules.strikeNow(Phase.WINDUP, false));
-        assertFalse(RavagerRules.strikeNow(Phase.IDLE, true));
-        assertFalse(RavagerRules.strikeNow(Phase.ROAR_PENDING, true));
+        for (Phase p : new Phase[] {Phase.STUNNED, Phase.RECOVER, Phase.WINDUP}) assertTrue(RavagerRules.strikeNow(p));
+        assertFalse(RavagerRules.strikeNow(Phase.IDLE));
+        assertFalse(RavagerRules.strikeNow(Phase.ROAR_PENDING));
+    }
+
+    @Test
+    void shieldGuardWaitsForTheBiteButNotForever() {
+        assertTrue(RavagerRules.waitsForBite(Phase.IDLE, true, true, 0));
+        assertFalse(RavagerRules.waitsForBite(Phase.IDLE, true, true, RavagerRules.PATIENCE_TICKS));
+        assertFalse(RavagerRules.waitsForBite(Phase.IDLE, false, true, 0));
+        assertFalse(RavagerRules.waitsForBite(Phase.IDLE, true, false, 0));
+        assertFalse(RavagerRules.waitsForBite(Phase.WINDUP, true, true, 0));
+        assertFalse(RavagerRules.waitsForBite(Phase.STUNNED, true, true, 0));
     }
 
 }

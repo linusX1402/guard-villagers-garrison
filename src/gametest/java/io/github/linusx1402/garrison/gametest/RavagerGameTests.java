@@ -42,10 +42,16 @@ public final class RavagerGameTests {
         GameTestArena.register(event, "ravager_post_guard_returns_to_post", 600, RavagerGameTests::postReturns);
     }
 
+    private static final float HEALTH = 400;
+
+    /** The base mod sets a new guard's health on its first tick, so this comes after that. */
+    private static void heal(Guard guard) {
+        guard.getAttribute(Attributes.MAX_HEALTH).setBaseValue(HEALTH);
+        guard.setHealth(HEALTH);
+    }
+
     private static Guard sturdy(GameTestArena a, BlockPos pos, GuardDuty duty, boolean shield) {
         Guard guard = a.guard(pos, duty);
-        guard.getAttribute(Attributes.MAX_HEALTH).setBaseValue(400);
-        guard.setHealth(400);
         guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
         if (shield) guard.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
         return guard;
@@ -67,7 +73,7 @@ public final class RavagerGameTests {
         Guard guard = sturdy(a, a.at(0, 0), GuardDuty.UNASSIGNED, true);
         Ravager r = ravager(a, a.at(0, 8), false, guard);
         guard.setTarget(r);
-        a.helper.startSequence().thenWaitUntil(() -> a.check(r.getStunnedTick() > 0 || r.getRoarTick() > 0,
+        a.helper.startSequence().thenExecuteAfter(5, () -> heal(guard)).thenWaitUntil(() -> a.check(r.getStunnedTick() > 0 || r.getRoarTick() > 0,
                 "a blocked bite stunned the ravager (guard health " + guard.getHealth() + ")")).thenExecute(a::succeed);
     }
 
@@ -76,11 +82,10 @@ public final class RavagerGameTests {
         Guard guard = sturdy(a, a.at(0, 0), GuardDuty.UNASSIGNED, false);
         Ravager r = ravager(a, a.at(0, 3), true, guard);
         guard.setTarget(r);
-        float before = guard.getHealth();
-        a.helper.startSequence().thenExecuteAfter(5, () -> r.handleEntityEvent((byte) 39))
+        a.helper.startSequence().thenExecuteAfter(5, () -> { heal(guard); r.handleEntityEvent((byte) 39); })
                 .thenWaitUntil(() -> a.check(r.getStunnedTick() == 0 && r.getRoarTick() > 0 && r.getRoarTick() <= 10, "the roar has fired"))
                 .thenExecute(() -> {
-                    a.check(guard.getHealth() >= before, "no roar damage (health " + guard.getHealth() + " of " + before + ")");
+                    a.check(guard.getHealth() >= HEALTH, "no roar damage (health " + guard.getHealth() + ")");
                     a.check(gap(r, guard) >= RavagerRules.ROAR_RADIUS - 0.5, "the guard stood outside the box, gap " + gap(r, guard));
                     a.succeed();
                 });
@@ -98,11 +103,10 @@ public final class RavagerGameTests {
         Mounts.ensureModifiers(guard);
         Ravager r = ravager(a, a.at(0, 3), true, guard);
         guard.setTarget(r);
-        float before = guard.getHealth();
-        a.helper.startSequence().thenExecuteAfter(5, () -> r.handleEntityEvent((byte) 39))
+        a.helper.startSequence().thenExecuteAfter(5, () -> { heal(guard); r.handleEntityEvent((byte) 39); })
                 .thenWaitUntil(() -> a.check(r.getStunnedTick() == 0 && r.getRoarTick() > 0 && r.getRoarTick() <= 10, "the roar has fired"))
                 .thenExecute(() -> {
-                    a.check(guard.getHealth() >= before, "no roar damage to the rider (health " + guard.getHealth() + ")");
+                    a.check(guard.getHealth() >= HEALTH, "no roar damage to the rider (health " + guard.getHealth() + ")");
                     a.check(camel.getHealth() >= camel.getMaxHealth(), "no roar damage to the camel");
                     a.check(gap(r, camel) >= RavagerRules.ROAR_RADIUS - 0.5, "the camel stood outside the box, gap " + gap(r, camel));
                     a.succeed();
@@ -128,11 +132,10 @@ public final class RavagerGameTests {
         Guard guard = sturdy(a, post, duty, false);
         Ravager r = ravager(a, a.at(0, 3), true, guard);
         guard.setTarget(r);
-        float before = guard.getHealth();
-        a.helper.startSequence().thenExecuteAfter(5, () -> r.handleEntityEvent((byte) 39))
+        a.helper.startSequence().thenExecuteAfter(5, () -> { heal(guard); r.handleEntityEvent((byte) 39); })
                 .thenWaitUntil(() -> a.check(r.getStunnedTick() == 0 && r.getRoarTick() > 0 && r.getRoarTick() <= 10, "the roar has fired"))
                 .thenExecute(() -> {
-                    a.check(guard.getHealth() >= before, "no roar damage (health " + guard.getHealth() + ")");
+                    a.check(guard.getHealth() >= HEALTH, "no roar damage (health " + guard.getHealth() + ")");
                     r.discard();
                     guard.setTarget(null);
                 })

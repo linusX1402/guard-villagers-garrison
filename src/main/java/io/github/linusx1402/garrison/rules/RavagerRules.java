@@ -18,8 +18,11 @@ public final class RavagerRules {
     public static final int STUN_TO_ROAR_TICKS = 50;
     /** A guard wants to be out of the box this many ticks before the roar. */
     public static final int LEAD_TICKS = 6;
-    /** Distance between a guard and the ravager within which a bite can land and the shield goes up. */
-    public static final double BITE_REACH = 4.0;
+    /** Distance to the ravager at which the shield goes up: early enough, it only blocks five ticks after it was raised. */
+    public static final double BITE_REACH = 6.0;
+
+    /** How long a shield guard in reach waits for a bite before it strikes anyway. */
+    public static final int PATIENCE_TICKS = 40;
 
     public enum Phase {
         /** Nothing special: the ravager walks and bites. */
@@ -86,17 +89,21 @@ public final class RavagerRules {
         return phase == Phase.IDLE || phase == Phase.RECOVER || phase == Phase.WINDUP;
     }
 
-    /** A shield guard blocks while the ravager can bite: ready to attack, a bite just landing, and in reach. */
+    /** A shield guard blocks while the ravager can bite: ready to attack and in reach. */
     public static boolean shieldUp(Phase phase, double distance) {
-        return (phase == Phase.IDLE || phase == Phase.WINDUP) && distance <= BITE_REACH;
+        return phase == Phase.IDLE && distance <= BITE_REACH;
     }
 
-    /** Hit now: the ravager cannot fight back (stunned, after the roar) or just bit into a shield. */
-    public static boolean strikeNow(Phase phase, boolean justBlocked) {
-        return switch (phase) {
-            case STUNNED, RECOVER -> true;
-            case WINDUP -> justBlocked;
-            case IDLE, ROAR_PENDING -> false;
-        };
+    /** Hit now: the ravager cannot fight back (it just bit, is stunned or has roared). */
+    public static boolean strikeNow(Phase phase) {
+        return phase == Phase.STUNNED || phase == Phase.RECOVER || phase == Phase.WINDUP;
+    }
+
+    /**
+     * A shield guard the ravager is after waits for the bite before it strikes: a strike lowers the shield for some ticks, and
+     * the bite then always got through. Not forever ({@link #PATIENCE_TICKS}), in case the ravager cannot reach it.
+     */
+    public static boolean waitsForBite(Phase phase, boolean hasShield, boolean isItsTarget, int waitedTicks) {
+        return phase == Phase.IDLE && hasShield && isItsTarget && waitedTicks < PATIENCE_TICKS;
     }
 }

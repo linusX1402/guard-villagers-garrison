@@ -39,8 +39,6 @@ public final class ShieldWatch {
     private boolean otherAttacker;
     private Entity incoming;
     private Entity lookAt;
-    private int lastAttackTick;
-    private boolean blockedBite;
 
     /** @return null to leave the base mod's decision, else whether the shield should be up. */
     public Boolean evaluate(Guard guard) {
@@ -79,9 +77,6 @@ public final class ShieldWatch {
                 if (verdict) swapSpearForShield(guard);
                 return verdict;
             }
-        } else {
-            lastAttackTick = 0;
-            blockedBite = false;
         }
         ShieldRule.Step step = ShieldRule.decide(ranged, guard.shieldCoolDown > 0, shot, now, holdUntil);
         holdUntil = step.holdUntil();
@@ -103,16 +98,12 @@ public final class ShieldWatch {
 
     /**
      * Against a ravager: shield up while it can bite, down to strike once it is stunned, after the roar, or right after a
-     * blocked bite. Null (the base mod decides) while it is out of reach and nothing special happens.
+     * bite. Null (the base mod decides) while it is out of reach and nothing special happens.
      */
     private Boolean ravagerVerdict(Guard guard, Ravager ravager) {
-        int attack = ravager.getAttackTick();
-        RavagerRules.Phase phase = RavagerRules.phase(attack, ravager.getStunnedTick(), ravager.getRoarTick());
-        if (attack > lastAttackTick) blockedBite = guard.isBlocking(); // a new bite: did it land on the shield?
-        lastAttackTick = attack;
-        if (attack == 0) blockedBite = false;
+        RavagerRules.Phase phase = RavagerRules.phase(ravager.getAttackTick(), ravager.getStunnedTick(), ravager.getRoarTick());
         double distance = guard.distanceTo(ravager);
-        if (RavagerRules.strikeNow(phase, blockedBite)) return Boolean.FALSE;
+        if (RavagerRules.strikeNow(phase)) return Boolean.FALSE;
         if (RavagerRules.shieldUp(phase, distance)) {
             if (distance > ShieldRule.STRIKE_RANGE) guard.getLookControl().setLookAt(ravager, 30.0F, 30.0F);
             return Boolean.TRUE;

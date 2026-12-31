@@ -38,6 +38,10 @@ public final class RavagerEvadeGoal extends Goal {
     private static final double HOLD_GAP = RavagerRules.ROAR_RADIUS + 0.5;
     /** Blocks beyond its zone's chase limit a guard may flee, as in {@link MountedKeepDistanceGoal}. */
     private static final double ZONE_ROOM = 8;
+    /** A mount pushed off from a stand and in a curve makes only this share of its full pace (measured on a camel). */
+    private static final double MOUNT_SHARE = 0.6;
+    /** What a mount needs to turn round before it gets away. */
+    private static final double TURN_TICKS = 8;
     /** Path length against straight distance. */
     private static final double DETOUR = 1.3;
 
@@ -59,7 +63,7 @@ public final class RavagerEvadeGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        if (!guard.isAlive() || guard.interacting || guard.tickCount % 2 != 0 || RetreatState.of(guard).moves(guard)) return false;
+        if (!guard.isAlive() || guard.interacting || RetreatState.of(guard).moves(guard)) return false;
         Ravager found = threat();
         if (found == null) return false;
         ravager = found;
@@ -112,7 +116,7 @@ public final class RavagerEvadeGoal extends Goal {
             Path planned = plan(r);
             if (planned != null) path = planned;
         }
-        if (path != null && !path.isDone()) guard.getNavigation().moveTo(path, SPEED);
+        if (path != null && !path.isDone()) guard.getNavigation().moveTo(path, pace());
     }
 
     private @Nullable Ravager threat() {
@@ -133,18 +137,23 @@ public final class RavagerEvadeGoal extends Goal {
         RavagerRules.Phase phase = phase(r);
         int ticks = RavagerRules.ticksToRoar(r.getAttackTick(), r.getStunnedTick(), r.getRoarTick());
         double gap = gap(r);
-        return RavagerRules.mustLeave(phase, ticks, gap, RavagerRules.travelTicks(gap, speed()) * DETOUR);
+        return RavagerRules.mustLeave(phase, ticks, gap, RavagerRules.travelTicks(gap, speed()) * DETOUR + (Mounts.ridesOwnMount(guard) ? TURN_TICKS : 0));
     }
 
     private static RavagerRules.Phase phase(Ravager r) {
         return RavagerRules.phase(r.getAttackTick(), r.getStunnedTick(), r.getRoarTick());
     }
 
+    /** The goal's speed modifier; a camel needs its own to run. */
+    private double pace() {
+        return Camels.chargeModifier(guard).orElse(SPEED);
+    }
+
     /** Blocks per tick the guard (or the mount under it) really covers: a mob's pace grows with the square of its speed value. */
     private double speed() {
         double perSecond;
         if (Mounts.ridesOwnMount(guard) && guard.getVehicle() instanceof LivingEntity mount) {
-            perSecond = MountedSpeedRules.groundSpeed(mount.getAttributeValue(Attributes.MOVEMENT_SPEED), SPEED);
+            perSecond = MountedSpeedRules.groundSpeed(mount.getAttributeValue(Attributes.MOVEMENT_SPEED), pace()) * MOUNT_SHARE;
         } else {
             double modifier = GuardSpeed.limit(SPEED, guard.getAttributeBaseValue(Attributes.MOVEMENT_SPEED), GarrisonConfig.GUARD_TOP_SPEED.get(), false);
             perSecond = MountedSpeedRules.groundSpeed(guard.getAttributeValue(Attributes.MOVEMENT_SPEED), modifier);
@@ -169,7 +178,7 @@ public final class RavagerEvadeGoal extends Goal {
     /** A path to the nearest standable spot outside the roar box and its margin, inside the guard's zone. */
     private @Nullable Path plan(Ravager r) {
         double half = halfWidth();
-        double radius = RavagerRules.safeGap() + r.getBbWidth() / 2 + half + 0.7;
+        double radius = RavagerRules.safeGap() + r.getBbWidth() / 2 + half + 0.7 + (Mounts.ridesOwnMount(guard) ? 2 * half : 0); // a wide mount stops short of the end of its path
         DutyZone zone = DutyState.of(guard).activeZone(guard);
         List<BlockPos> spots = new ArrayList<>();
         for (int i = 0; i < DIRECTIONS; i++) {
