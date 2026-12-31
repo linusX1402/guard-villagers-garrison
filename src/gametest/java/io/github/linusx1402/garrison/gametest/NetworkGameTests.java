@@ -895,7 +895,7 @@ public final class NetworkGameTests {
         refused(a, box2, ORDER + "bad_route", "unknown route in a guard order", () -> guardAction(owner2, mine, Optional.empty(),
                 new GuardAction.Assign(id2, GuardRole.PATROL, Optional.empty(), Optional.of(UUID.randomUUID()))));
         var ownerPos = owner2.position();
-        refused(a, box2, NET + "scroll_too_far", "assign a guard beyond the scroll range", () -> {
+        refused(a, box2, ORDER + "not_member", "a far guard is refused for its membership, not for the distance", () -> {
             owner2.setPos(a.at(0, 66).getX() + 0.5, ownerPos.y, a.at(0, 66).getZ() + 0.5);
             orders(owner2, id2, new OrdersAction.AssignRoute(mine.getUUID(), route));
         });
