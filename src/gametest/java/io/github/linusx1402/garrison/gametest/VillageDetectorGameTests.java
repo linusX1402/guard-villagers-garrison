@@ -147,7 +147,7 @@ public final class VillageDetectorGameTests {
     private static void pendingGetsPoiClaim(M3aArena a) {
         BlockPos bell = placeVillage(a);
         BlockPos bed = bell.offset(40, 0, 0);
-        a.level.setBlockAndUpdate(bed, Blocks.STRAW_BED.defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.PART,
+        a.level.setBlockAndUpdate(bed, Blocks.BED.red().defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.PART,
                 net.minecraft.world.level.block.state.properties.BedPart.HEAD));
         Settlement village = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), bell);
         a.onRelease(() -> a.level.removeBlock(bed, false));
