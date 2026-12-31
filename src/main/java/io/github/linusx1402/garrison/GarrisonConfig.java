@@ -300,8 +300,8 @@ public final class GarrisonConfig {
                 .defineInRange("claimLongTripChance", 8, 1, 100);
         MAX_RETURN_DISTANCE = key(b, "maxReturnDistance").comment("A dismissed guard farther than this from the guard's home takes the spot as the new home (home guards) or waits there (assigned guards).")
                 .defineInRange("maxReturnDistance", 160, 16, 1024);
-        SCROLL_ORDER_RANGE = key(b, "scrollOrderRange").comment("Farthest a guard may be from the player to get orders with the Garrison Orders scroll.",
-                        "Guards farther away get their orders at a Scribe's Desk or in their orders screen.")
+        SCROLL_ORDER_RANGE = key(b, "scrollOrderRange").comment("Farthest a guard may be from the player to follow or mount a horse with the Garrison Orders scroll.",
+                        "Moving a home and assigning to an area, post or route has no limit: the guard only has to be loaded.", "Other orders for guards farther away go through a Scribe's Desk or the orders screen.")
                 .defineInRange("scrollOrderRange", 32, 4, 64);
         CROSSBOW_RANGE = key(b, "guardCrossbowRange").comment("Distance in blocks from which guards with a crossbow open fire (bow guards use 15).",
                         "If the Guard Villagers setting guardCrossbowAttackRadius is higher, that one applies.")

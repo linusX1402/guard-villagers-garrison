@@ -330,7 +330,7 @@ public final class GuardPick {
             case NOTHING -> client.flash(Component.translatable(LANG + "nothing_there"));
             case MOVE_HOME -> {
                 client.sent(false, result -> client.flash(Component.translatable(LANG + "home_moved", name(aim.guard())).withStyle(ChatFormatting.GREEN)));
-                send(new GuardActionPayload(aim.guard().entityId(), Optional.empty(), new GuardAction.MoveHome(aim.homeSpot())));
+                send(new GuardActionPayload(aim.guard().entityId(), Optional.empty(), new GuardAction.MoveHome(guard, aim.homeSpot())));
             }
             case ASSIGN_POST -> assign(aim, new OrdersAction.AssignPost(guard, place), Optional.of(place));
             case ASSIGN_ROUTE -> {

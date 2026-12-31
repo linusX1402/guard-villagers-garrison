@@ -137,9 +137,9 @@ class PayloadCodecTest {
                 new GuardAction.Assign(A, GuardRole.AREA, Optional.empty(), Optional.empty()),
                 new GuardAction.Assign(A, GuardRole.PATROL, Optional.empty(), Optional.of(B)),
                 new GuardAction.Assign(A, GuardRole.PATROL, Optional.empty(), Optional.empty()), new GuardAction.Rename("Bob"), new GuardAction.Rename("Bob", Optional.of(io.github.linusx1402.garrison.naming.GuardGender.NEUTRAL)), new GuardAction.Release(), new GuardAction.Recruit(),
-                new GuardAction.Unassign(), new GuardAction.MoveHome(new BlockPos(-3, 70, 12)), new GuardAction.Mount(),
+                new GuardAction.Unassign(), new GuardAction.MoveHome(B, new BlockPos(-3, 70, 12)), new GuardAction.Mount(),
                 new GuardAction.Dismount(), new GuardAction.MountHorse(A), new GuardAction.MoveOut(),
-                new GuardAction.SwapSeats(), new GuardAction.DismountBoth())) {
+                new GuardAction.SwapSeats(), new GuardAction.DismountBoth(), new GuardAction.RoamSettlement())) {
             for (Optional<BlockPos> board : List.of(Optional.<BlockPos>empty(), Optional.of(new BlockPos(5, 6, 7)))) {
                 GuardActionPayload p = new GuardActionPayload(77, board, a);
                 assertEquals(p, roundTrip(GuardActionPayload.STREAM_CODEC, p));
@@ -149,15 +149,15 @@ class PayloadCodecTest {
 
     @Test
     void mountActionsHaveTheirFixedTags() {
-        for (var e : java.util.Map.<GuardAction, Integer>of(new GuardAction.Mount(), 10, new GuardAction.Dismount(), 11, new GuardAction.MoveOut(), 13, new GuardAction.SwapSeats(), 14, new GuardAction.DismountBoth(), 15).entrySet()) {
+        for (var e : java.util.Map.<GuardAction, Integer>of(new GuardAction.Mount(), 10, new GuardAction.Dismount(), 11, new GuardAction.MoveOut(), 13, new GuardAction.SwapSeats(), 14, new GuardAction.DismountBoth(), 15, new GuardAction.RoamSettlement(), 16).entrySet()) {
             ByteBuf buf = Unpooled.buffer();
             GuardAction.STREAM_CODEC.encode(buf, e.getKey());
             assertEquals(e.getValue(), buf.readUnsignedByte(), "tag of " + e.getKey());
             assertEquals(0, buf.readableBytes(), "a unit action has no body");
         }
         ByteBuf unknown = Unpooled.buffer();
-        unknown.writeByte(16);
-        assertThrows(DecoderException.class, () -> GuardAction.STREAM_CODEC.decode(unknown), "tag 16 is free, not defined");
+        unknown.writeByte(17);
+        assertThrows(DecoderException.class, () -> GuardAction.STREAM_CODEC.decode(unknown), "tag 17 is free, not defined");
     }
 
     @Test
@@ -647,6 +647,34 @@ class PayloadCodecTest {
 
     private static final GuardAssignment POSTED = new GuardAssignment(Optional.of(A), Optional.of(B), 3,
             Optional.of(GlobalPos.of(Level.NETHER, new BlockPos(-7, 70, 9))));
+
+    @Test
+    void roamOrderIsLastMultiOrderAndRoundTrips() {
+        PersonalAction.MultiOrder[] all = PersonalAction.MultiOrder.values();
+        assertEquals(PersonalAction.MultiOrder.ROAM_SETTLEMENT, all[all.length - 1]);
+        PersonalAction.Multi roam = new PersonalAction.Multi(List.of(A, B), PersonalAction.MultiOrder.ROAM_SETTLEMENT, Optional.empty());
+        assertEquals(roam, roundTrip(PersonalActionPayload.STREAM_CODEC, new PersonalActionPayload(roam)).action());
+    }
+
+    @Test
+    void assignmentModeIsWorkedOutFromRoleHomeAndCentreAndRoundTrips() {
+        GlobalPos centre = GlobalPos.of(Level.OVERWORLD, new BlockPos(10, 64, 10));
+        GlobalPos own = GlobalPos.of(Level.OVERWORLD, new BlockPos(14, 64, 12));
+        GuardAssignment circle = GuardAssignment.of(Optional.empty(), Optional.empty(), 0, Optional.of(own), "", GuardRole.HOME, Optional.of(centre));
+        assertEquals(HomeMode.CIRCLE, circle.mode());
+        assertEquals(true, circle.mayRoam());
+        GuardAssignment roam = GuardAssignment.of(Optional.empty(), Optional.empty(), 0, Optional.of(centre), "", GuardRole.HOME, Optional.of(centre));
+        assertEquals(HomeMode.SETTLEMENT, roam.mode());
+        assertEquals(false, roam.mayRoam());
+        GuardAssignment loner = GuardAssignment.of(Optional.empty(), Optional.empty(), 0, Optional.of(own), "", GuardRole.HOME, Optional.empty());
+        assertEquals(HomeMode.CIRCLE, loner.mode());
+        assertEquals(false, loner.mayRoam(), "no settlement, nothing to roam");
+        GuardAssignment posted = GuardAssignment.of(Optional.empty(), Optional.empty(), 0, Optional.of(own), "", GuardRole.POST, Optional.of(centre));
+        assertEquals(HomeMode.NONE, posted.mode());
+        assertEquals(false, posted.mayRoam());
+        for (GuardAssignment g : List.of(circle, roam, loner, posted)) assertEquals(g, roundTrip(GuardAssignment.STREAM_CODEC, g));
+        assertEquals(HomeMode.NONE, POSTED.mode());
+    }
 
     @Test
     void assignmentPlaceRoundTripsAndOldConstructorHasNone() {

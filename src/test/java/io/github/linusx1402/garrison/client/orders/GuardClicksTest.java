@@ -103,6 +103,16 @@ class GuardClicksTest {
         assertEquals(DENIED, GuardClicks.decide(true, true, true, true, false, Order.ASSIGN.bit(), post));
     }
 
+    /** Placement orders have no guard distance: the decision looks only at loaded, scroll and permission, however far the guard is. */
+    @Test
+    void aLoadedGuardFarAwayStillTakesPlacementOrders() {
+        GuardFocus far = new GuardFocus(UUID.randomUUID(), 7, "Ulf", ALL, GuardRole.HOME, Optional.empty(),
+                new GuardAssignment(Optional.empty(), Optional.empty(), 2, Optional.empty()), 32, GlobalPos.of(Level.OVERWORLD, new BlockPos(5_000, 64, 0)));
+        Target post = at(EAST.pos(), List.of(), far);
+        assertEquals(ASSIGN_POST, GuardClicks.decide(false, true, far.loaded(), true, false, ALL, post));
+        assertEquals(MOVE_HOME, GuardClicks.decide(true, true, far.loaded(), true, false, ALL, post));
+    }
+
     @Test
     void anUnloadedGuardTakesNoOrder() {
         Target post = at(EAST.pos(), List.of(), guard(Optional.empty()));

@@ -6,6 +6,7 @@ import io.github.linusx1402.garrison.rules.HomeGround;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.settlement.Memberships;
 import java.util.Optional;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.server.level.ServerLevel;
@@ -16,6 +17,11 @@ import tallestegg.guardvillagers.common.entities.Guard;
 /** Server side of {@link HomeGround}: homes that come from a position are put on the ground. Never loads chunks. */
 public final class Homes {
     private Homes() {}
+
+    /** The centre of the settlement a guard is a member of; empty without a (living) settlement. */
+    public static Optional<GlobalPos> centre(GarrisonData data, Optional<UUID> settlementId) {
+        return settlementId.flatMap(data::settlement).map(s -> GlobalPos.of(s.dimension(), s.center()));
+    }
 
     /** The ground spot for a home at the guard's position; a rider uses the mount's feet. Empty: no floor below. */
     public static Optional<BlockPos> groundSpot(Guard guard) {

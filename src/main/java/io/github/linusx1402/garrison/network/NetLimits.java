@@ -7,7 +7,7 @@ public final class NetLimits {
     public static final double GUARD_REACH = 8;
     /**
      * The nearest point of an orders scroll target (a shape or spot) must be this close to the player. How far a guard may
-     * be that gets orders with the scroll is the config value {@code scrollOrderRange}.
+     * be that follows or mounts with the scroll is the config value {@code scrollOrderRange}; placement orders have no guard distance.
      */
     public static final double ORDERS_REACH = 64;
     /** Effect icons in one {@link GuardVitalsPayload}. */
