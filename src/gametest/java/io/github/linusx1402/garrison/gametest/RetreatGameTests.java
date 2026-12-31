@@ -71,6 +71,7 @@ public final class RetreatGameTests {
         reg(event, "retreat_duty_resumes_afterwards", 300, RetreatGameTests::dutyResumes);
         reg(event, "retreat_keeps_running_while_hunted_behind_friends", 400, RetreatGameTests::huntedKeepsRunning);
         reg(event, "retreat_rests_behind_friends_when_enemy_switches_target", 300, RetreatGameTests::huntedEnds);
+        reg(event, "retreat_hunted_guard_stays_within_leash_of_its_zone", 440, RetreatGameTests::huntedStaysNearHome);
     }
 
     private static int slot;
@@ -511,6 +512,52 @@ public final class RetreatGameTests {
             a.check(RetreatState.isRetreating(guard) && RetreatState.phase(guard) == RetreatRules.Phase.FLEE, "still fleeing, phase " + RetreatState.phase(guard));
             a.check(guard.getX() < friend.getX() - 6 || guard.distanceTo(friend) > 10, "it ran on past the friend, " + guard.position() + " friend " + friend.position());
             a.check(longestStop[0] <= 20, "it never stood still for long: " + longestStop[0] + " ticks");
+            a.finish();
+        });
+    }
+
+    /** A long chase on open ground: the pursuer keeps 5 blocks behind the guard, yet the guard circles instead of running off. */
+    private static void huntedStaysNearHome(M3aArena a) {
+        for (int x : new int[] {-130, -90, -50, -10, 30}) for (int z : new int[] {-48, 0, 48}) a.force(a.ground(x, z));
+        a.forceThen(a.ground(-130, 0), () -> circleInstead(a));
+    }
+
+    private static void circleInstead(M3aArena a) {
+        int oldLeash = io.github.linusx1402.garrison.GarrisonConfig.RETREAT_LEASH.get();
+        io.github.linusx1402.garrison.GarrisonConfig.RETREAT_LEASH.set(8); // the zone is a 32 block circle: a short leash makes it show within one chase
+        a.onRelease(() -> io.github.linusx1402.garrison.GarrisonConfig.RETREAT_LEASH.set(oldLeash));
+        Settlement s = HelpingGameTests.settlement(a);
+        Guard guard = hurtGuard(a, s, 0, 0.2F);
+        Zombie hunter = chaser(a, guard, 6);
+        hunter.removeAllGoals(goal -> true);
+        hunter.targetSelector.removeAllGoals(goal -> true);
+        a.later(2, () -> fight(guard, hunter));
+        double[] stats = new double[5]; // farthest past the zone, travelled, standing now, longest standing
+        net.minecraft.world.phys.Vec3[] last = {guard.position()};
+        for (int t = 3; t < 400; t++) {
+            boolean fleeing = t > 30;
+            a.later(t, () -> {
+                hunter.setTarget(guard);
+                double dx = guard.getX() - hunter.getX();
+                double dz = guard.getZ() - hunter.getZ();
+                double len = Math.max(1.0E-3, Math.hypot(dx, dz));
+                hunter.setPos(guard.getX() + dx / len * 5, guard.getY(), guard.getZ() + dz / len * 5);
+                var zone = DutyState.of(guard).activeZone(guard);
+                if (zone != null) stats[0] = Math.max(stats[0], zone.distance(guard.blockPosition()));
+                double moved = guard.position().distanceTo(last[0]);
+                stats[1] += moved;
+                last[0] = guard.position();
+                stats[2] = fleeing && moved < 0.02 ? stats[2] + 1 : 0;
+                stats[3] = Math.max(stats[3], stats[2]);
+                if (stats[4] == 0 && !RetreatState.isRetreating(guard)) stats[4] = guard.tickCount;
+            });
+        }
+        a.later(410, () -> {
+            int leash = io.github.linusx1402.garrison.GarrisonConfig.RETREAT_LEASH.get();
+            a.check(stats[0] <= leash + 8, "never farther past its zone than the leash plus a margin: " + stats[0] + " (leash " + leash + ")");
+            a.check(stats[1] > 60, "it kept running, travelled " + stats[1]);
+            a.check(stats[3] <= 40, "it never stood still for long: " + stats[3] + " ticks");
+            a.check(RetreatState.isRetreating(guard) && RetreatState.phase(guard) != RetreatRules.Phase.CORNERED, "not cornered, phase " + RetreatState.phase(guard) + ", retreat ended at tick " + stats[4]);
             a.finish();
         });
     }

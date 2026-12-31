@@ -318,7 +318,7 @@ When a guard of a settlement goes for a hostile mob, or a hostile mob hurts a vi
 
 A guard in a fight that drops below 30% health (`belowPercent`) retreats and goes back to its duty at 70% (`returnPercent`). The settings are in the section `retreat` of the synced config.
 
-- **Where to:** healthy guards of its settlement or leader first, also those in a fight: it stops behind them, away from the enemy. Else a cleric, else the bell of its settlement. All at most 48 blocks away (`maxDistance`). It never runs through enemies. If there is nowhere to go, it backs away. Once safe, it walks on to a cleric or the bell.
+- **Where to:** healthy guards of its settlement or leader first, also those in a fight: it stops behind them, away from the enemy. Else a cleric, else the bell of its settlement. All at most 48 blocks away (`maxDistance`). It never runs through enemies. If there is nowhere to go, it backs away. It stays within `leash` (32) blocks of its duty zone (where the retreat began, without a zone): refuges and escape spots inside come first, near the limit it circles back, and once safe it walks back to its zone. It prefers its settlement's land and spots near healthy guards and iron golems. Once safe, it walks on to a cleric or the bell.
 - **Following guards** fall back behind the player they follow, or to other guards if they cannot get there, and never run to a village. **Mounted guards** ride away on their horse. The **back guard of a camel** stays on its seat, stops shooting and heals there.
 - **Guards on a post** do not retreat.
 - **On the way** it does not attack, shoot or answer calls for help. A guard with a shield backs away with the shield up while the enemy is within 6 blocks.

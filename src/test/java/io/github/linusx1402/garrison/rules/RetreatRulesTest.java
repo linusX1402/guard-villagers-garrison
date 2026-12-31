@@ -236,4 +236,39 @@ class RetreatRulesTest {
         assertFalse(RetreatRules.holdsGiveUp(false, RetreatRules.Phase.FLEE));
         assertFalse(RetreatRules.holdsGiveUp(true, RetreatRules.Phase.CORNERED));
     }
+
+    @Test
+    void awayScoreRanksInsideTheLeashFirst() {
+        double inside = RetreatRules.awayScore(-1, false, -1, 4);
+        double far = RetreatRules.awayScore(5, true, 1, 40);
+        assertTrue(inside > far, "a bad spot inside beats a great one outside");
+        assertTrue(RetreatRules.awayScore(2, false, -1, 10) > RetreatRules.awayScore(9, false, -1, 10), "less outside is better");
+    }
+
+    @Test
+    void awayScorePrefersOwnLandFriendsAndDistance() {
+        double base = RetreatRules.awayScore(-5, false, -1, 10);
+        assertTrue(RetreatRules.awayScore(-5, true, -1, 10) > base);
+        assertTrue(RetreatRules.awayScore(-5, false, 4, 10) > base);
+        assertTrue(RetreatRules.awayScore(-5, false, 4, 10) > RetreatRules.awayScore(-5, false, 20, 10));
+        assertTrue(RetreatRules.awayScore(-5, false, -1, 20) > base);
+        assertEquals(RetreatRules.awayScore(-5, false, -1, 32), RetreatRules.awayScore(-5, false, -1, 90), "far enough is far enough");
+    }
+
+    @Test
+    void leashExcessAndNearLimit() {
+        assertEquals(-12, RetreatRules.leashExcess(20, 32));
+        assertTrue(RetreatRules.nearLimit(-8));
+        assertTrue(RetreatRules.nearLimit(10));
+        assertFalse(RetreatRules.nearLimit(-9));
+    }
+
+    @Test
+    void refugesInsideTheLeashComeBeforeBetterOnesOutside() {
+        var cleric = new RetreatRules.Candidate(RetreatRules.CLERIC, 10, 40, true);
+        var guardInside = new RetreatRules.Candidate(RetreatRules.GUARD, 20, 40, false);
+        var order = RetreatRules.rank(java.util.List.of(cleric, guardInside), 48, RetreatRules.Phase.FLEE);
+        assertEquals(java.util.List.of(1, 0), order);
+        assertEquals(java.util.List.of(0), RetreatRules.rank(java.util.List.of(cleric), 48, RetreatRules.Phase.FLEE), "an outside one is still used when it is all there is");
+    }
 }

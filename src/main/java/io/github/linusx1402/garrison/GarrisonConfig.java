@@ -60,6 +60,7 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue RETREAT_BELOW_PERCENT;
     public static final ModConfigSpec.IntValue RETREAT_RETURN_PERCENT;
     public static final ModConfigSpec.IntValue RETREAT_MAX_DISTANCE;
+    public static final ModConfigSpec.IntValue RETREAT_LEASH;
     public static final ModConfigSpec.IntValue RETREAT_GIVE_UP_SECONDS;
     public static final ModConfigSpec.BooleanValue TARGET_SWITCHING;
     public static final ModConfigSpec.BooleanValue CASTER_FOCUS;
@@ -269,6 +270,8 @@ public final class GarrisonConfig {
                 .defineInRange("returnPercent", 70, 10, 100);
         RETREAT_MAX_DISTANCE = key(b, "maxDistance").comment("Farthest blocks a guard runs to a cleric, the bell or a healthy guard.")
                 .defineInRange("maxDistance", 48, 8, 128);
+        RETREAT_LEASH = key(b, "leash").comment("A fleeing guard tries to stay within this many blocks of its duty zone (where the retreat began, without a zone). It goes farther only if nothing inside works.")
+                .defineInRange("leash", 32, 8, 128);
         RETREAT_GIVE_UP_SECONDS = key(b, "giveUpSeconds").comment("Seconds a guard may stay in danger while retreating before giving up and fighting. The guard does not retreat again for as long.")
                 .defineInRange("giveUpSeconds", 30, 5, 600);
         b.pop();
