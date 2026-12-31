@@ -36,8 +36,7 @@ public final class ConfigMigrationFiles {
      * later is never changed again. A config file that does not exist yet gets only the marker (it starts with the new
      * defaults). Returns what was set.
      */
-    public static Map<String, Object> moveOldDefaults(Path configDir, String name,
-            Map<String, ConfigMigration.Entry> entries) throws IOException {
+    public static Map<String, Object> moveOldDefaults(Path configDir, String name) throws IOException {
         Path marker = configDir.resolve(name + DEFAULTS_MARKER_SUFFIX);
         if (Files.exists(marker)) return Map.of();
         Path file = configDir.resolve(name);
@@ -51,8 +50,25 @@ public final class ConfigMigrationFiles {
                 moved.forEach((path, value) -> LOGGER.info("Config migration: {} was the old default and is now {} in {}", path, value, name));
             }
         }
-        Files.writeString(marker, "The changed defaults were applied to " + name + " once. Delete this file to apply them again.\n");
+        writeMarker(marker, name);
         return moved;
+    }
+
+    /**
+     * The same for a world's own copy. A copy made this start already holds what the global file says (that one was
+     * handled before), so it only gets the marker: a 32 somebody chose there must not move at the world's next start.
+     */
+    public static void moveWorldDefaults(Path worldFile, WorldConfigCopy.Outcome outcome) throws IOException {
+        String name = worldFile.getFileName().toString();
+        switch (outcome) {
+            case COPIED -> writeMarker(worldFile.resolveSibling(name + DEFAULTS_MARKER_SUFFIX), name);
+            case ALREADY_THERE -> moveOldDefaults(worldFile.getParent(), name);
+            case FAILED -> {}
+        }
+    }
+
+    private static void writeMarker(Path marker, String name) throws IOException {
+        Files.writeString(marker, "The changed defaults were applied to " + name + " once. Delete this file to apply them again.\n");
     }
 
     /**

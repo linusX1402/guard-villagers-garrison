@@ -46,7 +46,7 @@ public class GarrisonMod {
         try {
             ConfigMigrationFiles.migrate(FMLPaths.CONFIGDIR.get(), OLD_CONFIG_FILE, CONFIG_FILE,
                     ConfigMigration.entriesOf(GarrisonConfig.SPEC));
-            ConfigMigrationFiles.moveOldDefaults(FMLPaths.CONFIGDIR.get(), CONFIG_FILE, ConfigMigration.entriesOf(GarrisonConfig.SPEC));
+            ConfigMigrationFiles.moveOldDefaults(FMLPaths.CONFIGDIR.get(), CONFIG_FILE);
         } catch (Exception e) {
             LogUtils.getLogger().warn("Could not move the old config {} into {}; the new config starts with defaults",
                     OLD_CONFIG_FILE, CONFIG_FILE, e);

@@ -168,30 +168,50 @@ class ConfigMigrationTest {
     void oldDefaultMovesOnceAndALater32Stays(@TempDir Path dir) throws Exception {
         Path file = dir.resolve("new-synced.toml");
         Files.writeString(file, "[distances]\nhomeRadius = 32\n");
-        assertEquals(map("distances.homeRadius", 16), ConfigMigrationFiles.moveOldDefaults(dir, "new-synced.toml", ENTRIES));
+        assertEquals(map("distances.homeRadius", 16), ConfigMigrationFiles.moveOldDefaults(dir, "new-synced.toml"));
         assertEquals(16, homeRadius(file));
         assertTrue(Files.exists(dir.resolve("new-synced.toml" + ConfigMigrationFiles.DEFAULTS_MARKER_SUFFIX)));
 
         // The player chooses 32 on purpose; the next start must leave it.
         Files.writeString(file, "[distances]\nhomeRadius = 32\n");
-        assertTrue(ConfigMigrationFiles.moveOldDefaults(dir, "new-synced.toml", ENTRIES).isEmpty());
+        assertTrue(ConfigMigrationFiles.moveOldDefaults(dir, "new-synced.toml").isEmpty());
         assertEquals(32, homeRadius(file));
     }
 
     @Test
     void newFileGetsOnlyTheMarker(@TempDir Path dir) throws Exception {
-        assertTrue(ConfigMigrationFiles.moveOldDefaults(dir, "new-synced.toml", ENTRIES).isEmpty());
+        assertTrue(ConfigMigrationFiles.moveOldDefaults(dir, "new-synced.toml").isEmpty());
         assertFalse(Files.exists(dir.resolve("new-synced.toml")));
         assertTrue(Files.exists(dir.resolve("new-synced.toml" + ConfigMigrationFiles.DEFAULTS_MARKER_SUFFIX)));
         // The file NeoForge creates later holds 32 chosen by the player: untouched.
         Path file = dir.resolve("new-synced.toml");
         Files.writeString(file, "[distances]\nhomeRadius = 32\n");
-        assertTrue(ConfigMigrationFiles.moveOldDefaults(dir, "new-synced.toml", ENTRIES).isEmpty());
+        assertTrue(ConfigMigrationFiles.moveOldDefaults(dir, "new-synced.toml").isEmpty());
         assertEquals(32, homeRadius(file));
     }
 
     private static int homeRadius(Path file) {
         CommentedConfig c = TomlFormat.instance().createParser().parse(file, FileNotFoundAction.THROW_ERROR);
         return ((Number) c.get("distances.homeRadius")).intValue();
+    }
+
+    @Test
+    void existingWorldCopyMovesOnce(@TempDir Path dir) throws Exception {
+        Path world = dir.resolve("world-synced.toml");
+        java.nio.file.Files.writeString(world, "[distances]\nhomeRadius = 32\n");
+        ConfigMigrationFiles.moveWorldDefaults(world, WorldConfigCopy.Outcome.ALREADY_THERE);
+        assertTrue(java.nio.file.Files.readString(world).contains("homeRadius = 16"));
+        java.nio.file.Files.writeString(world, "[distances]\nhomeRadius = 32\n");
+        ConfigMigrationFiles.moveWorldDefaults(world, WorldConfigCopy.Outcome.ALREADY_THERE);
+        assertTrue(java.nio.file.Files.readString(world).contains("homeRadius = 32"));
+    }
+
+    @Test
+    void newWorldCopyKeepsAChosen32(@TempDir Path dir) throws Exception {
+        Path world = dir.resolve("world-synced.toml");
+        java.nio.file.Files.writeString(world, "[distances]\nhomeRadius = 32\n");
+        ConfigMigrationFiles.moveWorldDefaults(world, WorldConfigCopy.Outcome.COPIED);
+        ConfigMigrationFiles.moveWorldDefaults(world, WorldConfigCopy.Outcome.ALREADY_THERE);
+        assertTrue(java.nio.file.Files.readString(world).contains("homeRadius = 32"));
     }
 }
