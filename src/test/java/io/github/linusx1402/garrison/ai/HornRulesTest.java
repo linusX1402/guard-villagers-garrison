@@ -29,7 +29,7 @@ class HornRulesTest {
 
     @Test
     void postStayAndStraysAnswerButFollowersAndBusyGuardsDoNot() {
-        for (GuardRole role : new GuardRole[] {GuardRole.HOME, GuardRole.AREA, GuardRole.POST, GuardRole.STAY, GuardRole.UNASSIGNED}) {
+        for (GuardRole role : new GuardRole[] {GuardRole.HOME, GuardRole.AREA, GuardRole.POST, GuardRole.PATROL, GuardRole.STAY, GuardRole.UNASSIGNED}) {
             assertTrue(HornRules.mayAnswer(role, false, false, false, false, false, true), role.name());
         }
         assertFalse(HornRules.mayAnswer(GuardRole.POST, true, false, false, false, false, true), "following");
@@ -38,7 +38,7 @@ class HornRulesTest {
         assertFalse(HornRules.mayAnswer(GuardRole.POST, false, false, false, true, false, true), "answering already");
         assertFalse(HornRules.mayAnswer(GuardRole.POST, false, false, false, false, true, true), "retreating");
         assertFalse(HornRules.mayAnswer(GuardRole.POST, false, false, false, false, false, false), "not related");
-        assertFalse(HornRules.mayAnswer(GuardRole.PATROL, false, false, false, false, false, true), "patrol");
+        assertFalse(HornRules.mayAnswer(GuardRole.CAMP_ROUTE, false, false, false, false, false, true), "camp route");
     }
 
     @Test

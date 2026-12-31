@@ -55,11 +55,16 @@ public final class HornCall {
         DutyState state = DutyState.of(guard);
         long now = level.getGameTime();
         if (state.hornTarget() != null) {
-            if (now - state.hornStart() <= HornRules.BLOW_TICKS + 20) return true;
-            state.endHorn(); // the goal never ran (or died): do not hold targets forever
+            // A hit during the blow: the attacker is fought now, the blow ends (its goal stops with the target gone).
+            boolean hitDuringBlow = target == guard.getLastHurtByMob() && guard.tickCount - guard.getLastHurtByMobTimestamp() <= now - state.hornStart();
+            if (!hitDuringBlow && now - state.hornStart() <= HornRules.BLOW_TICKS + 20) return true;
+            state.endHorn(); // a hit, or the goal never ran (or died): do not hold targets forever
+            if (hitDuringBlow) return false;
         }
         if (state.hornDoneFor(target.getUUID(), now) || guard.getTarget() != null || state.help(guard) != null) return false;
         if (!(target instanceof Enemy) || !target.isAlive() || GuardHorns.find(guard) == null) return false;
+        // Only for a target it may really fight (after every veto and its duty zone): else the village comes for nothing.
+        if (DutyEvents.refuses(guard, target)) return false;
         UUID key = cooldownKey(level, guard);
         Long next = NEXT.get(key);
         boolean cooled = next == null || HelpRules.cooldownPassed(now, next);

@@ -103,21 +103,17 @@ public final class DutyEvents {
     static void onChangeTarget(LivingChangeTargetEvent event) {
         LivingEntity target = event.getNewAboutToBeSetTarget();
         if (target == null || !(event.getEntity() instanceof Guard guard)) return;
+        if (refuses(guard, target)) event.setCanceled(true);
+    }
+
+    /** True when the guard may not take {@code target}: the vetoes of every rule, then the duty zone. The goat horn asks it before it blows. */
+    static boolean refuses(Guard guard, LivingEntity target) {
         // Before the zone check, also for a guard without a duty: never the own mount, its riders or a mount that carries a guard.
-        if (MountTargets.forbids(guard, target)) {
-            event.setCanceled(true);
-            return;
-        }
-        if (RetreatState.vetoes(guard, target) || ManagerPeace.protects(guard, target)) {
-            event.setCanceled(true);
-            return;
-        }
-        if (CasterFocus.vetoes(guard, target) || PotionDrinks.vetoes(guard, target) || TargetingGoals.vetoes(guard, target)) {
-            event.setCanceled(true);
-            return;
-        }
+        if (MountTargets.forbids(guard, target)) return true;
+        if (RetreatState.vetoes(guard, target) || ManagerPeace.protects(guard, target)) return true;
+        if (CasterFocus.vetoes(guard, target) || PotionDrinks.vetoes(guard, target) || TargetingGoals.vetoes(guard, target)) return true;
         DutyState state = DutyState.of(guard);
         DutyZone zone = state.activeZone(guard);
-        if (zone != null && !state.mayTarget(guard, zone, target)) event.setCanceled(true);
+        return zone != null && !state.mayTarget(guard, zone, target);
     }
 }

@@ -29,12 +29,12 @@ public final class HornRules {
     }
 
     /**
-     * A guard that answers a horn: home, area, post, stay, camp and unassigned (stray) guards that are free: not following,
+     * A guard that answers a horn: home, area, post, patrol, stay, camp post and unassigned (stray) guards that are free: not following,
      * not holding for a leader, not fighting, not answering a call already, not retreating.
      */
     public static boolean mayAnswer(GuardRole role, boolean following, boolean holdingForLeader, boolean hasTarget,
                                     boolean answering, boolean retreating, boolean related) {
-        if (role == GuardRole.PATROL || role == GuardRole.CAMP_ROUTE) return false;
+        if (role == GuardRole.CAMP_ROUTE) return false;
         return related && !following && !holdingForLeader && !hasTarget && !answering && !retreating;
     }
 

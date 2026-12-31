@@ -45,6 +45,8 @@ public final class HornGoal extends Goal {
         if (target == null || !(guard.level() instanceof ServerLevel level)) return;
         guard.getNavigation().stop();
         hurtAtStart = guard.getLastHurtByMobTimestamp();
+        // A crossbow guard in the middle of a reload would keep "using" it, and the horn would show for one tick only.
+        guard.stopUsingItem();
         int slot = GuardHorns.storeSlot(guard);
         // Only the safe swap of the meals: the weapon is saved while the horn is in the hand, and given back at the end.
         swapped = slot >= 0 && !MainHandMeal.isEating(guard) && MainHandMeal.begin(guard, slot);

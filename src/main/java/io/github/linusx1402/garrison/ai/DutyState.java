@@ -120,12 +120,34 @@ public final class DutyState {
     public @Nullable HelpCall help(Guard guard) {
         HelpCall call = help;
         if (call == null) return null;
-        if (!(guard.level() instanceof ServerLevel level) || level.getGameTime() >= call.until()
-                || !(level.getEntity(call.threat()) instanceof LivingEntity threat) || !threat.isAlive()) {
+        if (!(guard.level() instanceof ServerLevel level) || level.getGameTime() >= call.until()) {
             endHelp();
             return null;
         }
+        if (!(level.getEntity(call.threat()) instanceof LivingEntity threat) || !threat.isAlive()) {
+            // A horn call is for a whole fight: on to the nearest enemy of it. A normal call ends with its threat.
+            HelpCall next = call.range() > 0 ? nextOfFight(level, call) : null;
+            if (next == null) {
+                endHelp();
+                return null;
+            }
+            help = next;
+            call = next;
+        }
         return call;
+    }
+
+    /** The nearest living enemy within {@link HornRules#FIGHT_RADIUS} of where the call's threat was last seen, as a call of the same range and end. */
+    private static @Nullable HelpCall nextOfFight(ServerLevel level, HelpCall call) {
+        BlockPos last = level.getEntity(call.threat()) instanceof LivingEntity old ? old.blockPosition() : call.pos();
+        double radius = HornRules.FIGHT_RADIUS;
+        LivingEntity best = null;
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new net.minecraft.world.phys.AABB(last).inflate(radius, 64, radius),
+                e -> e instanceof net.minecraft.world.entity.monster.Enemy && e.isAlive() && !e.getUUID().equals(call.threat())
+                        && DutyZone.horizontal(e.blockPosition(), last) <= radius)) {
+            if (best == null || DutyZone.horizontal(e.blockPosition(), last) < DutyZone.horizontal(best.blockPosition(), last)) best = e;
+        }
+        return best == null ? null : new HelpCall(best.getUUID(), best.blockPosition(), call.until(), call.range());
     }
 
     public void answer(HelpCall call, BlockPos start) {
