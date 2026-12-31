@@ -128,8 +128,9 @@ final class RecruitPage {
             Component label = Component.translatable(K + "recruit.price");
             int lw = font.width(label) + 3;
             Ui.text(host, x, y, lw, label, Theme.MUTED);
-            int iconY = y + (font.lineHeight - ItemIcon.SIZE) / 2;
-            host.add(new ItemIcon(new ItemStack(Items.EMERALD), x + lw, iconY, label));
+            float iconTop = IconLine.emeraldTop(y, ItemIcon.SIZE);
+            int iconY = (int) Math.floor(iconTop);
+            host.add(new ItemIcon(new ItemStack(Items.EMERALD), x + lw, iconY, label).shift(iconTop - iconY));
             int colour = in.affordable() ? Theme.TEXT : Theme.NEGATIVE;
             int vx = lw + ItemIcon.SIZE + 2;
             y = Math.max(Ui.text(host, x + vx, y, w - vx, Component.literal(Integer.toString(in.cost())).withStyle(net.minecraft.ChatFormatting.BOLD), colour), iconY + ItemIcon.SIZE + 2);
@@ -157,6 +158,7 @@ final class RecruitPage {
     private static final class ItemIcon extends AbstractWidget {
         static final int SIZE = 12;
         private final ItemStack stack;
+        private float shift;
 
         ItemIcon(ItemStack stack, int x, int y, Component description) {
             super(x, y, SIZE, SIZE, description);
@@ -164,10 +166,16 @@ final class RecruitPage {
             this.active = false;
         }
 
+        /** A fractional vertical offset, for drawing only. */
+        ItemIcon shift(float dy) {
+            this.shift = dy;
+            return this;
+        }
+
         @Override
         protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
             graphics.pose().pushMatrix();
-            graphics.pose().translate(getX(), getY());
+            graphics.pose().translate(getX(), getY() + shift);
             graphics.pose().scale(SIZE / 16F, SIZE / 16F);
             graphics.item(stack, 0, 0);
             graphics.pose().popMatrix();

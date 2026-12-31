@@ -38,11 +38,11 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
     private static final int STRIP = 12;
     private static final int SCROLL_STEP = 18;
     // Preview box, relative to the panel: armour column ends at x 24 (+1 frame), hand slots start at x 152 (-1 frame);
-    // y runs from the first gear slot (31) down; the note line sits under it, above the inventory label (y 106).
+    // y and height are those of the four armour slots with frames (30..102); the effect row sits under it, above the pouch (y 117).
     private static final int PREVIEW_W = 64;
-    private static final int PREVIEW_H = 54;
+    private static final int PREVIEW_H = GuardScreenLayout.ARMOUR_H;
     private static final int PREVIEW_X = 25 + (151 - 25 - PREVIEW_W) / 2;
-    private static final int PREVIEW_Y = GuardMenu.GEAR_Y;
+    private static final int PREVIEW_Y = GuardScreenLayout.armourTop(GuardMenu.GEAR_Y);
     private static final int IMAGE_H = GuardMenu.INV_Y + 76 + 8;
 
     /** Panel width: 360, or less in a narrow window; set in {@link #init()} (imageWidth is final). */
@@ -124,18 +124,19 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
         int previewX = px + PREVIEW_X;
         addRenderableWidget(new GuardPreviewWidget(previewX, py + PREVIEW_Y, PREVIEW_W, PREVIEW_H, snapshot.guard()));
         if (!shownEditable) {
-            InkText hint = new InkText(font, previewX - 20, py + PREVIEW_Y + PREVIEW_H + 3, PREVIEW_W + 40,
+            InkText hint = new InkText(font, previewX, py + PREVIEW_Y + PREVIEW_H + 2, PREVIEW_W,
                     Component.translatable("screen.guardvillagersgarrison.guard.readonly_short"), Theme.MUTED).maxLines(1);
             hint.setTooltip(Tooltip.create(Component.translatable("screen.guardvillagersgarrison.guard.readonly")
                     .append("\n").append(Component.translatable("screen.guardvillagersgarrison.guard.readonly_tip"))));
             addRenderableWidget(hint);
         }
 
-        // Effect icons in the free area under the preview, above the pouch label and slots (y 106 and 117). Two rows fit
-        // when the read-only hint (y 88-96) is absent; with it, one row goes under the hint.
-        int effectsY = py + PREVIEW_Y + PREVIEW_H + (shownEditable ? 4 : 13);
-        int effectsH = shownEditable ? 2 * EffectRow.PITCH - 1 : EffectRow.ICON;
-        addRenderableWidget(new EffectRow(font, previewX, effectsY, PREVIEW_W, effectsH, menu.guardId()));
+        // Effect icons: one row under the preview (y 104-116, above the pouch slots at 117). With the read-only hint there,
+        // the row moves to the right of the pouch slots instead.
+        int effectsX = shownEditable ? previewX : px + GuardMenu.INV_X + GuardMenu.STORE_SLOTS * 18 + 4;
+        int effectsY = shownEditable ? py + PREVIEW_Y + PREVIEW_H + 2 : py + GuardMenu.STORE_Y + 2;
+        int effectsH = EffectRow.ICON;
+        addRenderableWidget(new EffectRow(font, effectsX, effectsY, previewX + PREVIEW_W - effectsX, effectsH, menu.guardId()));
 
         contentTop = py + Theme.BELOW_TITLE;
         int bottomLine = GuardScreenLayout.bottomLine(py, imageHeight);

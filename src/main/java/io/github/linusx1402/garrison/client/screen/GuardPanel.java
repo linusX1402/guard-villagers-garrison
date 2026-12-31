@@ -721,7 +721,7 @@ final class GuardPanel {
             });
             case SWAP -> new CardSpec(new ItemStack(Items.ENDER_PEARL), key, b -> act(host, guard, boardPos, new GuardAction.SwapSeats()));
             case STAY -> new CardSpec(new ItemStack(Items.SHIELD), key, b -> act(host, guard, boardPos, new GuardAction.Stay()));
-            case CANCEL_STAY -> new CardSpec(new ItemStack(Items.SHIELD), key, b -> act(host, guard, boardPos, new GuardAction.CancelStay()));
+            case CANCEL_STAY -> new CardSpec(new ItemStack(Items.BARRIER), key, b -> act(host, guard, boardPos, new GuardAction.CancelStay()));
             case RECRUIT -> new CardSpec(new ItemStack(Items.EMERALD), key, b -> go(host, state, Page.RECRUIT), recruitText(offer), card.active(), true);
             case MOVE_IN, MOVE_OUT -> {
                 boolean in = card.kind() == ActionCards.Kind.MOVE_IN;
