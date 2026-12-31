@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.UUIDUtil;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 
@@ -34,12 +35,27 @@ import net.minecraft.network.codec.StreamCodec;
  * @param partnerMayFull  the viewer may dismiss the partner too; if not, the server refuses to dismiss this guard
  * @param gender          the guard's saved gender
  * @param settlementId    the id of its settlement: the key that groups rows (two settlements may share a name); empty for a personal guard
+ * @param ride            its mount and second rider for the preview, loaded guards on their own mount only
+ * @param equipment      what it wears, for the preview; loaded guards only
+ * @param vitals         health, absorption and heart style, loaded guards only
  */
 public record PersonalRow(UUID guard, int entityId, String name, GuardKind kind, GuardRole role, String place, GlobalPos lastPos,
                           boolean loaded, int distance, boolean stuck, FollowState follow, boolean savedFollowing,
                           boolean maySimple, boolean mayFull, String settlementName, boolean mayMoveOut, GuardAssignment assignment,
                           boolean mounted, Optional<UUID> partner, String partnerName, boolean partnerMayFull,
-                          io.github.linusx1402.garrison.naming.GuardGender gender, Optional<UUID> settlementId) {
+                          io.github.linusx1402.garrison.naming.GuardGender gender, Optional<UUID> settlementId, Optional<RideInfo> ride,
+                          Optional<GuardEquipment> equipment, Optional<GuardVitals> vitals) {
+    /** No ride, look or vitals (unloaded rows, old callers and tests). */
+    public PersonalRow(UUID guard, int entityId, String name, GuardKind kind, GuardRole role, String place, GlobalPos lastPos,
+                       boolean loaded, int distance, boolean stuck, FollowState follow, boolean savedFollowing,
+                       boolean maySimple, boolean mayFull, String settlementName, boolean mayMoveOut, GuardAssignment assignment,
+                       boolean mounted, Optional<UUID> partner, String partnerName, boolean partnerMayFull,
+                       io.github.linusx1402.garrison.naming.GuardGender gender, Optional<UUID> settlementId) {
+        this(guard, entityId, name, kind, role, place, lastPos, loaded, distance, stuck, follow, savedFollowing, maySimple, mayFull,
+                settlementName, mayMoveOut, assignment, mounted, partner, partnerName, partnerMayFull, gender, settlementId,
+                Optional.empty(), Optional.empty(), Optional.empty());
+    }
+
     /** No settlement id (old callers and tests). */
     public PersonalRow(UUID guard, int entityId, String name, GuardKind kind, GuardRole role, String place, GlobalPos lastPos,
                        boolean loaded, int distance, boolean stuck, FollowState follow, boolean savedFollowing,
@@ -91,16 +107,19 @@ public record PersonalRow(UUID guard, int entityId, String name, GuardKind kind,
         settlementName = cut(settlementName);
         partnerName = cut(partnerName);
         if (partner == null) partner = Optional.empty();
+        if (ride == null || !loaded) ride = Optional.empty();
+        if (equipment == null || !loaded) equipment = Optional.empty();
+        if (vitals == null || !loaded) vitals = Optional.empty();
         if (settlementId == null) settlementId = Optional.empty();
         if (follow == null) follow = FollowState.NONE;
         if (!loaded) entityId = -1;
     }
 
-    public static final StreamCodec<ByteBuf, PersonalRow> STREAM_CODEC = StreamCodec.ofMember(PersonalRow::write, PersonalRow::read);
+    public static final StreamCodec<RegistryFriendlyByteBuf, PersonalRow> STREAM_CODEC = StreamCodec.ofMember(PersonalRow::write, PersonalRow::read);
 
     private static final StreamCodec<ByteBuf, String> TEXT = ByteBufCodecs.stringUtf8(NetLimits.TEXT);
 
-    private static void write(PersonalRow r, ByteBuf buf) {
+    private static void write(PersonalRow r, RegistryFriendlyByteBuf buf) {
         UUIDUtil.STREAM_CODEC.encode(buf, r.guard);
         ByteBufCodecs.VAR_INT.encode(buf, r.entityId + 1);
         TEXT.encode(buf, r.name);
@@ -124,9 +143,12 @@ public record PersonalRow(UUID guard, int entityId, String name, GuardKind kind,
         buf.writeBoolean(r.partnerMayFull);
         io.github.linusx1402.garrison.naming.GuardGender.STREAM_CODEC.encode(buf, r.gender);
         ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC).encode(buf, r.settlementId);
+        ByteBufCodecs.optional(RideInfo.STREAM_CODEC).encode(buf, r.ride);
+        ByteBufCodecs.optional(GuardEquipment.STREAM_CODEC).encode(buf, r.equipment);
+        ByteBufCodecs.optional(GuardVitals.STREAM_CODEC).encode(buf, r.vitals);
     }
 
-    private static PersonalRow read(ByteBuf buf) {
+    private static PersonalRow read(RegistryFriendlyByteBuf buf) {
         UUID guard = UUIDUtil.STREAM_CODEC.decode(buf);
         int entityId = ByteBufCodecs.VAR_INT.decode(buf) - 1;
         String name = TEXT.decode(buf);
@@ -147,7 +169,8 @@ public record PersonalRow(UUID guard, int entityId, String name, GuardKind kind,
                 maySimple, mayFull, settlement, mayMoveOut, GuardAssignment.STREAM_CODEC.decode(buf), buf.readBoolean(),
                 ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC).decode(buf), TEXT.decode(buf), buf.readBoolean(),
                 io.github.linusx1402.garrison.naming.GuardGender.STREAM_CODEC.decode(buf),
-                ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC).decode(buf));
+                ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC).decode(buf), ByteBufCodecs.optional(RideInfo.STREAM_CODEC).decode(buf),
+                ByteBufCodecs.optional(GuardEquipment.STREAM_CODEC).decode(buf), ByteBufCodecs.optional(GuardVitals.STREAM_CODEC).decode(buf));
     }
 
     private static String cut(String text) {

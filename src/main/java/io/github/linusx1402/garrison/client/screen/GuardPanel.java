@@ -1038,10 +1038,10 @@ final class GuardPanel {
 
     private static int release(Host host, int x, int y, int w, GuardEntry guard, Optional<BlockPos> boardPos, State state) {
         y = pageHeading(host, guard, x, y, w, "release", Theme.TEXT);
-        boolean pair = guard.status().partnerName().isPresent();
+        boolean pair = guard.status().ride().flatMap(io.github.linusx1402.garrison.network.RideInfo::partner).isPresent();
         if (pair) {
             y = Ui.text(host, x, y + 2, w, Component.translatable(K + "release_pair", label(guard.name(), guard.status().assignment().number()),
-                    label(guard.status().partnerName().get(), 0)), Theme.TEXT);
+                    label(guard.status().ride().flatMap(io.github.linusx1402.garrison.network.RideInfo::partner).get().name(), 0)), Theme.TEXT);
         }
         y = Ui.text(host, x, y + 2, w, GuardText.of(K + "release_warning", pair ? GuardGender.NEUTRAL : guard.gender()), Theme.NEGATIVE);
         // Release and Cancel stay pinned below the scrolling text, so a short panel never hides them.

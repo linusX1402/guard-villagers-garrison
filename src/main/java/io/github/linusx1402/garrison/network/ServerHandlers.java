@@ -338,6 +338,7 @@ public final class ServerHandlers {
             case GuardAction.Dismount a -> GuardOrders.dismount(player, guard);
             case GuardAction.MountHorse a -> GuardOrders.mountHorse(player, guard, a.horse());
             case GuardAction.SwapSeats a -> GuardOrders.swapSeats(player, guard);
+            case GuardAction.DismountBoth a -> io.github.linusx1402.garrison.command.PairDismount.dismountBoth(player, guard);
         };
         if (result.success() && payload.action() instanceof GuardAction.Recruit) {
             send(player, true, reason("recruited", paid));

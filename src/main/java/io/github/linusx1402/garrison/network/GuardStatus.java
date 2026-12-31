@@ -20,11 +20,11 @@ import net.minecraft.network.codec.StreamCodec;
  * {@code follow}: whether it follows this viewer, for the Follow / Unfollow toggle. {@code guard}: its entity UUID, which
  * the scroll selects it by. {@code assignment}: its post, route, fixed number and home. {@code mounted}: it rides its own
  * mount (picks Mount or Dismount on the card, and shows the saddle icon by the name). {@code mountOrdered}: a Mount order stands and it is not on the mount yet (the card says Cancel mounting).
- * {@code canSwap}: it shares a camel with another guard and the viewer may command both, so the Swap places card is drawn.
+ * {@code ride}: its mount and second rider, for the preview. {@code canSwap}: it shares a camel with another guard and the viewer may command both, so the Swap places card is drawn.
  */
 public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffer recruit, MoveOffer move,
                           Ownership ownership, Follow follow, UUID guard, GuardAssignment assignment, boolean mounted, boolean canSwap,
-                          boolean mountOrdered, Optional<String> partnerName) {
+                          boolean mountOrdered, Optional<RideInfo> ride) {
     /** Stands for "not known" (old callers and tests). */
     public static final UUID NO_GUARD = new UUID(0L, 0L);
 
@@ -91,7 +91,7 @@ public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffe
     }
 
     public GuardStatus {
-        if (partnerName == null) partnerName = Optional.empty();
+        if (ride == null) ride = Optional.empty();
         if (recruit == null) recruit = RecruitOffer.NONE;
         if (move == null) move = MoveOffer.NONE;
         if (ownership == null) ownership = Ownership.NONE;
@@ -203,7 +203,7 @@ public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffe
                 Follow::new);
     }
 
-    public static final StreamCodec<ByteBuf, GuardStatus> STREAM_CODEC = StreamCodec.composite(
+    public static final StreamCodec<net.minecraft.network.RegistryFriendlyByteBuf, GuardStatus> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.BOOL, GuardStatus::stuck,
             GuardKind.STREAM_CODEC, GuardStatus::kind,
             ByteBufCodecs.VAR_INT, GuardStatus::orders,
@@ -216,6 +216,6 @@ public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffe
             ByteBufCodecs.BOOL, GuardStatus::mounted,
             ByteBufCodecs.BOOL, GuardStatus::canSwap,
             ByteBufCodecs.BOOL, GuardStatus::mountOrdered,
-            ByteBufCodecs.optional(ByteBufCodecs.stringUtf8(NetLimits.TEXT)), GuardStatus::partnerName,
+            ByteBufCodecs.optional(RideInfo.STREAM_CODEC), GuardStatus::ride,
             GuardStatus::new);
 }
