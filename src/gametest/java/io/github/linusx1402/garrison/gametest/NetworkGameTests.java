@@ -887,7 +887,7 @@ public final class NetworkGameTests {
 
         // Route assignment: wrong owner2, far guard, foreign route, wrong role.
         Guard mine = a.guard(a.at(1, 1), commandedBy(owner2));
-        refused(a, rivalBox, ORDER + "denied", "assign someone else's guard to a route", () -> orders(rival, id2, new OrdersAction.AssignRoute(mine.getUUID(), route)));
+        refused(a, rivalBox, NET + "unknown_guard", "assign someone else's guard to a route", () -> orders(rival, id2, new OrdersAction.AssignRoute(mine.getUUID(), route)));
         refused(a, box2, ORDER + "bad_route", "assign to a route of no territory", () -> orders(owner2, id2, new OrdersAction.AssignRoute(mine.getUUID(), UUID.randomUUID())));
         refused(a, box2, NET + "unknown_guard", "assign an unknown guard", () -> orders(owner2, id2, new OrdersAction.AssignRoute(UUID.randomUUID(), route)));
         refused(a, box2, ORDER + "bad_route", "route with the area role", () -> guardAction(owner2, mine, Optional.empty(),

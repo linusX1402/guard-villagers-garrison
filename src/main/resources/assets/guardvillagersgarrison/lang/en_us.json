@@ -336,7 +336,7 @@
   "message.guardvillagersgarrison.ownership.blacklisted_closed": "The owner has closed this settlement to you.",
   "message.guardvillagersgarrison.net.too_far": "You are too far away.",
   "message.guardvillagersgarrison.net.scroll_too_far": "That guard is more than %s blocks away for this order. Move closer, or use the Scribe's Desk or the guard screen.",
-  "message.guardvillagersgarrison.net.unknown_guard": "That guard is not here.",
+  "message.guardvillagersgarrison.net.unknown_guard": "That guard is not here or does not take orders from you.",
   "message.guardvillagersgarrison.net.not_listed": "That guard is not part of this desk's settlement.",
   "message.guardvillagersgarrison.net.unknown_territory": "That territory no longer exists.",
   "message.guardvillagersgarrison.net.ride_check_ok": "A horse or a camel can ride this duty.",

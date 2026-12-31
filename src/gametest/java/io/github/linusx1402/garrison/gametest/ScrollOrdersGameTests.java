@@ -240,7 +240,7 @@ public final class ScrollOrdersGameTests {
         List<CustomPacketPayload> otherBox = box(other);
         GuardDuty kept = M3aArena.duty(rex);
         Runnable toOwnCamp = () -> camp(other, new CampAction.AssignGuard(rex.getUUID(), Optional.empty()));
-        expect(a, "order.denied", answer(otherBox, toOwnCamp), "a foreign guard");
+        expect(a, "net.unknown_guard", answer(otherBox, toOwnCamp), "a foreign guard");
         a.data().updateStanding(owner.getUUID(), st -> st.withTrusted(other.getUUID(), true));
         expect(a, "camp.other_owner", answer(otherBox, toOwnCamp), "trusted without the rank");
         a.data().updateStanding(other.getUUID(), st -> st.withCommander(true));
