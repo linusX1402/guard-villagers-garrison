@@ -220,6 +220,18 @@ final class RetreatMove {
         return best;
     }
 
+    /** The nearest standable block to {@code pos} (same column, up to 2 up or down) where the guard, and its mount, fit; or null. */
+    static @Nullable BlockPos fitSpot(Guard guard, BlockPos pos) {
+        boolean mounted = Mounts.ridesOwnMount(guard);
+        for (int dy : new int[] {0, -1, 1, -2, 2}) {
+            BlockPos p = pos.offset(0, dy, 0);
+            if (!standable(guard, p)) continue;
+            if (mounted && MountedStroll.pick(guard.level(), List.of(p), headroom(guard)) == null) return null;
+            return p;
+        }
+        return null;
+    }
+
     private static boolean standable(Guard guard, BlockPos pos) {
         var level = guard.level();
         return level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), net.minecraft.core.Direction.UP)
