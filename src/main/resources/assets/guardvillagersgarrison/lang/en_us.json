@@ -73,7 +73,7 @@
   "guardvillagersgarrison.configuration.retreat.maxDistance": "Retreat distance",
   "guardvillagersgarrison.configuration.retreat.maxDistance.tooltip": "Farthest blocks a guard runs to a cleric, the bell or a healthy guard.",
   "guardvillagersgarrison.configuration.retreat.leash": "Retreat leash",
-  "guardvillagersgarrison.configuration.retreat.leash.tooltip": "A fleeing guard tries to stay within this many blocks of its duty zone. It goes farther only if nothing inside works.",
+  "guardvillagersgarrison.configuration.retreat.leash.tooltip": "A fleeing guard tries to stay within this many blocks of the duty zone. Fleeing goes farther only if nothing inside works.",
   "guardvillagersgarrison.configuration.retreat.giveUpSeconds": "Give up after (seconds)",
   "guardvillagersgarrison.configuration.retreat.giveUpSeconds.tooltip": "Seconds guards may stay in danger while retreating before they give up and fight. They do not retreat again for as long.",
   "guardvillagersgarrison.configuration.combat": "Combat",
