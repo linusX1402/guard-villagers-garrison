@@ -32,8 +32,6 @@ public final class GuardHeaderLayout {
         return columnW - LEFT_COLUMN_W - PREVIEW_GAP;
     }
 
-    /** y of the guard type line inside the block, below the role line and the hearts (two rows of hearts fit above it when the block is tall). */
-    public static int kindLineOffset(int blockH) {
-        return blockH >= BLOCK_H ? 12 + 22 : 12 + 12;
-    }
+    /** y of the guard type line inside the block: below the role line and two rows of hearts (extra ones, absorption). */
+    public static final int KIND_LINE = 12 + 21;
 }

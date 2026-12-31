@@ -31,7 +31,7 @@ class GuardHeaderLayoutTest {
 
     @Test
     void kindLineLeavesRoomForTheHearts() {
-        assertTrue(GuardHeaderLayout.kindLineOffset(70) >= 12 + 20);
-        assertTrue(GuardHeaderLayout.kindLineOffset(48) >= 12 + 10);
+        assertTrue(GuardHeaderLayout.KIND_LINE >= 12 + io.github.linusx1402.garrison.client.screen.widget.HeartRow.height(20, 20, 20, 10));
+        assertTrue(GuardHeaderLayout.KIND_LINE + 9 <= GuardHeaderLayout.BLOCK_H_LOW);
     }
 }

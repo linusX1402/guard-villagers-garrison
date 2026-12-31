@@ -470,6 +470,7 @@ final class GuardPanel {
      */
     private static int header(Host host, int x, int y, int w, GuardEntry guard, List<TerritoryEntry> territories) {
         Font font = host.font();
+        y += 2; // the icons are taller than the name and would be cut at the top edge
         Component full = guardName(guard);
         Component shown = full;
         // A mounted guard gets a saddle icon at the right end of the name line; the name gives up its width.
@@ -490,7 +491,7 @@ final class GuardPanel {
         int guiH = Minecraft.getInstance().getWindow().getGuiScaledHeight();
         boolean preview = GuardHeaderLayout.showsPreview(host.showsGuardPreview(), w);
         int fixedH = GuardHeaderLayout.blockHeight(guiH);
-        int blockH = preview ? fixedH : GuardHeaderLayout.kindLineOffset(fixedH) + 12;
+        int blockH = preview ? fixedH : GuardHeaderLayout.KIND_LINE + 12;
         int colW = preview ? GuardHeaderLayout.LEFT_COLUMN_W : w;
         if (preview) {
             host.add(new GuardPreviewWidget(x + colW + GuardHeaderLayout.PREVIEW_GAP, y, GuardHeaderLayout.previewWidth(w), blockH, guard));
@@ -512,7 +513,7 @@ final class GuardPanel {
         host.add(new HeartRow(x, y + 12, colW,
                 () -> LiveHealth.health(id, snapHp), () -> LiveHealth.maxHealth(id, snapMax),
                 () -> LiveVitals.absorption(id, vitals), () -> LiveVitals.heartStyle(id, vitals), Ui::number));
-        Ui.text(host, x, y + GuardHeaderLayout.kindLineOffset(fixedH), colW, kindName(guard.status().kind()), Theme.MUTED, 1);
+        Ui.text(host, x, y + GuardHeaderLayout.KIND_LINE, colW, kindName(guard.status().kind()), Theme.MUTED, 1);
         y += blockH + 4;
 
         // Full-width lines, one fact each.
