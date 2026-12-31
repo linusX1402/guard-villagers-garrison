@@ -24,8 +24,11 @@ public final class RolesSection {
     public static int build(Host host, HelpContext c, int x, int y, int w) {
         y = HelpWidgets.lead(host, x, y, w, t("roles.intro"));
         for (GuardRole role : new GuardRole[] {GuardRole.HOME, GuardRole.STAY, GuardRole.AREA, GuardRole.POST, GuardRole.PATROL}) {
-            y = HelpWidgets.iconRow(host, x, y, w, Ui.roleIcon(role), Ui.roleName(role), t("roles." + role.name().toLowerCase(Locale.ROOT)));
+            net.minecraft.network.chat.Component text = role == GuardRole.HOME ? t("roles.home", c.homeRadius()) : t("roles." + role.name().toLowerCase(Locale.ROOT));
+            y = HelpWidgets.iconRow(host, x, y, w, Ui.roleIcon(role), Ui.roleName(role), text);
         }
+        y = row(host, x, y, w, Items.GRASS_BLOCK, "roles.ground");
+        y = row(host, x, y, w, Items.COMPASS, "roles.roam");
         y = row(host, x, y, w, Items.GRINDSTONE, "roles.repair", c.repairThresholdPercent(), c.repairAmountPercent(), c.repairRange());
         y = row(host, x, y, w, Items.ANVIL, "roles.cooldown", c.repairCooldownMinutes());
         y = row(host, x, y, w, Items.CROSSBOW, "roles.reload");
