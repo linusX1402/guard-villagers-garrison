@@ -71,6 +71,7 @@ public final class ShieldWatch {
         if (targetRanged && drawing(guard, target)) drawer = target;
         else if (otherShooter != null && drawing(guard, otherShooter)) drawer = otherShooter;
         boolean shot = drawer != null || incoming != null;
+        if (!shot && RavagerEvadeGoal.isEvading(guard)) return Boolean.FALSE; // a raised shield slows the guard down
         if (!shot && target instanceof Ravager ravager) {
             Boolean verdict = ravagerVerdict(guard, ravager);
             if (verdict != null) {

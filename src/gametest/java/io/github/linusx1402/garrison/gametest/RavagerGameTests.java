@@ -39,6 +39,7 @@ public final class RavagerGameTests {
         GameTestArena.register(event, "ravager_guard_outside_box_at_roar", 400, RavagerGameTests::guardLeavesBox);
         GameTestArena.register(event, "ravager_mounted_guard_leaves", 400, RavagerGameTests::mountedLeaves);
         GameTestArena.register(event, "ravager_without_roar_guard_attacks", 300, RavagerGameTests::attacksWithoutRoar);
+        GameTestArena.register(event, "ravager_that_never_bites_is_attacked", 300, RavagerGameTests::attacksIdleRavager);
         GameTestArena.register(event, "ravager_post_guard_returns_to_post", 600, RavagerGameTests::postReturns);
     }
 
@@ -115,7 +116,16 @@ public final class RavagerGameTests {
 
     /** No stun, no roar coming: the guard just fights the ravager. */
     private static void attacksWithoutRoar(GameTestArena a) {
-        Guard guard = sturdy(a, a.at(0, 0), GuardDuty.UNASSIGNED, false);
+        attacks(a, false);
+    }
+
+    /** A shield guard waits for the bite, but not forever: this ravager is after it and never bites. */
+    private static void attacksIdleRavager(GameTestArena a) {
+        attacks(a, true);
+    }
+
+    private static void attacks(GameTestArena a, boolean shield) {
+        Guard guard = sturdy(a, a.at(0, 0), GuardDuty.UNASSIGNED, shield);
         Ravager r = ravager(a, a.at(0, 5), true, guard);
         guard.setTarget(r);
         float before = r.getHealth();

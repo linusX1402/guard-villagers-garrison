@@ -21,6 +21,9 @@ public final class RavagerRules {
     /** Distance to the ravager at which the shield goes up: early enough, it only blocks five ticks after it was raised. */
     public static final double BITE_REACH = 6.0;
 
+    /** From here on a shield guard counts how long it waits: a little more than its own reach from the centre of a ravager. */
+    public static final double WAIT_REACH = 4.5;
+
     /** How long a shield guard in reach waits for a bite before it strikes anyway. */
     public static final int PATIENCE_TICKS = 40;
 

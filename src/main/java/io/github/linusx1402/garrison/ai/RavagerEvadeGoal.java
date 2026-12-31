@@ -9,6 +9,7 @@ import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -33,6 +34,9 @@ public final class RavagerEvadeGoal extends Goal {
     private static final int DIRECTIONS = 16;
     private static final int PATHS = 3;
     private static final int REPLAN_TICKS = 10;
+    private static final int RETRY_TICKS = 20;
+    /** This close to the safe gap is far enough. */
+    private static final double SLACK = 0.25;
     private static final double SPEED = 1.0;
     /** A guard that is pushed this deep into the box (gap smaller than this) has to run again. */
     private static final double HOLD_GAP = RavagerRules.ROAR_RADIUS + 0.5;
@@ -50,6 +54,9 @@ public final class RavagerEvadeGoal extends Goal {
     private @Nullable Path path;
     private boolean left;
     private int nextPlan;
+    /** No way out was found: the guard fights on and looks again at this tick. */
+    private boolean stuck;
+    private int retryAt;
 
     public RavagerEvadeGoal(Guard guard) {
         this.guard = guard;
@@ -64,22 +71,24 @@ public final class RavagerEvadeGoal extends Goal {
     @Override
     public boolean canUse() {
         if (!guard.isAlive() || guard.interacting || RetreatState.of(guard).moves(guard)) return false;
+        if (guard.tickCount < retryAt || guard.isPassenger() && !Mounts.ridesOwnMount(guard)) return false;
         Ravager found = threat();
         if (found == null) return false;
         ravager = found;
         left = false;
         path = null;
         nextPlan = 0;
+        stuck = false;
         return true;
     }
 
     @Override
     public boolean canContinueToUse() {
         Ravager r = ravager;
-        if (r == null || !r.isAlive() || !guard.isAlive() || RetreatState.of(guard).moves(guard)) return false;
+        // Once on the way it goes on to the end: the start condition would turn false again half way out.
+        if (stuck || r == null || !r.isAlive() || !guard.isAlive() || RetreatState.of(guard).moves(guard)) return false;
         if (RavagerRules.mayReturn(phase(r))) return false;
-        if (left && DutyState.holdsRanged(guard) && gap(r) >= HOLD_GAP) return false;
-        return left || mustLeave(r);
+        return !(left && DutyState.holdsRanged(guard) && gap(r) >= HOLD_GAP);
     }
 
     @Override
@@ -90,6 +99,11 @@ public final class RavagerEvadeGoal extends Goal {
     @Override
     public boolean requiresUpdateEveryTick() {
         return true;
+    }
+
+    @Override
+    public void start() {
+        if (blocking()) guard.stopUsingItem();
     }
 
     @Override
@@ -105,16 +119,22 @@ public final class RavagerEvadeGoal extends Goal {
         Ravager r = ravager;
         if (r == null) return;
         double gap = gap(r);
-        if (gap >= RavagerRules.safeGap() - 0.25 || left && gap >= HOLD_GAP) {
+        if (gap >= RavagerRules.safeGap() - SLACK || left && gap >= HOLD_GAP) {
             if (!left) guard.getNavigation().stop();
             left = true;
             return; // outside: stay put until the roar is over
         }
         left = false;
-        if (guard.tickCount >= nextPlan || path == null || path.isDone()) {
+        if (guard.tickCount >= nextPlan) {
             nextPlan = guard.tickCount + REPLAN_TICKS;
             Path planned = plan(r);
-            if (planned != null) path = planned;
+            if (planned != null) {
+                path = planned;
+            } else if (path == null || path.isDone()) {
+                stuck = true;
+                retryAt = guard.tickCount + RETRY_TICKS;
+                return;
+            }
         }
         if (path != null && !path.isDone()) guard.getNavigation().moveTo(path, pace());
     }
@@ -137,6 +157,7 @@ public final class RavagerEvadeGoal extends Goal {
         RavagerRules.Phase phase = phase(r);
         int ticks = RavagerRules.ticksToRoar(r.getAttackTick(), r.getStunnedTick(), r.getRoarTick());
         double gap = gap(r);
+        if (gap >= RavagerRules.safeGap() - SLACK || heightGap(r) >= RavagerRules.ROAR_RADIUS) return false;
         return RavagerRules.mustLeave(phase, ticks, gap, RavagerRules.travelTicks(gap, speed()) * DETOUR + (Mounts.ridesOwnMount(guard) ? TURN_TICKS : 0));
     }
 
@@ -155,10 +176,19 @@ public final class RavagerEvadeGoal extends Goal {
         if (Mounts.ridesOwnMount(guard) && guard.getVehicle() instanceof LivingEntity mount) {
             perSecond = MountedSpeedRules.groundSpeed(mount.getAttributeValue(Attributes.MOVEMENT_SPEED), pace()) * MOUNT_SHARE;
         } else {
-            double modifier = GuardSpeed.limit(SPEED, guard.getAttributeBaseValue(Attributes.MOVEMENT_SPEED), GarrisonConfig.GUARD_TOP_SPEED.get(), false);
+            double modifier = GuardSpeed.limit(SPEED, guard.getAttributeBaseValue(Attributes.MOVEMENT_SPEED), GarrisonConfig.GUARD_TOP_SPEED.get(), false, blocking());
             perSecond = MountedSpeedRules.groundSpeed(guard.getAttributeValue(Attributes.MOVEMENT_SPEED), modifier);
         }
         return Math.min(MountedSpeedRules.TOP_SPEED, perSecond) / 20.0;
+    }
+
+    /** How far above or below the ravager the guard stands; the roar reaches no farther up than sideways. */
+    private double heightGap(Ravager r) {
+        return Math.max(guard.getBoundingBox().minY - r.getBoundingBox().maxY, r.getBoundingBox().minY - guard.getBoundingBox().maxY);
+    }
+
+    private boolean blocking() {
+        return guard.isUsingItem() && guard.getUseItem().has(DataComponents.BLOCKS_ATTACKS);
     }
 
     private double gap(Ravager r) {

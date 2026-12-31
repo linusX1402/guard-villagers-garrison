@@ -5,6 +5,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.monster.Ravager;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
+import org.jspecify.annotations.Nullable;
 import tallestegg.guardvillagers.common.entities.Guard;
 
 /**
@@ -15,8 +16,9 @@ import tallestegg.guardvillagers.common.entities.Guard;
 public class GuardChaseGoal extends Guard.GuardMeleeGoal {
     private static final double MOUNTED_SPEED = 1.0;
 
-    /** Ticks a ravager has stood in reach without biting. */
-    private int inReach;
+    /** Ticks since the ravager {@link #awaited} came close (or last bit) without a bite. */
+    private int waited;
+    private @Nullable Ravager awaited;
 
     public GuardChaseGoal(Guard guard, double footSpeed, boolean followIfNotSeen) {
         super(guard, footSpeed, followIfNotSeen);
@@ -34,7 +36,7 @@ public class GuardChaseGoal extends Guard.GuardMeleeGoal {
         super.tick();
         fixSpeed();
         LivingEntity target = guard.getTarget();
-        inReach = target instanceof Ravager r && guard.isWithinMeleeAttackRange(r) && r.getAttackTick() == 0 ? inReach + 1 : 0;
+        countWait(target);
         if (target == null || !SpearStab.holdsSpear(guard)) return;
         // Up close the base tick also turns the head to the eyes at once; undo that tilt, the look control aims it now.
         guard.setXRot(pitch);
@@ -62,9 +64,22 @@ public class GuardChaseGoal extends Guard.GuardMeleeGoal {
         SpearStab.jab(guard, level, target);
     }
 
+    /** Counts on when the ravager steps back a little: only a bite or another target starts the wait again. */
+    private void countWait(@Nullable LivingEntity target) {
+        Ravager r = target instanceof Ravager found ? found : null;
+        if (r != awaited || r != null && r.getAttackTick() > 0) waited = 0;
+        awaited = r;
+        if (r != null && guard.distanceTo(r) <= RavagerRules.WAIT_REACH) waited++;
+    }
+
+    /** A shield that an axe disabled blocks nothing, so there is nothing to wait for. */
+    private boolean shieldReady() {
+        return guard.getOffhandItem().has(DataComponents.BLOCKS_ATTACKS) && (guard.shieldCoolDown <= 0 || guard.isUsingItem());
+    }
+
     private boolean waitsForBite(Ravager r) {
         return RavagerRules.waitsForBite(RavagerRules.phase(r.getAttackTick(), r.getStunnedTick(), r.getRoarTick()),
-                guard.getOffhandItem().has(DataComponents.BLOCKS_ATTACKS), r.getTarget() == guard, inReach);
+                shieldReady(), r.getTarget() == guard, waited);
     }
 
     private void fixSpeed() {
