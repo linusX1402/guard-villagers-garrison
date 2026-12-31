@@ -72,6 +72,7 @@ public final class RetreatGameTests {
         reg(event, "retreat_keeps_running_while_hunted_behind_friends", 400, RetreatGameTests::huntedKeepsRunning);
         reg(event, "retreat_rests_behind_friends_when_enemy_switches_target", 300, RetreatGameTests::huntedEnds);
         reg(event, "retreat_hunted_guard_stays_within_leash_of_its_zone", 440, RetreatGameTests::huntedStaysNearHome);
+        reg(event, "retreat_walk_back_avoids_enemies", 480, RetreatGameTests::walkBackAvoids);
     }
 
     private static int slot;
@@ -558,6 +559,43 @@ public final class RetreatGameTests {
             a.check(stats[1] > 60, "it kept running, travelled " + stats[1]);
             a.check(stats[3] <= 40, "it never stood still for long: " + stats[3] + " ticks");
             a.check(RetreatState.isRetreating(guard) && RetreatState.phase(guard) != RetreatRules.Phase.CORNERED, "not cornered, phase " + RetreatState.phase(guard) + ", retreat ended at tick " + stats[4]);
+            a.finish();
+        });
+    }
+
+    /** Safe but far outside its zone, enemies on the straight way home: the hurt guard does not walk into them. */
+    private static void walkBackAvoids(M3aArena a) {
+        for (int x : new int[] {30, 60, 90}) for (int z : new int[] {-30, 0, 30}) a.force(a.ground(x, z));
+        a.forceThen(a.ground(90, 0), () -> walkBackRun(a));
+    }
+
+    private static void walkBackRun(M3aArena a) {
+        Settlement s = HelpingGameTests.settlement(a);
+        Guard guard = hurtGuard(a, s, 0, 0.2F);
+        Zombie first = foe(a, 4, 0, guard);
+        a.later(2, () -> fight(guard, first));
+        double[] nearest = {Double.MAX_VALUE};
+        java.util.List<Zombie> wall = new java.util.ArrayList<>();
+        StringBuilder log = new StringBuilder();
+        a.later(20, () -> {
+            a.check(RetreatState.isRetreating(guard), "retreating");
+            first.discard();
+            guard.setTarget(null);
+            guard.getNavigation().stop();
+            guard.setPos(a.ground(78, 0).getX() + 0.5, a.ground(78, 0).getY(), a.ground(78, 0).getZ() + 0.5);
+            for (Zombie z : new Zombie[] {HelpingGameTests.zombie(a, 60, 0), HelpingGameTests.zombie(a, 60, 3), HelpingGameTests.zombie(a, 60, -3)}) wall.add(z);
+        });
+        for (int t = 21; t < 400; t++) { // planned now: a step may not add this many others
+            int tick = t;
+            a.later(t, () -> {
+                guard.setHealth(guard.getMaxHealth() * 0.2F); // stays hurt: the retreat must not end
+                for (Zombie z : wall) nearest[0] = Math.min(nearest[0], guard.distanceTo(z));
+                if (tick % 20 == 1) log.append(String.format(java.util.Locale.ROOT, " [%d x%.0f z%.0f %s%s]", tick, guard.getX() - a.corner.getX(),
+                        guard.getZ() - a.corner.getZ(), RetreatState.isRetreating(guard) ? RetreatState.phase(guard) : "none", guard.getTarget() == null ? "" : " target"));
+            });
+        }
+        a.later(405, () -> {
+            a.check(nearest[0] > 3, "it kept away from the enemies, nearest " + nearest[0] + log);
             a.finish();
         });
     }
