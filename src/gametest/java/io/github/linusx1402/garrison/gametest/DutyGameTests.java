@@ -1031,7 +1031,8 @@ public final class DutyGameTests {
     private static void leaderOfflineHoldsThenReturns(GameTestArena a) {
         int before = GarrisonConfig.FOLLOW_HOLD_TIMEOUT_TICKS.get();
         GarrisonConfig.FOLLOW_HOLD_TIMEOUT_TICKS.set(200);
-        BlockPos spot = a.at(30, 0);
+        // Outside the home radius (32): inside it the guard only strolls and comes closer by chance.
+        BlockPos spot = a.at(60, 0);
         // A leader UUID with no player in the level: the guard holds, the timer runs.
         Guard guard = a.spawn(GuardEntityType.GUARD.get(), spot, g -> {
             g.setData(ModAttachments.GUARD_DUTY, a.home(a.centre).withLeader(Optional.of(UUID.randomUUID())));
@@ -1044,7 +1045,7 @@ public final class DutyGameTests {
                 })
                 .thenWaitUntil(() -> a.check(!guard.isFollowing() && duty(guard).leader().isEmpty(), "the follow ends after the timeout"))
                 .thenExecute(() -> a.check(duty(guard).home().orElseThrow().pos().equals(a.centre), "its home is kept: " + duty(guard)))
-                .thenWaitUntil(() -> a.check(flatDistance(guard, a.centre) <= 12, "it walks back, at " + flatDistance(guard, a.centre)))
+                .thenWaitUntil(() -> a.check(flatDistance(guard, a.centre) <= 32, "it walks back, at " + flatDistance(guard, a.centre)))
                 .thenExecute(() -> {
                     GarrisonConfig.FOLLOW_HOLD_TIMEOUT_TICKS.set(before);
                     a.succeed();
@@ -1130,7 +1131,9 @@ public final class DutyGameTests {
         double[] farthest = {0};
         int window = 2000;
         a.helper.startSequence()
-                .thenWaitUntil(() -> a.check(DutyState.of(guard).isStuck(), "guard becomes stuck, fails so far " + DutyGoal.fails(guard)))
+                .thenWaitUntil(() -> a.check(DutyState.of(guard).isStuck(), "guard becomes stuck, fails so far " + DutyGoal.fails(guard)
+                        + ", give-ups " + DutyGoal.giveUps(guard) + ", searches " + DutyGoal.searches(guard) + ", at " + guard.blockPosition().subtract(a.centre)
+                        + ", path running " + !guard.getNavigation().isDone() + ", target " + guard.getTarget() + ", health " + guard.getHealth()))
                 .thenExecute(() -> {
                     a.check(DutyGoal.fails(guard) >= 1, "the failed paths counted");
                     a.check(DutyState.of(guard).stuckTarget().equals(Optional.of(t.posts().getFirst().id())), "stuck at its post");

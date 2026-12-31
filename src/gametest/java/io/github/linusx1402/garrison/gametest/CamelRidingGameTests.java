@@ -112,6 +112,9 @@ public final class CamelRidingGameTests {
         speeds(a, charge, 0.6);
     }
 
+    /** Long, as a guard on foot now and then loses over a block to a new path; short enough that neither reaches its target. */
+    private static final int SPEED_TICKS = 100;
+
     /** {@code duty}: the foot guard's duty modifier; the camel gets it through Camels.dutyModifier. */
     private static void speeds(GameTestArena a, boolean charge, double duty) {
         Camel camel = camel(a, -30, 0);
@@ -121,7 +124,7 @@ public final class CamelRidingGameTests {
         Vec3[] from = new Vec3[2];
         int[] tick = new int[1];
         a.helper.onEachTick(() -> {
-            if (++tick[0] > 70) return;
+            if (++tick[0] > 25 + SPEED_TICKS + 5) return;
             // Repeated, so no stroll of the base mod takes over.
             double modifier = charge ? 1.0 : Camels.dutyModifier(rider, duty < 0.55, duty);
             if (tick[0] % 5 == 1) {
@@ -135,12 +138,12 @@ public final class CamelRidingGameTests {
                     from[0] = camel.position();
                     from[1] = walker.position();
                 })
-                .thenIdle(40)
+                .thenIdle(SPEED_TICKS)
                 .thenExecute(() -> {
                     double mounted = camel.position().distanceTo(from[0]);
                     double foot = walker.position().distanceTo(from[1]);
                     double ratio = mounted / foot;
-                    com.mojang.logging.LogUtils.getLogger().info("Camel {} blocks, foot guard {} blocks in 40 ticks (charge: {})", mounted, foot, charge);
+                    com.mojang.logging.LogUtils.getLogger().info("Camel {} blocks, foot guard {} blocks in {} ticks (charge: {})", mounted, foot, SPEED_TICKS, charge);
                     a.check(foot > 3, "setup: the foot guard should walk, went " + foot);
                     a.check(ratio > 0.8 && ratio < 1.25,
                             "camel " + mounted + " against foot " + foot + " blocks, ratio " + ratio);
