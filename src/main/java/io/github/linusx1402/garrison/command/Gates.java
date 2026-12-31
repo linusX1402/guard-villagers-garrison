@@ -65,7 +65,8 @@ public final class Gates {
         if (!inventoryOpen(player, guard)) return refuse(player, "no_inventory");
         if (Authority.kindOf(guard) == GuardKind.STRAY) return true;
         // Press means "stand here", release means "back to the home spot", both as ordinary orders.
-        var result = packet.pressed() ? GuardOrders.stay(player, guard, player.blockPosition())
+        var result = packet.pressed() ? Homes.groundSpot(player.level(), player.blockPosition())
+                .map(spot -> GuardOrders.stay(player, guard, spot)).orElseGet(() -> GuardOrders.Result.refuse("home_no_floor"))
                 : GuardOrders.setHome(player, guard);
         tell(player, result);
         return false;

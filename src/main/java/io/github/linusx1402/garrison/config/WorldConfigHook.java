@@ -35,8 +35,9 @@ public final class WorldConfigHook {
             Path worldDir = world.getParent();
             String name = worldDir != null && worldDir.getParent() != null && worldDir.getParent().getFileName() != null
                     ? worldDir.getParent().getFileName().toString() : String.valueOf(world);
-            WorldConfigCopy.ensure(globalFile(), world, file -> WorldConfigCopy.writeSpecDefaults(GarrisonConfig.SPEC, file), name);
-        } catch (RuntimeException e) {
+            WorldConfigCopy.Outcome outcome = WorldConfigCopy.ensure(globalFile(), world, file -> WorldConfigCopy.writeSpecDefaults(GarrisonConfig.SPEC, file), name);
+            ConfigMigrationFiles.moveWorldDefaults(world, outcome);
+        } catch (java.io.IOException | RuntimeException e) {
             // The server must start whatever happens here; NeoForge then uses the global file.
             LogUtils.getLogger().warn("Could not prepare the world's copy of {}", GarrisonMod.CONFIG_FILE, e);
         }

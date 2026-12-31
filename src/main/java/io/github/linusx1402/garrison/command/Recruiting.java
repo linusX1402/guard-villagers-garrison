@@ -182,7 +182,8 @@ public final class Recruiting {
         guard.setPatrolling(false);
         DutyState.of(guard).orderGiven();
         GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
-        GlobalPos here = GlobalPos.of(guard.level().dimension(), guard.blockPosition().immutable());
+        GlobalPos here = GlobalPos.of(guard.level().dimension(),
+                Homes.groundSpot(guard).orElseGet(() -> guard.blockPosition().immutable()));
         GuardDuty next = before.withCommander(Optional.of(player.getUUID())).withLeader(Optional.empty())
                 .withRole(GuardRole.STAY).withHome(Optional.of(here))
                 .withTerritoryId(Optional.empty()).withPostId(Optional.empty()).withRouteId(Optional.empty())

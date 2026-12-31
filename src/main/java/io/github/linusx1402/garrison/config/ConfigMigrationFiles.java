@@ -25,7 +25,51 @@ public final class ConfigMigrationFiles {
     private static final Logger LOGGER = LogUtils.getLogger();
     public static final String MIGRATED_SUFFIX = ".migrated";
 
+    /** Marker next to the config file, written once the changed defaults were handled; it makes the move happen once. */
+    public static final String DEFAULTS_MARKER_SUFFIX = ".defaults-v1";
+
     private ConfigMigrationFiles() {}
+
+    /**
+     * Moves values that still hold an old default to the new default (see {@link ConfigMigration#movedDefaults}),
+     * exactly once per config file: afterwards a marker file {@code <name>.defaults-v1} stays, so a value the player sets
+     * later is never changed again. A config file that does not exist yet gets only the marker (it starts with the new
+     * defaults). Returns what was set.
+     */
+    public static Map<String, Object> moveOldDefaults(Path configDir, String name) throws IOException {
+        Path marker = configDir.resolve(name + DEFAULTS_MARKER_SUFFIX);
+        if (Files.exists(marker)) return Map.of();
+        Path file = configDir.resolve(name);
+        Map<String, Object> moved = Map.of();
+        if (Files.isRegularFile(file)) {
+            CommentedConfig config = TomlFormat.instance().createParser().parse(file, FileNotFoundAction.THROW_ERROR);
+            moved = ConfigMigration.movedDefaults(ConfigMigration.flatten(config));
+            if (!moved.isEmpty()) {
+                moved.forEach(config::set);
+                TomlFormat.instance().createWriter().write(config, file, WritingMode.REPLACE);
+                moved.forEach((path, value) -> LOGGER.info("Config migration: {} was the old default and is now {} in {}", path, value, name));
+            }
+        }
+        writeMarker(marker, name);
+        return moved;
+    }
+
+    /**
+     * The same for a world's own copy. A copy made this start already holds what the global file says (that one was
+     * handled before), so it only gets the marker: a 32 somebody chose there must not move at the world's next start.
+     */
+    public static void moveWorldDefaults(Path worldFile, WorldConfigCopy.Outcome outcome) throws IOException {
+        String name = worldFile.getFileName().toString();
+        switch (outcome) {
+            case COPIED -> writeMarker(worldFile.resolveSibling(name + DEFAULTS_MARKER_SUFFIX), name);
+            case ALREADY_THERE -> moveOldDefaults(worldFile.getParent(), name);
+            case FAILED -> {}
+        }
+    }
+
+    private static void writeMarker(Path marker, String name) throws IOException {
+        Files.writeString(marker, "The changed defaults were applied to " + name + " once. Delete this file to apply them again.\n");
+    }
 
     /**
      * Moves the values of {@code configDir/oldName} into {@code configDir/newName}. Returns the plan that was applied,
