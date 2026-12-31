@@ -262,7 +262,8 @@ public final class FireDrinkGameTests {
         });
         a.later(120, () -> {
             a.check(g.hasEffect(MobEffects.FIRE_RESISTANCE), "fire resistance active (the strength drink may be retried afterwards)");
-            a.check(!MainHandMeal.isEating(g) && g.getMainHandItem().is(Items.IRON_SWORD), "sword back, has " + g.getMainHandItem());
+            boolean strengthAgain = MainHandMeal.isEating(g) && PotionKinds.of(g.getMainHandItem()) == PotionKind.STRENGTH;
+            a.check(strengthAgain || !MainHandMeal.isEating(g) && g.getMainHandItem().is(Items.IRON_SWORD), "sword back or strength retried, has " + g.getMainHandItem());
             a.finish();
         });
     }
