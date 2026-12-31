@@ -86,7 +86,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     private boolean refreshNow;
 
     PersonalGuardsScreen(PersonalView view) {
-        super(Component.translatable(K + "title"), 340, 360);
+        super(Component.translatable(K + "title"), 420, 360);
         this.view = view;
     }
 
@@ -461,7 +461,11 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
 
     /** The list rows of some guards: a camel pair is one row, every other guard one row of its own. */
     private void addGuardRows(List<ScrollList.Row> out, List<PersonalRow> guards) {
-        for (var row : io.github.linusx1402.garrison.client.PairRows.groupPersonal(guards)) out.add(row(row));
+        List<GuardRows.Keyed> keyed = new ArrayList<>();
+        for (var row : io.github.linusx1402.garrison.client.PairRows.groupPersonal(guards)) {
+            keyed.add(new GuardRows.Keyed(displayName(row.members().get(0)).getString(), row(row)));
+        }
+        out.addAll(GuardRows.sorted(keyed));
     }
 
     /** One compact line, shared with the Scribe's Desk: place and health first, the rest in the tooltip. */
@@ -471,21 +475,18 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         boolean pair = members.size() > 1;
         boolean selected = false;
         List<Component> names = new ArrayList<>();
-        List<GuardRows.Health> healths = new ArrayList<>();
         List<Component> tooltip = new ArrayList<>();
         for (PersonalRow r : members) {
             selected |= selection.contains(r.guard());
             names.add(displayName(r));
-            r.vitals().ifPresent(v -> healths.add(new GuardRows.Health(v.health(), v.maxHealth())));
             if (pair) tooltip.add(Component.translatable("screen.guardvillagersgarrison.board.pair_rider", displayName(r),
                     Component.translatable(r == first ? "screen.guardvillagersgarrison.board.pair_front" : "screen.guardvillagersgarrison.board.pair_back")));
             tooltip.addAll(tooltipOf(r));
             r.vitals().ifPresent(v -> tooltip.add(Component.translatable("screen.guardvillagersgarrison.board.row_health", Ui.whole(v.health()), Ui.whole(v.maxHealth()))));
         }
-        if (healths.size() != members.size()) healths.clear();
         boolean noDuty = first.role() == GuardRole.UNASSIGNED || first.role() == GuardRole.HOME;
         boolean stuck = members.stream().anyMatch(PersonalRow::stuck);
-        ScrollList.Row built = GuardRows.compact(names, stateLine(first), stuck, healths, tooltip,
+        ScrollList.Row built = GuardRows.compact(names, stuck, tooltip,
                 noDuty ? null : Ui.roleIcon(first.role()), noDuty ? new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_SWORD) : null,
                 selected, () -> select(members)).following(GuardPanel.showsFollowIcon(first.follow())).mounted(first.mounted());
         if (first.loaded()) return built;

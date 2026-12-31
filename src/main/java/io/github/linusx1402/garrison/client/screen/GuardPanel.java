@@ -1,6 +1,7 @@
 package io.github.linusx1402.garrison.client.screen;
 
 import io.github.linusx1402.garrison.client.GarrisonClientConfig;
+import io.github.linusx1402.garrison.client.GuardHeaderLayout;
 import io.github.linusx1402.garrison.client.highlight.GuardHighlight;
 import io.github.linusx1402.garrison.client.screen.widget.InkText;
 import io.github.linusx1402.garrison.client.screen.widget.MenuCard;
@@ -78,7 +79,7 @@ final class GuardPanel {
         int forEntity = Integer.MIN_VALUE;
         Page page = Page.MAIN;
         /** The chosen tab; stays while the screen is open and another guard is shown. */
-        ActionCards.Tab tab = ActionCards.Tab.DUTY;
+        ActionCards.Tab tab = ActionCards.Tab.ORDERS;
         String name = "";
         /** The He / She / They choice on the rename page; null = not touched, the guard's own gender shows. */
         GuardGender pick;
@@ -242,19 +243,6 @@ final class GuardPanel {
                 : Component.translatable(K + (guard.relation() == GuardEntry.Relation.UNCLAIMED ? "unclaimed" : "unknown_commander"));
     }
 
-    /**
-     * The third line of a list row, from the kind: "Village guard", "Owner: %s", "Personal · %s" or "Stray". The fixed
-     * words come first, so only a long owner name is cut (the tooltip has it in full).
-     */
-    static Component kindLine(GuardKind kind, Component owner, boolean ownerIsViewer) {
-        return switch (kind) {
-            case VILLAGE -> Component.translatable(K + "row_kind.village");
-            case SETTLEMENT_OWNED -> ownerIsViewer ? Component.translatable(K + "row_kind.owned_you") : Component.translatable(K + "row_kind.owned", owner);
-            case PERSONAL -> ownerIsViewer ? Component.translatable(K + "row_kind.personal_you") : Component.translatable(K + "row_kind.personal", owner);
-            case STRAY -> Component.translatable(K + "row_kind.stray");
-        };
-    }
-
     /** The kind as a header line: "Village guard", "Settlement guard", "Personal guard" or "Stray". */
     static Component kindName(GuardKind kind) {
         return Component.translatable(switch (kind) {
@@ -263,26 +251,6 @@ final class GuardPanel {
             case PERSONAL -> K + "kind.personal";
             case STRAY -> K + "kind.stray";
         });
-    }
-
-    /** The lines of a list row: name, territory, kind and owner. Short, so the fixed words never get cut. */
-    static List<Component> rowLines(GuardEntry guard, List<TerritoryEntry> territories) {
-        Component commander = kindLine(guard.status().kind(), commanderName(guard), guard.status().ownership().ownerIsViewer());
-        // A stray or a personal guard has no territory to name: the second line says what it does instead.
-        Component territory = outsideTerritories(guard) ? dutyText(guard, territories) : rowPlace(guard, territories);
-        // The fixed word goes first, so a long territory name is what gets cut.
-        if (guard.status().stuck()) territory = Component.translatable(K + "row_stuck").withColor(Theme.WARNING).append(territory);
-        return List.of(rowName(guard), territory, commander);
-    }
-
-    /** The second line of a row: the exact duty ("Post: Gate · Eastwatch"), else the territory. */
-    private static Component rowPlace(GuardEntry guard, List<TerritoryEntry> territories) {
-        Component territory = territoryName(guard, territories);
-        if (noDuty(guard)) return territory;
-        DutyLabel.Label duty = dutyOf(guard, territories);
-        if (duty.kind() == DutyLabel.Kind.NONE) return territory;
-        Component text = dutyText(duty, guard.role());
-        return duty.coversTerritory() || guard.territoryId().isEmpty() ? text : Component.translatable(K + "row_role_territory", text, territory);
     }
 
     /** A stray or a personal guard with no territory: "No territory" would only be noise, so the screens leave the line out. */
@@ -303,11 +271,6 @@ final class GuardPanel {
     /** The name of a row; guards with the same name carry their fixed number so the rows can be told apart. */
     static Component rowName(GuardEntry guard) {
         return guardName(guard);
-    }
-
-    /** Compact health for the right edge of a row, e.g. "18/20". */
-    static Component rowHealth(GuardEntry guard) {
-        return Component.literal(Ui.whole(guard.health()) + "/" + Ui.whole(guard.maxHealth()));
     }
 
     /** The labelled version of a row, for its tooltip. */
@@ -412,13 +375,6 @@ final class GuardPanel {
                 Component.translatable(K + "seen_dimension", dimensionName(row.lastPos().dimension().identifier())));
     }
 
-    /** The three lines of an unloaded row: name, kind/owner, last known duty. All muted by the row itself. */
-    static List<Component> unloadedRowLines(RosterRow row, List<TerritoryEntry> territories) {
-        // The dimension is in the detail pane; the owner comes first so only the duty text can be cut.
-        return List.of(unloadedName(row), kindLine(row.kind(), ownerOf(row), row.ownerIsViewer()),
-                Component.translatable(K + "row_last_duty", unloadedRole(row, territories)));
-    }
-
     static List<Component> unloadedRowTooltip(RosterRow row, List<TerritoryEntry> territories) {
         List<Component> lines = new ArrayList<>();
         lines.add(unloadedName(row));
@@ -507,30 +463,86 @@ final class GuardPanel {
     // ---- header -------------------------------------------------------------------------------------------
 
     /**
-     * Preview placement rule: the 3D guard sits at the right edge of the header, as tall as the header text (at least
-     * {@link #PREVIEW_MIN_H}), and the header text gets the width left of it. Wide column (>= {@link #PREVIEW_MIN_COLUMN}):
-     * always, 46 px wide. Narrow column (>= {@link #PREVIEW_NARROW_COLUMN}, the board's detail column): 36 px wide and only
-     * when the window is at least {@link #PREVIEW_NARROW_GUI_H} GUI px tall (a stable test, the panel height itself depends on the content), so the command cards
-     * (compact ones at GUI height 240) never lose room; otherwise nothing is drawn and nothing moves.
+     * The header: the name line, then a block of fixed height (see {@link GuardHeaderLayout}) with the role, the hearts and the
+     * guard type in a column as wide as ten hearts and the 3D preview from there to the right edge, then one fact per line at the
+     * full width (cut with "…" and the whole text as tooltip). Where the host shows no preview, or the column is narrow, the text
+     * uses the whole width.
      */
-    private static final int PREVIEW_MIN_COLUMN = 210;
-    private static final int PREVIEW_NARROW_COLUMN = 150;
-    private static final int PREVIEW_NARROW_GUI_H = 300;
-    private static final int PREVIEW_W = 46;
-    private static final int PREVIEW_NARROW_W = 36;
-    private static final int PREVIEW_MIN_H = 40;
-    private static final int PREVIEW_GAP = 4;
-
     private static int header(Host host, int x, int y, int w, GuardEntry guard, List<TerritoryEntry> territories) {
-        boolean wide = w >= PREVIEW_MIN_COLUMN;
-        boolean preview = host.showsGuardPreview() && (wide || w >= PREVIEW_NARROW_COLUMN && net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScaledHeight() >= PREVIEW_NARROW_GUI_H);
-        int pw = wide ? PREVIEW_W : PREVIEW_NARROW_W;
-        int top = wide ? y : y + 2; // the narrow board preview gets a small gap under the header band
-        int end = headerText(host, x, y, preview ? w - pw - PREVIEW_GAP : w, guard, territories);
-        if (!preview) return end;
-        int h = Math.max(PREVIEW_MIN_H, end - top - 2);
-        host.add(new GuardPreviewWidget(x + w - pw, top, pw, h, guard));
-        return Math.max(end, top + h);
+        Font font = host.font();
+        Component full = guardName(guard);
+        Component shown = full;
+        // A mounted guard gets a saddle icon at the right end of the name line; the name gives up its width.
+        boolean mounted = guard.status().mounted();
+        int nameW = (mounted ? w - MOUNT_ICON - 2 : w) - HighlightIcon.SIZE - 3;
+        if (font.width(full) > nameW) {
+            shown = Component.literal(font.plainSubstrByWidth(full.getString(), nameW - font.width("\u2026")) + "\u2026");
+        }
+        InkText name = new InkText(font, x, y, nameW, shown.copy().withStyle(ChatFormatting.BOLD)).maxLines(1);
+        if (shown != full) name.setTooltip(Tooltip.create(full));
+        host.add(name);
+        // Both icons are centred on the 8 px glyphs of the name line.
+        int hlX = x + Math.min(nameW, font.width(shown.copy().withStyle(ChatFormatting.BOLD))) + 3;
+        host.add(new HighlightIcon(hlX, y + (8 - HighlightIcon.SIZE) / 2, guard.entityId()));
+        if (mounted) host.add(new MountIcon(x + w - MOUNT_ICON, y + (8 - MOUNT_ICON) / 2, Component.translatable(K + "status.mounted")));
+        y += name.getHeight() + 2;
+
+        int guiH = Minecraft.getInstance().getWindow().getGuiScaledHeight();
+        boolean preview = GuardHeaderLayout.showsPreview(host.showsGuardPreview(), w);
+        int fixedH = GuardHeaderLayout.blockHeight(guiH);
+        int blockH = preview ? fixedH : GuardHeaderLayout.kindLineOffset(fixedH) + 12;
+        int colW = preview ? GuardHeaderLayout.LEFT_COLUMN_W : w;
+        if (preview) {
+            host.add(new GuardPreviewWidget(x + colW + GuardHeaderLayout.PREVIEW_GAP, y, GuardHeaderLayout.previewWidth(w), blockH, guard));
+        }
+        // Left column: role, hearts, guard type. Positions are fixed, so extra hearts never move the block.
+        boolean noDuty = noDuty(guard);
+        Component roleText = roleText(guard);
+        Identifier icon = noDuty ? null : Ui.roleIcon(guard.role());
+        int tx = x;
+        int ty = y;
+        if (icon != null) {
+            host.add(new RoleIcon(icon, x, y - 1, roleText));
+            tx += 16;
+        }
+        Ui.text(host, tx, ty, colW - (tx - x), roleText, Theme.TEXT, 1);
+        int id = guard.entityId();
+        GuardVitals vitals = guard.vitals();
+        float snapHp = vitals.health(), snapMax = vitals.maxHealth();
+        host.add(new HeartRow(x, y + 12, colW,
+                () -> LiveHealth.health(id, snapHp), () -> LiveHealth.maxHealth(id, snapMax),
+                () -> LiveVitals.absorption(id, vitals), () -> LiveVitals.heartStyle(id, vitals), Ui::number));
+        Ui.text(host, x, y + GuardHeaderLayout.kindLineOffset(fixedH), colW, kindName(guard.status().kind()), Theme.MUTED, 1);
+        y += blockH + 4;
+
+        // Full-width lines, one fact each.
+        var ride = guard.status().ride();
+        if (ride.isPresent() && ride.get().partner().isPresent()) {
+            y = Ui.text(host, x, y, w, Component.translatable(K + (ride.get().front() ? "seat.front" : "seat.back"),
+                    label(ride.get().partner().get().name(), 0)), Theme.MUTED, 1);
+        }
+        var own = guard.status().ownership();
+        if (!own.settlementName().isEmpty()) y = Ui.text(host, x, y, w, settlementLine(guard), Theme.TEXT, 1);
+        y = Ui.text(host, x, y, w, ownerLine(guard), Theme.TEXT, 1);
+        if (hasOrigin(guard)) y = Ui.text(host, x, y, w, originLine(guard), Theme.TEXT, 1);
+        if (!outsideTerritories(guard)) {
+            y = Ui.text(host, x, y, w, Component.translatable(K + "territory", territoryName(guard, territories))
+                    .append(guard.away() ? Component.translatable(K + "away") : Component.empty()), Theme.TEXT, 1);
+        }
+        // The exact post or route. An area guard's territory line says it all, and a camp area needs no second line.
+        DutyLabel.Label duty = dutyOf(guard, territories);
+        if (!noDuty && duty.named() && duty.kind() != DutyLabel.Kind.AREA) y = Ui.text(host, x, y, w, dutyText(duty, guard.role()), Theme.TEXT, 1);
+        Optional<Component> home = homeLine(guard.status().assignment().home());
+        if (home.isPresent()) y = Ui.text(host, x, y, w, home.get(), Theme.TEXT, 1);
+        // Which of the two modes: a home circle or the whole settlement.
+        switch (guard.status().assignment().mode()) {
+            case CIRCLE -> y = Ui.text(host, x, y, w, Component.translatable(K + "mode.circle",
+                    io.github.linusx1402.garrison.config.LiveConfig.number(io.github.linusx1402.garrison.GarrisonConfig.HOME_RADIUS)), Theme.MUTED, 1);
+            case SETTLEMENT -> y = Ui.text(host, x, y, w, Component.translatable(K + "mode.settlement"), Theme.MUTED, 1);
+            default -> { }
+        }
+        if (guard.status().stuck()) y = Ui.text(host, x, y, w, stuckText(guard), Theme.WARNING, 1);
+        return y;
     }
 
     /** Panels whose content area is shorter than this show only the guard's name above a sub-page. */
@@ -548,78 +560,6 @@ final class GuardPanel {
         return y + name.getHeight() + 2;
     }
 
-    private static int headerText(Host host, int x, int y, int w, GuardEntry guard, List<TerritoryEntry> territories) {
-        Font font = host.font();
-        Component full = guardName(guard);
-        Component shown = full;
-        // A mounted guard gets a saddle icon at the right end of the name line; the name gives up its width.
-        boolean mounted = guard.status().mounted();
-        int nameW = (mounted ? w - MOUNT_ICON - 2 : w) - HighlightIcon.SIZE - 3;
-        if (font.width(full) > nameW) {
-            shown = Component.literal(font.plainSubstrByWidth(full.getString(), nameW - font.width("\u2026")) + "\u2026");
-        }
-        InkText name = new InkText(font, x, y, nameW, shown.copy().withStyle(ChatFormatting.BOLD)).maxLines(1);
-        if (shown != full) name.setTooltip(Tooltip.create(full));
-        host.add(name);
-        // Highlight: a small icon right behind the name.
-        int hlX = x + Math.min(nameW, font.width(shown.copy().withStyle(ChatFormatting.BOLD))) + 3;
-        host.add(new HighlightIcon(hlX, y, guard.entityId()));
-        if (mounted) host.add(new MountIcon(x + w - MOUNT_ICON, y, Component.translatable(K + "status.mounted")));
-        y += name.getHeight() + 2;
-        // Two guards on one camel: who sits where, and with whom.
-        var ride = guard.status().ride();
-        if (ride.isPresent() && ride.get().partner().isPresent()) {
-            y = Ui.text(host, x, y, w, Component.translatable(K + (ride.get().front() ? "seat.front" : "seat.back"),
-                    label(ride.get().partner().get().name(), 0)), Theme.MUTED, 2);
-        }
-
-        // A guard without territory has "home" or no role at all; neither is a duty, so say so instead of "Home".
-        boolean noDuty = noDuty(guard);
-        Component roleText = roleText(guard);
-        Identifier icon = noDuty ? null : Ui.roleIcon(guard.role());
-        int tx = x;
-        if (icon != null) {
-            host.add(new RoleIcon(icon, x, y - 1, roleText));
-            tx += 16;
-        }
-        // The role keeps its line; the hearts sit below it.
-        Ui.text(host, tx, y, font.width(roleText) + 2, roleText);
-        y += 12;
-        int id = guard.entityId();
-        GuardVitals vitals = guard.vitals();
-        float snapHp = vitals.health(), snapMax = vitals.maxHealth();
-        HeartRow hearts = new HeartRow(x, y, w,
-                () -> LiveHealth.health(id, snapHp), () -> LiveHealth.maxHealth(id, snapMax),
-                () -> LiveVitals.absorption(id, vitals), () -> LiveVitals.heartStyle(id, vitals), Ui::number);
-        host.add(hearts);
-        y += hearts.getHeight() + 4;
-
-        y = Ui.text(host, x, y, w, kindName(guard.status().kind()), Theme.MUTED);
-        var own = guard.status().ownership();
-        // Settlement, owner and origin name the guard's place and owner (the stored owner, never the leader). A long name is
-        // cut to two lines with "…" and the whole text as tooltip.
-        if (!own.settlementName().isEmpty()) y = Ui.text(host, x, y, w, settlementLine(guard), Theme.TEXT, 2);
-        y = Ui.text(host, x, y, w, ownerLine(guard), Theme.TEXT, 2);
-        if (hasOrigin(guard)) y = Ui.text(host, x, y, w, originLine(guard), Theme.TEXT, 2);
-        if (!outsideTerritories(guard)) {
-            y = Ui.text(host, x, y, w, Component.translatable(K + "territory", territoryName(guard, territories))
-                    .append(guard.away() ? Component.translatable(K + "away") : Component.empty()));
-        }
-        if (guard.status().stuck()) y = Ui.text(host, x, y, w, stuckText(guard), Theme.WARNING);
-        // The exact post or route. An area guard's territory line says it all, and a camp area needs no second line.
-        DutyLabel.Label duty = dutyOf(guard, territories);
-        if (!noDuty(guard) && duty.named() && duty.kind() != DutyLabel.Kind.AREA) y = Ui.text(host, x, y, w, dutyText(duty, guard.role()), Theme.TEXT, 2);
-        Optional<Component> home = homeLine(guard.status().assignment().home());
-        if (home.isPresent()) y = Ui.text(host, x, y, w, home.get(), Theme.TEXT, 2);
-        // Which of the two modes: a home circle or the whole settlement.
-        switch (guard.status().assignment().mode()) {
-            case CIRCLE -> y = Ui.text(host, x, y, w, Component.translatable(K + "mode.circle",
-                    io.github.linusx1402.garrison.config.LiveConfig.number(io.github.linusx1402.garrison.GarrisonConfig.HOME_RADIUS)), Theme.MUTED);
-            case SETTLEMENT -> y = Ui.text(host, x, y, w, Component.translatable(K + "mode.settlement"), Theme.MUTED);
-            default -> { }
-        }
-        return y;
-    }
 
     /** A 12x12 sprite that only narrates its text. */
     private static final class RoleIcon extends AbstractWidget {
@@ -803,7 +743,7 @@ final class GuardPanel {
         ActionCards.Input in = input(guard, boardPos, state);
         List<ActionCards.Tab> tabs = ActionCards.tabs(in);
         ActionCards.Tab shown = ActionCards.shown(in, state.tab);
-        if (tabs.size() > 1) y = tabBar(host, x, y, w, tabs, shown, state);
+        if (tabs.size() > 1) y = tabBar(host, x, y + 3, w, tabs, shown, state);
         List<CardSpec> specs = new ArrayList<>();
         for (ActionCards.Card card : ActionCards.cards(in, shown)) specs.add(spec(host, guard, boardPos, state, card));
         // An owner without the rank gets a hint under the cards.

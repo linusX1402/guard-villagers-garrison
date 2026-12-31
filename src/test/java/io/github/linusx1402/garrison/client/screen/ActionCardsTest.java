@@ -40,7 +40,8 @@ class ActionCardsTest {
     @Test
     void ownMemberHasAllThreeTabs() {
         ActionCards.Input in = input(ALL, GuardKind.SETTLEMENT_OWNED, GuardRole.HOME, false, false);
-        assertEquals(List.of(Tab.DUTY, Tab.ORDERS, Tab.GUARD), ActionCards.tabs(in));
+        assertEquals(List.of(Tab.ORDERS, Tab.DUTY, Tab.GUARD), ActionCards.tabs(in));
+        assertEquals(Tab.ORDERS, ActionCards.shown(in, new GuardPanel.State().tab), "Orders is the tab a fresh panel opens");
         assertEquals(List.of(Kind.ASSIGN, Kind.HOME), kinds(in, Tab.DUTY));
         assertEquals(List.of(Kind.FOLLOW, Kind.MOUNT, Kind.STAY), kinds(in, Tab.ORDERS));
         // Highlight is no card any more.

@@ -186,7 +186,7 @@ class ScreenTextBudgetTest {
         List<String> bad = new ArrayList<>();
         for (var e : lang().entrySet()) {
             String key = e.getKey();
-            if (!key.matches(SCREEN + "guard\\.(row_kind\\.(village|owned|owned_you|personal|personal_you|stray)|not_loaded|row_last_duty|row_stuck)")) continue;
+            if (!key.matches(SCREEN + "guard\\.(not_loaded)")) continue;
             String text = e.getValue().getAsString();
             String fixed = text.contains("%s") ? text.substring(0, text.indexOf("%s")) : text;
             // The fixed words never get cut; only the owner name after them may be.
