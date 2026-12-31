@@ -36,12 +36,12 @@ class RecruitPageTest {
     @Test
     void slotLineForSingleAndPair() {
         Input single = recruit(1, 6, 14, 2, 5, true);
-        assertEquals("2 / 5", single.slotsNow());
-        assertEquals("3 / 5", single.slotsAfter());
+        assertEquals("2/5", single.slotsNow());
+        assertEquals("3/5", single.slotsAfter());
         Input pair = recruit(2, 12, 16, 2, 5, true);
         assertTrue(pair.pair());
-        assertEquals("2 / 5", pair.slotsNow());
-        assertEquals("4 / 5", pair.slotsAfter());
+        assertEquals("2/5", pair.slotsNow());
+        assertEquals("4/5", pair.slotsAfter());
     }
 
     @Test

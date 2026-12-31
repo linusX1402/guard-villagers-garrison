@@ -57,14 +57,14 @@ final class RecruitPage {
             return mode == Mode.DISMISS || offerOk && affordable();
         }
 
-        /** "2 / 5": the personal guards now. */
+        /** "2/5": the personal guards now. */
         String slotsNow() {
-            return slotsUsed + " / " + slotsCap;
+            return slotsUsed + "/" + slotsCap;
         }
 
-        /** "4 / 5": the personal guards when everybody on the page is recruited. */
+        /** "4/5": the personal guards when everybody on the page is recruited. */
         String slotsAfter() {
-            return (slotsUsed + riders.size()) + " / " + slotsCap;
+            return (slotsUsed + riders.size()) + "/" + slotsCap;
         }
 
         /** The dismiss or recruit page of a desk entry or the guard's own screen. */
@@ -128,9 +128,11 @@ final class RecruitPage {
             Component label = Component.translatable(K + "recruit.price");
             int lw = font.width(label) + 3;
             Ui.text(host, x, y, lw, label, Theme.MUTED);
-            host.add(new ItemIcon(new ItemStack(Items.EMERALD), x + lw, y, label));
+            int iconY = y + (font.lineHeight - ItemIcon.SIZE) / 2;
+            host.add(new ItemIcon(new ItemStack(Items.EMERALD), x + lw, iconY, label));
             int colour = in.affordable() ? Theme.TEXT : Theme.NEGATIVE;
-            y = Ui.text(host, x + lw + 12, y, w - lw - 12, Component.literal(Integer.toString(in.cost())).withStyle(net.minecraft.ChatFormatting.BOLD), colour);
+            int vx = lw + ItemIcon.SIZE + 2;
+            y = Math.max(Ui.text(host, x + vx, y, w - vx, Component.literal(Integer.toString(in.cost())).withStyle(net.minecraft.ChatFormatting.BOLD), colour), iconY + ItemIcon.SIZE + 2);
             if (!in.affordable()) y = Ui.text(host, x, y, w, Component.translatable(K + "recruit.not_enough"), Theme.NEGATIVE);
             y = Ui.text(host, x, y, w, Component.translatable(K + "recruit.slots", in.slotsNow(), in.slotsAfter()));
             if (in.mount().isPresent()) y = Ui.text(host, x, y, w, Component.translatable(K + "recruit.mount." + in.mount().get().name().toLowerCase(Locale.ROOT)
@@ -153,7 +155,7 @@ final class RecruitPage {
 
     /** A small item that only shows and narrates its text. */
     private static final class ItemIcon extends AbstractWidget {
-        private static final int SIZE = 10;
+        static final int SIZE = 12;
         private final ItemStack stack;
 
         ItemIcon(ItemStack stack, int x, int y, Component description) {
