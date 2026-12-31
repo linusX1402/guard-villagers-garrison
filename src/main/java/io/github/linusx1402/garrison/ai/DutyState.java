@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.ai;
 
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.command.GuardOrders;
+import io.github.linusx1402.garrison.command.Homes;
 import io.github.linusx1402.garrison.command.SettlementService;
 import io.github.linusx1402.garrison.model.DissolveOutcome;
 import io.github.linusx1402.garrison.rules.DissolveRule;
@@ -53,6 +54,8 @@ public final class DutyState {
     private enum Follow { NONE, FOLLOWING, HOLDING }
 
     private boolean ticked;
+    /** The saved home was checked for hanging in the air (once per load). */
+    private boolean homeRepaired;
     private @Nullable GuardDuty validated;
     private boolean wasFollowing;
     /** True for the tick after a follow ended: the guard was dismissed, not moved by someone else. */
@@ -306,6 +309,14 @@ public final class DutyState {
                 GuardDuties.set(guard, duty);
             }
             validated = duty;
+        }
+        if (first && !homeRepaired) {
+            homeRepaired = true;
+            Optional<GlobalPos> fixed = Homes.repair(guard);
+            if (fixed.isPresent()) {
+                duty = guard.getData(ModAttachments.GUARD_DUTY).withHome(fixed);
+                GuardDuties.set(guard, duty);
+            }
         }
         if (duty.role() == GuardRole.UNASSIGNED && (first || due(guard, SEARCH_INTERVAL))) {
             duty = adoptSettlement(guard, duty, level, data);
@@ -593,7 +604,7 @@ public final class DutyState {
             }
         }
         if (duty.home().isPresent()) return duty;
-        GlobalPos here = GlobalPos.of(level.dimension(), guard.blockPosition());
+        GlobalPos here = GlobalPos.of(level.dimension(), Homes.groundSpot(guard).orElseGet(guard::blockPosition));
         if (duty.role() == GuardRole.STAY) return duty.withHome(Optional.of(here));
         GlobalPos home = Memberships.settlementOf(data, duty).or(() -> territorySettlement)
                 .or(() -> SettlementDetector.findOrRegister(level, guard.blockPosition()))
@@ -621,7 +632,8 @@ public final class DutyState {
             // Only a guard that was just dismissed takes its new surroundings as home. One moved by someone else
             // (lead, boat, portal) keeps the commander's order and counts as away.
             if (duty.role() == GuardRole.HOME && dismissed) {
-                GuardDuties.set(guard, duty.withHome(Optional.of(GlobalPos.of(level.dimension(), here))));
+                BlockPos ground = Homes.groundSpot(guard).orElse(here);
+                GuardDuties.set(guard, duty.withHome(Optional.of(GlobalPos.of(level.dimension(), ground))));
             } else {
                 awaySpot = here;
                 awayDuty = duty;

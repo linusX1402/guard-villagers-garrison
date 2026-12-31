@@ -271,6 +271,7 @@
   "message.guardvillagersgarrison.order.no_duty": "This guard has no post, area, route or camp duty.",
   "message.guardvillagersgarrison.order.home_stay": "This guard is holding position. Give another order before you move the home.",
   "message.guardvillagersgarrison.order.home_dimension": "The home must be in the dimension of the settlement.",
+  "message.guardvillagersgarrison.order.home_no_floor": "There is no solid ground below to set the home.",
   "message.guardvillagersgarrison.order.nothing_area": "That territory has no area to guard yet.",
   "message.guardvillagersgarrison.order.nothing_post": "That territory has no post to hold yet.",
   "message.guardvillagersgarrison.order.nothing_patrol": "That territory has no patrol route with 2 points yet.",

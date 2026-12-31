@@ -187,7 +187,8 @@ public final class GuardOrders {
     }
 
     public static Result stay(ServerPlayer player, Guard guard) {
-        return stay(player, guard, guard.blockPosition());
+        Optional<BlockPos> ground = Homes.groundSpot(guard);
+        return ground.isPresent() ? stay(player, guard, ground.get()) : Result.refuse("home_no_floor");
     }
 
     public static Result stay(ServerPlayer player, Guard guard, BlockPos spot) {
@@ -195,7 +196,8 @@ public final class GuardOrders {
     }
 
     public static Result setHome(ServerPlayer player, Guard guard) {
-        return setHome(player, guard, guard.blockPosition());
+        Optional<BlockPos> ground = Homes.groundSpot(guard);
+        return ground.isPresent() ? setHome(player, guard, ground.get()) : Result.refuse("home_no_floor");
     }
 
     public static Result setHome(ServerPlayer player, Guard guard, BlockPos spot) {

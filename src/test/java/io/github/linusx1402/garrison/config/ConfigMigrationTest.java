@@ -145,4 +145,53 @@ class ConfigMigrationTest {
         assertTrue(second.isEmpty());
         assertTrue(second.kept().isEmpty());
     }
+
+    @Test
+    void oldDefaultHomeRadiusMovesTo16() {
+        assertEquals(map("distances.homeRadius", 16), ConfigMigration.movedDefaults(map("distances.homeRadius", 32)));
+        assertEquals(map("distances.homeRadius", 16), ConfigMigration.movedDefaults(map("distances.homeRadius", 32L)));
+    }
+
+    @Test
+    void otherHomeRadiusValuesStay() {
+        assertTrue(ConfigMigration.movedDefaults(map("distances.homeRadius", 20)).isEmpty());
+        assertTrue(ConfigMigration.movedDefaults(map("distances.homeRadius", 16)).isEmpty());
+        assertTrue(ConfigMigration.movedDefaults(map("distances.homeRadius", "32")).isEmpty());
+    }
+
+    @Test
+    void missingHomeRadiusKeyChangesNothing() {
+        assertTrue(ConfigMigration.movedDefaults(map("chase.post", 8)).isEmpty());
+    }
+
+    @Test
+    void oldDefaultMovesOnceAndALater32Stays(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("new-synced.toml");
+        Files.writeString(file, "[distances]\nhomeRadius = 32\n");
+        assertEquals(map("distances.homeRadius", 16), ConfigMigrationFiles.moveOldDefaults(dir, "new-synced.toml", ENTRIES));
+        assertEquals(16, homeRadius(file));
+        assertTrue(Files.exists(dir.resolve("new-synced.toml" + ConfigMigrationFiles.DEFAULTS_MARKER_SUFFIX)));
+
+        // The player chooses 32 on purpose; the next start must leave it.
+        Files.writeString(file, "[distances]\nhomeRadius = 32\n");
+        assertTrue(ConfigMigrationFiles.moveOldDefaults(dir, "new-synced.toml", ENTRIES).isEmpty());
+        assertEquals(32, homeRadius(file));
+    }
+
+    @Test
+    void newFileGetsOnlyTheMarker(@TempDir Path dir) throws Exception {
+        assertTrue(ConfigMigrationFiles.moveOldDefaults(dir, "new-synced.toml", ENTRIES).isEmpty());
+        assertFalse(Files.exists(dir.resolve("new-synced.toml")));
+        assertTrue(Files.exists(dir.resolve("new-synced.toml" + ConfigMigrationFiles.DEFAULTS_MARKER_SUFFIX)));
+        // The file NeoForge creates later holds 32 chosen by the player: untouched.
+        Path file = dir.resolve("new-synced.toml");
+        Files.writeString(file, "[distances]\nhomeRadius = 32\n");
+        assertTrue(ConfigMigrationFiles.moveOldDefaults(dir, "new-synced.toml", ENTRIES).isEmpty());
+        assertEquals(32, homeRadius(file));
+    }
+
+    private static int homeRadius(Path file) {
+        CommentedConfig c = TomlFormat.instance().createParser().parse(file, FileNotFoundAction.THROW_ERROR);
+        return ((Number) c.get("distances.homeRadius")).intValue();
+    }
 }

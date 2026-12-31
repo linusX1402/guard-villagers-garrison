@@ -295,7 +295,7 @@ public final class GarrisonConfig {
 
         enter(b, "distances", "Distances in blocks");
         HOME_RADIUS = key(b, "homeRadius").comment("Radius around the settlement centre in which home guards stay.")
-                .defineInRange("homeRadius", 32, 4, 128);
+                .defineInRange("homeRadius", 16, 4, 128);
         CLAIM_LONG_TRIP_CHANCE = key(b, "claimLongTripChance").comment("A home guard without a home of its own takes a long trip to a random loaded chunk of its settlement on average once per this many stroll rounds.")
                 .defineInRange("claimLongTripChance", 8, 1, 100);
         MAX_RETURN_DISTANCE = key(b, "maxReturnDistance").comment("A dismissed guard farther than this from the guard's home takes the spot as the new home (home guards) or waits there (assigned guards).")

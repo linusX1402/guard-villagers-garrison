@@ -25,7 +25,35 @@ public final class ConfigMigrationFiles {
     private static final Logger LOGGER = LogUtils.getLogger();
     public static final String MIGRATED_SUFFIX = ".migrated";
 
+    /** Marker next to the config file, written once the changed defaults were handled; it makes the move happen once. */
+    public static final String DEFAULTS_MARKER_SUFFIX = ".defaults-v1";
+
     private ConfigMigrationFiles() {}
+
+    /**
+     * Moves values that still hold an old default to the new default (see {@link ConfigMigration#movedDefaults}),
+     * exactly once per config file: afterwards a marker file {@code <name>.defaults-v1} stays, so a value the player sets
+     * later is never changed again. A config file that does not exist yet gets only the marker (it starts with the new
+     * defaults). Returns what was set.
+     */
+    public static Map<String, Object> moveOldDefaults(Path configDir, String name,
+            Map<String, ConfigMigration.Entry> entries) throws IOException {
+        Path marker = configDir.resolve(name + DEFAULTS_MARKER_SUFFIX);
+        if (Files.exists(marker)) return Map.of();
+        Path file = configDir.resolve(name);
+        Map<String, Object> moved = Map.of();
+        if (Files.isRegularFile(file)) {
+            CommentedConfig config = TomlFormat.instance().createParser().parse(file, FileNotFoundAction.THROW_ERROR);
+            moved = ConfigMigration.movedDefaults(ConfigMigration.flatten(config));
+            if (!moved.isEmpty()) {
+                moved.forEach(config::set);
+                TomlFormat.instance().createWriter().write(config, file, WritingMode.REPLACE);
+                moved.forEach((path, value) -> LOGGER.info("Config migration: {} was the old default and is now {} in {}", path, value, name));
+            }
+        }
+        Files.writeString(marker, "The changed defaults were applied to " + name + " once. Delete this file to apply them again.\n");
+        return moved;
+    }
 
     /**
      * Moves the values of {@code configDir/oldName} into {@code configDir/newName}. Returns the plan that was applied,
