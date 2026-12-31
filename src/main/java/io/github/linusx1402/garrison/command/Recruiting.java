@@ -124,7 +124,7 @@ public final class Recruiting {
         Check c = check(viewer, guard);
         if (c.reason() == Reason.NOT_RECRUITABLE) return RecruitOffer.NONE;
         int reputation = c.target() == RecruitRules.Target.STRAY ? 0 : (int) Math.floor(c.reputation());
-        return new RecruitOffer(c.reason(), c.cost(), c.emeralds(), reputation, (int) Math.ceil(c.needed()), c.cap(), c.partner().isPresent());
+        return new RecruitOffer(c.reason(), c.cost(), c.emeralds(), reputation, (int) Math.ceil(c.needed()), c.cap(), c.partner().isPresent(), c.personal());
     }
 
     /** True when the viewer sees a Recruit card for this guard (active or greyed out). */
