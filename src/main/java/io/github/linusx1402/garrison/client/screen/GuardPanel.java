@@ -69,7 +69,7 @@ final class GuardPanel {
     private static final int MIN_CARD_W = 130;
     private static final int GAP = 2;
 
-    enum Page { MAIN, ASSIGN, RENAME, RELEASE, RECRUIT, DISMOUNT }
+    enum Page { MAIN, ASSIGN, RENAME, RELEASE, RECRUIT }
     /** What the mount card offers: Mount (saddle), Cancel mounting while an order stands (barrier), Dismount while mounted (barrier). */
     enum MountCard { MOUNT, CANCEL, DISMOUNT }
 
@@ -466,8 +466,7 @@ final class GuardPanel {
         state.sync(guard, territories);
         int orders = guard.status().orders();
         if (state.page == Page.ASSIGN && !Order.ASSIGN.in(orders) || state.page == Page.RENAME && !Order.RENAME.in(orders)
-                || state.page == Page.RELEASE && !Order.RELEASE.in(orders) || state.page == Page.RECRUIT && !guard.status().recruit().shown()
-                || state.page == Page.DISMOUNT && guard.status().ride().flatMap(io.github.linusx1402.garrison.network.RideInfo::partner).isEmpty()) {
+                || state.page == Page.RELEASE && !Order.RELEASE.in(orders) || state.page == Page.RECRUIT && !guard.status().recruit().shown()) {
             state.page = Page.MAIN;
         }
         // Recruit and release are one confirm page in place of the header and the cards; nothing is sent before its button.
@@ -498,7 +497,6 @@ final class GuardPanel {
         }
         return switch (state.page) {
             case MAIN, RECRUIT, RELEASE -> main(host, x, y, w, guard, boardPos, state);
-            case DISMOUNT -> dismountPage(host, x, y, w, guard, boardPos, state);
             case ASSIGN -> assign(host, x, y, w, guard, territories, boardPos, state);
             case RENAME -> rename(host, x, y, w, guard, boardPos, state);
         };
@@ -775,9 +773,14 @@ final class GuardPanel {
                     host.rebuild();
                 });
             }
-            case DISMOUNT_CHOOSE -> new CardSpec(new ItemStack(Items.BARRIER), key, b -> go(host, state, Page.DISMOUNT));
+            case DISMOUNT_BOTH -> new CardSpec(new ItemStack(Items.BARRIER), key, b -> {
+                act(host, guard, boardPos, new GuardAction.DismountBoth());
+                state.mountToggled(guard);
+                host.rebuild();
+            });
             case SWAP -> new CardSpec(new ItemStack(Items.ENDER_PEARL), key, b -> act(host, guard, boardPos, new GuardAction.SwapSeats()));
             case STAY -> new CardSpec(new ItemStack(Items.SHIELD), key, b -> act(host, guard, boardPos, new GuardAction.Stay()));
+            case CANCEL_STAY -> new CardSpec(new ItemStack(Items.SHIELD), key, b -> act(host, guard, boardPos, new GuardAction.CancelStay()));
             case RECRUIT -> new CardSpec(new ItemStack(Items.EMERALD), key, b -> go(host, state, Page.RECRUIT), recruitText(offer), card.active(), true);
             case MOVE_IN, MOVE_OUT -> {
                 boolean in = card.kind() == ActionCards.Kind.MOVE_IN;
@@ -815,34 +818,6 @@ final class GuardPanel {
         if (orders == 0) return Ui.text(host, x, y + 2, w, Component.translatable(K + "no_orders"), Theme.MUTED);
         if (simpleOnly) y = Ui.text(host, x, y + 2, w, Component.translatable(K + hintKey), Theme.MUTED);
         return y;
-    }
-
-    /** Two guards on one camel: who gets off. The shown guard sends its own Dismount, the partner's goes to the partner. */
-    private static int dismountPage(Host host, int x, int y, int w, GuardEntry guard, Optional<BlockPos> boardPos, State state) {
-        var ride = guard.status().ride().get();
-        var partner = ride.partner().get();
-        y = Ui.text(host, x, y, w, Component.translatable(K + "dismount.title").withStyle(ChatFormatting.BOLD));
-        Component own = Component.translatable(K + (ride.front() ? "dismount.seat_front" : "dismount.seat_back"), label(guard.name(), guard.status().assignment().number()));
-        Component other = Component.translatable(K + (ride.front() ? "dismount.seat_back" : "dismount.seat_front"), label(partner.name(), 0));
-        Ui.Btn ownBtn = new Ui.Btn(own, b -> {
-            state.page = Page.MAIN;
-            act(host, guard, boardPos, new GuardAction.Dismount());
-            host.rebuildFromTop();
-        });
-        Ui.Btn otherBtn = new Ui.Btn(other, b -> {
-            state.page = Page.MAIN;
-            host.send(new GuardActionPayload(partner.entityId(), boardPos, new GuardAction.Dismount()));
-            host.rebuildFromTop();
-        });
-        y = Ui.buttons(host, x, y + 2, w, List.of(ride.front() ? ownBtn : otherBtn));
-        y = Ui.buttons(host, x, y, w, List.of(ride.front() ? otherBtn : ownBtn));
-        y = Ui.buttons(host, x, y, w, List.of(new Ui.Btn(Component.translatable(K + "dismount.both"), b -> {
-            state.page = Page.MAIN;
-            act(host, guard, boardPos, new GuardAction.DismountBoth());
-            host.rebuildFromTop();
-        })));
-        return Ui.buttons(host, x, y, w, List.of(new Ui.Btn(Component.translatable(K + "dismount.back"), b -> go(host, state, Page.MAIN))
-                .variant(SpriteButton.Variant.GREY)));
     }
 
     /** Highlight: a client-side glow for a few seconds, no packet. Greyed out with the reason while the guard is not near. */

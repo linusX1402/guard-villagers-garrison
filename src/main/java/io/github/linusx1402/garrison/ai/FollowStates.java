@@ -13,8 +13,10 @@ public final class FollowStates {
     private FollowStates() {}
 
     public static FollowState of(Guard guard, ServerPlayer viewer) {
-        GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
-        return of(guard.isFollowing(), duty.leader(), DutyState.isHoldingForLeader(guard), guard.getOwner() != null, viewer.getUUID());
+        // A pair follows as one: the driver holds the order, the back rider shows the driver's state.
+        Guard source = Seats.driverOf(guard);
+        GuardDuty duty = source.getData(ModAttachments.GUARD_DUTY);
+        return of(source.isFollowing(), duty.leader(), DutyState.isHoldingForLeader(source), source.getOwner() != null, viewer.getUUID());
     }
 
     /**

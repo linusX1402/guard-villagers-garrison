@@ -147,7 +147,6 @@ public final class GuardPick {
 
     /** Why the home cannot be moved to the spot, as far as the client knows; the server also checks the settlement's reach. */
     private static @Nullable Component homeRefusal(LocalPlayer player, ClientLevel level, GuardFocus guard, BlockPos spot) {
-        if (guard.role() == GuardRole.STAY) return Component.translatable("message.guardvillagersgarrison.order.home_stay");
         Optional<String> invalid = ClientChecks.checkSpot(spot.getX(), spot.getY(), spot.getZ(), 0, Integer.MAX_VALUE,
                 Math.sqrt(player.distanceToSqr(spot.getX() + 0.5, spot.getY() + 0.5, spot.getZ() + 0.5)), level.getMinY(), level.getMaxY());
         if (invalid.isEmpty()) invalid = Footing.check(level, spot);

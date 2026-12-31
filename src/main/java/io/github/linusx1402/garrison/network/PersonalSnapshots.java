@@ -88,14 +88,17 @@ public final class PersonalSnapshots {
         GuardKind kind = Authority.kindOf(data, duty);
         int orders = Authority.allowed(player, g);
         GlobalPos at = GlobalPos.of(g.level().dimension(), g.blockPosition());
-        String place = PlaceNames.of(data, camp, duty);
         String settlement = Memberships.settlementOf(data, duty).map(s -> data.name(s.id())).orElse("");
         boolean moveOut = kind == GuardKind.SETTLEMENT_OWNED && MoveRules.moveOut(personalSlots, personalCap) == MoveRules.Reason.OK;
         Optional<Guard> partner = io.github.linusx1402.garrison.ai.Seats.pairOf(g);
-        return new PersonalRow(g.getUUID(), g.getId(), g.hasCustomName() ? g.getCustomName().getString() : "", kind, duty.role(), place,
-                at, true, distance(here, at), DutyState.of(g).isStuck(), FollowStates.of(g, player), g.isFollowing(),
+        // A pair acts as one (the driver holds the duty): the back rider shows what the driver does, its name, health and rights stay its own.
+        Guard driver = partner.isPresent() ? io.github.linusx1402.garrison.ai.Seats.driverOf(g) : g;
+        GuardDuty shown = driver.getData(ModAttachments.GUARD_DUTY);
+        String place = PlaceNames.of(data, camp, shown);
+        return new PersonalRow(g.getUUID(), g.getId(), g.hasCustomName() ? g.getCustomName().getString() : "", kind, shown.role(), place,
+                at, true, distance(here, at), DutyState.of(g).isStuck(), FollowStates.of(g, player), driver.isFollowing(),
                 (orders & CommandPolicy.SIMPLE_ORDERS) != 0, (orders & CommandPolicy.FULL_ORDERS) != 0, settlement, moveOut,
-                GuardAssignment.of(duty.postId(), duty.routeId(), data.guardNumber(g.getUUID()), duty.home(), place, duty.role(), Homes.centre(data, duty.membership().settlement())),
+                GuardAssignment.of(shown.postId(), shown.routeId(), data.guardNumber(g.getUUID()), shown.home(), place, shown.role(), Homes.centre(data, duty.membership().settlement())),
                 io.github.linusx1402.garrison.ai.Seats.ridesLinkedMount(g), partner.map(Guard::getUUID),
                 partner.map(o -> o.hasCustomName() ? o.getCustomName().getString() : "").orElse(""),
                 partner.isPresent() && (Authority.allowed(player, partner.get()) & CommandPolicy.FULL_ORDERS) != 0,

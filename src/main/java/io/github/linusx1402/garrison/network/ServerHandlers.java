@@ -325,6 +325,7 @@ public final class ServerHandlers {
             case GuardAction.Follow a -> GuardOrders.follow(player, guard);
             case GuardAction.StopFollowing a -> GuardOrders.stopFollowing(player, guard);
             case GuardAction.Stay a -> GuardOrders.stay(player, guard);
+            case GuardAction.CancelStay a -> GuardOrders.cancelStay(player, guard);
             case GuardAction.SetHome a -> GuardOrders.setHome(player, guard);
             case GuardAction.Assign a -> inSettlement(player, settlement, a.territory())
                     .orElseGet(() -> GuardOrders.assign(player, guard, a.territory(), a.role(), a.post(), a.route()));
@@ -605,6 +606,7 @@ public final class ServerHandlers {
             case PersonalAction.Follow a -> PersonalService.follow(player, a.guard());
             case PersonalAction.Unfollow a -> PersonalService.unfollow(player, a.guard());
             case PersonalAction.Stay a -> PersonalService.stay(player, a.guard());
+            case PersonalAction.CancelStay a -> PersonalService.cancelStay(player, a.guard());
             case PersonalAction.GuardCamp a -> PersonalService.guardCamp(player, a.guard(), a.post());
             case PersonalAction.MoveIn a -> {
                 BoardAccess access = BoardAccess.resolve(player, a.board(), false);

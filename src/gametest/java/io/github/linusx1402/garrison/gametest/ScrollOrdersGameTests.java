@@ -328,7 +328,8 @@ public final class ScrollOrdersGameTests {
         a.check(!denied.equals("ok") && !denied.equals("none"), "no authority: " + denied);
         a.check(M3aArena.duty(ulf).equals(kept), "refusals changed nothing");
         expect(a, "ok", key(GuardOrders.stay(owner, ulf)), "stay");
-        expect(a, "order.home_stay", answer(box, () -> guardAction(owner, ulf, new GuardAction.MoveHome(ulf.getUUID(), spot))), "a guard that stays");
+        expect(a, "ok", answer(box, () -> guardAction(owner, ulf, new GuardAction.MoveHome(ulf.getUUID(), spot))), "a guard that stays moves the home it goes back to");
+        a.check(M3aArena.duty(ulf).role() == GuardRole.STAY && M3aArena.duty(ulf).heldHome().map(GlobalPos::pos).equals(Optional.of(spot)), "the hold goes on, the held home moved: " + M3aArena.duty(ulf));
 
         // The repair and the adoption of a settlement leave a moved home alone, also for a guard without any duty.
         Guard fresh = a.guard(a.ground(2, 2), GuardDuty.UNASSIGNED.withMembership(Membership.NONE.joined(s.id(), 1L)), false);
