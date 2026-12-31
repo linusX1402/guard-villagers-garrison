@@ -220,7 +220,10 @@ public final class GuardOrders {
         if (before.role() == GuardRole.STAY) return Result.refuse("home_stay");
         GlobalPos centre = GlobalPos.of(member.get().dimension(), member.get().center());
         DutyState.of(guard).orderGiven();
+        boolean following = guard.isFollowing();
         endFollowing(guard);
+        // As in unassign: a guard that followed from far away must not settle where it stands on the next tick.
+        if (following) DutyState.of(guard).followRevoked();
         update(guard, d -> d.withRole(GuardRole.HOME).withHome(Optional.of(centre)).withLeader(Optional.empty())
                 .withTerritoryId(Optional.empty()).withPostId(Optional.empty()).withRouteId(Optional.empty()));
         return Result.OK;
