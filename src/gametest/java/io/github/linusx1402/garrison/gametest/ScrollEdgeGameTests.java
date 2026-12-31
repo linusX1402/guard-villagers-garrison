@@ -36,9 +36,11 @@ public final class ScrollEdgeGameTests {
     }
 
     private static void outskirtsFrame(M3aArena a) {
-        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.ground(0, 0), 1);
+        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.ground(0, 0));
         a.onRelease(() -> a.data().removeSettlement(s.id()));
-        BlockPos outskirts = a.ground(GarrisonConfig.SETTLEMENT_RADIUS.get() + 10, 0);
+        // The middle of the chunk two east of the centre chunk: the padding ring of the 3x3 land.
+        BlockPos outskirts = a.level.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING,
+                new BlockPos(((s.center().getX() >> 4) + 2) * 16 + 8, 0, s.center().getZ()));
         ServerPlayer manager = holder(a, outskirts);
         ServerPlayer stranger = holder(a, outskirts);
         a.data().setAccess(s.id(), a.data().access(s.id()).withOwner(Optional.of(manager.getUUID())));

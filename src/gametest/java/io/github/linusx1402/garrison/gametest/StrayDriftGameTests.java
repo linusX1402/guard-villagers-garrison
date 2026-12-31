@@ -13,6 +13,7 @@ import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.SettlementKind;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.settlement.Caps;
+import io.github.linusx1402.garrison.settlement.Zone;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -44,7 +45,7 @@ import tallestegg.guardvillagers.common.entities.Guard;
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
 public final class StrayDriftGameTests {
     private static final int Z = -136_000;
-    /** Settlement radius during these tests (the default). */
+    /** Start distance base: the land is 3x3 chunks, so a stray at this distance plus 40 is well outside it. */
     private static final int RADIUS = 96;
 
     private StrayDriftGameTests() {}
@@ -121,7 +122,7 @@ public final class StrayDriftGameTests {
         void start() {
             scanBefore = GarrisonConfig.STRAY_SCAN_TICKS.get();
             rangeBefore = GarrisonConfig.STRAY_VILLAGE_RANGE.get();
-            capBefore = GarrisonConfig.SETTLEMENT_GUARD_CAP.get();
+            capBefore = GarrisonConfig.OUTPOST_MAX_GUARDS.get();
             started = true;
             GarrisonConfig.STRAY_SCAN_TICKS.set(20);
             GarrisonConfig.STRAY_VILLAGE_RANGE.set(512);
@@ -136,7 +137,7 @@ public final class StrayDriftGameTests {
         }
 
         Settlement settlement(SettlementKind kind, int x) {
-            Settlement s = data().registerSettlement(kind, level.dimension(), ground(x, 0));
+            Settlement s = TestLand.settlement(level, kind, ground(x, 0), 1);
             settlements.add(s.id());
             return s;
         }
@@ -192,7 +193,7 @@ public final class StrayDriftGameTests {
             if (started) {
                 GarrisonConfig.STRAY_SCAN_TICKS.set(scanBefore);
                 GarrisonConfig.STRAY_VILLAGE_RANGE.set(rangeBefore);
-                GarrisonConfig.SETTLEMENT_GUARD_CAP.set(capBefore);
+                GarrisonConfig.OUTPOST_MAX_GUARDS.set(capBefore);
             }
             spawned.forEach(Entity::discard);
             settlements.forEach(id -> data().removeSettlement(id));
@@ -233,7 +234,7 @@ public final class StrayDriftGameTests {
         Settlement s = a.settlement(SettlementKind.VILLAGE, 0);
         Guard stray = a.guard(a.ground(RADIUS + 40, 0), GuardDuty.UNASSIGNED);
         a.waitFor(() -> villageMemberOf(a, stray, s), 4000, "the stray joins the village, at " + stray.blockPosition(), () -> {
-            a.check(s.horizontalDistance(stray.blockPosition()) <= RADIUS + 2, "joined on arrival, inside the radius");
+            a.check(a.data().zoneAt(a.level.dimension(), stray.blockPosition(), s.id()) == Zone.INSIDE, "joined on arrival, in a claimed chunk");
             a.waitFor(() -> onRoster(a, stray, s), 400, "the joined stray is on the village roster", a::finish);
         });
     }
@@ -246,7 +247,7 @@ public final class StrayDriftGameTests {
                 .withRole(GuardRole.HOME).withHome(Optional.of(GlobalPos.of(full.dimension(), full.center()))));
         a.waitFor(() -> Caps.members(a.data(), full) == 1, 400, "the member is on the roster", () -> {
             // Cap 1: the first village is full, the second (no members) has room.
-            GarrisonConfig.SETTLEMENT_GUARD_CAP.set(1);
+            GarrisonConfig.OUTPOST_MAX_GUARDS.set(1);
             a.check(!Caps.settlementRoom(a.data(), full) && Caps.settlementRoom(a.data(), room), "one full, one with room");
             // 140 from the full village, 180 from the one with room.
             Guard stray = a.guard(a.ground(140, 0), GuardDuty.UNASSIGNED);

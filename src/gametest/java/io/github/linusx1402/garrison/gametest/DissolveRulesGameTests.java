@@ -66,7 +66,7 @@ public final class DissolveRulesGameTests {
         Settlement s = a.data().registerSettlement(kind, a.level.dimension(), a.ground(0, 0));
         a.onRelease(() -> {
             a.data().removeSettlement(s.id());
-            a.data().clearDissolved(s.dimension(), s.center(), 1);
+            a.data().clearDissolved(s.dimension(), s.center());
         });
         return s;
     }

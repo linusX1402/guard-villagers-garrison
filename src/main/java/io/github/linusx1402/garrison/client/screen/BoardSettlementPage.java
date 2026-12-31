@@ -42,7 +42,10 @@ final class BoardSettlementPage {
                 Component.translatable(K + "home.kind." + s.kind().getSerializedName())));
         var centre = s.centre();
         y = Ui.text(host, x, y, w, Component.translatable(K + "settlement.centre", centre.getX(), centre.getY(), centre.getZ()));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "settlement.reach", info.shapeReach()));
+        var land = s.land();
+        y = Ui.text(host, x, y, w, Component.translatable(K + "settlement.land_line",
+                Component.translatable(K + "settlement.level." + land.level().key()), land.chunks().size(), land.maxChunks()));
+        y = Ui.buttons(host, x, y, w, java.util.List.of(new Ui.Btn(Component.translatable(K + "settlement.open_land"), b -> c.open(BoardScreen.Page.LAND))));
         AccessView a = s.access();
         boolean owned = a.claim() == ClaimState.OWNED;
         y = Ui.text(host, x, y, w, owned
@@ -88,7 +91,6 @@ final class BoardSettlementPage {
             refresh.run();
         });
         host.add(rename);
-        host.keepTogether(field, rename);
         y += Ui.ROW_PITCH;
         y = Ui.text(host, x, y, w, Component.translatable(K + "settlement.rename_desc"), Theme.MUTED);
 

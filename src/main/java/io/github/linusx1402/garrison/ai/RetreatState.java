@@ -10,6 +10,7 @@ import io.github.linusx1402.garrison.rules.RetreatRules;
 import io.github.linusx1402.garrison.rules.RetreatRules.Candidate;
 import io.github.linusx1402.garrison.rules.RetreatRules.Phase;
 import io.github.linusx1402.garrison.settlement.Memberships;
+import io.github.linusx1402.garrison.settlement.Zone;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -680,22 +681,26 @@ public final class RetreatState {
         return best;
     }
 
+    private static boolean inClaim(GarrisonData data, ServerLevel level, Settlement home, BlockPos pos) {
+        return data.zoneAt(level.dimension(), pos, home.id()) == Zone.INSIDE;
+    }
+
     /** Clerics and the bell of the guard's settlement (none outside one). */
     private List<Refuge> scanRefuges(Guard guard, ServerLevel level) {
         GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
         Optional<Settlement> settlement = Memberships.settlementOf(GarrisonData.get(level.getServer()), duty);
         if (settlement.isEmpty()) return List.of();
         Settlement home = settlement.get();
-        int radius = GarrisonConfig.SETTLEMENT_RADIUS.get();
+        GarrisonData data = GarrisonData.get(level.getServer());
         int max = GarrisonConfig.RETREAT_MAX_DISTANCE.get();
         List<Refuge> found = new ArrayList<>();
         var box = guard.getBoundingBox().inflate(max);
         for (Villager v : level.getEntitiesOfClass(Villager.class, box, v -> v.isAlive() && !v.isBaby() && isCleric(v)
-                && home.horizontalDistance(v.blockPosition()) <= radius)) {
+                && inClaim(data, level, home, v.blockPosition()))) {
             found.add(new Refuge(RetreatRules.CLERIC, v.getUUID(), v.blockPosition(), v.blockPosition(), v.blockPosition(), 0));
         }
         level.getPoiManager().findClosest(h -> h.is(PoiTypes.MEETING), guard.blockPosition(), max, PoiManager.Occupancy.ANY)
-                .filter(p -> home.horizontalDistance(p) <= radius)
+                .filter(p -> inClaim(data, level, home, p))
                 .ifPresent(p -> found.add(new Refuge(RetreatRules.BELL, null, p, p, p, 0)));
         return found;
     }

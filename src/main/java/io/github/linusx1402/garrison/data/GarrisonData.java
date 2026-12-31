@@ -6,8 +6,11 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.land.LandGeometry;
+import io.github.linusx1402.garrison.land.SettlementLand;
+import io.github.linusx1402.garrison.land.SettlementLevel;
+import io.github.linusx1402.garrison.settlement.Zone;
 import io.github.linusx1402.garrison.model.BlockedSpot;
 import io.github.linusx1402.garrison.model.Camp;
 import io.github.linusx1402.garrison.model.DissolveOutcome;
@@ -45,7 +48,9 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
 import org.jetbrains.annotations.Nullable;
@@ -122,6 +127,24 @@ public final class GarrisonData extends SavedData {
     }
 
     /** Dissolved-village marks kept; the oldest go first. */
+    /** Saved land of one settlement; read leniently like the access list. */
+    private static final Codec<List<SettlementLand>> LENIENT_LANDS = new Codec<>() {
+        @Override
+        public <T> DataResult<Pair<List<SettlementLand>, T>> decode(DynamicOps<T> ops, T input) {
+            return ops.getList(input).map(stream -> {
+                List<SettlementLand> out = new ArrayList<>();
+                stream.accept(t -> SettlementLand.CODEC.parse(ops, t).resultOrPartial(
+                        err -> LOGGER.warn("Dropping an unreadable lands entry: {}", err)).ifPresent(out::add));
+                return Pair.of(List.copyOf(out), ops.empty());
+            });
+        }
+
+        @Override
+        public <T> DataResult<T> encode(List<SettlementLand> input, DynamicOps<T> ops, T prefix) {
+            return SettlementLand.CODEC.listOf().encode(input, ops, prefix);
+        }
+    };
+
     public static final int MAX_DISSOLVED = 256;
 
     public static final Codec<GarrisonData> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -159,6 +182,7 @@ public final class GarrisonData extends SavedData {
                 d.access.forEach((id, a) -> out.add(new AccessEntry(id, a)));
                 return out;
             }),
+            LENIENT_LANDS.lenientOptionalFieldOf("lands", List.of()).forGetter(d -> List.copyOf(d.lands.values())),
             WaystoneNameEntry.LENIENT_LIST.lenientOptionalFieldOf("waystone_names", List.of()).forGetter(d -> {
                 List<WaystoneNameEntry> out = new ArrayList<>();
                 d.waystoneNames.forEach((id, n) -> out.add(new WaystoneNameEntry(id, n)));
@@ -172,6 +196,10 @@ public final class GarrisonData extends SavedData {
     private final Map<UUID, Settlement> settlements = new LinkedHashMap<>();
     /** Region grid over {@link #settlements} for {@code settlementAt}. Derived, rebuilt on load, not saved. */
     private final SettlementIndex index = new SettlementIndex();
+    /** Claimed chunks and level per settlement, in registration order. A settlement of an old save has none yet. */
+    private final Map<UUID, SettlementLand> lands = new LinkedHashMap<>();
+    /** Chunk to owner lookup over {@link #lands}. Derived, rebuilt on load, not saved. */
+    private final LandIndex landIndex = new LandIndex();
     private final Map<UUID, Territory> territories = new LinkedHashMap<>();
     private final Map<UUID, PlayerStanding> standings = new LinkedHashMap<>();
     private final Map<LogKey, List<LogEntry>> activity = new LinkedHashMap<>();
@@ -217,7 +245,7 @@ public final class GarrisonData extends SavedData {
                          List<BindingEntry> bindings, List<DissolvedEntry> dissolved, List<RosterEntry> roster,
                          List<DissolveOutcome> dissolveOutcomes, Map<UUID, Camp> camps, List<GuardNumber> guardNumbers,
                          List<PendingUnassign> pendingUnassigns, List<AccessEntry> accessEntries,
-                         List<WaystoneNameEntry> waystoneNameEntries) {
+                         List<SettlementLand> landList, List<WaystoneNameEntry> waystoneNameEntries) {
         pendingUnassigns.forEach(p -> this.pendingUnassigns.put(p.guard(), p));
         this.camps.putAll(camps);
         dissolveOutcomes.forEach(o -> this.dissolveOutcomes.put(o.guard(), o));
@@ -226,6 +254,25 @@ public final class GarrisonData extends SavedData {
             this.settlements.put(s.id(), s);
             this.index.add(s);
         });
+        boolean landTrimmed = false;
+        for (SettlementLand land : landList) {
+            Settlement owner = this.settlements.get(land.settlementId());
+            if (owner == null) {
+                LOGGER.warn("Dropping land of unknown settlement {}", land.settlementId());
+            } else if (this.lands.containsKey(land.settlementId())) {
+                LOGGER.warn("Dropping a second land entry of settlement {}", land.settlementId());
+            } else {
+                java.util.Set<ChunkPos> dropped = landIndex.put(owner.dimension(), land);
+                if (dropped.isEmpty()) {
+                    this.lands.put(land.settlementId(), land);
+                } else {
+                    java.util.Set<ChunkPos> kept = new java.util.HashSet<>(land.chunks());
+                    kept.removeAll(dropped);
+                    this.lands.put(land.settlementId(), land.withChunks(kept));
+                    landTrimmed = true;
+                }
+            }
+        }
         territories.forEach(t -> this.territories.put(t.id(), t));
         standings.forEach(e -> this.standings.put(e.player(), e.standing()));
         tombstones.forEach(t -> this.tombstones.put(t.territoryId(), t));
@@ -267,7 +314,7 @@ public final class GarrisonData extends SavedData {
         }
         // Older saves have no guard numbers: the ones given now are saved, so they stay the same from now on.
         boolean numbered = !java.util.Set.copyOf(this.roster.numbers()).equals(java.util.Set.copyOf(guardNumbers));
-        if (named || fixed || numbered) setDirty();
+        if (named || fixed || numbered || landTrimmed) setDirty();
     }
 
     public static GarrisonData get(MinecraftServer server) {
@@ -276,31 +323,103 @@ public final class GarrisonData extends SavedData {
         return data;
     }
 
-    public Optional<Settlement> settlementAt(ResourceKey<Level> dimension, BlockPos pos) {
-        return settlementAt(dimension, pos, GarrisonConfig.SETTLEMENT_RADIUS.get());
-    }
-
-    /** The nearest settlement centre within {@code radius} horizontal blocks, boundary included. */
-    public Optional<Settlement> settlementAt(ResourceKey<Level> dimension, BlockPos pos, int radius) {
-        return index.nearest(dimension, pos, radius);
-    }
-
-    /** Every settlement whose centre is within {@code radius} horizontal blocks, nearest first (see SettlementIndex#within). */
+    /** Every settlement whose centre is within {@code radius} horizontal blocks, nearest first. A centre-distance query for the stray drift range, not membership: {@link #settlementAt} says who owns a block. */
     public List<Settlement> settlementsWithin(ResourceKey<Level> dimension, BlockPos pos, int radius) {
         return index.within(dimension, pos, radius);
     }
 
-    public Settlement registerSettlement(SettlementKind kind, ResourceKey<Level> dimension, BlockPos center) {
-        return registerSettlement(kind, dimension, center, GarrisonConfig.SETTLEMENT_RADIUS.get());
+    // ---- land -------------------------------------------------------------------------------------------------
+
+    public Optional<SettlementLand> land(UUID settlementId) {
+        return Optional.ofNullable(lands.get(settlementId));
     }
 
-    /** Returns the settlement already covering the point; otherwise creates one that keeps its ID and centre. */
-    public Settlement registerSettlement(SettlementKind kind, ResourceKey<Level> dimension, BlockPos center, int radius) {
-        Optional<Settlement> existing = settlementAt(dimension, center, radius);
-        if (existing.isPresent()) return existing.get();
+    /** Stores the land and updates the index; the settlement must exist. */
+    public void setLand(SettlementLand land) {
+        Settlement owner = settlements.get(land.settlementId());
+        if (owner == null) throw new IllegalArgumentException("Unknown settlement " + land.settlementId());
+        java.util.Set<ChunkPos> dropped = landIndex.put(owner.dimension(), land);
+        if (dropped.isEmpty()) {
+            lands.put(land.settlementId(), land);
+        } else {
+            java.util.Set<ChunkPos> kept = new java.util.HashSet<>(land.chunks());
+            kept.removeAll(dropped);
+            lands.put(land.settlementId(), land.withChunks(kept));
+        }
+        setDirty();
+    }
+
+    public void removeLand(UUID settlementId) {
+        if (lands.remove(settlementId) != null) {
+            landIndex.remove(settlementId);
+            setDirty();
+        }
+    }
+
+    /** The settlement that owns the claimed chunk of {@code pos} (height ignored), if any. */
+    public Optional<Settlement> settlementAt(ResourceKey<Level> dimension, BlockPos pos) {
+        return settlementAtChunk(dimension, LandGeometry.of(pos));
+    }
+
+    public Optional<Settlement> settlementAtChunk(ResourceKey<Level> dimension, ChunkPos c) {
+        return landIndex.owner(dimension, c).map(settlements::get);
+    }
+
+    /** The settlement whose padding ring contains {@code pos} (an unclaimed chunk next to claimed ones); of two, the nearer centre. */
+    public Optional<Settlement> paddingSettlementAt(ResourceKey<Level> dimension, BlockPos pos) {
+        ChunkPos c = LandGeometry.of(pos);
+        // Measured from the middle of the chunk, so that a whole chunk has one answer.
+        BlockPos middle = new BlockPos(c.getMiddleBlockX(), 0, c.getMiddleBlockZ());
+        return landIndex.paddingOwner(dimension, c, id -> settlements.get(id).horizontalDistance(middle)).map(settlements::get);
+    }
+
+    /** INSIDE a claimed chunk, OUTSKIRTS in the padding ring, else NONE; with {@code only}, just for that settlement. */
+    public Zone zoneAt(ResourceKey<Level> dimension, BlockPos pos, @Nullable UUID only) {
+        ChunkPos c = LandGeometry.of(pos);
+        Optional<UUID> owner = landIndex.owner(dimension, c);
+        if (owner.isPresent()) {
+            return only == null || only.equals(owner.get()) ? Zone.INSIDE : Zone.NONE;
+        }
+        if (only == null) return landIndex.paddingOwner(dimension, c).isPresent() ? Zone.OUTSKIRTS : Zone.NONE;
+        SettlementLand land = lands.get(only);
+        if (land == null || !settlements.get(only).dimension().equals(dimension)) return Zone.NONE;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (land.contains(new ChunkPos(c.x() + dx, c.z() + dz))) return Zone.OUTSKIRTS;
+            }
+        }
+        return Zone.NONE;
+    }
+
+    /** True when the chunk is unowned and not in the padding of any settlement other than {@code forSettlement}. */
+    public boolean chunkFree(ResourceKey<Level> dimension, ChunkPos c, @Nullable UUID forSettlement) {
+        return landIndex.freeFor(dimension, c, forSettlement);
+    }
+
+    /** Settlements whose village footprint has not been applied yet. */
+    public List<UUID> pendingFootprints() {
+        return lands.values().stream().filter(SettlementLand::footprintPending).map(SettlementLand::settlementId).toList();
+    }
+
+    /** Returns the settlement that already claims the chunk of the centre; otherwise creates one with its default land. */
+    public Settlement registerSettlement(SettlementKind kind, ResourceKey<Level> dimension, BlockPos center) {
+        return settlementAt(dimension, center).orElseGet(() -> create(kind, dimension, center));
+    }
+
+    /** Default land of a new settlement: 3x3 around the centre minus what others own or pad; villages stay pending. */
+    private void createDefaultLand(Settlement s) {
+        ChunkPos centre = LandGeometry.of(s.center());
+        java.util.Set<ChunkPos> chunks = LandGeometry.initialClaim(centre, 1, c -> !chunkFree(s.dimension(), c, s.id()));
+        SettlementLand land = new SettlementLand(s.id(), SettlementLevel.OUTPOST, chunks, s.kind() == SettlementKind.VILLAGE);
+        landIndex.put(s.dimension(), land);
+        lands.put(s.id(), land);
+    }
+
+    private Settlement create(SettlementKind kind, ResourceKey<Level> dimension, BlockPos center) {
         Settlement created = new Settlement(UUID.randomUUID(), kind, dimension, center.immutable());
         settlements.put(created.id(), created);
         index.add(created);
+        createDefaultLand(created);
         assignGeneratedName(created.id(), styleAt(dimension, center));
         setDirty();
         return created;
@@ -406,6 +525,15 @@ public final class GarrisonData extends SavedData {
         return Optional.ofNullable(bindings.get(GlobalPos.of(dimension, board)));
     }
 
+    /** Positions of the boards in {@code dimension} that joined {@code settlement}. */
+    public List<BlockPos> boundBoards(ResourceKey<Level> dimension, UUID settlement) {
+        List<BlockPos> out = new ArrayList<>();
+        bindings.forEach((pos, id) -> {
+            if (id.equals(settlement) && pos.dimension().equals(dimension)) out.add(pos.pos());
+        });
+        return out;
+    }
+
     public void unbind(ResourceKey<Level> dimension, BlockPos board) {
         if (bindings.remove(GlobalPos.of(dimension, board)) != null) setDirty();
     }
@@ -427,6 +555,8 @@ public final class GarrisonData extends SavedData {
     public boolean removeSettlement(UUID id) {
         if (settlements.remove(id) == null) return false;
         index.remove(id);
+        lands.remove(id);
+        landIndex.remove(id);
         names.remove(id);
         access.remove(id);
         bindings.values().removeIf(id::equals);
@@ -592,21 +722,59 @@ public final class GarrisonData extends SavedData {
         setDirty();
     }
 
-    /** True when a dissolved village's centre lies within {@code radius} horizontal blocks of {@code centre}. */
-    public boolean isDissolved(ResourceKey<Level> dimension, BlockPos centre, int radius) {
-        return dissolved.stream().anyMatch(e -> near(e, dimension, centre, radius));
+    /**
+     * True when a dissolved village's centre lies in the chunk of {@code centre} or next to it: the centre found again may
+     * be the bell where it was the middle of the town square before, or the other way round.
+     */
+    public boolean isDissolved(ResourceKey<Level> dimension, BlockPos centre) {
+        return dissolved.stream().anyMatch(e -> sameCentre(e, dimension, centre));
     }
 
-    /** Drops the marks within {@code radius} of {@code centre}: a player used a board there. */
-    public void clearDissolved(ResourceKey<Level> dimension, BlockPos centre, int radius) {
-        if (dissolved.removeIf(e -> near(e, dimension, centre, radius))) setDirty();
+    /** True when a dissolved village's centre lies within the box (height ignored). */
+    public boolean isDissolvedIn(ResourceKey<Level> dimension, BoundingBox box) {
+        return dissolved.stream().anyMatch(e -> e.centre().dimension().equals(dimension)
+                && e.centre().pos().getX() >= box.minX() && e.centre().pos().getX() <= box.maxX()
+                && e.centre().pos().getZ() >= box.minZ() && e.centre().pos().getZ() <= box.maxZ());
     }
 
-    private static boolean near(DissolvedEntry e, ResourceKey<Level> dimension, BlockPos centre, int radius) {
-        if (!e.centre().dimension().equals(dimension)) return false;
-        double dx = e.centre().pos().getX() - centre.getX();
-        double dz = e.centre().pos().getZ() - centre.getZ();
-        return Math.sqrt(dx * dx + dz * dz) <= radius;
+    /** Drops the mark that {@link #isDissolved} finds for {@code centre}: a player used a board there. */
+    public void clearDissolved(ResourceKey<Level> dimension, BlockPos centre) {
+        if (dissolved.removeIf(e -> sameCentre(e, dimension, centre))) setDirty();
+    }
+
+    /**
+     * The dissolved marks that make a village at {@code centre} count as dissolved: the ones in or next to the centre's
+     * chunk, plus, when {@code startBox} (a loaded start covering the centre) is given, the ones inside that box, else the
+     * ones within {@code radius} blocks (horizontally). Height is ignored.
+     */
+    public List<BlockPos> dissolvedMarks(ResourceKey<Level> dimension, BlockPos centre, @Nullable BoundingBox startBox, int radius) {
+        List<BlockPos> out = new ArrayList<>();
+        for (DissolvedEntry e : dissolved) {
+            if (!e.centre().dimension().equals(dimension)) continue;
+            BlockPos m = e.centre().pos();
+            boolean hit = sameCentre(e, dimension, centre);
+            if (!hit && startBox != null) {
+                hit = m.getX() >= startBox.minX() && m.getX() <= startBox.maxX() && m.getZ() >= startBox.minZ() && m.getZ() <= startBox.maxZ();
+            } else if (!hit) {
+                long dx = m.getX() - centre.getX();
+                long dz = m.getZ() - centre.getZ();
+                hit = dx * dx + dz * dz <= (long) radius * radius;
+            }
+            if (hit) out.add(m);
+        }
+        return out;
+    }
+
+    /** Drops exactly these marks (as found by {@link #dissolvedMarks}). */
+    public void removeDissolved(ResourceKey<Level> dimension, List<BlockPos> marks) {
+        if (marks.isEmpty()) return;
+        if (dissolved.removeIf(e -> e.centre().dimension().equals(dimension) && marks.contains(e.centre().pos()))) setDirty();
+    }
+
+    private static boolean sameCentre(DissolvedEntry e, ResourceKey<Level> dimension, BlockPos centre) {
+        ChunkPos a = LandGeometry.of(e.centre().pos());
+        ChunkPos b = LandGeometry.of(centre);
+        return e.centre().dimension().equals(dimension) && Math.abs(a.x() - b.x()) <= 1 && Math.abs(a.z() - b.z()) <= 1;
     }
 
     public Optional<Settlement> settlement(UUID id) {

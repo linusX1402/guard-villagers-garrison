@@ -17,7 +17,6 @@ import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardKind;
 import io.github.linusx1402.garrison.model.PlayerStanding;
 import io.github.linusx1402.garrison.model.Settlement;
-import io.github.linusx1402.garrison.model.ShapeReach;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.registry.ModDataComponents;
@@ -39,6 +38,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -73,8 +73,9 @@ public final class SnapshotFactory {
         return new BoardSnapshot(ReputationService.progress(player), settlement.id(), settlement.kind(), settlement.center(),
                 territories(player, data, settlement, stuckMarks(listed)), !orders.isEmpty(), active,
                 guards, trusted(server, data, player.getUUID()),
-                data.recentActivity(player.getUUID(), settlement.id()), new SettlementInfo(ShapeReach.of(settlement),
-                data.name(settlement.id()), data.names(settlement.id()).source()), members, access(player, server, data, settlement.id()));
+                data.recentActivity(player.getUUID(), settlement.id()), new SettlementInfo(
+                data.name(settlement.id()), data.names(settlement.id()).source()), members, access(player, server, data, settlement.id()),
+                LandSnapshots.of(player, data, settlement, boardPos));
     }
 
     /**
@@ -92,7 +93,7 @@ public final class SnapshotFactory {
                 .map(e -> RosterRow.of(e, e.owner().map(o -> nameOf(server, data, o)).orElse(""), e.owner().filter(viewer::equals).isPresent(),
                         data.guardNumber(e.guard()), PlaceNames.of(data, PlaceNames.campFor(data::camp, e.owner(), viewer), e)))
                 .toList();
-        return new MembersInfo(unloaded, all.size(), SettlementCaps.capFor(settlement),
+        return new MembersInfo(unloaded, all.size(), SettlementCaps.capFor(data, settlement),
                 new MembersInfo.Personal(Caps.personal(data, viewer), SettlementCaps.personalCap()));
     }
 
@@ -135,25 +136,17 @@ public final class SnapshotFactory {
         List<Territory> territories = List.copyOf(data.territoriesOf(settlement.get().id()));
         assigned.addAll(assigned(level.getServer(), data.members(settlement.get().id()), territories, null));
         return new OrdersTerritoryPayload(Optional.ofNullable(activeId), territories,
-                Optional.of(new OrdersFrame(settlement.get().center(), ShapeReach.of(settlement.get()), data.name(settlement.get().id()))), camp, assigned);
+                Optional.of(OrdersFrame.of(settlement.get().center(), data.land(settlement.get().id()).map(io.github.linusx1402.garrison.land.SettlementLand::chunks).orElse(Set.of()), data.name(settlement.get().id()))), camp, assigned);
     }
 
     /**
-     * The settlement the scroll shows at {@code pos}: the one the player stands in, else the one whose outskirts they stand in.
+     * The settlement the scroll shows at {@code pos}: the one whose claimed chunk they stand in, else the one whose padding they stand in.
      * For display only; orders and other rules keep using {@link GarrisonData#settlementAt}.
      */
     public static Optional<Settlement> displayedAt(GarrisonData data, ServerLevel level, BlockPos pos) {
         Optional<Settlement> inside = data.settlementAt(level.dimension(), pos);
         if (inside.isPresent()) return inside;
-        int radius = GarrisonConfig.SETTLEMENT_RADIUS.get();
-        List<io.github.linusx1402.garrison.settlement.ZoneLogic.Candidate<Settlement>> candidates = new ArrayList<>();
-        for (Settlement s : data.settlements()) {
-            if (s.dimension().equals(level.dimension())) {
-                candidates.add(new io.github.linusx1402.garrison.settlement.ZoneLogic.Candidate<>(s, s.horizontalDistance(pos), radius, ShapeReach.of(s)));
-            }
-        }
-        var found = io.github.linusx1402.garrison.settlement.ZoneLogic.find(candidates);
-        return found == null ? Optional.empty() : Optional.of(found.id());
+        return data.paddingSettlementAt(level.dimension(), pos);
     }
 
     /**
@@ -227,7 +220,7 @@ public final class SnapshotFactory {
             List<UUID> shapes = shapes(t);
             TerritoryStatus status = new TerritoryStatus(blockedNow(player, data, t), stuck.getOrDefault(t.id(), List.of()),
                     io.github.linusx1402.garrison.model.Coverage.missing(t),
-                    data.settlement(t.settlementId()).map(s -> ShapeReach.beyond(t, s.center(), ShapeReach.of(s))).orElse(List.of()),
+                    io.github.linusx1402.garrison.land.LandShapes.outside(t, data.land(t.settlementId()).map(io.github.linusx1402.garrison.land.SettlementLand::chunks).orElse(java.util.Set.of())),
                     assigned.stream().filter(a -> shapes.contains(a.shape())).toList());
             out.add(new TerritoryEntry(t, ownerNameOf(player.level().getServer(), data, t.settlementId()), Authority.mayEditTerritory(player, t), status));
         }

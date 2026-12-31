@@ -89,10 +89,10 @@ public final class WaystonesCompat {
      *
      * @return the rename done, or empty when nothing was renamed or it could not be done
      */
-    public Optional<WaystoneNaming.Rename> nameWaystones(MinecraftServer server, GarrisonData data, Settlement settlement, int radius, String shown) {
+    public Optional<WaystoneNaming.Rename> nameWaystones(MinecraftServer server, GarrisonData data, Settlement settlement, String shown) {
         if (!active()) return Optional.empty();
         try {
-            List<WaystoneNaming.Stone> stones = stonesNear(lookup.all(server), settlement.dimension(), settlement.center(), radius, null, ownedBy(data, settlement, radius));
+            List<WaystoneNaming.Stone> stones = stonesNear(lookup.all(server), settlement.dimension(), settlement.center(), null, ownedBy(data, settlement));
             Set<String> automatic = Set.of();
             if (!namesBroken) {
                 try {
@@ -116,10 +116,10 @@ public final class WaystonesCompat {
     }
 
     /** The name for {@code waystone}, about to be named for the first time, from the settlement it stands in. */
-    public Optional<String> firstName(MinecraftServer server, GarrisonData data, Settlement settlement, String shown, WaystoneLookup.Waystone waystone, int radius) {
+    public Optional<String> firstName(MinecraftServer server, GarrisonData data, Settlement settlement, String shown, WaystoneLookup.Waystone waystone) {
         if (!active()) return Optional.empty();
         try {
-            List<String> others = stonesNear(lookup.all(server), waystone.dimension(), settlement.center(), radius, waystone.id(), ownedBy(data, settlement, radius)).stream()
+            List<String> others = stonesNear(lookup.all(server), waystone.dimension(), settlement.center(), waystone.id(), ownedBy(data, settlement)).stream()
                     .map(WaystoneNaming.Stone::plain).toList();
             return WaystoneNaming.firstName(clean(shown), others);
         } catch (Throwable t) {
@@ -129,9 +129,9 @@ public final class WaystonesCompat {
         }
     }
 
-    /** Waystones whose nearest settlement is this one: overlapping settlements do not take each other's waystones. */
-    private static Predicate<WaystoneLookup.Waystone> ownedBy(GarrisonData data, Settlement settlement, int radius) {
-        return w -> data.settlementAt(w.dimension(), w.pos(), radius).map(s -> s.id().equals(settlement.id())).orElse(false);
+    /** Waystones standing in a claimed chunk of this settlement; the padding ring and other settlements' chunks do not count. */
+    private static Predicate<WaystoneLookup.Waystone> ownedBy(GarrisonData data, Settlement settlement) {
+        return w -> data.settlementAt(w.dimension(), w.pos()).map(s -> s.id().equals(settlement.id())).orElse(false);
     }
 
     /** Registers the first-name listener; one warning and no integration when that fails. */
@@ -146,18 +146,17 @@ public final class WaystonesCompat {
     }
 
     /**
-     * The waystones of the dimension within {@code radius} (horizontal, boundary included) that pass {@code filter},
-     * minus {@code exceptId}. The name is kept raw, with a cleaned copy beside it.
+     * The waystones of the dimension that pass {@code filter} (the caller's area test: a claimed chunk),
+     * minus {@code exceptId}, with their squared distance to {@code centre}. The name is kept raw, with a cleaned copy beside it.
      */
-    static List<WaystoneNaming.Stone> stonesNear(List<WaystoneLookup.Waystone> all, ResourceKey<Level> dimension, BlockPos centre, int radius,
+    static List<WaystoneNaming.Stone> stonesNear(List<WaystoneLookup.Waystone> all, ResourceKey<Level> dimension, BlockPos centre,
                                                  @Nullable String exceptId, Predicate<WaystoneLookup.Waystone> filter) {
-        long r2 = (long) radius * radius;
         List<WaystoneNaming.Stone> out = new ArrayList<>();
         for (WaystoneLookup.Waystone w : all) {
             if (w == null || w.dimension() == null || w.pos() == null || !w.dimension().equals(dimension)) continue;
             if (exceptId != null && exceptId.equals(w.id())) continue;
             long d2 = horizontal2(w.pos(), centre);
-            if (d2 > r2 || !filter.test(w)) continue;
+            if (!filter.test(w)) continue;
             String raw = w.name() == null ? "" : w.name();
             out.add(new WaystoneNaming.Stone(w.id(), raw, clean(raw), d2));
         }

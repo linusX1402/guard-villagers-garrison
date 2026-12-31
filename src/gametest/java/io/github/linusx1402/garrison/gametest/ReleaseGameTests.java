@@ -278,6 +278,8 @@ public final class ReleaseGameTests {
         private void recruit() {
             level.setBlockAndUpdate(centre, ModBlocks.GARRISON_BOARD.get().defaultBlockState());
             settlement = GarrisonBoardBlock.resolveSettlement(level, centre);
+            // The story draws shapes from 35 blocks west to 180 east of the desk: 13 chunks cover that for any alignment.
+            TestLand.give(data(), settlement, 13);
             hero = survivalPlayer("StoryHero", at(2, 0), heroResults);
             rival = survivalPlayer("StoryRival", at(0, 2), rivalResults);
             trader = spawn(EntityTypes.VILLAGER, at(-3, -3));

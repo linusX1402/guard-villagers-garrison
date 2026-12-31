@@ -27,6 +27,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -98,11 +99,11 @@ class PayloadCodecTest {
 
     @Test
     void boardPromptPayloadsRoundTrip() {
-        BoardPromptPayload prompt = new BoardPromptPayload(new BlockPos(150, -3, 7), Optional.of(A), "Ä".repeat(32), 150,
+        BoardPromptPayload prompt = new BoardPromptPayload(new BlockPos(150, -3, 7), Optional.of(A), "Ä".repeat(32),
                 io.github.linusx1402.garrison.rules.FoundState.OK, 3);
         assertEquals(prompt, roundTrip(BoardPromptPayload.STREAM_CODEC, prompt));
         for (var state : io.github.linusx1402.garrison.rules.FoundState.values()) {
-            BoardPromptPayload plain = new BoardPromptPayload(BlockPos.ZERO, Optional.empty(), "", 0, state, 0);
+            BoardPromptPayload plain = new BoardPromptPayload(BlockPos.ZERO, Optional.empty(), "", state, 0);
             assertEquals(plain, roundTrip(BoardPromptPayload.STREAM_CODEC, plain));
         }
         for (boolean join : new boolean[] {true, false}) {
@@ -208,7 +209,7 @@ class PayloadCodecTest {
                 SettlementKind.BOARD, new BlockPos(9, 64, -9), List.of(new TerritoryEntry(territory(1), "Alex", true, status()), new TerritoryEntry(territory(2), "Ann", false)),
                 true, Optional.of(B), List.of(guard), List.of(new TrustEntry(B, "Steve")),
                 List.of(new LogEntry(LogKind.TRADE, 3, 6.5, 123456L), new LogEntry(LogKind.KILL_GUARD, 1, -20, 99L)),
-                new SettlementInfo(128, "Hohenbrück", io.github.linusx1402.garrison.model.NameSource.CUSTOM));
+                new SettlementInfo("Hohenbrück", io.github.linusx1402.garrison.model.NameSource.CUSTOM));
         assertEquals(snapshot, roundTripReg(BoardSnapshot.STREAM_CODEC, snapshot));
         BoardViewPayload view = new BoardViewPayload(new BlockPos(1, 2, 3), snapshot, true);
         assertEquals(view, roundTripReg(BoardViewPayload.STREAM_CODEC, view));
@@ -217,28 +218,51 @@ class PayloadCodecTest {
         OrdersTerritoryPayload payload = new OrdersTerritoryPayload(Optional.of(A), List.of(territory(1), territory(2)));
         assertEquals(payload, roundTrip(OrdersTerritoryPayload.STREAM_CODEC, payload));
         assertEquals(OrdersTerritoryPayload.EMPTY, roundTrip(OrdersTerritoryPayload.STREAM_CODEC, OrdersTerritoryPayload.EMPTY));
-        OrdersTerritoryPayload framed = new OrdersTerritoryPayload(Optional.of(A), List.of(territory(1)), Optional.of(new OrdersFrame(new BlockPos(5, 70, -5), 192, "Oakvale")));
+        OrdersTerritoryPayload framed = new OrdersTerritoryPayload(Optional.of(A), List.of(territory(1)), Optional.of(new OrdersFrame(new BlockPos(5, 70, -5), List.of(ChunkPos.pack(0, -1), ChunkPos.pack(-3, 4)), "Oakvale")));
         assertEquals(framed, roundTrip(OrdersTerritoryPayload.STREAM_CODEC, framed));
         assertEquals(Optional.empty(), roundTrip(OrdersTerritoryPayload.STREAM_CODEC, payload).frame());
     }
 
     @Test
-    void shapeReachFieldsRoundTrip() {
+    void outsideLandFieldsRoundTrip() {
         TerritoryStatus far = new TerritoryStatus(List.of(), List.of(), 0, List.of(A, B));
         assertEquals(far, roundTrip(TerritoryStatus.STREAM_CODEC, far));
         assertEquals(true, far.isBeyondReach(A));
-        assertEquals(List.of(), new TerritoryStatus(List.of(), List.of(), 3).beyondReach());
-        SettlementInfo info = new SettlementInfo(192);
+        assertEquals(List.of(), new TerritoryStatus(List.of(), List.of(), 3).outsideLand());
+        SettlementInfo info = SettlementInfo.DEFAULT;
         assertEquals(info, roundTrip(SettlementInfo.STREAM_CODEC, info));
+    }
+
+    @Test
+    void ordersFrameChunkListIsBoundedAndOverLimitClaimsAreCut() {
+        int max = io.github.linusx1402.garrison.model.Limits.LAND_CHUNKS_MAX;
+        java.util.List<Long> full = new java.util.ArrayList<>();
+        for (int i = 0; i < max; i++) full.add(ChunkPos.pack(i, 0));
+        OrdersFrame ok = new OrdersFrame(BlockPos.ZERO, full, "Oakvale");
+        assertEquals(ok, roundTrip(OrdersFrame.STREAM_CODEC, ok));
+        OrdersFrame empty = new OrdersFrame(BlockPos.ZERO, List.of(), "");
+        assertEquals(empty, roundTrip(OrdersFrame.STREAM_CODEC, empty));
+        java.util.List<Long> over = new java.util.ArrayList<>(full);
+        over.add(ChunkPos.pack(max, 0));
+        assertThrows(io.netty.handler.codec.EncoderException.class,
+                () -> OrdersFrame.STREAM_CODEC.encode(Unpooled.buffer(), new OrdersFrame(BlockPos.ZERO, over, "x")));
+        // A claim over the bound is cut to the chunks nearest the centre chunk, so it always encodes.
+        java.util.Set<ChunkPos> huge = new java.util.HashSet<>();
+        for (int x = 0; x < max + 200; x++) huge.add(new ChunkPos(x, 0));
+        OrdersFrame cut = OrdersFrame.of(new BlockPos(8, 64, 8), huge, "Big");
+        assertEquals(max, cut.chunks().size());
+        assertEquals(true, cut.chunks().contains(ChunkPos.pack(0, 0)));
+        assertEquals(false, cut.chunks().contains(ChunkPos.pack(max + 100, 0)));
+        assertEquals(cut, roundTrip(OrdersFrame.STREAM_CODEC, cut));
     }
 
     @Test
     void settlementNameFieldsRoundTrip() {
         for (var source : io.github.linusx1402.garrison.model.NameSource.values()) {
-            SettlementInfo named = new SettlementInfo(128, "Ober-Lindenau XII", source);
+            SettlementInfo named = new SettlementInfo("Ober-Lindenau XII", source);
             assertEquals(named, roundTrip(SettlementInfo.STREAM_CODEC, named));
         }
-        SettlementInfo longest = new SettlementInfo(192, "Ä".repeat(32), io.github.linusx1402.garrison.model.NameSource.CUSTOM);
+        SettlementInfo longest = new SettlementInfo("Ä".repeat(32), io.github.linusx1402.garrison.model.NameSource.CUSTOM);
         assertEquals(longest, roundTrip(SettlementInfo.STREAM_CODEC, longest));
     }
 
@@ -440,13 +464,13 @@ class PayloadCodecTest {
     @Test
     void boardSnapshotWithMembersRoundTrips() {
         BoardSnapshot plain = new BoardSnapshot(new RankProgress(1, 100, 0, 25, false, false, false, 150, 200), A, SettlementKind.VILLAGE,
-                BlockPos.ZERO, List.of(), false, Optional.empty(), List.of(), List.of(), List.of(), new SettlementInfo(128));
+                BlockPos.ZERO, List.of(), false, Optional.empty(), List.of(), List.of(), List.of(), SettlementInfo.DEFAULT);
         assertEquals(MembersInfo.NONE, plain.members(), "the old constructor has no unloaded members");
         assertEquals(plain, roundTripReg(BoardSnapshot.STREAM_CODEC, plain));
         MembersInfo members = new MembersInfo(List.of(row(1, "Bob", "Alex", GuardKind.SETTLEMENT_OWNED, Level.OVERWORLD),
                 row(2, "", "", GuardKind.VILLAGE, Level.NETHER)), 9);
         BoardSnapshot with = new BoardSnapshot(plain.rank(), A, SettlementKind.BOARD, BlockPos.ZERO, List.of(), true, Optional.of(B),
-                List.of(), List.of(), List.of(), new SettlementInfo(192, "Hohenbrück", io.github.linusx1402.garrison.model.NameSource.CUSTOM), members);
+                List.of(), List.of(), List.of(), new SettlementInfo("Hohenbrück", io.github.linusx1402.garrison.model.NameSource.CUSTOM), members);
         BoardSnapshot back = roundTripReg(BoardSnapshot.STREAM_CODEC, with);
         assertEquals(with, back);
         assertEquals(9, back.members().members());
@@ -470,21 +494,21 @@ class PayloadCodecTest {
             assertEquals(tag, b.readUnsignedByte());
         }
         io.netty.buffer.ByteBuf bad = io.netty.buffer.Unpooled.buffer();
-        bad.writeByte(17);
+        bad.writeByte(19);
         assertThrows(DecoderException.class, () -> BoardAction.STREAM_CODEC.decode(bad));
     }
 
     @Test
     void boardSnapshotWithAccessRoundTrips() {
         BoardSnapshot plain = new BoardSnapshot(new RankProgress(1, 100, 0, 25, false, false, false, 150, 200), A, SettlementKind.VILLAGE,
-                BlockPos.ZERO, List.of(), false, Optional.empty(), List.of(), List.of(), List.of(), new SettlementInfo(128));
+                BlockPos.ZERO, List.of(), false, Optional.empty(), List.of(), List.of(), List.of(), SettlementInfo.DEFAULT);
         assertEquals(io.github.linusx1402.garrison.network.AccessView.NONE, plain.access());
         assertEquals(plain, roundTripReg(BoardSnapshot.STREAM_CODEC, plain));
         for (io.github.linusx1402.garrison.rules.ClaimState claim : io.github.linusx1402.garrison.rules.ClaimState.values()) {
             io.github.linusx1402.garrison.network.AccessView view = new io.github.linusx1402.garrison.network.AccessView("Alex", true, true, true, claim, 64,
                     List.of(new TrustEntry(A, "Bob")), List.of(new TrustEntry(B, "")), List.of("Steve", "Zed"), List.of(new TrustEntry(A, "Bob")), List.of("Alma", "Zora"));
             BoardSnapshot with = new BoardSnapshot(plain.rank(), A, SettlementKind.BOARD, BlockPos.ZERO, List.of(), true, Optional.of(B),
-                    List.of(), List.of(), List.of(), new SettlementInfo(192), MembersInfo.NONE, view);
+                    List.of(), List.of(), List.of(), SettlementInfo.DEFAULT, MembersInfo.NONE, view);
             assertEquals(with, roundTripReg(BoardSnapshot.STREAM_CODEC, with));
         }
     }
@@ -607,7 +631,7 @@ class PayloadCodecTest {
         assertEquals(campOnly, roundTrip(OrdersTerritoryPayload.STREAM_CODEC, campOnly));
         assertFalse(campOnly.isEmpty(), "a camp alone is something to draw");
         OrdersTerritoryPayload both = new OrdersTerritoryPayload(Optional.of(A), List.of(territory(1)),
-                Optional.of(new OrdersFrame(new BlockPos(5, 70, -5), 192, "Oakvale")), new CampInfo(Optional.of(camp), 24, 2, false));
+                Optional.of(new OrdersFrame(new BlockPos(5, 70, -5), List.of(ChunkPos.pack(0, -1), ChunkPos.pack(-3, 4)), "Oakvale")), new CampInfo(Optional.of(camp), 24, 2, false));
         assertEquals(both, roundTrip(OrdersTerritoryPayload.STREAM_CODEC, both));
         assertEquals(CampInfo.NONE, new OrdersTerritoryPayload(Optional.of(A), List.of()).camp());
 
@@ -705,6 +729,25 @@ class PayloadCodecTest {
                 n % 5 == 0 ? "Oakridge" : "", loaded && n % 5 == 0);
     }
 
+
+    /** The settlement id of a row and the settlement tally of the view round-trip; the tally survives a cut row list. */
+    @Test
+    void personalViewCarriesSettlementIdsAndTallies() {
+        UUID oak = UUID.nameUUIDFromBytes("oak".getBytes());
+        PersonalRow p = personalRow(4, true);
+        PersonalRow member = new PersonalRow(p.guard(), p.entityId(), p.name(), GuardKind.SETTLEMENT_OWNED, p.role(), p.place(), p.lastPos(),
+                p.loaded(), p.distance(), p.stuck(), p.follow(), p.savedFollowing(), p.maySimple(), p.mayFull(), "Oakridge", true,
+                GuardAssignment.NONE, false, Optional.empty(), "", false, io.github.linusx1402.garrison.naming.GuardGender.FEMALE, Optional.of(oak));
+        assertEquals(member, roundTrip(PersonalRow.STREAM_CODEC, member));
+        assertEquals(Optional.empty(), roundTrip(PersonalRow.STREAM_CODEC, p).settlementId());
+        GlobalPos here = GlobalPos.of(Level.OVERWORLD, BlockPos.ZERO);
+        PersonalView view = new PersonalView(List.of(p), List.of(member), Optional.empty(), Optional.empty(), here, true, 8, 1, 300,
+                PersonalView.NO_RANK, List.of(), List.of(), List.of(new SettlementTally(oak, "Oakridge", 300, 2, 12), new SettlementTally(A, "Far", 1, 0, -1)));
+        PersonalView back = roundTrip(PersonalView.STREAM_CODEC, view);
+        assertEquals(view, back);
+        assertEquals(300, back.settlements().get(0).count());
+        assertEquals(-1, back.settlements().get(1).nearest());
+    }
 
     /** P6: the multi-guard order round-trips with and without a board, at the list cap; over the cap or an unknown order fails to decode. */
     @Test
@@ -864,5 +907,53 @@ class PayloadCodecTest {
     void guardVitalsDelegates() {
         GuardVitals v = new GuardVitals(7, 20, 2, GuardVitals.POISON);
         assertEquals(v, roundTrip(GuardVitals.STREAM_CODEC, v));
+    }
+
+    @Test
+    void landInfoRoundTripsAndBoundsAreEnforced() {
+        CostLine cost = new CostLine(net.minecraft.resources.Identifier.withDefaultNamespace("emerald"), false, 32, 10);
+        CostLine tag = new CostLine(net.minecraft.resources.Identifier.withDefaultNamespace("logs"), true, 64, 64);
+        UpgradeInfo up = new UpgradeInfo(io.github.linusx1402.garrison.land.SettlementLevel.VILLAGE, 64, 32, 200.5, 120, List.of(cost, tag), true);
+        LandInfo info = new LandInfo(io.github.linusx1402.garrison.land.SettlementLevel.HAMLET, 36, 16, ChunkPos.pack(-3, 4),
+                List.of(ChunkPos.pack(0, 0), ChunkPos.pack(-1, -1)), true,
+                List.of(new NeighbourLand("Oakvale", List.of(ChunkPos.pack(5, 5)))), Optional.of(up), List.of(ChunkPos.pack(0, 0)));
+        assertEquals(info, roundTrip(LandInfo.STREAM_CODEC, info));
+        assertEquals(LandInfo.NONE, roundTrip(LandInfo.STREAM_CODEC, LandInfo.NONE));
+        int max = Limits.LAND_CHUNKS_MAX;
+        List<Long> over = new java.util.ArrayList<>();
+        for (int i = 0; i <= max; i++) over.add(ChunkPos.pack(i, 0));
+        assertThrows(io.netty.handler.codec.EncoderException.class, () -> LandInfo.STREAM_CODEC.encode(Unpooled.buffer(),
+                new LandInfo(LandInfo.NONE.level(), 0, 0, 0, over, false, List.of(), Optional.empty(), List.of())));
+        assertThrows(io.netty.handler.codec.EncoderException.class, () -> LandInfo.STREAM_CODEC.encode(Unpooled.buffer(),
+                new LandInfo(LandInfo.NONE.level(), 0, 0, 0, List.of(), false, List.of(), Optional.empty(), over)));
+        List<Long> tooMany = new java.util.ArrayList<>();
+        for (int i = 0; i <= Limits.LAND_NEIGHBOUR_CHUNKS; i++) tooMany.add(ChunkPos.pack(i, 0));
+        assertThrows(io.netty.handler.codec.EncoderException.class, () -> LandInfo.STREAM_CODEC.encode(Unpooled.buffer(),
+                new LandInfo(LandInfo.NONE.level(), 0, 0, 0, List.of(), false, List.of(new NeighbourLand("x", tooMany)), Optional.empty(), List.of())));
+    }
+
+    /** Worst case the server sends: full own and blocked lists with negative coordinates (longest varlongs), 2048 neighbour chunks in 64 settlements, longest names. */
+    @Test
+    void landInfoWorstCaseStaysFarBelowThePacketLimit() {
+        List<Long> own = new java.util.ArrayList<>();
+        for (int i = 0; i < Limits.LAND_CHUNKS_MAX; i++) own.add(ChunkPos.pack(-1_000_000 - i, -1_000_000));
+        List<NeighbourLand> neighbours = new java.util.ArrayList<>();
+        int each = Limits.LAND_NEIGHBOUR_CHUNKS / Limits.LAND_NEIGHBOURS;
+        for (int g = 0; g < Limits.LAND_NEIGHBOURS; g++) {
+            List<Long> chunks = new java.util.ArrayList<>();
+            for (int i = 0; i < each; i++) chunks.add(ChunkPos.pack(-2_000_000 - i, -2_000_000 - g));
+            neighbours.add(new NeighbourLand("N".repeat(NetLimits.TEXT), chunks));
+        }
+        List<CostLine> costs = new java.util.ArrayList<>();
+        for (int i = 0; i < io.github.linusx1402.garrison.rules.UpgradeCost.MAX_ENTRIES; i++) {
+            costs.add(new CostLine(net.minecraft.resources.Identifier.withDefaultNamespace("emerald_block"), false, 4096, 4096));
+        }
+        LandInfo worst = new LandInfo(io.github.linusx1402.garrison.land.SettlementLevel.TOWN, 100, 48, Long.MIN_VALUE, own, true, neighbours,
+                Optional.of(new UpgradeInfo(io.github.linusx1402.garrison.land.SettlementLevel.CASTLE, 144, 64, 300, 300, costs, false)), own);
+        ByteBuf buf = Unpooled.buffer();
+        LandInfo.STREAM_CODEC.encode(buf, worst);
+        assertEquals(worst, LandInfo.STREAM_CODEC.decode(buf));
+        // A clientbound custom payload may be 1 MiB; the land part must stay under 64 KiB of it.
+        assertTrue(buf.writerIndex() < 64 * 1024, "land part is " + buf.writerIndex() + " bytes");
     }
 }

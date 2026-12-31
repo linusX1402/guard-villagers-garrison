@@ -55,6 +55,19 @@ final class BoardContext {
     /** The territory map's zoom and pan: survives rebuilds, falls back to the fit when the selection changes. */
     final io.github.linusx1402.garrison.client.screen.map.MapZoom mapZoom = new io.github.linusx1402.garrison.client.screen.map.MapZoom();
 
+    /** The Land page's marks, map position and zoom, and the confirmation states: survive rebuilds and snapshot refreshes. */
+    io.github.linusx1402.garrison.client.screen.map.LandSelection landSelection;
+    final io.github.linusx1402.garrison.client.screen.map.LandView landView = new io.github.linusx1402.garrison.client.screen.map.LandView();
+    /** Apply was sent and the server has not answered yet. */
+    boolean landApplying;
+    /** The upgrade button asked for its confirmation click. */
+    boolean confirmUpgrade;
+
+    /** Clears the marks (Reset, a successful Apply); the map keeps its position and zoom. */
+    void clearLandMarks() {
+        landSelection = null;
+    }
+
     BoardContext(BoardScreen screen, BoardViewPayload view) {
         this.screen = screen;
         this.view = view;

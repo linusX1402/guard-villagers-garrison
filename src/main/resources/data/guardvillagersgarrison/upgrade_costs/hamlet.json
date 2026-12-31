@@ -1,0 +1,7 @@
+{
+  "items": [
+    { "item": "minecraft:emerald", "count": 32 },
+    { "tag": "minecraft:logs", "count": 64 },
+    { "item": "minecraft:cobblestone", "count": 64 }
+  ]
+}

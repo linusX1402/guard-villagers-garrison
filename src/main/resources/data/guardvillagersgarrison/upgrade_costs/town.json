@@ -1,0 +1,7 @@
+{
+  "items": [
+    { "item": "minecraft:emerald", "count": 128 },
+    { "item": "minecraft:iron_ingot", "count": 64 },
+    { "item": "minecraft:gold_ingot", "count": 32 }
+  ]
+}

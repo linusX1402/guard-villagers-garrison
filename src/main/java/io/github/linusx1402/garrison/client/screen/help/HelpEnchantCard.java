@@ -2,7 +2,6 @@ package io.github.linusx1402.garrison.client.screen.help;
 
 import io.github.linusx1402.garrison.client.screen.Host;
 import io.github.linusx1402.garrison.client.screen.Theme;
-import io.github.linusx1402.garrison.client.screen.widget.LineClipped;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.ChatFormatting;
@@ -25,7 +24,7 @@ import net.minecraft.world.item.Items;
  * it shows on hover and on keyboard focus (the card is focusable when it has details), and narration reads the name,
  * type, explanation, values and details, so nothing is mouse-only.
  */
-public final class HelpEnchantCard extends AbstractWidget implements LineClipped {
+public final class HelpEnchantCard extends AbstractWidget {
     private static final float VALUE_SCALE = 0.85F;
 
     private final Font font;
@@ -34,8 +33,6 @@ public final class HelpEnchantCard extends AbstractWidget implements LineClipped
     private final ItemStack book = new ItemStack(Items.ENCHANTED_BOOK);
     private final List<FormattedCharSequence> textLines, valueLines;
     private final int textX;
-    private int clipTop = Integer.MIN_VALUE;
-    private int clipBottom = Integer.MAX_VALUE;
 
     private HelpEnchantCard(Font font, int x, int y, int w, Component name, Component type, Component explanation, Component values, List<Component> details) {
         super(x, y, w, 0, name);
@@ -74,14 +71,7 @@ public final class HelpEnchantCard extends AbstractWidget implements LineClipped
     }
 
     @Override
-    public void clipTo(int top, int bottom) {
-        clipTop = top;
-        clipBottom = bottom;
-    }
-
-    @Override
     protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
-        if (getY() < clipTop || getY() + height > clipBottom) return;
         graphics.blitSprite(GuiPipeline.TEXTURED, Theme.INSET, getX(), getY(), width, height);
         if (isFocused()) graphics.outline(getX(), getY(), width, height, Theme.SELECTED);
         graphics.pose().pushMatrix();

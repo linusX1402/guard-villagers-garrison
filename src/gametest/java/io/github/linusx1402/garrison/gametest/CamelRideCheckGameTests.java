@@ -118,7 +118,7 @@ public final class CamelRideCheckGameTests {
         owner.setPos(at.x, at.y, at.z);
         data.updateStanding(owner.getUUID(), standing -> standing.withCommander(true));
         Settlement settlement = data.registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(),
-                helper.absolutePos(new BlockPos(0, 1, 0)), 1);
+                helper.absolutePos(new BlockPos(0, 1, 0)));
         Post roofed = new Post(UUID.randomUUID(), helper.absolutePos(ROOFED));
         Post open = new Post(UUID.randomUUID(), helper.absolutePos(OPEN));
         Territory territory = new Territory(UUID.randomUUID(), "T", settlement.id(), List.of(),

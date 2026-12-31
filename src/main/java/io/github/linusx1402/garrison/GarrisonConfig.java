@@ -71,9 +71,7 @@ public final class GarrisonConfig {
 
     // Distances
     public static final ModConfigSpec.IntValue HOME_RADIUS;
-    public static final ModConfigSpec.IntValue SETTLEMENT_RADIUS;
-    public static final ModConfigSpec.IntValue VILLAGE_SHAPE_MARGIN;
-    public static final ModConfigSpec.IntValue BOARD_SHAPE_REACH;
+    public static final ModConfigSpec.IntValue CLAIM_LONG_TRIP_CHANCE;
     public static final ModConfigSpec.BooleanValue AUTO_DETECT_VILLAGES;
     public static final ModConfigSpec.IntValue OWNED_SETTLEMENT_LIMIT;
     public static final ModConfigSpec.IntValue CLAIM_PRICE;
@@ -100,8 +98,23 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue ROSTER_STALE_DAYS;
     public static final ModConfigSpec.IntValue ROSTER_UPDATE_TICKS;
 
+    // Settlement levels
+    public static final ModConfigSpec.IntValue OUTPOST_MAX_CHUNKS;
+    public static final ModConfigSpec.IntValue OUTPOST_MAX_GUARDS;
+    public static final ModConfigSpec.IntValue HAMLET_MAX_CHUNKS;
+    public static final ModConfigSpec.IntValue HAMLET_MAX_GUARDS;
+    public static final ModConfigSpec.DoubleValue HAMLET_REPUTATION;
+    public static final ModConfigSpec.IntValue VILLAGE_MAX_CHUNKS;
+    public static final ModConfigSpec.IntValue VILLAGE_MAX_GUARDS;
+    public static final ModConfigSpec.DoubleValue VILLAGE_REPUTATION;
+    public static final ModConfigSpec.IntValue TOWN_MAX_CHUNKS;
+    public static final ModConfigSpec.IntValue TOWN_MAX_GUARDS;
+    public static final ModConfigSpec.DoubleValue TOWN_REPUTATION;
+    public static final ModConfigSpec.IntValue CASTLE_MAX_CHUNKS;
+    public static final ModConfigSpec.IntValue CASTLE_MAX_GUARDS;
+    public static final ModConfigSpec.DoubleValue CASTLE_REPUTATION;
+
     // Guard caps, recruiting, converting and strays
-    public static final ModConfigSpec.IntValue SETTLEMENT_GUARD_CAP;
     public static final ModConfigSpec.DoubleValue GUARD_HEALTH;
     public static final ModConfigSpec.DoubleValue GUARD_HEALTH_HARD_BONUS;
     public static final ModConfigSpec.IntValue REGEN_DELAY_SECONDS;
@@ -227,7 +240,7 @@ public final class GarrisonConfig {
 
         enter(b, "chase", "How far beyond the territory a guard chases a target before dropping it");
         CHASE_AREA = chase(b, "area", "Blocks beyond the area that a guard on an area chases a target.", 24);
-        CHASE_HOME = chase(b, "home", "Blocks beyond the home radius that a home guard chases a target.", 24);
+        CHASE_HOME = chase(b, "home", "Blocks beyond the home radius (or the settlement's claimed land) that a home guard chases a target.", 24);
         CHASE_POST = chase(b, "post", "Blocks from the post that a posted guard chases a target.", 8);
         CHASE_PATROL = chase(b, "patrol", "Blocks from the route that a patrolling guard chases a target.", 24);
         b.pop();
@@ -283,8 +296,8 @@ public final class GarrisonConfig {
         enter(b, "distances", "Distances in blocks");
         HOME_RADIUS = key(b, "homeRadius").comment("Radius around the settlement centre in which home guards stay.")
                 .defineInRange("homeRadius", 32, 4, 128);
-        SETTLEMENT_RADIUS = key(b, "settlementRadius").comment("Horizontal distance from a settlement centre that still belongs to the settlement.")
-                .defineInRange("settlementRadius", 96, 16, 512);
+        CLAIM_LONG_TRIP_CHANCE = key(b, "claimLongTripChance").comment("A home guard without a home of its own takes a long trip to a random loaded chunk of its settlement on average once per this many stroll rounds.")
+                .defineInRange("claimLongTripChance", 8, 1, 100);
         MAX_RETURN_DISTANCE = key(b, "maxReturnDistance").comment("A dismissed guard farther than this from the guard's home takes the spot as the new home (home guards) or waits there (assigned guards).")
                 .defineInRange("maxReturnDistance", 160, 16, 1024);
         SCROLL_ORDER_RANGE = key(b, "scrollOrderRange").comment("Farthest a guard may be from the player to get orders with the Garrison Orders scroll.",
@@ -295,12 +308,7 @@ public final class GarrisonConfig {
                 .defineInRange("guardCrossbowRange", 15, 4, 32);
         b.pop();
 
-        enter(b, "settlements", "How far territory shapes may reach from a settlement centre, and how villages are found");
-        VILLAGE_SHAPE_MARGIN = key(b, "villageShapeMargin").comment("Added to settlementRadius for the shape reach of naturally generated villages.",
-                        "Areas, posts and patrol points must lie within that many blocks of the village centre.")
-                .defineInRange("villageShapeMargin", 32, 0, 256);
-        BOARD_SHAPE_REACH = key(b, "boardShapeReach").comment("Shape reach in blocks of settlements founded with a Scribe's Desk.")
-                .defineInRange("boardShapeReach", 192, 32, 512);
+        enter(b, "settlements", "How villages are found");
         AUTO_DETECT_VILLAGES = key(b, "autoDetectVillages").comment("Whether villages are registered automatically when guards or reputation first meet them.",
                         "When false only already known settlements are used; a village is then only registered when a player uses a Scribe's Desk in it.")
                 .define("autoDetectVillages", true);
@@ -354,10 +362,43 @@ public final class GarrisonConfig {
                 .defineInRange("rosterUpdateTicks", 200, 20, 6000);
         b.pop();
 
+        enter(b, "levels", "Settlement levels: how much land and how many guards each level allows, and the reputation to upgrade to it");
+        OUTPOST_MAX_CHUNKS = key(b, "outpostMaxChunks").comment("Most chunks a outpost can claim.")
+                .defineInRange("outpostMaxChunks", 16, 1, 1024);
+        OUTPOST_MAX_GUARDS = key(b, "outpostMaxGuards").comment("Most guards a outpost holds as members, owned or not.",
+                        "Guards already over the limit stay; no new guard joins until the settlement is below it.")
+                .defineInRange("outpostMaxGuards", 8, 0, 1024);
+        HAMLET_MAX_CHUNKS = key(b, "hamletMaxChunks").comment("Most chunks a hamlet can claim.")
+                .defineInRange("hamletMaxChunks", 36, 1, 1024);
+        HAMLET_MAX_GUARDS = key(b, "hamletMaxGuards").comment("Most guards a hamlet holds as members, owned or not.",
+                        "Guards already over the limit stay; no new guard joins until the settlement is below it.")
+                .defineInRange("hamletMaxGuards", 16, 0, 1024);
+        HAMLET_REPUTATION = key(b, "hamletReputation").comment("Global reputation needed to upgrade a settlement to hamlet.")
+                .defineInRange("hamletReputation", 150.0, 0.0, 10000.0);
+        VILLAGE_MAX_CHUNKS = key(b, "villageMaxChunks").comment("Most chunks a village can claim.")
+                .defineInRange("villageMaxChunks", 64, 1, 1024);
+        VILLAGE_MAX_GUARDS = key(b, "villageMaxGuards").comment("Most guards a village holds as members, owned or not.",
+                        "Guards already over the limit stay; no new guard joins until the settlement is below it.")
+                .defineInRange("villageMaxGuards", 32, 0, 1024);
+        VILLAGE_REPUTATION = key(b, "villageReputation").comment("Global reputation needed to upgrade a settlement to village.")
+                .defineInRange("villageReputation", 200.0, 0.0, 10000.0);
+        TOWN_MAX_CHUNKS = key(b, "townMaxChunks").comment("Most chunks a town can claim.")
+                .defineInRange("townMaxChunks", 100, 1, 1024);
+        TOWN_MAX_GUARDS = key(b, "townMaxGuards").comment("Most guards a town holds as members, owned or not.",
+                        "Guards already over the limit stay; no new guard joins until the settlement is below it.")
+                .defineInRange("townMaxGuards", 48, 0, 1024);
+        TOWN_REPUTATION = key(b, "townReputation").comment("Global reputation needed to upgrade a settlement to town.")
+                .defineInRange("townReputation", 250.0, 0.0, 10000.0);
+        CASTLE_MAX_CHUNKS = key(b, "castleMaxChunks").comment("Most chunks a castle can claim.")
+                .defineInRange("castleMaxChunks", 144, 1, 1024);
+        CASTLE_MAX_GUARDS = key(b, "castleMaxGuards").comment("Most guards a castle holds as members, owned or not.",
+                        "Guards already over the limit stay; no new guard joins until the settlement is below it.")
+                .defineInRange("castleMaxGuards", 64, 0, 1024);
+        CASTLE_REPUTATION = key(b, "castleReputation").comment("Global reputation needed to upgrade a settlement to castle.")
+                .defineInRange("castleReputation", 300.0, 0.0, 10000.0);
+        b.pop();
+
         enter(b, "guards", "Guard caps, recruiting, converting and strays");
-        SETTLEMENT_GUARD_CAP = key(b, "settlementGuardCap").comment("Most guards a settlement can have as members, owned or not.",
-                        "Guards already over the cap (after lowering it) stay; no new guard joins until the settlement is below it.")
-                .defineInRange("settlementGuardCap", 32, 0, 1024);
         PERSONAL_GUARD_CAP = key(b, "personalGuardCap").comment("Most personal guards a player can own (owned guards that belong to no settlement).",
                         "Guards already over the cap stay; the player gets no new personal guard until below it.")
                 .defineInRange("personalGuardCap", 8, 0, 256);

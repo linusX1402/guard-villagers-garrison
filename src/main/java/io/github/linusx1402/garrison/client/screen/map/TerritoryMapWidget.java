@@ -11,12 +11,15 @@ import io.github.linusx1402.garrison.model.CircleArea;
 import io.github.linusx1402.garrison.client.orders.DisplayNames;
 import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Post;
-import io.github.linusx1402.garrison.model.ShapeReach;
+import io.github.linusx1402.garrison.land.LandGeometry;
+import io.github.linusx1402.garrison.land.LandShapes;
 import io.github.linusx1402.garrison.model.RectArea;
 import io.github.linusx1402.garrison.network.TerritoryEntry;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ComponentPath;
@@ -67,8 +70,11 @@ public final class TerritoryMapWidget extends AbstractWidget {
     private final List<TerritoryEntry> territories;
     private final int selected;
     private final BlockPos centre;
-    /** The settlement's shape reach in blocks; 0 while unknown (then only the first point of a far route is marked). */
-    private int reach;
+    /** The settlement's claimed chunks; null while unknown (then only the first point of a route outside is marked). */
+    private Set<ChunkPos> land;
+    /** Border edges of the claim, and of the claim plus its padding; empty without land. Built once in {@link #land}. */
+    private LandOutline claimEdges = LandOutline.EMPTY;
+    private LandOutline paddingEdges = LandOutline.EMPTY;
     /** The settlement's name; empty when unknown. */
     private String settlementName = "";
     private final int size;
@@ -95,8 +101,9 @@ public final class TerritoryMapWidget extends AbstractWidget {
     private double panX;
     private double panZ;
     private boolean dragging;
+    private int reach = -1;
 
-    private enum Mark { AREAS, POST, PATROL, BEYOND }
+    private enum Mark { AREAS, POST, PATROL, BEYOND, LAND }
 
     private record Legend(Mark mark, Component text, int width) {}
 
@@ -113,14 +120,22 @@ public final class TerritoryMapWidget extends AbstractWidget {
         this.selected = selected;
         this.centre = centre;
         this.size = size;
-        this.legend = legendItems(font);
+        this.legend = withoutLand(legendItems(font));
         // Active for the wheel and dragging; kept out of keyboard focus (nextFocusPath) and silent (playDownSound).
     }
 
-    /** Height of a map of this side with its legend (the legend wraps inside the map's width). */
-    /** Tells the map the shape reach so it can mark exactly the patrol points beyond it. */
-    public TerritoryMapWidget reach(int blocks) {
-        this.reach = blocks;
+    /**
+     * Tells the map the claimed chunks: it marks the patrol points outside them and draws the claim border. A
+     * non-empty claim also adds the "Land" legend entry and is part of the zoom fit.
+     */
+    public TerritoryMapWidget land(Set<ChunkPos> chunks) {
+        this.land = chunks;
+        this.reach = -1;
+        boolean any = chunks != null && !chunks.isEmpty();
+        claimEdges = any ? LandOutline.of(chunks) : LandOutline.EMPTY;
+        paddingEdges = any ? LandOutline.of(LandGeometry.dilate(chunks)) : LandOutline.EMPTY;
+        List<Legend> items = legendItems(font);
+        legend = any ? items : withoutLand(items);
         return this;
     }
 
@@ -170,6 +185,7 @@ public final class TerritoryMapWidget extends AbstractWidget {
         return this;
     }
 
+    /** Height of a map of this side with its legend (the legend wraps inside the map's width). */
     public static int heightFor(Font font, int size) {
         return size + legendHeight(font, size);
     }
@@ -194,11 +210,10 @@ public final class TerritoryMapWidget extends AbstractWidget {
         in = size - 2 * inset;
         var level = Minecraft.getInstance().level;
         if (level != null) {
-            projection = terrain.update(level, centre);
+            projection = MapProjection.bounded(centre.getX(), centre.getZ(), reach());
             view = zoom.resolve(zoomKey(), fit());
-            int region = view.span() / projection.blocksPerPixel();
-            g.blit(GuiPipeline.TEXTURED, MapTexture.ID, ix, iy, (float) projection.pixelX(view.minX()), (float) projection.pixelZ(view.minZ()),
-                    in, in, region, region, projection.size(), projection.size());
+            terrain.update(level, projection, view.minX(), view.minZ(), view.span());
+            g.blit(GuiPipeline.TEXTURED, MapTexture.ID, ix, iy, 0.0F, 0.0F, in, in, MapTiles.TEX, MapTiles.TEX, MapTiles.TEX, MapTiles.TEX);
             g.enableScissor(ix, iy, ix + in, iy + in);
             overlays(g);
             g.disableScissor();
@@ -218,11 +233,23 @@ public final class TerritoryMapWidget extends AbstractWidget {
         } else {
             if (showCentre) box.include(centre.getX(), centre.getZ());
             for (TerritoryEntry entry : territories) include(box, entry);
+            includeLand(box);
         }
         var player = Minecraft.getInstance().player;
         if (fitPlayer && player != null) box.include((int) Math.floor(player.getX()), (int) Math.floor(player.getZ()));
         if (box.isEmpty()) box.include(centre.getX(), centre.getZ());
         return projection.view(box, MARGIN, MIN_SPAN);
+    }
+
+    /** How far (blocks, on either axis) anything the map shows lies from the centre: the bounds grow to hold it. */
+    private int reach() {
+        if (reach < 0) {
+            MapProjection.Box box = new MapProjection.Box();
+            for (TerritoryEntry entry : territories) include(box, entry);
+            includeLand(box);
+            reach = box.isEmpty() ? 0 : box.reachFrom(centre.getX(), centre.getZ());
+        }
+        return reach;
     }
 
     /** What a zoom belongs to: the selection and the sampled square. */
@@ -292,6 +319,15 @@ public final class TerritoryMapWidget extends AbstractWidget {
         return null;
     }
 
+    /** The claim's bounding box (whole chunks) joins the fit; nothing for an empty claim. */
+    private void includeLand(MapProjection.Box box) {
+        if (land == null) return;
+        for (ChunkPos c : land) {
+            box.include(c.x() * 16, c.z() * 16);
+            box.include(c.x() * 16 + 16, c.z() * 16 + 16);
+        }
+    }
+
     private static void include(MapProjection.Box box, TerritoryEntry entry) {
         var t = entry.territory();
         for (AreaEntry a : t.areas()) {
@@ -316,7 +352,21 @@ public final class TerritoryMapWidget extends AbstractWidget {
 
     // ---- overlays
 
+    /**
+     * The claim border and the outline of its padding, drawn like on the Land page. Whole pixels, so it stays
+     * crisp at every zoom; the mapping is {@link LandOutline}.
+     */
+    private void landBorder(GuiGraphicsExtractor g) {
+        if (claimEdges.isEmpty()) return;
+        int cell = Math.max(1, in * 16 / view.span());
+        java.util.function.IntUnaryOperator px = c -> ix + (int) Math.round((c * 16.0 - view.minX()) / view.span() * in);
+        java.util.function.IntUnaryOperator pz = c -> iy + (int) Math.round((c * 16.0 - view.minZ()) / view.span() * in);
+        LandBorders.draw(g, paddingEdges, cell, px, pz, Theme.LAND_PADDING, ix, iy, ix + in, iy + in);
+        LandBorders.draw(g, claimEdges, cell, px, pz, Theme.LAND_LINE, ix, iy, ix + in, iy + in);
+    }
+
     private void overlays(GuiGraphicsExtractor g) {
+        landBorder(g);
         for (int i = 0; i < territories.size(); i++) {
             if (i != selected) territory(g, i, false);
         }
@@ -386,7 +436,7 @@ public final class TerritoryMapWidget extends AbstractWidget {
      */
     private void warnings(GuiGraphicsExtractor g, TerritoryEntry entry) {
         TerritoryStatus status = entry.status();
-        if (status.blocked().isEmpty() && status.stuck().isEmpty() && status.beyondReach().isEmpty()) return;
+        if (status.blocked().isEmpty() && status.stuck().isEmpty() && status.outsideLand().isEmpty()) return;
         beyond(g, entry);
         for (BlockedSpot b : status.blocked()) cross(g, screenX(b.pos().getX() + 0.5), screenZ(b.pos().getZ() + 0.5));
         var t = entry.territory();
@@ -403,10 +453,10 @@ public final class TerritoryMapWidget extends AbstractWidget {
         }
     }
 
-    /** An amber frame around each post, patrol point or area middle beyond the settlement's reach: they still work, but cannot be extended. */
+    /** An amber frame around each post, patrol point or area middle outside the settlement's land: they still work, but cannot be extended. */
     private void beyond(GuiGraphicsExtractor g, TerritoryEntry entry) {
         TerritoryStatus status = entry.status();
-        if (status.beyondReach().isEmpty()) return;
+        if (status.outsideLand().isEmpty()) return;
         var t = entry.territory();
         for (Post p : t.posts()) {
             if (status.isBeyondReach(p.id())) frame(g, screenX(p.pos().getX() + 0.5), screenZ(p.pos().getZ() + 0.5));
@@ -415,10 +465,10 @@ public final class TerritoryMapWidget extends AbstractWidget {
             if (!status.isBeyondReach(r.id())) continue;
             boolean any = false;
             for (BlockPos pt : r.points()) {
-                if (reach > 0 && ShapeReach.distance(pt, centre) <= reach) continue;
+                if (land != null && LandShapes.inside(pt, land)) continue;
                 frame(g, screenX(pt.getX() + 0.5), screenZ(pt.getZ() + 0.5));
                 any = true;
-                if (reach <= 0) break;
+                if (land == null) break;
             }
             if (!any && !r.points().isEmpty()) frame(g, screenX(r.points().getFirst().getX() + 0.5), screenZ(r.points().getFirst().getZ() + 0.5));
         }
@@ -657,7 +707,7 @@ public final class TerritoryMapWidget extends AbstractWidget {
                     if (near(mx, my, r.points().get(k))) {
                         return withWarnings(List.of(name, Component.translatable(K + "tip.patrol", DisplayNames.route(r.name(), n), k + 1, r.points().size())),
                                 status.blockedAt(r.id(), k), status.stuckAt(r.id()),
-                                reach > 0 && ShapeReach.distance(r.points().get(k), centre) <= reach ? null : beyondLine(status, r.id()));
+                                land != null && LandShapes.inside(r.points().get(k), land) ? null : beyondLine(status, r.id()));
                     }
                 }
             }
@@ -705,9 +755,9 @@ public final class TerritoryMapWidget extends AbstractWidget {
         return out;
     }
 
-    /** "Beyond the settlement's reach (128 blocks)" for a shape in the status's beyond list, else null. */
+    /** "Outside the settlement's land" for a shape in the status's beyond list, else null. */
     private Component beyondLine(TerritoryStatus status, java.util.UUID shape) {
-        return status.isBeyondReach(shape) ? Component.translatable(K + "tip.beyond", reach).copy().withColor(0xFFFFB347) : null;
+        return status.isBeyondReach(shape) ? Component.translatable(K + "tip.beyond").copy().withColor(0xFFFFB347) : null;
     }
 
     private boolean near(int mx, int my, BlockPos p) {
@@ -717,6 +767,10 @@ public final class TerritoryMapWidget extends AbstractWidget {
     // ---- legend
 
     private static final int PATROL_SAMPLE = 14;
+
+    private static List<Legend> withoutLand(List<Legend> items) {
+        return items.stream().filter(l -> l.mark() != Mark.LAND).toList();
+    }
 
     private static List<Legend> legendItems(Font font) {
         List<Legend> items = new ArrayList<>();
@@ -728,6 +782,8 @@ public final class TerritoryMapWidget extends AbstractWidget {
         items.add(new Legend(Mark.PATROL, patrol, PATROL_SAMPLE + 3 + font.width(patrol)));
         Component beyond = Component.translatable(K + "legend.beyond");
         items.add(new Legend(Mark.BEYOND, beyond, Swatch.SIZE + 3 + font.width(beyond)));
+        Component landText = Component.translatable(K + "legend.land");
+        items.add(new Legend(Mark.LAND, landText, Swatch.SIZE + 3 + font.width(landText)));
         return items;
     }
 
@@ -763,6 +819,12 @@ public final class TerritoryMapWidget extends AbstractWidget {
                 }
                 case POST -> {
                     Swatch.draw(g, Swatch.Shape.FLAG, left, y, colour);
+                    textX = left + Swatch.SIZE + 3;
+                }
+                case LAND -> {
+                    // The border as on the map: the claim line over the padding outline.
+                    g.fill(left, y + 1, left + Swatch.SIZE, y + 2, Theme.LAND_PADDING);
+                    g.fill(left, y + 3, left + Swatch.SIZE, y + 5, Theme.LAND_LINE);
                     textX = left + Swatch.SIZE + 3;
                 }
                 case BEYOND -> {

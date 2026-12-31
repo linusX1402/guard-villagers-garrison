@@ -173,7 +173,7 @@ public final class CamelWindowGameTests {
 
     private static Settlement settlement(GameTestArena a, ServerPlayer commander) {
         a.data().updateStanding(commander.getUUID(), s -> s.withCommander(true));
-        return a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.at(0, 0), 1);
+        return a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.at(0, 0));
     }
 
     private static GuardDuty member(Settlement s, UUID owner) {

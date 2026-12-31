@@ -82,7 +82,7 @@ public final class GuardStyleGameTests {
                         BlockPos home = nether ? c : c.offset(0, 0, HOME_OFFSET);
                         if (nether) helper.assertTrue(level.getServer().getLevel(Level.NETHER) != null, "the test server has no Nether");
                         else setBiome(helper, level, home, Biomes.DESERT);
-                        Settlement s = GarrisonData.get(level.getServer()).registerSettlement(SettlementKind.VILLAGE, nether ? Level.NETHER : level.dimension(), home, 1);
+                        Settlement s = GarrisonData.get(level.getServer()).registerSettlement(SettlementKind.VILLAGE, nether ? Level.NETHER : level.dimension(), home);
                         guard.setData(ModAttachments.GUARD_DUTY, GuardDuty.UNASSIGNED.withMembership(Membership.NONE.joined(s.id(), 1L)));
                     }
                     if (!existing.isEmpty()) guard.setCustomName(Component.literal(existing));

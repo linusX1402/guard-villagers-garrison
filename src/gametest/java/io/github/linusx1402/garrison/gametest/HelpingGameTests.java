@@ -54,7 +54,7 @@ public final class HelpingGameTests {
     }
 
     static Settlement settlement(M3aArena a) {
-        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.ground(0, 0), 1);
+        Settlement s = TestLand.settlement(a.level, SettlementKind.BOARD, a.ground(0, 0), 2);
         a.onRelease(() -> a.data().removeSettlement(s.id()));
         return s;
     }
@@ -92,7 +92,7 @@ public final class HelpingGameTests {
         Settlement mine = settlement(a);
         Guard victim = guard(a, mine, 0, GuardRole.HOME);
         Guard far = guard(a, mine, 30, GuardRole.HOME);
-        Settlement other = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.ground(200, 0), 1);
+        Settlement other = TestLand.settlement(a.level, SettlementKind.BOARD, a.ground(200, 0), 2);
         a.onRelease(() -> a.data().removeSettlement(other.id()));
         Guard stranger = a.guard(a.ground(10, 0), duty(a, other, GuardRole.HOME), true);
         Zombie zombie = zombie(a, 2, 2);
@@ -219,7 +219,7 @@ public final class HelpingGameTests {
     /** The same with a guard of another settlement: cooldowns are per settlement. */
     private static void otherSettlementFirst(M3aArena a) {
         Settlement mine = settlement(a);
-        Settlement other = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.ground(200, 0), 1);
+        Settlement other = TestLand.settlement(a.level, SettlementKind.BOARD, a.ground(200, 0), 2);
         a.onRelease(() -> a.data().removeSettlement(other.id()));
         Guard victim = guard(a, mine, 0, GuardRole.HOME);
         Guard helper = guard(a, mine, 4, GuardRole.HOME);
