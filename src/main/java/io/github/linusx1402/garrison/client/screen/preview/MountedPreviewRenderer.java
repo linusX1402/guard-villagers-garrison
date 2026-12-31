@@ -7,8 +7,6 @@ import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
 import org.joml.Quaternionf;
 import org.joml.Vector3fc;
 
@@ -16,7 +14,6 @@ import org.joml.Vector3fc;
  * Draws a {@link MountedPreviewState}: every entity of the picture is submitted in one pass, so they share one depth
  * buffer. Registered on the mod bus by {@code GarrisonClientMod}. Mirrors vanilla's {@code GuiEntityRenderer}.
  */
-@OnlyIn(Dist.CLIENT)
 public final class MountedPreviewRenderer extends PictureInPictureRenderer<MountedPreviewState> {
     private final EntityRenderDispatcher dispatcher;
 

@@ -4,8 +4,6 @@ import java.util.List;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
 import org.joml.Quaternionfc;
 import org.joml.Vector3fc;
 import org.jspecify.annotations.Nullable;
@@ -16,7 +14,6 @@ import org.jspecify.annotations.Nullable;
  * frame of {@code rotation} (world axes, Y up), {@code translation} and {@code rotation} work like those of
  * {@code GuiGraphicsExtractor#entity}.
  */
-@OnlyIn(Dist.CLIENT)
 public record MountedPreviewState(List<Part> parts, Vector3fc translation, Quaternionfc rotation, Quaternionfc cameraAngle,
                                   int x0, int y0, int x1, int y1, float scale, @Nullable ScreenRectangle scissorArea,
                                   @Nullable ScreenRectangle bounds) implements PictureInPictureRenderState {

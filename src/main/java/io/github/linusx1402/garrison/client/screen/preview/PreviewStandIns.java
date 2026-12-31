@@ -17,8 +17,6 @@ import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.entity.animal.equine.Horse;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
 import org.slf4j.Logger;
 import org.jspecify.annotations.Nullable;
 import tallestegg.guardvillagers.GuardEntityType;
@@ -29,7 +27,6 @@ import tallestegg.guardvillagers.common.entities.Guard;
  * added to the level (and never ride: the preview positions them itself). One per real entity id, dropped with
  * {@link #clear()} when the screen closes or the world changes. A stand-in only changes when its look changed.
  */
-@OnlyIn(Dist.CLIENT)
 public final class PreviewStandIns {
     private static final Logger LOG = LogUtils.getLogger();
     private static final Map<Integer, Held<Guard, GuardEquipment>> GUARDS = new HashMap<>();
