@@ -6,7 +6,7 @@
  * plains/guard_tower_2 (a building with several variants gets a _<number> suffix; the rules use the type without it). Only the buildings in BUILDINGS exist; the other styles have no stable.
  * Output: src/main/resources/data/guardvillagersgarrison/structure/village/<biome>/<type>.nbt
  *
- * plains/guard_tower.nbt, snowy/barracks.nbt and savanna/guard_tower.nbt (without suffix) are NOT built here any more. They are the legacy templates of version 0.1.0, shipped
+ * plains/guard_tower.nbt, snowy/barracks.nbt, savanna/barracks.nbt and savanna/guard_tower.nbt (without suffix) are NOT built here any more. They are the legacy templates of version 0.1.0, shipped
  * unchanged, in no template pool, so villages saved by 0.1.0 and guard replacement in old worlds still find them.
  *
  * The buildings are built by hand in the test world and saved there with a structure block. This tool turns those saves
@@ -110,7 +110,7 @@ public class GenStructures {
         List<Building> list = new ArrayList<>();
         for (String style : List.of("plains", "desert", "savanna", "taiga", "snowy"))
             for (String type : List.of("barracks", "guard_tower", "armoury")) {
-                if (style.equals("snowy") && type.equals("barracks") || style.equals("savanna") && type.equals("guard_tower")) list.add(new Building(style, type, "_1"));
+                if (type.equals("barracks") && (style.equals("snowy") || style.equals("savanna")) || style.equals("savanna") && type.equals("guard_tower")) list.add(new Building(style, type, "_1"));
                 else if (style.equals("plains") && type.equals("guard_tower")) {
                     list.add(new Building(style, type, "_1"));
                     list.add(new Building(style, type, "_2"));
@@ -529,10 +529,10 @@ public class GenStructures {
             throw new IllegalStateException("selftest: variant names");
         if (new Building("plains", "barracks").name().equals("plains/barracks_1") || !new Building("plains", "barracks").file().equals("barracks"))
             throw new IllegalStateException("selftest: building without variant");
-        for (String n : List.of("plains/guard_tower_1", "plains/guard_tower_2"))
+        for (String n : List.of("plains/guard_tower_1", "plains/guard_tower_2", "savanna/barracks_1"))
             if (BUILDINGS.stream().noneMatch(b -> b.name().equals(n))) throw new IllegalStateException("selftest: missing " + n);
-        if (BUILDINGS.stream().anyMatch(b -> b.name().equals("plains/guard_tower")))
-            throw new IllegalStateException("selftest: the legacy plains/guard_tower must not be built");
+        if (BUILDINGS.stream().anyMatch(b -> b.name().equals("plains/guard_tower") || b.name().equals("savanna/barracks")))
+            throw new IllegalStateException("selftest: a legacy template must not be built");
         if (!lootTable("plains", t2.type(), "minecraft:barrel", 1, 1, 1, 1).equals(NS + ":barrels/village/plains/guard_tower"))
             throw new IllegalStateException("selftest: tower variant loot table");
         Grid savanna = new Grid(4, 2, 1);

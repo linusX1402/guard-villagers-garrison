@@ -72,12 +72,12 @@ import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 public final class BuildingLootGameTests {
     private static final List<String> STYLES = List.of("plains", "desert", "savanna", "taiga", "snowy");
     private static final List<String> TYPES = List.of("barracks", "guard_tower", "armoury");
-    /** The template names of the given building types in a style: the plains has guard_tower_1 and guard_tower_2 in place of guard_tower, the snowy barracks is barracks_1, the savanna guard tower guard_tower_1. */
+    /** The template names of the given building types in a style: the plains has guard_tower_1 and guard_tower_2 in place of guard_tower, the snowy and savanna barracks are barracks_1, the savanna guard tower guard_tower_1. */
     static List<String> templateNames(String style, List<String> types) {
         List<String> out = new ArrayList<>();
         for (String type : types) {
             if (style.equals("plains") && type.equals("guard_tower")) { out.add("guard_tower_1"); out.add("guard_tower_2"); }
-            else if (style.equals("snowy") && type.equals("barracks")) out.add("barracks_1");
+            else if ((style.equals("snowy") || style.equals("savanna")) && type.equals("barracks")) out.add("barracks_1");
             else if (style.equals("savanna") && type.equals("guard_tower")) out.add("guard_tower_1");
             else out.add(type);
         }
@@ -108,6 +108,7 @@ public final class BuildingLootGameTests {
         register(event, "plains_barracks", BuildingLootGameTests::plainsBarracks);
         register(event, "plains_guard_tower_2", BuildingLootGameTests::plainsGuardTower2);
         register(event, "savanna_guard_tower_1", BuildingLootGameTests::savannaGuardTower1);
+        register(event, "savanna_barracks_1", BuildingLootGameTests::savannaBarracks1);
     }
 
     private static void register(RegisterGameTestsEvent event, String name, Consumer<GameTestHelper> body) {
@@ -421,7 +422,7 @@ public final class BuildingLootGameTests {
         List<String> problems = new ArrayList<>();
         int n = 0;
         boolean anyItems = false;
-        for (String building : List.of("plains/armoury", "savanna/barracks", "plains/guard_tower_1", "plains/guard_tower_2", "snowy/barracks_1", "desert/armoury")) {
+        for (String building : List.of("plains/armoury", "savanna/barracks_1", "plains/guard_tower_1", "plains/guard_tower_2", "snowy/barracks_1", "desert/armoury")) {
             String[] sp = building.split("/");
             for (int k = 0; k < 2; k++, n++) {
                 Placed first = place(helper, sp[0], sp[1], n, 4);
@@ -624,6 +625,57 @@ public final class BuildingLootGameTests {
             if (items == 0) problems.add(style + " guard tower barrel rolled nothing");
         }
         helper.assertTrue(problems.isEmpty(), "savanna guard tower 1: " + String.join("; ", problems.stream().limit(20).toList()));
+        helper.succeed();
+    }
+
+    /**
+     * The savanna barracks on stilts, placed 48 times in all rotations: every template block is placed as it was built, except the
+     * coloured beds and the cobwebs, which turn to air half the time (some placements keep a cobweb, some lose one); no jigsaw or
+     * structure block is left; chests and pots have their loot table; two guards.
+     */
+    private static void savannaBarracks1(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<String> problems = new ArrayList<>();
+        Map<Block, String> tables = Map.of(Blocks.CHEST, "chests/village/savanna/barracks", Blocks.DECORATED_POT, "pots/village/decorated_pot");
+        // the entrance jigsaw becomes a mud brick stairs: 6 in the template plus 1
+        Map<Block, Integer> wanted = Map.of(Blocks.CHEST, 2, Blocks.DECORATED_POT, 3, Blocks.ACACIA_PLANKS, 112, Blocks.ACACIA_LOG, 73,
+                Blocks.MUD_BRICKS, 3, Blocks.MUD_BRICK_STAIRS, 7, Blocks.ACACIA_SHELF, 2, Blocks.ACACIA_FENCE, 28);
+        int websKept = 0, webSpots = 0, samples = 48;
+        for (int n = 0; n < samples; n++) {
+            Placed p = place(helper, "savanna", "barracks_1", n, n % 3 == 0 ? 1 : 4);
+            try {
+                Map<Block, Integer> found = new java.util.HashMap<>();
+                int solid = 0, webs = 0, barrels = 0;
+                for (BlockPos pos : blocks(p)) {
+                    BlockState state = level.getBlockState(pos);
+                    Block block = state.getBlock();
+                    if (!state.isAir()) solid++;
+                    if (wanted.containsKey(block)) found.merge(block, 1, Integer::sum);
+                    if (block == Blocks.COBWEB) webs++;
+                    if (block == Blocks.BARREL) barrels++;
+                    if (block == Blocks.JIGSAW || block == Blocks.STRUCTURE_BLOCK) problems.add(p.name() + ": " + describe(pos, state) + " is left");
+                    String table = tables.get(block);
+                    if (table == null) continue;
+                    var loot = level.getBlockEntity(pos) instanceof net.minecraft.world.RandomizableContainer c ? c.getLootTable() : null;
+                    if (loot == null || !loot.identifier().toString().equals(GarrisonMod.MOD_ID + ":" + table))
+                        problems.add(p.name() + ": " + describe(pos, state) + " has loot table " + loot);
+                }
+                if (!found.equals(wanted)) problems.add(p.name() + ": blocks " + found + ", needs " + wanted);
+                if (barrels != 0) problems.add(p.name() + ": " + barrels + " barrels");
+                if (webs > 3) problems.add(p.name() + ": " + webs + " cobwebs");
+                // 343 blocks in the template that are not air, minus 2 structure blocks and 3 cobwebs, plus the cobwebs that stayed
+                if (solid != 343 - 2 - 3 + webs) problems.add(p.name() + ": " + solid + " blocks that are not air, needs " + (338 + webs));
+                websKept += webs;
+                webSpots += 3;
+                int guards = level.getEntitiesOfClass(Guard.class, AABB.of(p.box()).inflate(1)).size();
+                if (guards != 2) problems.add(p.name() + ": " + guards + " guards, needs 2");
+            } finally {
+                remove(level, p);
+            }
+        }
+        if (websKept == 0) problems.add("no cobweb ever stayed (" + webSpots + " places)");
+        if (websKept == webSpots) problems.add("no cobweb ever turned to air (" + webSpots + " places)");
+        helper.assertTrue(problems.isEmpty(), "savanna barracks 1: " + String.join("; ", problems.stream().limit(20).toList()));
         helper.succeed();
     }
 
