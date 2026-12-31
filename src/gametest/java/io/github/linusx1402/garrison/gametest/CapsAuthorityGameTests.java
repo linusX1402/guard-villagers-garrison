@@ -268,7 +268,7 @@ public final class CapsAuthorityGameTests {
         withSettlementCap(1, () -> {
             GuardOrders.Result refused = Moving.moveIn(commander, personal, a.level, s.center(), s);
             a.check(key(refused).equals("move_full"), "moving in is refused, S is full: " + refused.refusal());
-            a.check(refused.refusal().getString().contains("1 / 1"), "the message names the count and the cap: " + refused.refusal().getString());
+            a.check(refused.refusal().getString().contains("1/1"), "the message names the count and the cap: " + refused.refusal().getString());
             a.check(!duty(personal).membership().isMember() && duty(personal).role() == GuardRole.UNASSIGNED,
                     "the guard stays a non-member: " + duty(personal));
             a.check(key(GuardOrders.assign(commander, member, gate.id(), GuardRole.AREA, Optional.empty())).equals("ok")
