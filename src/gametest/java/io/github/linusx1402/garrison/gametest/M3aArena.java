@@ -32,6 +32,10 @@ final class M3aArena {
     private final List<Entity> spawned = new ArrayList<>();
     private final List<Runnable> cleanups = new ArrayList<>();
     private boolean released;
+    /** Arena positions taken so far, as "x,z". */
+    private static final java.util.Set<String> TAKEN = new java.util.HashSet<>();
+    /** How far a test moves when another one has its position already; beyond every other arena. */
+    private static final int MOVE = 2_000_000;
 
     private M3aArena(GameTestHelper helper, int x, int z) {
         this.helper = helper;
@@ -46,10 +50,14 @@ final class M3aArena {
         Identifier id = Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, name);
         // --repeatCount runs the same test several times at once: every instance gets its own arena, 1000 blocks further on.
         java.util.concurrent.atomic.AtomicInteger instances = new java.util.concurrent.atomic.AtomicInteger();
+        // Several test classes chose the same numbers. A shared position lets what one test leaves behind reach the next.
+        int free = x;
+        while (!TAKEN.add(free + "," + z)) free += MOVE;
+        int arenaX = free;
         var env = event.registerEnvironment(id);
         event.registerTest(id, new GarrisonGameTests.LambdaTest(
                 new TestData<>(env, Identifier.withDefaultNamespace("empty"), ticks + 20_000, 1, true), helper -> {
-                    M3aArena arena = new M3aArena(helper, x + 1_000 * instances.getAndIncrement(), z);
+                    M3aArena arena = new M3aArena(helper, arenaX + 1_000 * instances.getAndIncrement(), z);
                     helper.startSequence().thenWaitUntil(() -> helper.assertTrue(TickingArea.loaded(arena.ready()), "chunks tick"))
                             .thenExecute(() -> arena.guarded(() -> body.accept(arena)));
                 }));

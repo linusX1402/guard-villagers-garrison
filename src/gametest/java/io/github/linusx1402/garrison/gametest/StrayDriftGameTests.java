@@ -80,6 +80,11 @@ public final class StrayDriftGameTests {
      * settlements and guards and releases the chunks in every exit path (success, a failed check, a missed deadline).
      */
     private static final class Arena {
+        /**
+         * Chunks on either side of the straight line. A drifting stray strays up to about 50 blocks from it, and beyond the forced
+         * chunks it would stand still for good.
+         */
+        private static final int WIDTH = 5;
         final GameTestHelper helper;
         final ServerLevel level;
         final BlockPos centre;
@@ -104,14 +109,14 @@ public final class StrayDriftGameTests {
         private void forceChunks(boolean forced) {
             int cx = centre.getX() >> 4;
             int cz = centre.getZ() >> 4;
-            for (int x = -1; x <= chunksX; x++) for (int z = -2; z <= 2; z++) level.setChunkForced(cx + x, cz + z, forced);
+            for (int x = -1; x <= chunksX; x++) for (int z = -WIDTH; z <= WIDTH; z++) level.setChunkForced(cx + x, cz + z, forced);
         }
 
         boolean ready() {
             int cx = centre.getX() >> 4;
             int cz = centre.getZ() >> 4;
             for (int x = -1; x <= chunksX; x++) {
-                for (int z = -2; z <= 2; z++) {
+                for (int z = -WIDTH; z <= WIDTH; z++) {
                     if (!level.isPositionEntityTicking(new BlockPos(((cx + x) << 4) + 8, centre.getY(), ((cz + z) << 4) + 8))) return false;
                 }
             }
@@ -173,9 +178,22 @@ public final class StrayDriftGameTests {
         private void poll(BooleanSupplier condition, long deadline, String message, Runnable then) {
             later(10, () -> {
                 if (condition.getAsBoolean()) then.run();
-                else if (level.getGameTime() >= deadline) check(false, message);
+                else if (level.getGameTime() >= deadline) check(false, message + "; " + state());
                 else poll(condition, deadline, message, then);
             });
+        }
+
+        /** Where the guards are now and what they do, for a missed deadline. */
+        private String state() {
+            StringBuilder s = new StringBuilder();
+            for (Entity e : spawned) {
+                if (!(e instanceof Guard g)) continue;
+                s.append("guard at ").append(g.blockPosition().subtract(centre)).append(" alive ").append(g.isAlive())
+                        .append(" ticking ").append(level.isPositionEntityTicking(g.blockPosition())).append(" target ").append(g.getTarget())
+                        .append(" village ").append(target(g)).append(" waypoints ")
+                        .append(StrayDriftGoal.of(g).map(d -> d.waypoints().size()).orElse(-1)).append("; ");
+            }
+            return s.toString();
         }
 
         void check(boolean condition, String message) {
