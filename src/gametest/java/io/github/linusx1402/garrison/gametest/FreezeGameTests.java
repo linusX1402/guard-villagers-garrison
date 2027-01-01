@@ -77,6 +77,12 @@ public final class FreezeGameTests {
 
     /** Four zombies fight the guard for 30 seconds. */
     private static void crowd(M3aArena a, Item main, Item off) {
+        // The fight wanders: outside the loaded chunks nobody would move.
+        for (int x = -48; x <= 48; x += 16) for (int z = -48; z <= 48; z += 16) if (x != 0 || z != 0) a.force(a.ground(x, z));
+        a.forceThen(a.ground(0, 0), () -> fight(a, main, off));
+    }
+
+    private static void fight(M3aArena a, Item main, Item off) {
         Guard guard = guard(a, main, off);
         List<Zombie> zombies = new ArrayList<>();
         for (int[] p : new int[][] {{6, 0}, {-6, 1}, {1, 7}, {0, -6}}) {
@@ -84,6 +90,7 @@ public final class FreezeGameTests {
             z.setTarget(guard);
             zombies.add(z);
         }
+        int[] lastTick = {-1};
         int[] ignored = {0, 0};
         for (int t = 10; t <= 600; t++) {
             a.later(t, () -> {
@@ -93,6 +100,8 @@ public final class FreezeGameTests {
                 boolean hitterReached = hitter != null && guard.tickCount - guard.getLastHurtByMobTimestamp() <= 40
                         && guard.isWithinMeleeAttackRange(hitter) && guard.hasLineOfSight(hitter);
                 boolean ignores = hitterReached && (target == null || !guard.isWithinMeleeAttackRange(target));
+                a.check(guard.tickCount != lastTick[0], "the guard is in a loaded chunk");
+                lastTick[0] = guard.tickCount;
                 ignored[0] = ignores ? ignored[0] + 1 : 0;
                 ignored[1] = Math.max(ignored[1], ignored[0]);
             });

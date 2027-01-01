@@ -641,6 +641,7 @@ public final class RetreatGameTests {
         Settlement s = HelpingGameTests.settlement(a);
         Guard guard = hurtGuard(a, s, 0, 0.2F);
         Guard friend = a.guard(a.ground(-10, 0), HelpingGameTests.duty(a, s, GuardRole.HOME), false);
+        friend.setNoAi(true); // it must not go for the zombie: one a friend holds in melee is no hunter
         Zombie zombie = chaser(a, guard, 6); // only the starter of the fight
         zombie.discard();
         Mob hunter = type.create(a.level, EntitySpawnReason.COMMAND);
