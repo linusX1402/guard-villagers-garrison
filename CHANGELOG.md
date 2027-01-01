@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.2.0](https://github.com/linusX1402/guard-villagers-garrison/compare/v0.1.0...v0.2.0) (2027-01-01)
+
+
+### Features
+
+* badly hurt guards retreat, heal and come back ([#42](https://github.com/linusX1402/guard-villagers-garrison/issues/42)) ([e7850b0](https://github.com/linusX1402/guard-villagers-garrison/commit/e7850b0c7f11e59fc09222cc6a80c27601443856))
+* chunk-based settlements with levels ([#56](https://github.com/linusX1402/guard-villagers-garrison/issues/56)) ([da61be7](https://github.com/linusX1402/guard-villagers-garrison/commit/da61be782d344954e9d46c2aef6c6eadb2db65ed))
+* Fording enchantment for horse armour, fix its Enchanting Infuser price ([#50](https://github.com/linusX1402/guard-villagers-garrison/issues/50)) ([0da52e9](https://github.com/linusX1402/guard-villagers-garrison/commit/0da52e969b7c85383d1452e22ebd8febf11a8f40))
+* guard homes, longer order range and new guard screens ([#60](https://github.com/linusX1402/guard-villagers-garrison/issues/60)) ([5ece111](https://github.com/linusX1402/guard-villagers-garrison/commit/5ece111ea194713e0cc9663310d1eea19e9a4093))
+* guards attack blacklisted players, settlements show their name and borders ([#48](https://github.com/linusX1402/guard-villagers-garrison/issues/48)) ([0e93df3](https://github.com/linusX1402/guard-villagers-garrison/commit/0e93df3be238d6a7572eb893399ad863f14c3a65))
+* guards carry a pouch for food, tipped arrows and a spare shield ([#39](https://github.com/linusX1402/guard-villagers-garrison/issues/39)) ([53ba867](https://github.com/linusX1402/guard-villagers-garrison/commit/53ba867ff61cf60ea89776a56734aba0f799af56))
+* guards eat with the main hand and take their weapon back ([#41](https://github.com/linusX1402/guard-villagers-garrison/issues/41)) ([2f04705](https://github.com/linusX1402/guard-villagers-garrison/commit/2f0470583c86040962756a00c75a811a197cbb8e))
+* guards handle ravagers, blow goat horns and retreat better ([#61](https://github.com/linusX1402/guard-villagers-garrison/issues/61)) ([815b494](https://github.com/linusX1402/guard-villagers-garrison/commit/815b494c535afb264877c9a7e527a08ef7d851bf))
+* guards help each other in fights ([#36](https://github.com/linusX1402/guard-villagers-garrison/issues/36)) ([97fad51](https://github.com/linusX1402/guard-villagers-garrison/commit/97fad5176ec6dc35be42561525f9f65bc46ffff3))
+* guards ride camels in pairs, with a desert stable ([#47](https://github.com/linusX1402/guard-villagers-garrison/issues/47)) ([b5a6d2c](https://github.com/linusX1402/guard-villagers-garrison/commit/b5a6d2c5ccc9d7caa42755c1e918726bbba3b8a6))
+* heavy draw deals steady damage and one-hits pillagers with forceful ([#43](https://github.com/linusX1402/guard-villagers-garrison/issues/43)) ([2ed6238](https://github.com/linusX1402/guard-villagers-garrison/commit/2ed623889c0befe8a779e9ecddb5f644f950e11b))
+* horn effects, smith repairs, tighter village claims and smoother guard combat ([#65](https://github.com/linusX1402/guard-villagers-garrison/issues/65)) ([a4faef6](https://github.com/linusX1402/guard-villagers-garrison/commit/a4faef677896ba69a348b2d7188d77fe5f0524d4))
+* lost guards of garrison buildings come back ([#44](https://github.com/linusX1402/guard-villagers-garrison/issues/44)) ([480f8ab](https://github.com/linusX1402/guard-villagers-garrison/commit/480f8ab2ba5420b44257cdbab57b6aef2931bb25))
+* names follow the village biome ([#38](https://github.com/linusX1402/guard-villagers-garrison/issues/38)) ([14612b6](https://github.com/linusX1402/guard-villagers-garrison/commit/14612b65aa387712cc2bc1ab7d9eb7bc0b709533))
+* new help book layout, saved guard gender with He, She or They ([#53](https://github.com/linusX1402/guard-villagers-garrison/issues/53)) ([de62810](https://github.com/linusX1402/guard-villagers-garrison/commit/de6281026740a9f905bdfe62ddb05077306985dd))
+* raids pay by omen level, sturdier guards and raid support ([#37](https://github.com/linusX1402/guard-villagers-garrison/issues/37)) ([cc64706](https://github.com/linusX1402/guard-villagers-garrison/commit/cc64706bd3839684ed88ec355e9c4fe4aa9c52a0))
+* redesigned plains armoury with 3 guards, better decorated pot loot ([#52](https://github.com/linusX1402/guard-villagers-garrison/issues/52)) ([98c856a](https://github.com/linusX1402/guard-villagers-garrison/commit/98c856a346a12a06fde94ace00ab737a00763581))
+* redesigned plains, savanna and snowy barracks and guard towers ([#59](https://github.com/linusX1402/guard-villagers-garrison/issues/59)) ([a1d952e](https://github.com/linusX1402/guard-villagers-garrison/commit/a1d952e464219ba007f92bb048bed60a64b1322e))
+* redesigned savanna armoury with weathered coarse dirt ground ([#55](https://github.com/linusX1402/guard-villagers-garrison/issues/55)) ([b0f6fd8](https://github.com/linusX1402/guard-villagers-garrison/commit/b0f6fd82d76518d8e319f8e546a022ffa2ceb114))
+* settlements have owners, whitelists and blacklists ([#46](https://github.com/linusX1402/guard-villagers-garrison/issues/46)) ([60d4ec0](https://github.com/linusX1402/guard-villagers-garrison/commit/60d4ec048d5614e79cd574ed2abcff2dce6bd96e))
+* smarter guard targeting, combat potions, and hearts and effects on the guard screen ([#49](https://github.com/linusX1402/guard-villagers-garrison/issues/49)) ([76e38a2](https://github.com/linusX1402/guard-villagers-garrison/commit/76e38a2b6d17715de302c0fd0baead4e8a928503))
+* villagers only give guards what they sell or carry ([#40](https://github.com/linusX1402/guard-villagers-garrison/issues/40)) ([b63cf46](https://github.com/linusX1402/guard-villagers-garrison/commit/b63cf46ba42a03896f4b4993bfc6ae006c7507ef))
+* waystones take the name of their settlement ([#54](https://github.com/linusX1402/guard-villagers-garrison/issues/54)) ([3e3939f](https://github.com/linusX1402/guard-villagers-garrison/commit/3e3939f1457c915ffe6481d92dd712cefe0f74d3))
+
+
+### Bug Fixes
+
+* clear plants inside garrison buildings, two mounted guards per village, clearer camp route ([#51](https://github.com/linusX1402/guard-villagers-garrison/issues/51)) ([098c89f](https://github.com/linusX1402/guard-villagers-garrison/commit/098c89f61295b5a37f61621c2592df0dc0cdd1e3))
+* help and README match the new guard screens, horns and ravagers ([#62](https://github.com/linusX1402/guard-villagers-garrison/issues/62)) ([0140e42](https://github.com/linusX1402/guard-villagers-garrison/commit/0140e424b61adf16a81e50333dfe09032689d748))
+
 ## [0.1.0](https://github.com/linusX1402/guard-villagers-garrison/compare/v0.1.0...v0.1.0) (2026-12-26)
 
 
