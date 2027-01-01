@@ -274,7 +274,13 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
     public void rebuild() {
         GuiEventListener focused = getFocused();
         int index = focused == null ? -1 : children().indexOf(focused);
+        var text = io.github.linusx1402.garrison.client.screen.widget.TextFocus.of(focused, children());
         rebuildWidgets();
+        if (text != null) { // a text field keeps the focus however it got it, so the player can go on typing
+            var box = text.find(children());
+            if (box != null) setFocused(box);
+            return;
+        }
         if (index >= 0 && index < children().size() && minecraft.getLastInputType().isKeyboard()) {
             GuiEventListener again = children().get(index);
             if (again instanceof AbstractWidget w && w.isActive()) setInitialFocus(again);
