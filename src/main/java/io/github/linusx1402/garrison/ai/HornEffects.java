@@ -1,12 +1,9 @@
 package io.github.linusx1402.garrison.ai;
 
 import java.util.List;
-import java.util.Optional;
-import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Instrument;
@@ -38,20 +35,11 @@ public final class HornEffects {
         return UNKNOWN;
     }
 
-    /** True when the wanted effect is no better than what the guard has: same or stronger level with at least as much time left. */
-    public static boolean covered(int haveAmplifier, int haveTicks, int wantAmplifier, int wantTicks) {
-        return haveAmplifier > wantAmplifier || (haveAmplifier == wantAmplifier && haveTicks >= wantTicks);
-    }
-
-    /** Gives {@code buffs} for {@code ticks} to the guard; an effect it already has in the same or a higher level for as long is left alone. */
+    /** Gives {@code buffs} for {@code ticks}. Vanilla keeps a stronger effect the guard has and runs the rest of this one after it. */
     public static void give(LivingEntity guard, List<Buff> buffs, int ticks) {
         for (Buff buff : buffs) {
-            Optional<Holder.Reference<MobEffect>> effect = BuiltInRegistries.MOB_EFFECT.get(Identifier.withDefaultNamespace(buff.id()));
-            if (effect.isEmpty()) continue;
-            MobEffectInstance have = guard.getEffect(effect.get());
-            // A higher level that runs out sooner stays: the new one would have to replace it.
-            if (have != null && (have.getAmplifier() > buff.amplifier() || covered(have.getAmplifier(), have.getDuration(), buff.amplifier(), ticks))) continue;
-            guard.addEffect(new MobEffectInstance(effect.get(), ticks, buff.amplifier(), false, true));
+            BuiltInRegistries.MOB_EFFECT.get(Identifier.withDefaultNamespace(buff.id()))
+                    .ifPresent(effect -> guard.addEffect(new MobEffectInstance(effect, ticks, buff.amplifier(), false, true)));
         }
     }
 }

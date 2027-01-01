@@ -32,6 +32,9 @@ public final class SmithRepairGameTests {
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         M3aArena.register(event, "smith_armourer_repairs_armour_by_level_share", 100, 0, Z, SmithRepairGameTests::armourer);
         M3aArena.register(event, "smith_weaponsmith_repairs_the_weapon", 100, 2_000, Z, SmithRepairGameTests::weaponsmith);
+        M3aArena.register(event, "smith_repairs_after_an_interrupted_visit", 100, 6_000, Z, SmithRepairGameTests::interrupted);
+        M3aArena.register(event, "smith_takes_turns_between_two_guards", 100, 8_000, Z, SmithRepairGameTests::takesTurns);
+        M3aArena.register(event, "horn_effect_waits_behind_a_stronger_one", 100, 10_000, Z, SmithRepairGameTests::strongerEffect);
         M3aArena.register(event, "smith_helps_three_guards_a_day", 200, 4_000, Z, SmithRepairGameTests::perDay);
     }
 
@@ -88,6 +91,46 @@ public final class SmithRepairGameTests {
         a.check(guard.guardInventory.getItem(4).getDamageValue() == 125, "sword damage " + guard.guardInventory.getItem(4).getDamageValue() + " is 125");
         a.check(guard.guardInventory.getItem(1).getDamageValue() == 200, "the armour is untouched");
         a.finish();
+    }
+
+    private static void interrupted(M3aArena a) {
+        Villager smith = smith(a, VillagerProfession.WEAPONSMITH, 1);
+        smith.setData(tallestegg.guardvillagers.GuardDataAttachments.TIMES_REPAIRED_GUARD.get(), 1);
+        Guard guard = guard(a, ItemStack.EMPTY, damaged(Items.IRON_SWORD, 200));
+        a.check(visit(a, new RepairGuardEquipment(), smith, guard), "the smith starts");
+        a.check(guard.guardInventory.getItem(4).getDamageValue() == 150, "repaired although the last visit was cut short");
+        a.finish();
+    }
+
+    /** Both guards still need help after one repair; the smith goes to the other one next. */
+    private static void takesTurns(M3aArena a) {
+        Villager smith = smith(a, VillagerProfession.WEAPONSMITH, 1);
+        RepairGuardEquipment task = new RepairGuardEquipment();
+        Guard first = guard(a, ItemStack.EMPTY, damaged(Items.IRON_SWORD, 240));
+        Guard second = guard(a, ItemStack.EMPTY, damaged(Items.IRON_SWORD, 240));
+        for (int i = 0; i < 2; i++) {
+            smith.getBrain().setMemory(MemoryModuleType.NEAREST_LIVING_ENTITIES, List.of(first, second));
+            long now = a.level.getGameTime();
+            a.check(task.tryStart(a.level, smith, now), "visit " + i + " starts");
+            for (int t = 0; t < 3; t++) task.tickOrStop(a.level, smith, now);
+            task.doStop(a.level, smith, now);
+        }
+        a.check(first.guardInventory.getItem(4).getDamageValue() == 190, "the first guard was helped once");
+        a.check(second.guardInventory.getItem(4).getDamageValue() == 190, "the second guard was helped once");
+        a.finish();
+    }
+
+    /** A stronger effect that ends soon does not swallow the horn's: the horn's effect is there once it is over. */
+    private static void strongerEffect(M3aArena a) {
+        Guard guard = guard(a, ItemStack.EMPTY, ItemStack.EMPTY);
+        var speed = net.minecraft.world.effect.MobEffects.SPEED;
+        guard.addEffect(new net.minecraft.world.effect.MobEffectInstance(speed, 10, 1));
+        io.github.linusx1402.garrison.ai.HornEffects.give(guard, List.of(new io.github.linusx1402.garrison.ai.HornEffects.Buff("speed", 0)), 600);
+        a.check(guard.getEffect(speed).getAmplifier() == 1, "the stronger effect stays");
+        a.later(30, () -> {
+            a.check(guard.hasEffect(speed) && guard.getEffect(speed).getAmplifier() == 0, "then the horn's effect runs");
+            a.finish();
+        });
     }
 
     private static void perDay(M3aArena a) {

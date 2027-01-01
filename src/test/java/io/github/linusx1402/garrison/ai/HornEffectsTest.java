@@ -1,8 +1,6 @@
 package io.github.linusx1402.garrison.ai;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.linusx1402.garrison.ai.HornEffects.Buff;
 import java.util.List;
@@ -26,13 +24,5 @@ class HornEffectsTest {
     void unknownHornsGiveSpeed() {
         assertEquals(List.of(new Buff("speed", 0)), HornEffects.of(null));
         assertEquals(List.of(new Buff("speed", 0)), HornEffects.of(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.INSTRUMENT, net.minecraft.resources.Identifier.fromNamespaceAndPath("other", "horn"))));
-    }
-
-    @Test
-    void anEffectIsNeverWeakenedOrShortened() {
-        assertTrue(HornEffects.covered(1, 10, 0, 600));
-        assertTrue(HornEffects.covered(0, 600, 0, 600));
-        assertFalse(HornEffects.covered(0, 100, 0, 600));
-        assertFalse(HornEffects.covered(0, 900, 1, 600));
     }
 }

@@ -46,6 +46,12 @@ public abstract class RepairGuardEquipmentMixin {
         cir.setReturnValue(SmithRepair.gate(smith, 0L));
     }
 
+    /** A visit that was cut short (the guard walked off, the smith panicked) leaves its tick count behind: each visit starts at 0. */
+    @Inject(method = "start(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/npc/villager/Villager;J)V", at = @At("HEAD"))
+    private void garrison$freshVisit(ServerLevel level, Villager smith, long gameTime, CallbackInfo ci) {
+        smith.setData(GuardDataAttachments.TIMES_REPAIRED_GUARD.get(), 0);
+    }
+
     /** Replaces the repair: walk to the guard as before, repair once on the first tick within 2 blocks. */
     @Inject(method = "repairGuardEquipment", at = @At("HEAD"), cancellable = true)
     private void garrison$repair(Villager smith, CallbackInfo ci) {

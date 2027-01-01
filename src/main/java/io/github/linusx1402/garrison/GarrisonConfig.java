@@ -285,7 +285,7 @@ public final class GarrisonConfig {
                 .defineInRange("maxHelpers", 12, 1, 32);
         HORN_SPAWN_CHANCE = key(b, "spawnChance").comment("Chance that a newly spawned guard carries a goat horn. Existing guards never get one.")
                 .defineInRange("spawnChance", 0.10, 0.0, 1.0);
-        HORN_EFFECTS = key(b, "effects").comment("A blown horn gives the blower, the guards it calls and the guards of its settlement within 32 blocks a short effect. It depends on the horn.")
+        HORN_EFFECTS = key(b, "effects").comment("A blown horn gives the blower, every called guard and friendly guards within 32 blocks a short effect. It depends on the horn.")
                 .define("effects", true);
         HORN_EFFECT_SECONDS = key(b, "effectSeconds").comment("Seconds a horn effect lasts.")
                 .defineInRange("effectSeconds", 30, 1, 600);
