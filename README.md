@@ -126,10 +126,27 @@ These work without a switch:
 
 One in ten guards that appear naturally or with a village carries a goat horn (`spawnChance` 0.1). You can also put one into a guard's pouch. The settings are in the section `horn` of the synced config.
 
-- **When:** before a serious fight, with three or more enemies or one strong enemy such as a ravager, an evoker or a warden, the guard stops, blows the horn and then charges. Once a minute per settlement (`cooldownTicks` 1200).
+- **When:** before a serious fight, with three or more enemies or one strong enemy such as a ravager, an evoker or a warden, the guard steps back a little if an enemy is close, blows the horn and then charges. Every 30 seconds per settlement (`cooldownTicks` 600).
 - **Who comes:** up to 12 guards (`maxHelpers`) within 96 blocks (`range`): free guards of the settlement, guards on a post, on patrol or holding, and strays. Guards that follow someone, already fight or retreat do not come.
+- **Effect:** the blower, every called guard and friendly guards within 32 blocks get an effect for 30 seconds (`effectSeconds`; `effects` turns it off). All are level I except Absorption II.
+
+  | Horn | Effect |
+  |---|---|
+  | Ponder | Resistance |
+  | Sing | Regeneration |
+  | Seek | Speed |
+  | Feel | Absorption II (4 hearts) |
+  | Admire | Resistance and Regeneration |
+  | Yearn | Speed and Resistance |
+  | Call | Strength and Speed |
+  | Dream | Strength and Regeneration |
+
 - **Afterwards** everyone goes back to their duty.
 - `enabled` turns the feature off.
+
+### Smiths
+
+Armourers repair the armour of guards, weaponsmiths and toolsmiths the items in their hands. A smith helps up to 3 guards a day (`guardsPerDay`) and repairs only items at or below half durability. One visit restores 20% of the full durability (novice), 25% (apprentice), 30% (journeyman), 40% (expert) or 50% (master). The settings are in the section `smith` of the synced config.
 
 ## Guards, caps and recruiting
 
