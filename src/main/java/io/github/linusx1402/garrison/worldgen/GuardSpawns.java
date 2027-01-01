@@ -362,7 +362,7 @@ public final class GuardSpawns {
         guard.setYHeadRot(yaw);
         guard.setYBodyRot(yaw);
         // Seeded by the guard, not the level: this can run on a worldgen thread.
-        io.github.linusx1402.garrison.ai.GuardHorns.rollSpawn(guard, level.registryAccess(), RandomSource.create(guard.getUUID().getLeastSignificantBits()));
+        io.github.linusx1402.garrison.ai.GuardHorns.rollSpawn(guard, level.registryAccess(), RandomSource.create(guard.getUUID().getLeastSignificantBits()), level.getBiome(guard.blockPosition()));
         return guard;
     }
 

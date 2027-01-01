@@ -1,6 +1,7 @@
 package io.github.linusx1402.garrison.network;
 
 import io.github.linusx1402.garrison.rules.ClaimState;
+import io.github.linusx1402.garrison.rules.SettlementRule;
 import io.netty.buffer.ByteBuf;
 import java.util.List;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -12,7 +13,8 @@ import net.minecraft.network.codec.StreamCodec;
  * @param ownerName          the owner's name, empty when unowned (or no name is known)
  * @param viewerIsOwner      the viewer owns the settlement
  * @param viewerManages      the viewer owns or is whitelisted (unowned: has the rank)
- * @param mayRenameOrDissolve the owner, or an operator for an unowned settlement
+ * @param mayRename the owner, or an operator for an unowned settlement
+ * @param dissolve the viewer's right to dissolve and, when refused, why (see {@link SettlementRule#dissolve})
  * @param claim              whether the viewer may claim it now
  * @param price              the claim price in emeralds (0 for creative players)
  * @param whitelist          sorted by name; only filled for the owner and whitelisted players
@@ -21,17 +23,21 @@ import net.minecraft.network.codec.StreamCodec;
  * @param transferTargets    whitelisted players the owner may hand the settlement to now (rank, below the limit), owner only
  * @param personalAddable    names of players online the viewer may add to their personal trust list now (needs the rank; not the viewer, not already trusted)
  */
-public record AccessView(String ownerName, boolean viewerIsOwner, boolean viewerManages, boolean mayRenameOrDissolve,
-                         ClaimState claim, int price, List<TrustEntry> whitelist, List<TrustEntry> blacklist,
+public record AccessView(String ownerName, boolean viewerIsOwner, boolean viewerManages, boolean mayRename,
+                         SettlementRule.Dissolve dissolve, ClaimState claim, int price, List<TrustEntry> whitelist, List<TrustEntry> blacklist,
                          List<String> addable, List<TrustEntry> transferTargets, List<String> personalAddable) {
     /** Without the personal names (they come from {@link SnapshotFactory}). */
-    public AccessView(String ownerName, boolean viewerIsOwner, boolean viewerManages, boolean mayRenameOrDissolve, ClaimState claim, int price,
+    public AccessView(String ownerName, boolean viewerIsOwner, boolean viewerManages, boolean mayRename, SettlementRule.Dissolve dissolve, ClaimState claim, int price,
                       List<TrustEntry> whitelist, List<TrustEntry> blacklist, List<String> addable, List<TrustEntry> transferTargets) {
-        this(ownerName, viewerIsOwner, viewerManages, mayRenameOrDissolve, claim, price, whitelist, blacklist, addable, transferTargets, List.of());
+        this(ownerName, viewerIsOwner, viewerManages, mayRename, dissolve, claim, price, whitelist, blacklist, addable, transferTargets, List.of());
     }
 
     /** Nothing known: unowned, nothing allowed. */
-    public static final AccessView NONE = new AccessView("", false, false, false, ClaimState.OWNED, 0,
+    public boolean mayDissolve() {
+        return dissolve.allowed();
+    }
+
+    public static final AccessView NONE = new AccessView("", false, false, false, SettlementRule.Dissolve.ONLY_OWNER, ClaimState.OWNED, 0,
             List.of(), List.of(), List.of(), List.of());
 
     public AccessView {
@@ -50,7 +56,8 @@ public record AccessView(String ownerName, boolean viewerIsOwner, boolean viewer
             ByteBufCodecs.stringUtf8(NetLimits.TEXT), AccessView::ownerName,
             ByteBufCodecs.BOOL, AccessView::viewerIsOwner,
             ByteBufCodecs.BOOL, AccessView::viewerManages,
-            ByteBufCodecs.BOOL, AccessView::mayRenameOrDissolve,
+            ByteBufCodecs.BOOL, AccessView::mayRename,
+            ByteBufCodecs.idMapper(i -> SettlementRule.Dissolve.values()[Math.floorMod(i, SettlementRule.Dissolve.values().length)], SettlementRule.Dissolve::ordinal), AccessView::dissolve,
             ByteBufCodecs.idMapper(i -> ClaimState.values()[Math.floorMod(i, ClaimState.values().length)], ClaimState::ordinal), AccessView::claim,
             ByteBufCodecs.VAR_INT, AccessView::price,
             ENTRIES, AccessView::whitelist,

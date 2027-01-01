@@ -34,4 +34,22 @@ public final class GuardHeaderLayout {
 
     /** y of the guard type line inside the block: below the role line and two rows of hearts (extra ones, absorption). */
     public static final int KIND_LINE = 12 + 21;
+
+    /** Hearts rows the fixed layout has room for; every row beyond this pushes the rest of the header down. */
+    public static final int FREE_ROWS = 2;
+
+    /** Extra height for the hearts rows beyond {@link #FREE_ROWS}: one {@code rowPitch} each. */
+    public static int extraHeight(int heartRows, int rowPitch) {
+        return Math.max(0, heartRows - FREE_ROWS) * rowPitch;
+    }
+
+    /** y of the guard type line inside the block for this many hearts rows. */
+    public static int kindLine(int heartRows, int rowPitch) {
+        return KIND_LINE + extraHeight(heartRows, rowPitch);
+    }
+
+    /** Height of the block: the fixed one plus the extra hearts rows. The 3D preview keeps {@link #blockHeight}. */
+    public static int blockHeight(int guiHeight, int heartRows, int rowPitch) {
+        return blockHeight(guiHeight) + extraHeight(heartRows, rowPitch);
+    }
 }

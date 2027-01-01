@@ -59,7 +59,7 @@ public final class LandSnapshotGameTests {
     private static void content(M3aArena a) {
         Fx f = fixture(a);
         GarrisonData data = a.data();
-        // A neighbour 8 chunks east, inside the margin, and one far away that must not be listed.
+        // A neighbour 8 chunks east and one far away (125 chunks east): both are listed, the near one first.
         Settlement near = TestLand.settlement(a.level, SettlementKind.BOARD, f.board().offset(128, 0, 0), 1);
         Settlement far = TestLand.settlement(a.level, SettlementKind.BOARD, f.board().offset(2_000, 0, 0), 1);
         a.onRelease(() -> data.removeSettlement(near.id()));
@@ -74,8 +74,10 @@ public final class LandSnapshotGameTests {
         a.check(land.deskChunk() == f.cc().pack(), "desk chunk");
         a.check(land.blockedChunks().contains(f.cc().pack()), "centre/desk chunk is blocked");
         a.check(land.blockedChunks().size() == 1, "only the centre chunk is blocked: " + land.blockedChunks());
-        a.check(land.neighbours().size() == 1 && land.neighbours().get(0).chunks().size() == 9, "one neighbour with 9 chunks: " + land.neighbours());
+        a.check(land.neighbours().size() == 2 && land.neighbours().get(0).chunks().size() == 9 && land.neighbours().get(1).chunks().size() == 9, "two neighbours with 9 chunks, far one too: " + land.neighbours());
         a.check(land.neighbours().get(0).name().equals(data.name(near.id())), "neighbour name");
+        a.check(land.neighbours().get(1).name().equals(data.name(far.id())), "far neighbour name, nearest first");
+        a.check(land.neighbours().get(1).chunks().contains(LandGeometry.of(far.center()).pack()), "far neighbour holds its centre chunk");
         a.check(land.upgrade().isPresent() && land.upgrade().get().next() == saved.level().next().orElseThrow(), "upgrade offered");
         boolean emeralds = land.upgrade().orElseThrow().costs().stream()
                 .anyMatch(c -> !c.tag() && c.id().getPath().equals("emerald") && c.count() == 32 && c.have() == 10);

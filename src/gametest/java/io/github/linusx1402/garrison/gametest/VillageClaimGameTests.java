@@ -124,7 +124,7 @@ public final class VillageClaimGameTests {
         a.check(s != null && s.kind() == SettlementKind.VILLAGE, "village registered");
         SettlementLand land = a.data().land(s.id()).orElse(null);
         a.check(land != null && !land.footprintPending(), "footprint applied, not pending");
-        a.check(land.chunks().containsAll(VillageFootprint.claim(boxes(a))), "claim covers the structure plus one chunk");
+        a.check(land.chunks().containsAll(VillageFootprint.claim(boxes(a))), "claim covers the structure");
         a.check(land.level() == SettlementLevels.fitting(land.chunks().size(), 0), "level fits the chunks only");
         a.check(a.data().members(s.id()).isEmpty(), "no guard involved");
         a.finish();
@@ -287,7 +287,7 @@ public final class VillageClaimGameTests {
             a.check(s != null && s.kind() == SettlementKind.VILLAGE, "the village was registered through the event and the tick");
             SettlementLand land = a.data().land(s.id()).orElseThrow();
             a.check(!land.footprintPending(), "footprint applied");
-            a.check(land.chunks().containsAll(VillageFootprint.claim(boxes)), "claim covers the pieces plus one chunk");
+            a.check(land.chunks().containsAll(VillageFootprint.claim(boxes)), "claim covers the pieces");
             int count = villagesNear(a);
             NeoForge.EVENT_BUS.post(new ChunkEvent.Load(chunk, false));
             UUID id = s.id();

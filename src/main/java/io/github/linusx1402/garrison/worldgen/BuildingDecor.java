@@ -64,6 +64,11 @@ public final class BuildingDecor {
         return style.equals("plains") ? templateY >= PLAINS_BARRACKS_UPPER_FLOOR_Y : style.equals("snowy") && templateY < SNOWY_BARRACKS_LOFT_Y;
     }
 
+    /** Whether the shelf at this template position is the seat under the cushion in the savanna armoury: a seat never holds items. */
+    public static boolean isSeatShelf(String style, String type, int templateX, int templateY, int templateZ) {
+        return style.equals("savanna") && type.equals("armoury") && templateX == 3 && templateY == 1 && templateZ == 8;
+    }
+
     /** Whether the shelves of a building get loot; the shelves of a stable stay empty. */
     public static boolean hasShelfLoot(String type) {
         return !type.equals("stable");

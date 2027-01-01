@@ -54,7 +54,7 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
     private int statusColour = Theme.TEXT;
 
     private int cardX, cardW, contentTop, contentBottom;
-    private int contentScroll;
+    private final ScrollIntent contentIntent = new ScrollIntent();
     private boolean collecting;
     private boolean fixedMode;
     private boolean footerCollecting;
@@ -65,6 +65,8 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
     public GuardScreen(GuardMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title, FULL_W, IMAGE_H);
         this.snapshot = menu.snapshot();
+        // The server opened this menu again for the same guard: the page stays where it was.
+        contentIntent.recall("guard:" + menu.guardId(), net.minecraft.util.Util.getMillis());
     }
 
     public int guardId() {
@@ -162,7 +164,7 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
         int bottom = contentTop;
         for (AbstractWidget w : content) bottom = Math.max(bottom, w.getBottom());
         int max = ScrolledContent.maxScroll(bottom, contentBottom);
-        contentScroll = Math.max(0, Math.min(max, contentScroll));
+        int contentScroll = contentIntent.apply(max);
         ScrolledContent.place(this, content, contentScroll, contentTop, contentBottom);
         if (max > 0) {
             int size = STRIP - 2;
@@ -184,7 +186,7 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
     }
 
     private void scrollContent(int delta) {
-        contentScroll = Math.max(0, contentScroll + delta);
+        contentIntent.scrollBy(delta);
         rebuild();
     }
 
@@ -254,6 +256,7 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
         // Another screen on top (a recipe viewer) leaves the menu open and returns here, so keep the vitals for that.
         if (minecraft.player == null || minecraft.player.containerMenu != menu) ClientCache.dropVitals();
         GuardPreviewWidget.clearCache();
+        contentIntent.remember("guard:" + menu.guardId(), net.minecraft.util.Util.getMillis());
         super.removed();
     }
 
@@ -274,7 +277,13 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
     public void rebuild() {
         GuiEventListener focused = getFocused();
         int index = focused == null ? -1 : children().indexOf(focused);
+        var text = io.github.linusx1402.garrison.client.screen.widget.TextFocus.of(focused, children());
         rebuildWidgets();
+        if (text != null) { // a text field keeps the focus however it got it, so the player can go on typing
+            var box = text.find(children());
+            if (box != null) setFocused(box);
+            return;
+        }
         if (index >= 0 && index < children().size() && minecraft.getLastInputType().isKeyboard()) {
             GuiEventListener again = children().get(index);
             if (again instanceof AbstractWidget w && w.isActive()) setInitialFocus(again);
@@ -283,7 +292,7 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
 
     @Override
     public void rebuildFromTop() {
-        contentScroll = 0;
+        contentIntent.reset();
         rebuild();
     }
 

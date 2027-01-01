@@ -222,12 +222,30 @@ class RetreatRulesTest {
     }
 
     @Test
-    void huntedLastsFortyTicksAfterTheEnemyLeft() {
+    void huntedLastsTenTicksAfterTheEnemyLeft() {
         long until = RetreatRules.huntedUntil(100, 5, 16, 0);
-        assertEquals(140, until);
-        assertEquals(140, RetreatRules.huntedUntil(110, -1, 16, until)); // no enemy: unchanged
-        assertTrue(RetreatRules.stillHunted(139, until));
-        assertFalse(RetreatRules.stillHunted(140, until));
+        assertEquals(110, until);
+        assertEquals(110, RetreatRules.huntedUntil(110, -1, 16, until)); // no enemy: unchanged
+        assertTrue(RetreatRules.stillHunted(109, until));
+        assertFalse(RetreatRules.stillHunted(110, until));
+    }
+
+    @Test
+    void anyCloseHostileMobWithSightHuntsWhoeverItTargets() {
+        assertTrue(RetreatRules.closeHunter(6, true, false, false, true, false));   // zombie that looks elsewhere
+        assertFalse(RetreatRules.closeHunter(6, false, false, false, true, false)); // no sight
+        assertFalse(RetreatRules.closeHunter(9, true, false, false, true, false));  // too far
+        assertFalse(RetreatRules.closeHunter(6, true, false, false, false, false)); // not hostile
+        assertFalse(RetreatRules.closeHunter(6, true, false, false, true, true));   // a friend holds it
+    }
+
+    @Test
+    void aMobThatTargetsTheGuardHuntsItWithinSixteenAndShootersWithSightFartherOut() {
+        assertTrue(RetreatRules.closeHunter(15, false, true, false, true, false));
+        assertFalse(RetreatRules.closeHunter(20, true, true, false, true, false));
+        assertTrue(RetreatRules.closeHunter(20, true, true, true, true, false));
+        assertFalse(RetreatRules.closeHunter(20, false, true, true, true, false));
+        assertFalse(RetreatRules.closeHunter(25, true, true, true, true, false));
     }
 
     @Test

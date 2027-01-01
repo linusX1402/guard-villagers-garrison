@@ -12,6 +12,7 @@ import io.github.linusx1402.garrison.rules.UpgradeCost;
 import io.github.linusx1402.garrison.rules.UpgradeCosts;
 import io.github.linusx1402.garrison.rules.UpgradeInventory;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -26,9 +27,6 @@ import net.minecraft.world.level.ChunkPos;
 
 /** Builds the {@link LandInfo} of a board snapshot. Every list is cut to its codec bound here, so encoding never throws. */
 public final class LandSnapshots {
-    /** Neighbours are looked for this many chunks around the own land's bounding box. */
-    static final int NEIGHBOUR_MARGIN = 12;
-
     private LandSnapshots() {}
 
     public static LandInfo of(ServerPlayer player, GarrisonData data, Settlement settlement, BlockPos boardPos) {
@@ -48,42 +46,57 @@ public final class LandSnapshots {
                 OrdersFrame.bounded(settlement.center(), blocked));
     }
 
-    /** Other settlements' chunks in the same dimension near the land, nearest to the centre first, at most {@link Limits#LAND_NEIGHBOUR_CHUNKS} chunks and {@link Limits#LAND_NEIGHBOURS} settlements. */
+    /** Other settlements' chunks in the same dimension, however far (claims only exist where chunks were generated), nearest settlements first, at most {@link Limits#LAND_NEIGHBOUR_CHUNKS} chunks and {@link Limits#LAND_NEIGHBOURS} settlements. */
     static List<NeighbourLand> neighbours(GarrisonData data, Settlement settlement, SettlementLand land) {
         ChunkPos centre = LandGeometry.of(settlement.center());
-        int minX = centre.x(), maxX = centre.x(), minZ = centre.z(), maxZ = centre.z();
-        for (ChunkPos c : land.chunks()) {
-            minX = Math.min(minX, c.x());
-            maxX = Math.max(maxX, c.x());
-            minZ = Math.min(minZ, c.z());
-            maxZ = Math.max(maxZ, c.z());
-        }
-        record Near(UUID owner, ChunkPos chunk, long distance) {}
-        List<Near> near = new ArrayList<>();
+        Map<UUID, Collection<ChunkPos>> all = new LinkedHashMap<>();
         for (Settlement other : data.settlements()) {
             if (other.id().equals(settlement.id()) || !other.dimension().equals(settlement.dimension())) continue;
-            for (ChunkPos c : data.land(other.id()).map(SettlementLand::chunks).orElse(Set.of())) {
-                if (c.x() < minX - NEIGHBOUR_MARGIN || c.x() > maxX + NEIGHBOUR_MARGIN
-                        || c.z() < minZ - NEIGHBOUR_MARGIN || c.z() > maxZ + NEIGHBOUR_MARGIN) continue;
-                long dx = c.x() - centre.x();
-                long dz = c.z() - centre.z();
-                near.add(new Near(other.id(), c, dx * dx + dz * dz));
-            }
-        }
-        near.sort(Comparator.comparingLong(Near::distance).thenComparingLong(n -> n.chunk().pack()));
-        Map<UUID, List<Long>> grouped = new LinkedHashMap<>();
-        for (Near n : near.subList(0, Math.min(near.size(), Limits.LAND_NEIGHBOUR_CHUNKS))) {
-            List<Long> list = grouped.get(n.owner());
-            if (list == null) {
-                if (grouped.size() >= Limits.LAND_NEIGHBOURS) continue;
-                list = new ArrayList<>();
-                grouped.put(n.owner(), list);
-            }
-            list.add(n.chunk().pack());
+            all.put(other.id(), data.land(other.id()).map(SettlementLand::chunks).orElse(Set.of()));
         }
         List<NeighbourLand> out = new ArrayList<>();
-        grouped.forEach((id, chunks) -> out.add(new NeighbourLand(cut(data.name(id)), chunks)));
+        select(centre, all, Limits.LAND_NEIGHBOUR_CHUNKS, Limits.LAND_NEIGHBOURS, Limits.LAND_CHUNKS_MAX)
+                .forEach((id, chunks) -> out.add(new NeighbourLand(cut(data.name(id)), chunks)));
         return out;
+    }
+
+    /**
+     * Picks whole settlements nearest first (by their nearest chunk to {@code centre}) until {@code maxChunks} chunks or
+     * {@code maxSettlements} settlements are reached. A settlement that no longer fits is cut to its nearest chunks, so a
+     * nearer one is never dropped for a farther one. One pass over the chunks; only the settlements that are sent are sorted.
+     */
+    static Map<UUID, List<Long>> select(ChunkPos centre, Map<UUID, ? extends Collection<ChunkPos>> all,
+            int maxChunks, int maxSettlements, int perSettlement) {
+        record Ranked(UUID id, Collection<ChunkPos> chunks, long distance) {}
+        List<Ranked> ranked = new ArrayList<>(all.size());
+        for (var e : all.entrySet()) {
+            if (e.getValue().isEmpty()) continue;
+            long best = Long.MAX_VALUE;
+            for (ChunkPos c : e.getValue()) best = Math.min(best, distance(centre, c));
+            ranked.add(new Ranked(e.getKey(), e.getValue(), best));
+        }
+        ranked.sort(Comparator.comparingLong(Ranked::distance).thenComparing(Ranked::id));
+        Map<UUID, List<Long>> out = new LinkedHashMap<>();
+        int left = maxChunks;
+        for (Ranked r : ranked) {
+            if (left <= 0 || out.size() >= maxSettlements) break;
+            int take = Math.min(Math.min(r.chunks().size(), perSettlement), left);
+            List<ChunkPos> list = new ArrayList<>(r.chunks());
+            if (take < list.size()) {
+                list.sort(Comparator.comparingLong((ChunkPos c) -> distance(centre, c)).thenComparingLong(c -> c.pack()));
+            }
+            List<Long> packed = new ArrayList<>(take);
+            for (int i = 0; i < take; i++) packed.add(list.get(i).pack());
+            out.put(r.id(), packed);
+            left -= take;
+        }
+        return out;
+    }
+
+    private static long distance(ChunkPos centre, ChunkPos c) {
+        long dx = c.x() - centre.x();
+        long dz = c.z() - centre.z();
+        return dx * dx + dz * dz;
     }
 
     static Optional<UpgradeInfo> upgrade(ServerPlayer player, GarrisonData data, SettlementLand land) {

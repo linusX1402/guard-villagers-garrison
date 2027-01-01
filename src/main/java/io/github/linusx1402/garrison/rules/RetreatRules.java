@@ -17,8 +17,14 @@ public final class RetreatRules {
     public static final double THREAT_RADIUS = 16;
     /** A follower counts as hunted only when the enemy that targets it is this close. */
     public static final double HUNTED_FOLLOWER_RADIUS = 6;
-    /** Ticks a guard stays hunted after the enemy was last close and on it. */
-    public static final int HUNTED_HOLD_TICKS = 40;
+    /** A hostile mob this close with sight hunts the guard whoever it targets. */
+    public static final double CLOSE_HUNTER_RADIUS = 8;
+    /** A shooter that targets the guard hunts it this far away while it sees it. */
+    public static final double SHOOTER_HUNTER_RADIUS = 24;
+    /** A mob this close to the friend it targets is held in melee by it. */
+    public static final double HELD_BY_FRIEND = 3;
+    /** Ticks a guard stays hunted after the enemy was last close and on it (long enough to bridge one scan, short enough to eat soon after). */
+    public static final int HUNTED_HOLD_TICKS = 10;
     /** Distance of a threat that can hit the guard. */
     public static final double CORNER_REACH = 3;
     public static final int CORNER_FAILURES = 3;
@@ -239,6 +245,16 @@ public final class RetreatRules {
 
     public static boolean arrived(double distance) {
         return distance <= ARRIVED;
+    }
+
+    /**
+     * Whether a mob hunts the guard: it targets the guard within {@link #THREAT_RADIUS} (shooters: {@link #SHOOTER_HUNTER_RADIUS}, with sight),
+     * or it is hostile and within {@link #CLOSE_HUNTER_RADIUS} with sight whoever it targets, unless a friend holds it in melee.
+     */
+    public static boolean closeHunter(double distance, boolean sight, boolean targetsGuard, boolean shooter, boolean hostile, boolean heldByFriend) {
+        if (targetsGuard && distance <= THREAT_RADIUS) return true;
+        if (targetsGuard && shooter && sight && distance <= SHOOTER_HUNTER_RADIUS) return true;
+        return hostile && sight && !heldByFriend && distance <= CLOSE_HUNTER_RADIUS;
     }
 
     /** An enemy that targets the guard and is within {@code radius} blocks (a negative distance means there is none). */

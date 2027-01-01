@@ -508,8 +508,9 @@ class PayloadCodecTest {
                 BlockPos.ZERO, List.of(), false, Optional.empty(), List.of(), List.of(), List.of(), SettlementInfo.DEFAULT);
         assertEquals(io.github.linusx1402.garrison.network.AccessView.NONE, plain.access());
         assertEquals(plain, roundTripReg(BoardSnapshot.STREAM_CODEC, plain));
-        for (io.github.linusx1402.garrison.rules.ClaimState claim : io.github.linusx1402.garrison.rules.ClaimState.values()) {
-            io.github.linusx1402.garrison.network.AccessView view = new io.github.linusx1402.garrison.network.AccessView("Alex", true, true, true, claim, 64,
+        for (io.github.linusx1402.garrison.rules.ClaimState claim : io.github.linusx1402.garrison.rules.ClaimState.values())
+        for (io.github.linusx1402.garrison.rules.SettlementRule.Dissolve why : io.github.linusx1402.garrison.rules.SettlementRule.Dissolve.values()) {
+            io.github.linusx1402.garrison.network.AccessView view = new io.github.linusx1402.garrison.network.AccessView("Alex", true, true, true, why, claim, 64,
                     List.of(new TrustEntry(A, "Bob")), List.of(new TrustEntry(B, "")), List.of("Steve", "Zed"), List.of(new TrustEntry(A, "Bob")), List.of("Alma", "Zora"));
             BoardSnapshot with = new BoardSnapshot(plain.rank(), A, SettlementKind.BOARD, BlockPos.ZERO, List.of(), true, Optional.of(B),
                     List.of(), List.of(), List.of(), SettlementInfo.DEFAULT, MembersInfo.NONE, view);
@@ -953,12 +954,24 @@ class PayloadCodecTest {
         assertThrows(io.netty.handler.codec.EncoderException.class, () -> LandInfo.STREAM_CODEC.encode(Unpooled.buffer(),
                 new LandInfo(LandInfo.NONE.level(), 0, 0, 0, List.of(), false, List.of(), Optional.empty(), over)));
         List<Long> tooMany = new java.util.ArrayList<>();
-        for (int i = 0; i <= Limits.LAND_NEIGHBOUR_CHUNKS; i++) tooMany.add(ChunkPos.pack(i, 0));
+        for (int i = 0; i <= Limits.LAND_CHUNKS_MAX; i++) tooMany.add(ChunkPos.pack(i, 0));
         assertThrows(io.netty.handler.codec.EncoderException.class, () -> LandInfo.STREAM_CODEC.encode(Unpooled.buffer(),
                 new LandInfo(LandInfo.NONE.level(), 0, 0, 0, List.of(), false, List.of(new NeighbourLand("x", tooMany)), Optional.empty(), List.of())));
     }
 
-    /** Worst case the server sends: full own and blocked lists with negative coordinates (longest varlongs), 2048 neighbour chunks in 64 settlements, longest names. */
+    /** Far claims with negative coordinates survive the compact offsets. */
+    @Test
+    void neighbourLandRoundTripsFarAndNegativeChunks() {
+        List<Long> chunks = List.of(ChunkPos.pack(-1_900_000, 1_900_000), ChunkPos.pack(-1_899_999, 1_900_001), ChunkPos.pack(-1_899_990, 1_899_000),
+                ChunkPos.pack(1_000_000, -1_000_000), ChunkPos.pack(0, 0));
+        NeighbourLand far = new NeighbourLand("Far", chunks);
+        ByteBuf buf = Unpooled.buffer();
+        NeighbourLand.STREAM_CODEC.encode(buf, far);
+        assertEquals(far, NeighbourLand.STREAM_CODEC.decode(buf));
+        assertEquals(new NeighbourLand("E", List.of()), roundTrip(NeighbourLand.STREAM_CODEC, new NeighbourLand("E", List.of())));
+    }
+
+    /** Worst case the server sends: full own and blocked lists with negative coordinates (longest varlongs), the most neighbour chunks spread far apart in the most settlements, longest names. */
     @Test
     void landInfoWorstCaseStaysFarBelowThePacketLimit() {
         List<Long> own = new java.util.ArrayList<>();
@@ -967,8 +980,8 @@ class PayloadCodecTest {
         int each = Limits.LAND_NEIGHBOUR_CHUNKS / Limits.LAND_NEIGHBOURS;
         for (int g = 0; g < Limits.LAND_NEIGHBOURS; g++) {
             List<Long> chunks = new java.util.ArrayList<>();
-            for (int i = 0; i < each; i++) chunks.add(ChunkPos.pack(-2_000_000 - i, -2_000_000 - g));
-            neighbours.add(new NeighbourLand("N".repeat(NetLimits.TEXT), chunks));
+            for (int i = 0; i < each; i++) chunks.add(ChunkPos.pack(i % 2 == 0 ? -1_900_000 + i * 1_000 : 1_900_000 - i * 1_000, i % 3 == 0 ? 1_800_000 - g : -1_800_000 + g));
+            neighbours.add(new NeighbourLand("\u20AC".repeat(NetLimits.TEXT), chunks));
         }
         List<CostLine> costs = new java.util.ArrayList<>();
         for (int i = 0; i < io.github.linusx1402.garrison.rules.UpgradeCost.MAX_ENTRIES; i++) {
@@ -979,7 +992,7 @@ class PayloadCodecTest {
         ByteBuf buf = Unpooled.buffer();
         LandInfo.STREAM_CODEC.encode(buf, worst);
         assertEquals(worst, LandInfo.STREAM_CODEC.decode(buf));
-        // A clientbound custom payload may be 1 MiB; the land part must stay under 64 KiB of it.
-        assertTrue(buf.writerIndex() < 64 * 1024, "land part is " + buf.writerIndex() + " bytes");
+        // A clientbound custom payload may be 1 MiB; the land part, with every claim of the dimension, must stay under 384 KiB of it.
+        assertTrue(buf.writerIndex() < 384 * 1024, "land part is " + buf.writerIndex() + " bytes");
     }
 }
