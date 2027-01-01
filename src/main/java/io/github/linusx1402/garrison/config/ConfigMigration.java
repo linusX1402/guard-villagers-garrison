@@ -28,7 +28,26 @@ public final class ConfigMigration {
         }
     }
 
+    /** Defaults that changed: dotted path to {old default, new default}. A value that still is the old default moves once. */
+    public static final Map<String, int[]> OLD_DEFAULTS = Map.of("distances.homeRadius", new int[] {32, 16});
+
     private ConfigMigration() {}
+
+    /**
+     * What to set so values that still hold an old default get the new one. A value other than the old default (a number
+     * somebody chose, or a missing key) stays untouched. The caller applies this once per config file, see
+     * {@link ConfigMigrationFiles#moveOldDefaults}.
+     */
+    public static Map<String, Object> movedDefaults(Map<String, Object> target) {
+        Map<String, Object> toSet = new LinkedHashMap<>();
+        OLD_DEFAULTS.forEach((path, change) -> {
+            if (target.get(path) instanceof Number n && !(n instanceof Double) && !(n instanceof Float)
+                    && n.longValue() == change[0]) {
+                toSet.put(path, change[1]);
+            }
+        });
+        return toSet;
+    }
 
     /**
      * @param oldValues dotted path to value, as read from the old file

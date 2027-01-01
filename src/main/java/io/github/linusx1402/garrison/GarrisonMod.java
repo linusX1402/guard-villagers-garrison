@@ -50,5 +50,10 @@ public class GarrisonMod {
             LogUtils.getLogger().warn("Could not move the old config {} into {}; the new config starts with defaults",
                     OLD_CONFIG_FILE, CONFIG_FILE, e);
         }
+        try {
+            ConfigMigrationFiles.moveOldDefaults(FMLPaths.CONFIGDIR.get(), CONFIG_FILE);
+        } catch (Exception e) {
+            LogUtils.getLogger().warn("Could not move the old default values of {} to the new ones", CONFIG_FILE, e);
+        }
     }
 }

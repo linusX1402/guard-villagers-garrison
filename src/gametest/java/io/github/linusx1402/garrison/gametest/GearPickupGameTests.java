@@ -108,10 +108,10 @@ public final class GearPickupGameTests {
         });
     }
 
-    /** A guard on duty (home zone of 32 blocks, 30 from its centre) takes the helmet inside the zone, not the boots outside. */
+    /** A guard on duty (home zone of 16 blocks, 14 from its centre) takes the helmet inside the zone, not the boots outside. */
     private static void postedGuard(M3aArena a) {
         BlockPos at = a.ground(0, 0);
-        BlockPos centre = at.offset(-30, 0, 0);
+        BlockPos centre = at.offset(-14, 0, 0);
         GuardDuty duty = GuardDuty.UNASSIGNED.withRole(GuardRole.HOME).withHome(Optional.of(GlobalPos.of(a.level.dimension(), centre)));
         Guard guard = a.guard(at, duty, false);
         for (EquipmentSlot s : new EquipmentSlot[] {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET,

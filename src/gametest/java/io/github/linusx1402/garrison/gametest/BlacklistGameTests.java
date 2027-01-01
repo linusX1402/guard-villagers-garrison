@@ -139,16 +139,23 @@ public final class BlacklistGameTests {
 
     // ---- tests ----------------------------------------------------------------------------------------------
 
+    /** A guard with a home of its own keeps to the chase limit; one that roams the settlement may attack on all its land. */
     private static void attacksAndChaseLimit(M3aArena a) {
+        int far = GarrisonConfig.HOME_RADIUS.get() + (int) GarrisonConfig.CHASE_HOME.get().doubleValue() + 20;
+        a.forceThen(a.ground(far, 0), () -> chaseLimit(a, far)); // unloaded, the player would fall out of sight
+    }
+
+    private static void chaseLimit(M3aArena a, int far) {
         UUID id = UUID.randomUUID();
         Settlement s = settlement(a, a.ground(0, 0), UUID.randomUUID(), id);
         TestLand.give(a.data(), s, 6); // reaches past the chase limit wherever the arena lies on the chunk grid
         a.check(a.level.getDifficulty() != Difficulty.PEACEFUL, "difficulty is not peaceful");
-        Guard guard = armedGuard(a, a.ground(0, 0), memberDuty(a, s), new ItemStack(Items.IRON_SWORD));
-        int far = GarrisonConfig.HOME_RADIUS.get() + (int) GarrisonConfig.CHASE_HOME.get().doubleValue() + 20;
+        var ownHome = memberDuty(a, s).withHome(Optional.of(GlobalPos.of(a.level.dimension(), a.ground(2, 0))));
+        Guard guard = armedGuard(a, a.ground(0, 0), ownHome, new ItemStack(Items.IRON_SWORD));
         ServerPlayer p = survival(a, a.ground(far, 0), id, GameType.SURVIVAL);
         a.check(a.data().zoneAt(a.level.dimension(), p.blockPosition(), s.id()) == Zone.INSIDE, "the chase limit is inside the claimed chunks");
         a.later(60, () -> {
+            a.check(guard.hasLineOfSight(p), "the guard sees the player");
             a.check(guard.getTarget() == null, "in a claimed chunk but beyond the home chase limit: no target");
             p.setPos(guard.getX() + 6, guard.getY(), guard.getZ());
             until(a, () -> targets(guard, p), "attack on sight", 60, a::finish);

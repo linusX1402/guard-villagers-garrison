@@ -1,6 +1,8 @@
 package io.github.linusx1402.garrison.client.screen;
 
 import io.github.linusx1402.garrison.client.BoardGuardSections;
+import io.github.linusx1402.garrison.client.RowFilter;
+import io.github.linusx1402.garrison.client.screen.widget.FocusEditBox;
 import io.github.linusx1402.garrison.network.BoardSnapshot;
 import io.github.linusx1402.garrison.network.GuardEntry;
 import io.github.linusx1402.garrison.network.MembersInfo;
@@ -11,8 +13,6 @@ import java.util.List;
 import java.util.Optional;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 
 /** The loaded guards with their orders. */
 final class BoardGuardsPage {
@@ -35,32 +35,40 @@ final class BoardGuardsPage {
         }
         // The list column stays put while the detail column scrolls.
         host.fixed(() -> {
-        int y = Ui.text(host, cx, c.top(), listW, Component.translatable(K + "guards_note"), Theme.MUTED);
+        int y = c.top();
         if (!unloaded.isEmpty()) y = Ui.text(host, cx, y, listW, Component.translatable(K + "guards_unloaded", unloaded.size()), Theme.MUTED);
+        y = filterStrip(c, cx, y, listW);
+        RowFilter.Filter filter = c.guardFilter;
+        String text = c.guardSearch;
         var split = BoardGuardSections.split(s.guards(), g -> g.status().kind(), BoardGuardsPage::controllable);
         List<ScrollList.Row> rows = new ArrayList<>();
         int headerRoom = listW - 12 - 8; // scroll arrows and the row's padding
-        rows.add(headerRow(settlementHeader(host, s.members(), headerRoom)));
-        for (GuardEntry g : split.settlement()) rows.add(guardRow(c, g));
+        List<GuardRows.Keyed> settlementRows = new ArrayList<>();
+        addGuardRows(c, split.settlement(), settlementRows);
         for (RosterRow r : unloaded) {
+            if (!RowFilter.matches(filter, r.role(), 1f, 1f, r.name(), text) || filter == RowFilter.Filter.HURT) continue;
             boolean selected = r.guard().equals(c.selectedUnloaded);
             List<Component> tooltip = new ArrayList<>(GuardPanel.unloadedRowTooltip(r, s.territories()));
             if (r.mounted()) tooltip.add(GuardPanel.mountedLine(false));
-            rows.add(ScrollList.Row.dimmed(GuardPanel.unloadedRowLines(r, s.territories()), tooltip, selected, () -> {
+            List<Component> unloadedLines = List.of(GuardPanel.unloadedName(r));
+            settlementRows.add(new GuardRows.Keyed(unloadedLines.get(0).getString(), ScrollList.Row.dimmed(unloadedLines, tooltip, selected, () -> {
                         c.selectedUnloaded = r.guard();
                         c.selectedGuard = null;
                         host.rebuildFromTop();
-                    }).mounted(r.mounted()));
+                    }).mounted(r.mounted())
+                    .withCompact(new ScrollList.Compact(List.of(unloadedLines.get(0)), r.stuck()))));
         }
-        if (!split.personal().isEmpty()) {
-            rows.add(headerRow(personalHeader(host, split.personalCount(), headerRoom)));
-            for (GuardEntry g : split.personal()) rows.add(guardRow(c, g));
+        addSection(c, rows, "settlement", settlementHeader(host, s.members(), headerRoom), GuardRows.sorted(settlementRows), true);
+        List<GuardRows.Keyed> personalRows = new ArrayList<>();
+        addGuardRows(c, split.personal(), personalRows);
+        if (!split.personal().isEmpty()) addSection(c, rows, "personal", personalHeader(host, split.personalCount(), headerRoom), GuardRows.sorted(personalRows), false);
+        List<GuardRows.Keyed> strayRows = new ArrayList<>();
+        addGuardRows(c, split.strays(), strayRows);
+        if (!split.strays().isEmpty()) addSection(c, rows, "strays", strayHeader(host, split.strays().size(), headerRoom), GuardRows.sorted(strayRows), false);
+        if (rows.stream().allMatch(ScrollList.Row::header)) {
+            rows.add(ScrollList.Row.dimmed(List.of(Component.translatable(K + "no_match")), List.of(Component.translatable(K + "no_match")), false, () -> {}));
         }
-        if (!split.strays().isEmpty()) {
-            rows.add(headerRow(strayHeader(host, split.strays().size(), headerRoom)));
-            for (GuardEntry g : split.strays()) rows.add(guardRow(c, g));
-        }
-        c.screen().list("guards", cx, y, listW, 33, rows);
+        c.screen().list("guards", cx, y, listW, GuardRows.ROW_H, rows);
         });
         GuardEntry chosen = c.selectedGuard == null ? null : s.guards().stream().filter(g -> g.entityId() == c.selectedGuard).findFirst().orElse(null);
         RosterRow chosenUnloaded = c.selectedUnloaded == null ? null : unloaded.stream().filter(r -> r.guard().equals(c.selectedUnloaded)).findFirst().orElse(null);
@@ -70,7 +78,21 @@ final class BoardGuardsPage {
             int dy = Ui.text(host, c.detailX(), c.top(), c.detailW(), Component.translatable(K + "pick_guard").withStyle(ChatFormatting.BOLD));
             Ui.text(host, c.detailX(), dy, c.detailW(), Component.translatable(K + "pick_guard_how"), Theme.MUTED);
         } else {
-            GuardPanel.build(host, c.detailX(), c.top(), c.detailW(), chosen, s.territories(), Optional.of(c.view.boardPos()), c.guardState);
+            int detailY = c.top();
+            // A camel pair: Front/Back switch above the details; the list row stays one row for both.
+            GuardEntry partner = chosen.status().ride().flatMap(io.github.linusx1402.garrison.network.RideInfo::partner)
+                    .flatMap(p -> s.guards().stream().filter(g -> g.entityId() == p.entityId()).findFirst()).orElse(null);
+            if (partner != null) {
+                boolean frontIsChosen = chosen.status().ride().get().front();
+                GuardEntry front = frontIsChosen ? chosen : partner;
+                GuardEntry back = frontIsChosen ? partner : chosen;
+                detailY = RiderSwitch.build(host, c.detailX(), detailY, c.detailW(), GuardPanel.rowName(front).getString(),
+                        GuardPanel.rowName(back).getString(), frontIsChosen, chooseFront -> {
+                            c.selectedGuard = (chooseFront ? front : back).entityId();
+                            host.rebuild();
+                        });
+            }
+            GuardPanel.build(host, c.detailX(), detailY, c.detailW(), chosen, s.territories(), Optional.of(c.view.boardPos()), c.guardState);
         }
     }
 
@@ -109,25 +131,65 @@ final class BoardGuardsPage {
         return g.status().orders() != 0;
     }
 
-    private static ScrollList.Row guardRow(BoardContext c, GuardEntry g) {
-        BoardSnapshot s = c.snap();
-        Host host = c.host();
-        boolean selected = c.selectedGuard != null && c.selectedGuard == g.entityId();
-        ItemStack item = GuardPanel.noDuty(g) ? new ItemStack(Items.IRON_SWORD) : null;
-        List<Component> tooltip = GuardPanel.rowTooltip(g, s.territories());
-        boolean locked = !controllable(g);
-        boolean mounted = g.status().mounted();
-        if (mounted || locked) tooltip = new ArrayList<>(tooltip);
-        if (mounted) tooltip.add(GuardPanel.mountedLine(true));
-        if (locked) {
-            tooltip.add(Component.translatable(K + "guard_locked").withStyle(ChatFormatting.GRAY));
+    /** A section: its header (click folds it) and, unless folded, its rows. A section with no row left by the filter shows no header, except the settlement one. */
+    private static void addSection(BoardContext c, List<ScrollList.Row> out, String key, Component title, List<ScrollList.Row> rows, boolean always) {
+        if (rows.isEmpty() && !always) return;
+        boolean folded = c.guardSectionsFolded.contains(key);
+        Component shown = Component.literal(folded ? "+ " : "- ").append(title);
+        out.add(ScrollList.Row.header(shown, List.of(title, Component.translatable(K + "section_fold").withStyle(ChatFormatting.GRAY)), () -> {
+            if (!c.guardSectionsFolded.remove(key)) c.guardSectionsFolded.add(key);
+            c.host().rebuild();
+        }));
+        if (!folded) out.addAll(rows);
+    }
+
+    /** The guards of one section as compact rows (a camel pair is one row), after the filter and the search. */
+    private static void addGuardRows(BoardContext c, List<GuardEntry> guards, List<GuardRows.Keyed> out) {
+        List<io.github.linusx1402.garrison.client.PairRows.Row<GuardEntry>> grouped = io.github.linusx1402.garrison.client.PairRows.group(guards);
+        for (var row : grouped) {
+            if (!GuardRows.passes(row, c.guardFilter, c.guardSearch)) continue;
+            boolean controllable = row.members().stream().anyMatch(BoardGuardsPage::controllable);
+            out.add(GuardRows.of(row, c.snap().territories(), c.selectedGuard, controllable, id -> {
+                c.selectedGuard = id;
+                c.selectedUnloaded = null;
+                c.host().rebuildFromTop();
+            }));
         }
-        ScrollList.Row row = new ScrollList.Row(GuardPanel.rowLines(g, s.territories()), tooltip,
-                GuardPanel.noDuty(g) ? null : Ui.roleIcon(g.role()), item, GuardPanel.rowHealth(g), selected, () -> {
-                    c.selectedGuard = g.entityId();
-                    c.selectedUnloaded = null;
+    }
+
+    /** All / No duty / Hurt and a name search above the list. Returns the next free y. */
+    private static int filterStrip(BoardContext c, int x, int y, int w) {
+        Host host = c.host();
+        RowFilter.Filter[] order = RowFilter.Filter.values();
+        String[] keys = {"filter_all", "filter_no_duty", "filter_hurt"};
+        int bx = x;
+        for (int i = 0; i < order.length; i++) {
+            RowFilter.Filter f = order[i];
+            Component label = Component.translatable(K + keys[i]);
+            int bw = Ui.widthFor(host.font(), label);
+            if (c.guardFilter == f) {
+                host.add(Ui.selected(label, bx, y, bw, Ui.BUTTON_H));
+            } else {
+                var b = Ui.button(label, bx, y, bw, Ui.BUTTON_H, btn -> {
+                    c.guardFilter = f;
                     host.rebuildFromTop();
-                }).following(GuardPanel.showsFollowIcon(g.status().follow().state())).mounted(mounted);
-        return locked ? row.asLocked() : row;
+                });
+                if (f == RowFilter.Filter.HURT) b.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable(K + "filter_hurt_tip")));
+                host.add(b);
+            }
+            bx += bw + 2;
+        }
+        y += Ui.BUTTON_H + 2;
+        FocusEditBox search = new FocusEditBox(host.font(), x, y, w, Ui.BUTTON_H, Component.translatable(K + "search_hint"));
+        search.setMaxLength(32);
+        search.setHint(Component.translatable(K + "search_hint"));
+        search.setValue(c.guardSearch);
+        search.setResponder(v -> {
+            if (v.equals(c.guardSearch)) return;
+            c.guardSearch = v;
+            host.rebuildFromTop();
+        });
+        host.add(search);
+        return y + Ui.BUTTON_H + 3;
     }
 }

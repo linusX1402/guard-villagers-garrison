@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.ai;
 
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.command.GuardOrders;
+import io.github.linusx1402.garrison.command.Homes;
 import io.github.linusx1402.garrison.command.SettlementService;
 import io.github.linusx1402.garrison.model.DissolveOutcome;
 import io.github.linusx1402.garrison.rules.DissolveRule;
@@ -46,6 +47,8 @@ import tallestegg.guardvillagers.configuration.GuardConfig;
 public final class DutyState {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final int VALIDATE_INTERVAL = 20;
+    /** How often a guard whose saved home chunk is not loaded looks again (a cheap loaded check, never loads). */
+    private static final int HOME_REPAIR_INTERVAL = 100;
     private static final int SEARCH_INTERVAL = 600;
     private static final double BOW_REACH = 15;
     private static final double MELEE_REACH = 3;
@@ -53,12 +56,16 @@ public final class DutyState {
     private enum Follow { NONE, FOLLOWING, HOLDING }
 
     private boolean ticked;
+    /** The saved home was checked for hanging in the air (once per load). */
+    private boolean homeRepaired;
     private @Nullable GuardDuty validated;
     private boolean wasFollowing;
     /** True for the tick after a follow ended: the guard was dismissed, not moved by someone else. */
     private boolean dismissed;
     /** Set when the guard may have been left far from where it belongs. */
     private boolean checkDistance;
+    /** A dismissed home guard found no ground to settle on: it looks again later (not saved). */
+    private boolean settlePending;
     private @Nullable BlockPos holdSpot;
     private @Nullable BlockPos awaySpot;
     private @Nullable GuardDuty awayDuty;
@@ -307,6 +314,14 @@ public final class DutyState {
             }
             validated = duty;
         }
+        if (!homeRepaired && (first || due(guard, HOME_REPAIR_INTERVAL)) && Homes.repairReady(guard)) {
+            homeRepaired = true;
+            Optional<GlobalPos> fixed = Homes.repair(guard);
+            if (fixed.isPresent()) {
+                duty = guard.getData(ModAttachments.GUARD_DUTY).withHome(fixed);
+                GuardDuties.set(guard, duty);
+            }
+        }
         if (duty.role() == GuardRole.UNASSIGNED && (first || due(guard, SEARCH_INTERVAL))) {
             duty = adoptSettlement(guard, duty, level, data);
         }
@@ -353,14 +368,15 @@ public final class DutyState {
             // Underway only counts for the assignment it was saved with: the territory may be gone since then.
             boolean walkingOn = underway && walksToZone(duty);
             if (first && !walkingOn || wasFollowing) checkDistance = true;
-            dismissed = wasFollowing;
+            dismissed = wasFollowing || settlePending;
             if (awayDuty != null && !sameAssignment(duty, awayDuty)) {
                 clearAway();
                 // A released guard settles here; a newly assigned one sets out for its new place.
                 checkDistance = duty.role() == GuardRole.HOME;
             }
             if (awaySpot != null) releaseIfBack(guard, duty, level, data);
-            if (!guard.isPatrolling()) settleIfStranded(guard, duty, level, data, dismissed);
+            boolean waitingToRetry = settlePending && !wasFollowing && !due(guard, HOME_REPAIR_INTERVAL);
+            if (!guard.isPatrolling() && !waitingToRetry) settleIfStranded(guard, duty, level, data, dismissed);
         } else {
             clearAway();
         }
@@ -593,7 +609,7 @@ public final class DutyState {
             }
         }
         if (duty.home().isPresent()) return duty;
-        GlobalPos here = GlobalPos.of(level.dimension(), guard.blockPosition());
+        GlobalPos here = GlobalPos.of(level.dimension(), Homes.groundSpot(guard).orElseGet(guard::blockPosition));
         if (duty.role() == GuardRole.STAY) return duty.withHome(Optional.of(here));
         GlobalPos home = Memberships.settlementOf(data, duty).or(() -> territorySettlement)
                 .or(() -> SettlementDetector.findOrRegister(level, guard.blockPosition()))
@@ -621,7 +637,14 @@ public final class DutyState {
             // Only a guard that was just dismissed takes its new surroundings as home. One moved by someone else
             // (lead, boat, portal) keeps the commander's order and counts as away.
             if (duty.role() == GuardRole.HOME && dismissed) {
-                GuardDuties.set(guard, duty.withHome(Optional.of(GlobalPos.of(level.dimension(), here))));
+                Optional<BlockPos> ground = Homes.groundSpot(guard);
+                if (ground.isEmpty()) {
+                    // No floor (over water, no ground below): keep the old home and try again while still stranded.
+                    settlePending = true;
+                    return;
+                }
+                settlePending = false;
+                GuardDuties.set(guard, duty.withHome(Optional.of(GlobalPos.of(level.dimension(), ground.get()))));
             } else {
                 awaySpot = here;
                 awayDuty = duty;
@@ -629,6 +652,7 @@ public final class DutyState {
             }
         }
         checkDistance = false;
+        settlePending = false;
     }
 
     /** An away guard that was brought back into range goes back to its normal zone. */

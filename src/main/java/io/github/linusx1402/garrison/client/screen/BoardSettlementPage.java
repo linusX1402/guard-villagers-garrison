@@ -93,33 +93,53 @@ final class BoardSettlementPage {
         host.add(rename);
         y += Ui.ROW_PITCH;
         y = Ui.text(host, x, y, w, Component.translatable(K + "settlement.rename_desc"), Theme.MUTED);
-
-        // Dissolve: same rule as rename, with a confirmation that says what is lost.
+        // Dissolve: same rule as rename, with a confirmation that says what is lost. Abandon sits next to it (owner only).
         y += 8;
         y = Ui.text(host, x, y, w, Component.translatable(K + "settlement.dissolve_header").withStyle(ChatFormatting.BOLD));
         if (c.confirmDissolve) {
             y = Ui.text(host, x, y, w, Component.translatable(K + "settlement.dissolve_warning", info.name(), s.territories().size()), Theme.WARNING);
             y += 2;
         }
+        if (c.confirmAbandon) {
+            y = Ui.text(host, x, y, w, Component.translatable(K + (a.whitelist().isEmpty() ? "settlement.abandon_warning_open" : "settlement.abandon_warning_list"),
+                    info.name()), Theme.WARNING);
+            y += 2;
+        }
         List<Ui.Btn> buttons = new ArrayList<>();
-        buttons.add(new Ui.Btn(Component.translatable(c.confirmDissolve ? K + "settlement.dissolve_confirm" : K + "settlement.dissolve"),
-                mayRename, noRename, b -> {
-                    if (c.confirmDissolve) {
-                        c.confirmDissolve = false;
-                        c.act(new BoardAction.DissolveSettlement(s.settlementId()));
-                    } else {
-                        c.confirmDissolve = true;
-                        host.rebuild();
-                    }
-                }).variant(SpriteButton.Variant.RED));
-        if (c.confirmDissolve) {
+        if (!c.confirmAbandon) {
+            buttons.add(new Ui.Btn(Component.translatable(c.confirmDissolve ? K + "settlement.dissolve_confirm" : K + "settlement.dissolve"),
+                    mayRename, noRename, b -> {
+                        if (c.confirmDissolve) {
+                            c.confirmDissolve = false;
+                            c.act(new BoardAction.DissolveSettlement(s.settlementId()));
+                        } else {
+                            c.confirmDissolve = true;
+                            host.rebuild();
+                        }
+                    }).variant(SpriteButton.Variant.RED));
+        }
+        if (!c.confirmDissolve) {
+            buttons.add(new Ui.Btn(Component.translatable(c.confirmAbandon ? K + "settlement.abandon_confirm" : K + "settlement.abandon"),
+                    a.viewerIsOwner(), Component.translatable(K + "settlement.only_owner"), b -> {
+                        if (c.confirmAbandon) {
+                            c.confirmAbandon = false;
+                            c.act(new BoardAction.Abandon());
+                        } else {
+                            c.confirmAbandon = true;
+                            host.rebuild();
+                        }
+                    }).variant(SpriteButton.Variant.RED));
+        }
+        if (c.confirmDissolve || c.confirmAbandon) {
             buttons.add(new Ui.Btn(Component.translatable(K + "cancel"), b -> {
                 c.confirmDissolve = false;
+                c.confirmAbandon = false;
                 host.rebuild();
             }).variant(SpriteButton.Variant.GREY));
         }
         y = Ui.buttons(host, x, y, w, buttons);
-        Ui.text(host, x, y + 1, w, Component.translatable(K + "settlement.dissolve_desc"), Theme.MUTED);
+        y = Ui.text(host, x, y + 1, w, Component.translatable(K + "settlement.dissolve_desc"), Theme.MUTED);
+        Ui.text(host, x, y + 1, w, Component.translatable(K + "settlement.abandon_desc"), Theme.MUTED);
     }
 
     /**
@@ -135,6 +155,7 @@ final class BoardSettlementPage {
                 case NO_RANK -> Component.translatable(K + "settlement.claim_no_rank");
                 case LIMIT -> Component.translatable(K + "settlement.claim_limit");
                 case NO_EMERALDS -> Component.translatable(K + "settlement.claim_no_emeralds", a.price());
+                case WHITELIST_ONLY -> Component.translatable(K + "settlement.claim_whitelist_only");
                 default -> null;
             };
             Component label = a.price() > 0 ? Component.translatable(K + "settlement.claim_priced", a.price()) : Component.translatable(K + "settlement.claim");

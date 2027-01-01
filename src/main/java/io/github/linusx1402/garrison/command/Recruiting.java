@@ -124,7 +124,7 @@ public final class Recruiting {
         Check c = check(viewer, guard);
         if (c.reason() == Reason.NOT_RECRUITABLE) return RecruitOffer.NONE;
         int reputation = c.target() == RecruitRules.Target.STRAY ? 0 : (int) Math.floor(c.reputation());
-        return new RecruitOffer(c.reason(), c.cost(), c.emeralds(), reputation, (int) Math.ceil(c.needed()), c.cap(), c.partner().isPresent());
+        return new RecruitOffer(c.reason(), c.cost(), c.emeralds(), reputation, (int) Math.ceil(c.needed()), c.cap(), c.partner().isPresent(), c.personal());
     }
 
     /** True when the viewer sees a Recruit card for this guard (active or greyed out). */
@@ -182,7 +182,8 @@ public final class Recruiting {
         guard.setPatrolling(false);
         DutyState.of(guard).orderGiven();
         GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
-        GlobalPos here = GlobalPos.of(guard.level().dimension(), guard.blockPosition().immutable());
+        GlobalPos here = GlobalPos.of(guard.level().dimension(),
+                Homes.groundSpot(guard).orElseGet(() -> guard.blockPosition().immutable()));
         GuardDuty next = before.withCommander(Optional.of(player.getUUID())).withLeader(Optional.empty())
                 .withRole(GuardRole.STAY).withHome(Optional.of(here))
                 .withTerritoryId(Optional.empty()).withPostId(Optional.empty()).withRouteId(Optional.empty())

@@ -57,6 +57,11 @@ public record HelpContext(@Nullable RankProgress rank) {
         return LiveConfig.number(GarrisonConfig.SCROLL_ORDER_RANGE);
     }
 
+    /** Blocks around its home in which a home guard stays. */
+    public String homeRadius() {
+        return LiveConfig.number(GarrisonConfig.HOME_RADIUS);
+    }
+
     /** In-game days a roster guard may go unseen before it is forgotten. */
     public String rosterStaleDays() {
         return LiveConfig.number(GarrisonConfig.ROSTER_STALE_DAYS);

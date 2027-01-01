@@ -33,6 +33,7 @@ public final class MountedSection {
         y = row(host, x, y, w, Items.LADDER, "mounted.camel_height");
         y = row(host, x, y, w, Items.SADDLE, "mounted.pair");
         y = row(host, x, y, w, Items.COMPASS, "mounted.swap");
+        y = row(host, x, y, w, Items.PAPER, "mounted.pair.list");
         y = row(host, x, y, w, Items.TRIPWIRE_HOOK, "mounted.pair.orders");
         y = row(host, x, y, w, Items.NAME_TAG, "mounted.pair.take");
         y = row(host, x, y, w, Items.SHIELD, "mounted.pair.succession");

@@ -134,7 +134,7 @@ public final class LandService {
         }
     }
 
-    /** Board in reach and loaded, its settlement still has land, and the player manages it. */
+    /** Board in reach and loaded, its settlement still has land and an owner, and the player manages it. */
     private static Context context(ServerPlayer player, BlockPos pos) {
         if (!Authority.isActing(player)) return Context.refuse(LandResult.fail(""));
         if (!(player.level() instanceof ServerLevel level) || !level.isInWorldBounds(pos)) return Context.refuse(LandResult.fail("net.no_board"));
@@ -153,6 +153,7 @@ public final class LandService {
         if (land.isEmpty()) return Context.refuse(LandResult.fail(""));
         UUID id = settlement.id();
         if (SettlementRule.blacklisted(data.access(id), player.getUUID())) return Context.refuse(LandResult.fail("net.blacklisted"));
+        if (data.access(id).owner().isEmpty()) return Context.refuse(LandResult.fail("land.unowned"));
         if (!Authority.manages(player, id)) return Context.refuse(LandResult.fail("land.not_manager"));
         return new Context(null, data, settlement, land.get());
     }

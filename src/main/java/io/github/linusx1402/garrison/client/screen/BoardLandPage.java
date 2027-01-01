@@ -12,6 +12,7 @@ import io.github.linusx1402.garrison.network.BoardSnapshot;
 import io.github.linusx1402.garrison.network.CostLine;
 import io.github.linusx1402.garrison.network.LandInfo;
 import io.github.linusx1402.garrison.network.UpgradeInfo;
+import io.github.linusx1402.garrison.rules.ClaimState;
 import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -38,7 +39,7 @@ final class BoardLandPage {
         Host host = c.host();
         BoardSnapshot s = c.snap();
         LandInfo info = s.land();
-        boolean manages = s.access().viewerManages();
+        boolean manages = owned(c) && s.access().viewerManages();
         Font font = host.font();
         int x = c.x();
         int w = c.w();
@@ -92,7 +93,7 @@ final class BoardLandPage {
         y = Ui.text(host, sx, y, sw, Component.translatable(K + "guards", members, cap), members > cap ? Theme.NEGATIVE : Theme.TEXT);
         if (info.pending()) y = Ui.text(host, sx, y, sw, Component.translatable(K + "pending"), Theme.WARNING);
         if (info.chunks().size() > info.maxChunks()) y = Ui.text(host, sx, y, sw, Component.translatable(K + "over_limit"), Theme.NEGATIVE);
-        if (!manages) y = Ui.text(host, sx, y, sw, Component.translatable(MSG + "not_manager"), Theme.MUTED);
+        if (!manages) y = Ui.text(host, sx, y, sw, denied(c), Theme.MUTED);
 
         if (lay.upgradeBeside()) {
             upgrade(c, host, info, sx, y + 4, sw, manages);
@@ -107,7 +108,7 @@ final class BoardLandPage {
                     ? Component.translatable(K + "marks", sel.claimMarks().size(), sel.releaseMarks().size())
                     : Component.translatable(K + (manages ? "marks_none" : "marks_read_only")));
             Component why = null;
-            if (!manages) why = Component.translatable(MSG + "not_manager");
+            if (!manages) why = denied(c);
             else if (c.landApplying) why = Component.translatable(K + "applying");
             else if (!sel.hasChanges()) why = Component.translatable(MSG + "empty");
             else if (!sel.canApply()) why = Component.translatable(sel.refusalKey().orElse(MSG + "empty"));
@@ -115,9 +116,18 @@ final class BoardLandPage {
             buttons[0].whyNot(why);
             boolean mayReset = manages && sel.hasChanges();
             buttons[1].active = mayReset;
-            buttons[1].whyNot(mayReset ? null : Component.translatable(manages ? MSG + "empty" : MSG + "not_manager"));
+            buttons[1].whyNot(mayReset ? null : manages ? Component.translatable(MSG + "empty") : denied(c));
         };
         refresh[0].run();
+    }
+
+    /** Land belongs to an owner: nobody changes that of a settlement without one, such as a natural village. */
+    private static boolean owned(BoardContext c) {
+        return c.snap().access().claim() == ClaimState.OWNED;
+    }
+
+    private static Component denied(BoardContext c) {
+        return Component.translatable(MSG + (owned(c) ? "not_manager" : "unowned"));
     }
 
     private static Component levelName(SettlementLevel level) {

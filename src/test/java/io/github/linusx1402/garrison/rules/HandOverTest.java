@@ -79,4 +79,12 @@ class HandOverTest {
         assertTrue(HandOver.passes(following, guard(A, Membership.NONE), true));
         assertFalse(HandOver.passes(following, guard(A, Membership.NONE), false));
     }
+
+    /** A swap of seats during a hold keeps the home the pair goes back to. */
+    @org.junit.jupiter.api.Test
+    void theHeldHomePassesOnWithTheHold() {
+        var held = java.util.Optional.of(net.minecraft.core.GlobalPos.of(net.minecraft.world.level.Level.OVERWORLD, new net.minecraft.core.BlockPos(5, 64, 5)));
+        var from = io.github.linusx1402.garrison.model.GuardDuty.UNASSIGNED.withRole(io.github.linusx1402.garrison.model.GuardRole.STAY).withHeldHome(held);
+        org.junit.jupiter.api.Assertions.assertEquals(held, HandOver.received(from, io.github.linusx1402.garrison.model.GuardDuty.UNASSIGNED).heldHome());
+    }
 }

@@ -187,7 +187,8 @@ public final class GuardOrders {
     }
 
     public static Result stay(ServerPlayer player, Guard guard) {
-        return stay(player, guard, guard.blockPosition());
+        Optional<BlockPos> ground = Homes.groundSpot(guard);
+        return ground.isPresent() ? stay(player, guard, ground.get()) : Result.refuse("home_no_floor");
     }
 
     public static Result stay(ServerPlayer player, Guard guard, BlockPos spot) {
@@ -195,11 +196,74 @@ public final class GuardOrders {
     }
 
     public static Result setHome(ServerPlayer player, Guard guard) {
-        return setHome(player, guard, guard.blockPosition());
+        Optional<BlockPos> ground = Homes.groundSpot(guard);
+        return ground.isPresent() ? setHome(player, guard, ground.get()) : Result.refuse("home_no_floor");
     }
 
+    /**
+     * Moves only the home to the spot: duty, territory, post, route and follow stay (see {@link #moveHome}). A guard that
+     * holds position changes the home it goes back to when the hold ends. Setting a home is also how a settlement member
+     * leaves "roam all land": the home then lies inside its land.
+     */
     public static Result setHome(ServerPlayer player, Guard guard, BlockPos spot) {
-        return placeAt(player, guard, spot, GuardRole.HOME);
+        Result viaDriver = viaDriver(player, guard, Order.HOME, g -> setHome(player, g, spot));
+        if (viaDriver != null) return viaDriver;
+        Result check = check(player, guard, Order.HOME);
+        if (!check.success()) return check;
+        if (guard.level() instanceof ServerLevel level) {
+            Result memberRefusal = memberHomeRefusal(level, guard.getData(ModAttachments.GUARD_DUTY), spot);
+            if (memberRefusal != null) return memberRefusal;
+        }
+        applyHome(guard, GlobalPos.of(guard.level().dimension(), spot.immutable()));
+        return Result.OK;
+    }
+
+    /** Takes the hold position off: the guard goes back to its home (the one it had before the hold). */
+    public static Result cancelStay(ServerPlayer player, Guard guard) {
+        Result viaDriver = viaDriver(player, guard, Order.STAY, g -> cancelStay(player, g));
+        if (viaDriver != null) return viaDriver;
+        Result check = check(player, guard, Order.STAY);
+        if (!check.success()) return check;
+        GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
+        if (before.role() != GuardRole.STAY) return Result.refuse("not_staying");
+        // The home from before the hold, else the settlement, else the spot; never one in another dimension.
+        Optional<GlobalPos> back = before.heldHome()
+                .or(() -> Memberships.settlementOf(GarrisonData.get(guard.level().getServer()), before).map(s -> GlobalPos.of(s.dimension(), s.center())))
+                .filter(h -> h.dimension().equals(guard.level().dimension())).or(before::home);
+        DutyState.of(guard).orderGiven();
+        update(guard, d -> d.withRole(GuardRole.HOME).withHome(back));
+        return Result.OK;
+    }
+
+    /** The home change shared by set home and move home: the duty stays, a hold changes where it ends, no duty becomes HOME. */
+    private static void applyHome(Guard guard, GlobalPos home) {
+        update(guard, d -> d.role() == GuardRole.STAY ? d.withHeldHome(Optional.of(home))
+                : (d.role() == GuardRole.UNASSIGNED ? d.withRole(GuardRole.HOME) : d).withHome(Optional.of(home)));
+    }
+
+    /**
+     * A settlement member drops the home somebody set and roams all claimed chunks of its settlement: its home becomes the
+     * settlement centre, which {@code DutyZone.isAutomaticHome} reads as "roam the whole claim". Needs the permission of
+     * the home order. Like a placed home it ends a follow and any territory duty. Setting a home switches back.
+     */
+    public static Result roamSettlement(ServerPlayer player, Guard guard) {
+        Result viaDriver = viaDriver(player, guard, Order.HOME, g -> roamSettlement(player, g));
+        if (viaDriver != null) return viaDriver;
+        Result check = check(player, guard, Order.HOME);
+        if (!check.success()) return check;
+        GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
+        Optional<Settlement> member = Memberships.settlementOf(GarrisonData.get(guard.level().getServer()), before);
+        if (member.isEmpty()) return Result.refuse("roam_not_member");
+        if (before.role() == GuardRole.STAY) return Result.refuse("home_stay");
+        GlobalPos centre = GlobalPos.of(member.get().dimension(), member.get().center());
+        DutyState.of(guard).orderGiven();
+        boolean following = guard.isFollowing();
+        endFollowing(guard);
+        // As in unassign: a guard that followed from far away must not settle where it stands on the next tick.
+        if (following) DutyState.of(guard).followRevoked();
+        update(guard, d -> d.withRole(GuardRole.HOME).withHome(Optional.of(centre)).withLeader(Optional.empty())
+                .withTerritoryId(Optional.empty()).withPostId(Optional.empty()).withRouteId(Optional.empty()));
+        return Result.OK;
     }
 
     public static Result assign(ServerPlayer player, Guard guard, UUID territoryId, GuardRole role,
@@ -420,8 +484,8 @@ public final class GuardOrders {
 
     /**
      * Moves only the home of a guard; its duty, follow and assignment stay. A guard without any duty gets the HOME role,
-     * because the adoption by its settlement would replace the home otherwise. Refused for STAY, whose home is the spot it
-     * holds. The spot needs what a post needs: near the player, loaded, standing room, for a member within its
+     * because the adoption by its settlement would replace the home otherwise. For a guard that holds position it changes the
+     * home it goes back to. The spot needs what a post needs: near the player, loaded, standing room, for a member within its
      * settlement's shape reach.
      */
     public static Result moveHome(ServerPlayer player, Guard guard, BlockPos spot) {
@@ -431,7 +495,6 @@ public final class GuardOrders {
         if (!check.success()) return check;
         if (!(player.level() instanceof ServerLevel level) || guard.level() != level) return Result.refuse("unavailable");
         GuardDuty before = guard.getData(ModAttachments.GUARD_DUTY);
-        if (before.role() == GuardRole.STAY) return Result.refuse("home_stay");
         String bounds = ShapeChecks.spotBounds(level, spot);
         if (bounds != null) return spotRefusal(bounds);
         Result memberRefusal = memberHomeRefusal(level, before, spot);
@@ -439,7 +502,7 @@ public final class GuardOrders {
         String problem = ShapeChecks.spotProblem(player, level, spot);
         if (problem != null) return spotRefusal(problem);
         GlobalPos home = GlobalPos.of(level.dimension(), spot.immutable());
-        update(guard, d -> (d.role() == GuardRole.UNASSIGNED ? d.withRole(GuardRole.HOME) : d).withHome(Optional.of(home)));
+        applyHome(guard, home);
         return Result.OK;
     }
 
@@ -579,7 +642,9 @@ public final class GuardOrders {
         GlobalPos home = GlobalPos.of(guard.level().dimension(), spot.immutable());
         DutyState.of(guard).orderGiven();
         endFollowing(guard);
-        update(guard, d -> d.withRole(role).withHome(Optional.of(home)).withLeader(Optional.empty())
+        update(guard, d -> d.withRole(role).withHome(Optional.of(home))
+                .withHeldHome(role == GuardRole.STAY ? (d.role() == GuardRole.STAY ? d.heldHome() : d.home()) : Optional.empty())
+                .withLeader(Optional.empty())
                 .withTerritoryId(Optional.empty()).withPostId(Optional.empty()).withRouteId(Optional.empty()));
         return Result.OK;
     }

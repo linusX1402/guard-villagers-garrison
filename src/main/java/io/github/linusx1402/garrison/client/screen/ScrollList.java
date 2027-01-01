@@ -18,20 +18,30 @@ import org.jspecify.annotations.Nullable;
 final class ScrollList {
     record Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
                boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape, boolean dim, boolean locked, boolean header,
-               boolean following, boolean mounted) {
+               boolean following, boolean mounted, @Nullable Compact compact) {
         Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
             boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape, boolean dim, boolean locked, boolean header) {
-            this(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, false, false);
+            this(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, false, false, null);
         }
 
         /** The same row with the saddle icon (the guard rides its own mount); greyed on a dimmed, unlocked (not loaded) row. */
         Row mounted(boolean mounted) {
-            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, following, mounted);
+            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, following, mounted, compact);
+        }
+
+        /** The same row drawn in the one-line compact style (see {@link Compact}). */
+        Row withCompact(Compact compact) {
+            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, following, mounted, compact);
+        }
+
+        /** A section header that folds and unfolds its rows when clicked. */
+        static Row header(Component text, List<Component> tooltip, Runnable onToggle) {
+            return new Row(List.of(text), tooltip, null, null, null, false, onToggle, 0, null, true, false, true);
         }
 
         /** The same row with the follow icon (the guard follows the viewer). */
         Row following(boolean following) {
-            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, following, mounted);
+            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, following, mounted, compact);
         }
         Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
             boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape) {
@@ -50,7 +60,7 @@ final class ScrollList {
 
         /** Greyed and marked with a small lock: a guard the viewer cannot give orders to. Still selectable. */
         Row asLocked() {
-            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, true, true, header, following, mounted);
+            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, true, true, header, following, mounted, compact);
         }
 
         /** A greyed row (every line muted, icon and badge dimmed): a guard that is not loaded. Still selectable. */
@@ -87,6 +97,12 @@ final class ScrollList {
             return all;
         }
     }
+
+    /**
+     * The data of a one-line compact guard row: the names (one, or two for a camel pair, front first) and whether the guard
+     * is stuck. Drawn by RowButton's own compact path.
+     */
+    record Compact(List<Component> names, boolean stuck) {}
 
     private static final int ARROW_W = 12;
     /** A row cut to less than this is not drawn. */

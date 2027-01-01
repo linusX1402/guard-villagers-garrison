@@ -591,6 +591,8 @@ public final class NetworkGameTests {
         accepted(a, box, "stay", () -> guardAction(owner, near, noBoard, new GuardAction.Stay()));
         a.check(duty(near).role() == GuardRole.STAY && duty(near).commander().equals(Optional.of(owner.getUUID())), "stay keeps the owner");
         accepted(a, box, "home", () -> guardAction(owner, near, noBoard, new GuardAction.SetHome()));
+        a.check(duty(near).role() == GuardRole.STAY && duty(near).heldHome().isPresent(), "a new home does not end the hold");
+        accepted(a, box, "cancel stay", () -> guardAction(owner, near, noBoard, new GuardAction.CancelStay()));
         a.check(duty(near).role() == GuardRole.HOME, "home");
         accepted(a, box, "assign", () -> guardAction(owner, near, noBoard, new GuardAction.Assign(territory.id(), GuardRole.POST, Optional.of(postId), Optional.empty())));
         a.check(duty(near).role() == GuardRole.POST && duty(near).postId().equals(Optional.of(postId)), "assigned to the post");
@@ -887,7 +889,7 @@ public final class NetworkGameTests {
 
         // Route assignment: wrong owner2, far guard, foreign route, wrong role.
         Guard mine = a.guard(a.at(1, 1), commandedBy(owner2));
-        refused(a, rivalBox, ORDER + "denied", "assign someone else's guard to a route", () -> orders(rival, id2, new OrdersAction.AssignRoute(mine.getUUID(), route)));
+        refused(a, rivalBox, NET + "unknown_guard", "assign someone else's guard to a route", () -> orders(rival, id2, new OrdersAction.AssignRoute(mine.getUUID(), route)));
         refused(a, box2, ORDER + "bad_route", "assign to a route of no territory", () -> orders(owner2, id2, new OrdersAction.AssignRoute(mine.getUUID(), UUID.randomUUID())));
         refused(a, box2, NET + "unknown_guard", "assign an unknown guard", () -> orders(owner2, id2, new OrdersAction.AssignRoute(UUID.randomUUID(), route)));
         refused(a, box2, ORDER + "bad_route", "route with the area role", () -> guardAction(owner2, mine, Optional.empty(),
@@ -895,7 +897,7 @@ public final class NetworkGameTests {
         refused(a, box2, ORDER + "bad_route", "unknown route in a guard order", () -> guardAction(owner2, mine, Optional.empty(),
                 new GuardAction.Assign(id2, GuardRole.PATROL, Optional.empty(), Optional.of(UUID.randomUUID()))));
         var ownerPos = owner2.position();
-        refused(a, box2, NET + "scroll_too_far", "assign a guard beyond the scroll range", () -> {
+        refused(a, box2, ORDER + "not_member", "a far guard is refused for its membership, not for the distance", () -> {
             owner2.setPos(a.at(0, 66).getX() + 0.5, ownerPos.y, a.at(0, 66).getZ() + 0.5);
             orders(owner2, id2, new OrdersAction.AssignRoute(mine.getUUID(), route));
         });

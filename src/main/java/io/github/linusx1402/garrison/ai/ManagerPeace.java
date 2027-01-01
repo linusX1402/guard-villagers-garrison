@@ -35,6 +35,6 @@ public final class ManagerPeace {
     }
 
     private static boolean ownedSettlement(GarrisonData data, GuardDuty duty) {
-        return Memberships.settlementOf(data, duty).filter(s -> data.access(s.id()).owner().isPresent()).isPresent();
+        return Memberships.settlementOf(data, duty).filter(s -> !data.access(s.id()).openToRank()).isPresent();
     }
 }
