@@ -301,9 +301,10 @@ public final class RetreatState {
         return true;
     }
 
+    /** A recent hit; from an enemy left far behind it no longer counts, except for a follower: once safe it teleports back to its player. */
     private static boolean hurtByLiving(Guard guard) {
         LivingEntity by = guard.getLastHurtByMob();
-        return by != null && by.isAlive() && guard.distanceTo(by) <= RetreatRules.ENEMY_SCAN_RADIUS && RetreatRules.hurtRecently(guard.tickCount, guard.getLastHurtByMobTimestamp(), true);
+        return by != null && by.isAlive() && (guard.isFollowing() || guard.distanceTo(by) <= RetreatRules.ENEMY_SCAN_RADIUS) && RetreatRules.hurtRecently(guard.tickCount, guard.getLastHurtByMobTimestamp(), true);
     }
 
     private void begin(Guard guard, ServerLevel level, long now) {
@@ -490,7 +491,9 @@ public final class RetreatState {
         boolean held = target != null && !targetsGuard && m.distanceTo(target) <= RetreatRules.HELD_BY_FRIEND
                 && d > RetreatRules.HELD_BY_FRIEND && (target instanceof Guard || target instanceof Villager || target instanceof net.minecraft.world.entity.player.Player);
         boolean sight = guard.hasLineOfSight(m);
-        return RetreatRules.closeHunter(d, sight, targetsGuard, shooter, m instanceof Enemy, held);
+        // An enderman or zombified piglin that is after nobody is no danger, or the guard would never come to rest near one.
+        boolean calm = m instanceof net.minecraft.world.entity.NeutralMob && target == null;
+        return RetreatRules.closeHunter(d, sight, targetsGuard, shooter, m instanceof Enemy && !calm, held);
     }
 
     /** Enemies the guard can attack within {@link RetreatRules#ENEMY_SCAN_RADIUS} blocks, and the threat. */

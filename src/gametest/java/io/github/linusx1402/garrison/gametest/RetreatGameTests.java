@@ -75,6 +75,7 @@ public final class RetreatGameTests {
         reg(event, "retreat_rests_behind_friends_when_enemy_switches_target", 300, RetreatGameTests::huntedEnds);
         reg(event, "retreat_hunted_guard_stays_within_leash_of_its_zone", 440, RetreatGameTests::huntedStaysNearHome);
         reg(event, "retreat_hunted_by_zombie_that_targets_a_friend_keeps_running", 400, RetreatGameTests::huntedByZombieThatTargetsAFriend);
+        reg(event, "retreat_rests_next_to_a_calm_enderman", 400, a -> withRoom(a, () -> restsNextToACalmEnderman(a)));
         reg(event, "retreat_hunted_by_skeleton_far_away_keeps_running", 400, RetreatGameTests::huntedBySkeletonFarAway);
         reg(event, "retreat_eats_soon_and_runs_again_soon", 500, RetreatGameTests::eatsSoonAndRunsAgainSoon);
         reg(event, "retreat_no_flicker_while_enemy_switches_target", 400, RetreatGameTests::noFlickerWhileTheEnemySwitchesTarget);
@@ -661,6 +662,27 @@ public final class RetreatGameTests {
         a.later(160, () -> {
             a.check(RetreatState.isRetreating(guard) && RetreatState.phase(guard) == RetreatRules.Phase.FLEE, "still fleeing, phase " + RetreatState.phase(guard));
             a.check(guard.getX() < friend.getX() - 6 || guard.distanceTo(friend) > 10, "it ran on past the friend, " + guard.position() + " friend " + friend.position());
+            a.finish();
+        });
+    }
+
+    private static void restsNextToACalmEnderman(M3aArena a) {
+        Settlement s = HelpingGameTests.settlement(a);
+        Guard guard = hurtGuard(a, s, 0, 0.2F);
+        a.guard(a.ground(-10, 0), HelpingGameTests.duty(a, s, GuardRole.HOME), false);
+        Zombie zombie = chaser(a, guard, 6);
+        a.later(2, () -> fight(guard, zombie));
+        Mob enderman = EntityTypes.ENDERMAN.create(a.level, EntitySpawnReason.COMMAND);
+        enderman.setPos(guard.getX() + 5, guard.getY(), guard.getZ());
+        enderman.setPersistenceRequired();
+        a.level.addFreshEntity(enderman);
+        a.track(enderman);
+        enderman.removeAllGoals(goal -> true);
+        enderman.targetSelector.removeAllGoals(goal -> true);
+        for (int t = 1; t < 160; t++) a.later(t, () -> enderman.setPos(guard.getX() + 5, guard.getY(), guard.getZ()));
+        a.later(40, zombie::discard);
+        a.later(160, () -> {
+            a.check(RetreatState.isRetreating(guard) && RetreatState.phase(guard) == RetreatRules.Phase.REST, "resting, phase " + RetreatState.phase(guard));
             a.finish();
         });
     }
