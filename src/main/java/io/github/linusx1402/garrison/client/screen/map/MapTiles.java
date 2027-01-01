@@ -81,4 +81,16 @@ public final class MapTiles {
         }));
         return out;
     }
+
+    /** Most tiles kept while a view of {@code view} tiles is shown: {@link #MAX_TILES}, never less than twice the view. */
+    public static int cap(int view) {
+        return Math.max(MAX_TILES, 2 * view);
+    }
+
+    /** The keys to drop so that only the {@code keep} nearest to the block ({@code x}, {@code z}) stay; empty when there are no more than that. */
+    public static List<Long> farthest(Collection<Long> keys, int keep, double x, double z) {
+        if (keys.size() <= keep) return List.of();
+        List<Long> sorted = nearestFirst(keys, x, z);
+        return new ArrayList<>(sorted.subList(Math.max(0, keep), sorted.size()));
+    }
 }

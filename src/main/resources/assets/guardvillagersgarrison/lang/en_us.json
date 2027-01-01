@@ -967,7 +967,7 @@
   "screen.guardvillagersgarrison.board.help.ownership.limit.label": "Price and limit",
   "screen.guardvillagersgarrison.board.help.ownership.limit": "Claiming costs %2$s emeralds (free in creative). You can own %1$s at most, received ones included.",
   "screen.guardvillagersgarrison.board.help.ownership.owner.label": "Owner only",
-  "screen.guardvillagersgarrison.board.help.ownership.owner": "Editing the lists, renaming, dissolving and transferring. For an unowned settlement, an operator does these.",
+  "screen.guardvillagersgarrison.board.help.ownership.owner": "Editing the lists, renaming, dissolving and transferring. For an unowned settlement, an operator renames it; who can dissolve it is described under Dissolving.",
   "screen.guardvillagersgarrison.board.help.ownership.transfer.label": "Transfer",
   "screen.guardvillagersgarrison.board.help.ownership.transfer": "A transfer needs a whitelisted player with the rank and room under the limit. The old owner becomes whitelisted.",
   "screen.guardvillagersgarrison.board.help.ownership.lists.label": "Players page",

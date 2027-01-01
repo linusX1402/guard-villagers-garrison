@@ -83,4 +83,15 @@ class MapTilesTest {
         assertEquals(false, s.paint(LandSelection.Paint.CLAIM, new net.minecraft.world.level.ChunkPos(20, 20)));
         assertEquals(1, s.markCount());
     }
+
+    @Test
+    void capNeverFallsBelowTheViewAndFarthestKeepsTheNearest() {
+        assertEquals(MapTiles.MAX_TILES, MapTiles.cap(10));
+        assertEquals(2 * 40000, MapTiles.cap(40000));
+        List<Long> keys = List.of(MapTiles.key(0, 0), MapTiles.key(1, 0), MapTiles.key(50, 50), MapTiles.key(-60, 3));
+        assertEquals(List.of(), MapTiles.farthest(keys, 4, 8, 8));
+        List<Long> drop = MapTiles.farthest(keys, 2, 8, 8);
+        assertEquals(2, drop.size());
+        assertTrue(drop.contains(MapTiles.key(50, 50)) && drop.contains(MapTiles.key(-60, 3)));
+    }
 }
