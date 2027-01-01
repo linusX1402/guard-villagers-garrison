@@ -12,7 +12,7 @@ territory, and players who prove themselves to the villages earn the rank of com
 CurseForge page: coming soon.
 
 **Singleplayer and LAN only for now.** Guard Villagers 6.0.0 crashes dedicated servers at startup, with or without
-this add-on. We wait for a fix there. Guard Villagers and this add-on must be installed by everyone who joins, and the host and every player need the same version of this add-on (network protocol 9).
+this add-on. We wait for a fix there. Guard Villagers and this add-on must be installed by everyone who joins, and the host and every player need the same version of this add-on (network protocol 17).
 
 ## Features
 
@@ -20,6 +20,8 @@ this add-on. We wait for a fix there. Guard Villagers and this add-on must be in
 - Guards carry a pouch of four slots for food, potions, tipped arrows and a spare shield.
 - Guards pick sensible targets, send someone after witches and evokers, and drink potions before serious fights.
 - Badly hurt guards fall back from a fight, heal and come back.
+- Guards with a goat horn blow it before a serious fight and call free guards from far away.
+- Guards know how to fight a ravager: block the bite, strike back, stay out of the roar.
 - Lost guards of barracks, guard towers and armouries are replaced over time.
 - Earn reputation in villages, then the rank of commander.
 - Scribe's Desk block: standing, guards, territories, players (whitelist, blacklist, your trusted players), the settlement and an in-game guide.
@@ -98,7 +100,7 @@ Every guard has a pouch of four slots that holds any item. It is on the guard's 
 - **Potions:** a guard drinks healing and regeneration potions only while [retreating](#retreating-from-a-fight). Strength, swiftness and Turtle Master potions are for [serious fights](#fighting), fire resistance is for burning guards.
 - **Totem of undying:** saves the guard from a deadly hit, from its hands or its pouch.
 - **Spare shield:** a melee guard with an empty off hand puts on a shield from the pouch, also in the middle of a fight.
-- **Supplies from villagers:** a guard without food fetches 3 of the best from a farmer or fisherman nearby that has some, once a day: food they sell (free, their trades are not affected) or carry (taken out of their inventory). Fletchers give ranged guards up to 4 tipped arrows a day (`fletcherArrowsPerDay`): the kind they sell if they sell tipped arrows, otherwise the kind of the village's biome. A villager with nothing suitable is skipped.
+- **Supplies from villagers:** a guard without food fetches 3 of the best from a farmer or fisherman nearby that has some, once a day: food they sell (free, their trades are not affected) or carry (taken out of their inventory), never raw meat, raw fish or other raw food such as potatoes. Fletchers give ranged guards up to 4 tipped arrows a day (`fletcherArrowsPerDay`): the kind they sell if they sell tipped arrows, otherwise the kind of the village's biome. A villager with nothing suitable is skipped.
 - **Picking up:** idle guards collect food and tipped arrows lying within 8 blocks, but never leave their assigned area for it (`storePickup`).
 - **Death:** everything in the pouch drops, also when a zombie or lightning turns the guard into something else. Only items with Curse of Vanishing are lost.
 
@@ -108,12 +110,26 @@ The guard screen shows the guard's health as hearts, with golden absorption hear
 
 ## Fighting
 
-The settings are in the section `combat` of the synced config. Each of the four can be turned off.
+The settings are in the section `combat` of the synced config. Each of these four can be turned off.
 
 - **Targets** (`targetSwitching`): ranged guards switch to an enemy that hits them or is clearly closer. Melee guards mostly stay on their enemy. Vexes come last when pillagers, vindicators or other dangers are around.
 - **Witches and evokers** (`casterFocus`): in a group fight one guard, or two in a big group, goes for each witch or evoker. Ranged guards go first, melee guards only if the target is close. An enemy hitting that guard up close still gets the guard's attention.
 - **Combat potions** (`combatPotions`): guards drink strength (melee only), swiftness or Turtle Master potions from their pouch while the enemy is still some blocks away. Outside a raid that takes at least 5 enemies, or a single witch, evoker or ravager. In a raid one enemy is enough, and guards drink more readily the higher the wave.
 - **Fire resistance** (`fireResistance`): a guard in lava or burning badly drinks it at once, even while retreating.
+
+These work without a switch:
+
+- **Ravagers:** guards with a shield block the bite and strike right after it. A blocked bite can stun the ravager. All guards then step out of reach of the roar that follows and come back after it.
+- **Bows and crossbows:** a guard on foot goes slowly while drawing a bow or loading a crossbow.
+
+### Goat horns
+
+One in ten guards that appear naturally or with a village carries a goat horn (`spawnChance` 0.1). You can also put one into a guard's pouch. The settings are in the section `horn` of the synced config.
+
+- **When:** before a serious fight, with three or more enemies or one strong enemy such as a ravager, an evoker or a warden, the guard stops, blows the horn and then charges. Once a minute per settlement (`cooldownTicks` 1200).
+- **Who comes:** up to 12 guards (`maxHelpers`) within 96 blocks (`range`): free guards of the settlement, guards on a post, on patrol or holding, and strays. Guards that follow someone, already fight or retreat do not come.
+- **Afterwards** everyone goes back to their duty.
+- `enabled` turns the feature off.
 
 ## Guards, caps and recruiting
 
@@ -125,7 +141,7 @@ The defaults below are configurable (section `guards` of the synced config); the
 - **Recruiting a stray:** 6 emeralds (`strayRecruitCost`, flat) and a free personal slot; no reputation and no rank needed. Use the same Recruit card. The stray becomes your personal guard and waits on the spot; released later, the guard becomes a stray again. A guard of a newly generated village that has not joined the village yet cannot be recruited. Creative players pay nothing.
 - **Converting a villager:** sneak + right-click it with a sword or crossbow; needs 200 reputation (`convertMinReputation`) and a free personal slot. The guard is your personal guard.
 - **Move in and out:** at a settlement's desk its owner moves a personal guard in (the settlement needs room; the guard stays yours) and out again (needs a free personal slot). No rank is needed.
-- **Release:** needs the rank (operators: `/garrison release`). The guard goes back to the settlement the guard was recruited from if that still exists, is in the same world and has room; otherwise the guard becomes a stray. No emeralds are refunded.
+- **Release:** your own guards, without the rank (operators: `/garrison release`). The guard goes back to the settlement the guard was recruited from if that still exists, is in the same world and has room; otherwise the guard becomes a stray. No emeralds are refunded.
 - **Who can order which guard:** village guards take orders from the owner and whitelisted players of an owned settlement (from commanders if nobody owns it), only inside their settlement, and never follow. Your own guards take simple orders from you without the rank, all orders with it; players you trust can order your personal guards and change their gear, without the rank. Strays take no orders; they can only be recruited.
 - **What a guard card shows:** the guard's settlement, the guard's owner ("you" for yours) and, when it differs, the settlement the guard was recruited from.
 - **Names:** every guard gets a generated first name shortly after the guard appears; guards from garrison buildings also get an epithet, such as "Hendrik the Grim". The names fit the biome of the guard's village, or of the place where the guard stands if there is no village: Central European in plains and taiga, Northern in snowy biomes, Arabic in deserts, African in savannas and jungles. Guards that already have a name keep it. A name you give (a name tag, or Rename, which needs the rank) or one from a villager-names mod always wins. If you clear a name, a generated one is given about 2 seconds later.
@@ -136,7 +152,7 @@ Press **J** (rebindable under Controls, "Garrison Orders" category) to open it a
 
 - **Lists:** "Personal guards (n / cap)", in red when over the cap, and a list of the settlements where you have guards (each with its guard count, how many are loaded and the nearest distance). Select a settlement to open its detail page with those guards, which take only Unassign and Move out. The rows come from the saved roster, so far-away and unloaded guards are listed too (greyed, with their last seen position); no chunk is loaded for the guard. Each row shows the name, the distance in blocks (same dimension only), the state (following, holding for you, guarding the camp, on duty, waiting, idle, stuck, not loaded) and the position with the dimension. The screen refreshes every 2 seconds.
 - **Map:** the current dimension with your camp, you and your loaded personal guards as dots; hover for name and state, click to select, wheel to zoom, drag to pan, double-click to reset.
-- **Controls for the selected guard:** Follow or Unfollow, Stay, Guard camp (area or a post), Move in (at a Scribe's Desk within 8 blocks, the guard loaded, the settlement with room; owner only), Move out (settlement guards, from anywhere but only while the guard is loaded, needs a free personal slot), Rename and Dismiss (these two need the commander rank). Dismiss asks for confirmation, then releases the guard by the usual rule (back to the village the guard came from if that has room, else a stray). A greyed button says why in its tooltip.
+- **Controls for the selected guard:** Follow or Unfollow, Stay, Guard camp (area or a post), Move in (at a Scribe's Desk within 8 blocks, the guard loaded, the settlement with room; owner only), Move out (settlement guards, from anywhere but only while the guard is loaded, needs a free personal slot), Rename and Dismiss (no rank needed for your own personal guards). Dismiss asks for confirmation, then releases the guard by the usual rule (back to the village the guard came from if that has room, else a stray). A greyed button says why in its tooltip.
 - **Recall all:** every loaded personal guard in your dimension follows you, at any distance. The message says how many follow and how many could not (not loaded, another dimension, refused).
 
 ### Camp
@@ -199,7 +215,7 @@ Guards can ride horses and camels and fight with a spear. The defaults below are
 
 - **Two riders:** a camel carries two guards. The first takes the front seat and drives, the second sits behind. Any guard can take either seat, with any weapon. Select a guard with the scroll and click the camel, or use the Mount card. A camel needs 4 free blocks of height, so a duty that suits a horse can be refused for a camel. Donkeys and mules take guards like horses (one rider, no village spawns).
 - **Swap places:** a card on the guard screen swaps the two seats.
-- **Orders as a pair:** Follow, Stay, Home and duties given to either rider go to the driver. Dismount asks who gets off: the front rider, the back rider or both (the gunner first, so the driver keeps the duty). A guard sent to the back seat gives up any post, route or area. Release, moving and recruiting always take both guards and need two free places or slots; a pair costs both guards and one mounted surcharge.
+- **Orders as a pair:** Follow, Stay, Home and duties given to either rider go to the driver. Dismount acts on the selected rider only, Dismount both on the two of them. A guard sent to the back seat gives up any post, route or area. Release, moving and recruiting always take both guards and need two free places or slots; a pair costs both guards and one mounted surcharge.
 - **Succession:** if the driver is knocked off, the back guard holds the camel. A driver that returns in time (`remountTimeoutTicks`) gets the front seat and the duty back. If not, or if the driver dies or is told to dismount, the back guard takes over for good.
 - **Player as driver:** you can ride a camel, and one of your guards can sit behind you and shoot. If you get off, the guard moves to the front and follows you. You can also sit on the free back seat of a guard's camel. You cannot board a camel with a guard you may not command. A camel keeps its own right-click even with a guard on it: click it to get on, or nothing happens if two guards already sit on it (sneak to open its inventory, which also needs the right to command every guard on it); click the guard to open the guard's screen. With the Garrison Orders in hand a click on the camel still means its driver.
 - **Where pairs come from:** a desert village with a vanilla camel yard gets one camel pair, counted in `mountedGuardsPerVillage` after the horse pens (a pair counts once). The pair of a desert garrison stable counts as one of them, so with the default of 2 a village with a stable gets the stable pair and one more mounted guard. The pair is a driver with a spear and a gunner with a crossbow on a saddled camel.
@@ -223,7 +239,7 @@ Every guard is one of four kinds. The Guards page shows the kind on each row, an
 
 Membership is saved on the guard. Where a guard stands does not change it. Guards born in a village (from world generation) belong to that village. A stray joins a village it drifts into (see Stray above). Any other guard becomes a member only when the owner moves the guard in: with the Move in card in the guard's orders on that settlement's Guards page (the guard must be loaded and in the same dimension), while the settlement has room. The guard stays yours, forgets the old orders and settles at the centre. Move out makes the guard your personal guard again (a free personal slot is needed) and the guard waits on the spot. Only members can be assigned to a settlement's territories. Releasing a guard ends the ownership: the guard goes back to the village the guard was recruited from while that village exists and has room, otherwise the guard becomes a stray. When a settlement is dissolved its members leave: owned guards go back to their owner as personal guards while the owner has room, the others become strays (see Settlements, Dissolving).
 
-The Guards page is a compact list (one line per guard: role, name, place, health bar; a camel pair is one line) with the filters All, No duty and Hurt (below three quarters health), a name search and sections that fold. The guard details have three tabs, Duty, Orders and Guard, with a short description on every card and a Highlight arrow next to the name; the guard's own screen uses the same tabs. The Guards page lists a settlement's members even when they are not loaded: greyed, read-only, with the place they were last seen. Orders need a loaded guard. A guard nobody has seen for 30 in-game days (default, `rosterStaleDays`) is forgotten; loaded guards never are.
+The Guards page is a compact list (one line per guard with role icon and name; health, duty and place are in the tooltip; a camel pair is one line) with the filters All, No duty and Hurt (below three quarters health), a name search and sections that fold. The guard details have three tabs, Orders, Duty and Guard, with a short description on every card and a Highlight arrow next to the name; the guard's own screen uses the same tabs. The Guards page lists a settlement's members even when they are not loaded: greyed, read-only, with the place they were last seen. Orders need a loaded guard. A guard nobody has seen for 30 in-game days (default, `rosterStaleDays`) is forgotten; loaded guards never are.
 
 **Existing worlds.** Guards saved by an older version are sorted once, the first time they load:
 
