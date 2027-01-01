@@ -18,6 +18,6 @@ public final class HornSpawnEvents {
         EntitySpawnReason reason = event.getSpawnType();
         if (reason != EntitySpawnReason.NATURAL && reason != EntitySpawnReason.CHUNK_GENERATION && reason != EntitySpawnReason.STRUCTURE
                 && reason != EntitySpawnReason.REINFORCEMENT) return;
-        GuardHorns.rollSpawn(guard, event.getLevel().registryAccess(), guard.getRandom());
+        GuardHorns.rollSpawn(guard, event.getLevel().registryAccess(), guard.getRandom(), event.getLevel().getBiome(guard.blockPosition()));
     }
 }

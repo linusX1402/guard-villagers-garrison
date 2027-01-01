@@ -9,11 +9,13 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.InstrumentTags;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.npc.villager.VillagerType;
 import net.minecraft.world.item.Instrument;
 import net.minecraft.world.item.InstrumentItem;
 import net.minecraft.world.item.Instruments;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.biome.Biome;
 import org.jspecify.annotations.Nullable;
 import tallestegg.guardvillagers.common.entities.Guard;
 
@@ -22,13 +24,28 @@ public final class GuardHorns {
     /** The horns most guards spawn with, each equally likely. */
     public static final List<ResourceKey<Instrument>> COMMON_HORNS =
             List.of(Instruments.PONDER_GOAT_HORN, Instruments.SEEK_GOAT_HORN, Instruments.SING_GOAT_HORN);
-    /** The rare ones, each equally likely. */
+    /** The rare ones; which of them a guard gets depends on its village type, see {@link #rareFor}. */
     public static final List<ResourceKey<Instrument>> RARE_HORNS = List.of(Instruments.FEEL_GOAT_HORN, Instruments.ADMIRE_GOAT_HORN,
             Instruments.CALL_GOAT_HORN, Instruments.YEARN_GOAT_HORN, Instruments.DREAM_GOAT_HORN);
-    /** Share of rare horns: 5% for each rare one, 25% for each common one. */
-    private static final double RARE_SHARE = 0.25;
+    /** Share of rare horns: 35%, split evenly among the rare kinds of the village type. */
+    public static final double RARE_SHARE = 0.35;
 
     private GuardHorns() {}
+
+    /**
+     * The rare horns a village type may have: savanna and desert dream and call, taiga and snowy yearn and admire, plains
+     * feel. Any other type (swamp, jungle, modded, none) counts as plains.
+     */
+    public static List<ResourceKey<Instrument>> rareFor(@Nullable ResourceKey<VillagerType> type) {
+        if (VillagerType.SAVANNA.equals(type) || VillagerType.DESERT.equals(type)) return List.of(Instruments.DREAM_GOAT_HORN, Instruments.CALL_GOAT_HORN);
+        if (VillagerType.TAIGA.equals(type) || VillagerType.SNOW.equals(type)) return List.of(Instruments.YEARN_GOAT_HORN, Instruments.ADMIRE_GOAT_HORN);
+        return List.of(Instruments.FEEL_GOAT_HORN);
+    }
+
+    /** The village type of a biome, plains for an unknown one. */
+    public static ResourceKey<VillagerType> typeOf(Holder<Biome> biome) {
+        return VillagerType.byBiome(biome);
+    }
 
     /** True when the stack is a goat horn. */
     public static boolean isHorn(ItemStack stack) {
@@ -64,13 +81,22 @@ public final class GuardHorns {
         return rollSpawn(guard, access, random, GarrisonConfig.HORN_SPAWN_CHANCE.get());
     }
 
+    /** Spawn roll with the configured chance, for a guard of the village type of {@code biome}. */
+    public static boolean rollSpawn(Guard guard, RegistryAccess access, RandomSource random, Holder<Biome> biome) {
+        return rollSpawn(guard, access, random, GarrisonConfig.HORN_SPAWN_CHANCE.get(), typeOf(biome));
+    }
+
+    public static boolean rollSpawn(Guard guard, RegistryAccess access, RandomSource random, double chance) {
+        return rollSpawn(guard, access, random, chance, null);
+    }
+
     /**
      * Gives a new guard a goat horn (mostly a common one, see {@link #COMMON_HORNS}) with {@code chance}, in a free pouch slot. Never replaces
      * anything and never adds a second horn. True if one was given. Only for guards that just spawned.
      */
-    public static boolean rollSpawn(Guard guard, RegistryAccess access, RandomSource random, double chance) {
+    public static boolean rollSpawn(Guard guard, RegistryAccess access, RandomSource random, double chance, @Nullable ResourceKey<VillagerType> type) {
         if (chance <= 0 || random.nextDouble() >= chance || find(guard) != null) return false;
-        List<ResourceKey<Instrument>> kinds = random.nextDouble() < RARE_SHARE ? RARE_HORNS : COMMON_HORNS;
+        List<ResourceKey<Instrument>> kinds = random.nextDouble() < RARE_SHARE ? rareFor(type) : COMMON_HORNS;
         var pick = access.lookupOrThrow(Registries.INSTRUMENT).get(kinds.get(random.nextInt(kinds.size())));
         if (pick.isEmpty()) return false;
         ItemStack horn = InstrumentItem.create(Items.GOAT_HORN, pick.get());

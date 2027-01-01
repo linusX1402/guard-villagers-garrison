@@ -267,12 +267,12 @@ public final class GarrisonConfig {
         b.pop();
 
         enter(b, "horn", "Guards with a goat horn calling every free guard to a serious fight");
-        HORN_ENABLED = key(b, "enabled").comment("A guard with a goat horn blows it before a serious fight and calls free guards.")
+        HORN_ENABLED = key(b, "enabled").comment("A guard with a goat horn blows it in a serious fight (three or more enemies near, or one strong one) and calls free guards. It steps back a little first when an enemy is close.")
                 .define("enabled", true);
         HORN_RANGE = key(b, "range").comment("Blocks from the guard within which guards answer a horn.")
                 .defineInRange("range", 96, 16, 256);
-        HORN_COOLDOWN_TICKS = key(b, "cooldownTicks").comment("Ticks before a settlement's guards may blow a horn again (a guard without a settlement: ticks for that guard).")
-                .defineInRange("cooldownTicks", 1200, 100, 24000);
+        HORN_COOLDOWN_TICKS = key(b, "cooldownTicks").comment("Ticks before a settlement's guards may blow a horn again (a guard without a settlement: ticks for that guard). Default 600 (30 s).")
+                .defineInRange("cooldownTicks", 600, 100, 24000);
         HORN_MAX_HELPERS = key(b, "maxHelpers").comment("Most guards one horn call brings.")
                 .defineInRange("maxHelpers", 12, 1, 32);
         HORN_SPAWN_CHANCE = key(b, "spawnChance").comment("Chance that a newly spawned guard carries a goat horn. Existing guards never get one.")
