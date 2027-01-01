@@ -14,6 +14,11 @@ import net.minecraft.world.item.consume_effects.TeleportRandomlyConsumeEffect;
 
 /** What a guard can do with items in its store. Anything else is only carried. */
 public final class StoreUses {
+    /** Food villagers never give a guard: raw food and food that makes ill. Guards may still pick it up or get it from a player. */
+    public static final net.minecraft.tags.TagKey<net.minecraft.world.item.Item> NEVER_GIVEN = net.minecraft.tags.TagKey.create(
+            net.minecraft.core.registries.Registries.ITEM, net.minecraft.resources.Identifier.fromNamespaceAndPath(
+                    io.github.linusx1402.garrison.GarrisonMod.MOD_ID, "villagers_never_give_guards"));
+
     private StoreUses() {}
 
     private record Use(String id, java.util.function.Predicate<ItemStack> test) implements StoreUse {

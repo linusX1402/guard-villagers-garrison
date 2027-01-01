@@ -51,6 +51,15 @@ public final class HornSpawnGameTests {
             helper.assertTrue(horn != null && horn.has(net.minecraft.core.component.DataComponents.INSTRUMENT), "horn without an instrument");
             helper.assertTrue(!GuardHorns.rollSpawn(all, access, random, 1.0), "second horn");
         }
+        // Ponder, seek and sing are common (25% each), the five others rare (5% each).
+        java.util.Map<net.minecraft.resources.ResourceKey<net.minecraft.world.item.Instrument>, Integer> kinds = new java.util.HashMap<>();
+        for (int i = 0; i < 2000; i++) {
+            Guard g = fresh(helper);
+            GuardHorns.rollSpawn(g, access, random, 1.0);
+            kinds.merge(GuardHorns.find(g).get(net.minecraft.core.component.DataComponents.INSTRUMENT).instrument().unwrapKey().orElseThrow(), 1, Integer::sum);
+        }
+        for (var key : GuardHorns.COMMON_HORNS) helper.assertTrue(kinds.getOrDefault(key, 0) >= 400 && kinds.get(key) <= 600, key + ": " + kinds);
+        for (var key : GuardHorns.RARE_HORNS) helper.assertTrue(kinds.getOrDefault(key, 0) >= 50 && kinds.get(key) <= 160, key + ": " + kinds);
         // A full pouch is never touched.
         Guard full = fresh(helper);
         GuardStore store = GuardStore.of(full);

@@ -41,7 +41,8 @@ public final class SupplierStockGameTests {
         String[] names = {"farmer_sells_bread_gives_bread_and_trade_unchanged", "farmer_only_buying_gives_nothing", "farmer_prefers_bread_over_carrots",
                 "farmer_carried_better_than_sold", "farmer_carried_carrots_are_removed", "partly_full_pouch_takes_only_what_fits",
                 "fisherman_without_fish_is_skipped_for_farther_farmer", "fletcher_with_tipped_trade_gives_only_that_kind",
-                "fletcher_without_it_uses_biome_table", "sold_food_is_not_harmful_food"};
+                "fletcher_without_it_uses_biome_table", "sold_food_is_not_harmful_food",
+                "raw_food_is_never_given", "thrown_food_is_never_raw"};
         java.util.function.Consumer<M3aArena>[] bodies = bodies();
         for (int i = 0; i < names.length; i++) {
             M3aArena.register(event, "store_supply_" + names[i], 400, X - i * STEP, Z, bodies[i]);
@@ -60,7 +61,9 @@ public final class SupplierStockGameTests {
                 (java.util.function.Consumer<M3aArena>) SupplierStockGameTests::fishermanSkipped,
                 (java.util.function.Consumer<M3aArena>) SupplierStockGameTests::fletcherTipped,
                 (java.util.function.Consumer<M3aArena>) SupplierStockGameTests::fletcherBiome,
-                (java.util.function.Consumer<M3aArena>) SupplierStockGameTests::harmfulNotGiven};
+                (java.util.function.Consumer<M3aArena>) SupplierStockGameTests::harmfulNotGiven,
+                (java.util.function.Consumer<M3aArena>) SupplierStockGameTests::rawNotGiven,
+                (java.util.function.Consumer<M3aArena>) SupplierStockGameTests::rawNotThrown};
     }
 
     private static Guard tripGuard(M3aArena a, boolean bow) {
@@ -249,5 +252,51 @@ public final class SupplierStockGameTests {
             a.check(guard.distanceToSqr(farmer) > 16, "the guard did not walk to the farmer");
             a.finish();
         });
+    }
+
+    /** Raw potato and beetroot, raw meat and raw fish stay with the villager, sold or carried; the carrots are given. */
+    private static void rawNotGiven(M3aArena a) {
+        Guard guard = tripGuard(a, false);
+        Villager farmer = villager(a, a.ground(6, 0), VillagerProfession.FARMER);
+        sells(farmer, new ItemStack(Items.BEEF, 4), new ItemStack(Items.COD, 4));
+        var inventory = farmer.getInventory();
+        inventory.setItem(0, new ItemStack(Items.POTATO, 20));
+        inventory.setItem(1, new ItemStack(Items.BEETROOT, 20));
+        inventory.setItem(2, new ItemStack(Items.POISONOUS_POTATO, 5));
+        inventory.setItem(3, new ItemStack(Items.CARROT, 10));
+        a.later(WAIT, () -> {
+            GuardStore store = GuardStore.of(guard);
+            a.check(count(store, Items.CARROT) == 3, "3 carrots in the store, has " + store.getItem(0));
+            a.check(count(farmer, Items.POTATO) == 20 && count(farmer, Items.BEETROOT) == 20 && count(farmer, Items.POISONOUS_POTATO) == 5, "the raw food stays");
+            a.finish();
+        });
+    }
+
+    /** The base mod's own gift, half a stack thrown while gossiping: never raw potatoes or beetroot. */
+    private static void rawNotThrown(M3aArena a) {
+        Guard guard = a.guard(a.ground(1, 0), GuardDuty.UNASSIGNED, true);
+        Villager villager = villager(a, a.ground(0, 0), VillagerProfession.FARMER);
+        villager.setNoAi(true);
+        var inventory = villager.getInventory();
+        inventory.setItem(0, new ItemStack(Items.POTATO, 64));
+        inventory.setItem(1, new ItemStack(Items.BEETROOT, 64));
+        gossip(a, villager, guard);
+        a.check(count(villager, Items.POTATO) == 64 && count(villager, Items.BEETROOT) == 64, "raw food stays: " + inventory);
+        inventory.setItem(2, new ItemStack(Items.CARROT, 64));
+        gossip(a, villager, guard);
+        a.check(count(villager, Items.POTATO) == 64 && count(villager, Items.BEETROOT) == 64, "raw food still stays: " + inventory);
+        a.check(count(villager, Items.CARROT) == 32, "half of the carrots are thrown: " + inventory);
+        a.finish();
+    }
+
+    private static void gossip(M3aArena a, Villager villager, Guard guard) {
+        var brain = villager.getBrain();
+        brain.setMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.INTERACTION_TARGET, guard);
+        brain.setMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES,
+                new net.minecraft.world.entity.ai.memory.NearestVisibleLivingEntities(a.level, villager, java.util.List.of(guard)));
+        var task = new tallestegg.guardvillagers.common.entities.ai.tasks.ShareGossipWithGuard();
+        long now = a.level.getGameTime();
+        a.check(task.tryStart(a.level, villager, now), "the gossip starts");
+        task.tickOrStop(a.level, villager, now + 1);
     }
 }
