@@ -210,7 +210,7 @@ final class RetreatMove {
                 && !PortalAvoid.isPortal(level.getBlockState(pos)) && !PortalAvoid.isPortal(level.getBlockState(pos.below()));
     }
 
-    /** Spots sideways and back towards {@code home}, at a safe distance from the threat: the way a guard at its limit circles. */
+    /** Spots back towards {@code home} and straight sideways (for an enemy on the way home), at a safe distance from the threat: the way a guard at its limit circles. */
     private static List<BlockPos> circleSpots(Guard guard, LivingEntity threat, BlockPos home) {
         double dx = home.getX() + 0.5 - guard.getX();
         double dz = home.getZ() + 0.5 - guard.getZ();
@@ -219,7 +219,7 @@ final class RetreatMove {
         if (len < 1.0E-3) return spots;
         dx /= len;
         dz /= len;
-        for (double degrees : new double[] {-70, -35, 0, 35, 70}) {
+        for (double degrees : new double[] {-90, -70, -35, 0, 35, 70, 90}) {
             double a = Math.toRadians(degrees);
             double rx = dx * Math.cos(a) - dz * Math.sin(a);
             double rz = dx * Math.sin(a) + dz * Math.cos(a);
@@ -234,7 +234,7 @@ final class RetreatMove {
 
     /** A path to a spot away from the threat on dry, safe ground (never water, lava or a portal), or null. Without a leash the
      *  spots farthest from the threat come first. With one, spots inside it come first, then the settlement's land and friends
-     *  count (see {@link RetreatRules#awayScore}); near the limit, spots back towards the zone are sampled too; a spot past the limit
+     *  count (see {@link RetreatRules#awayScore}); near the limit, or when every way straight away leads past it, spots back towards the zone are sampled too; a spot past the limit
      *  is only tried as the last of the few paths. */
     static @Nullable Path pathAway(Guard guard, LivingEntity threat, Searches searches, @Nullable Leash leash) {
         List<BlockPos> spots = new ArrayList<>();
@@ -243,9 +243,14 @@ final class RetreatMove {
             if (spot == null) continue;
             if (spot.distanceToSqr(guard.position()) < 16) continue; // a spot at its own feet is no way out
             BlockPos pos = BlockPos.containing(spot);
-            if (dryOk(guard, pos)) spots.add(pos);
+            if (!dryOk(guard, pos)) continue;
+            spots.add(pos);
+            if (leash != null && leash.excess(pos) > 0) { // half of a leg that ends outside: the guard looks again before it is far out
+                BlockPos half = fitSpot(guard, BlockPos.containing(guard.position().lerp(spot, 0.5)));
+                if (half != null && dryOk(guard, half)) spots.add(half);
+            }
         }
-        if (leash != null && RetreatRules.nearLimit(leash.excess(guard.blockPosition()))) spots.addAll(circleSpots(guard, threat, leash.home(guard.blockPosition())));
+        if (leash != null && (RetreatRules.nearLimit(leash.excess(guard.blockPosition())) || spots.stream().allMatch(p -> leash.excess(p) > 0))) spots.addAll(circleSpots(guard, threat, leash.home(guard.blockPosition())));
         List<BlockPos> tried;
         if (leash == null) {
             spots.sort(Comparator.comparingDouble((BlockPos p) -> threat.distanceToSqr(Vec3.atCenterOf(p))).reversed());

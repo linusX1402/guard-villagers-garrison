@@ -12,7 +12,7 @@ territory, and players who prove themselves to the villages earn the rank of com
 CurseForge page: coming soon.
 
 **Singleplayer and LAN only for now.** Guard Villagers 6.0.0 crashes dedicated servers at startup, with or without
-this add-on. We wait for a fix there. Guard Villagers and this add-on must be installed by everyone who joins, and the host and every player need the same version of this add-on (network protocol 17).
+this add-on. We wait for a fix there. Guard Villagers and this add-on must be installed by everyone who joins, and the host and every player need the same version of this add-on (network protocol 18).
 
 ## Features
 
@@ -121,10 +121,11 @@ These work without a switch:
 
 - **Ravagers:** guards with a shield block the bite and strike right after it. A blocked bite can stun the ravager. All guards then step out of reach of the roar that follows and come back after it.
 - **Bows and crossbows:** a guard on foot goes slowly while drawing a bow or loading a crossbow.
+- **Swimming:** guards swim half as fast again as other mobs.
 
 ### Goat horns
 
-One in ten guards that appear naturally or with a village carries a goat horn (`spawnChance` 0.1). You can also put one into a guard's pouch. The settings are in the section `horn` of the synced config.
+One in ten guards that appear naturally or with a village carries a goat horn (`spawnChance` 0.1). You can also put one into a guard's pouch. The settings are in the section `horn` of the synced config. Ponder, sing and seek are found everywhere. The rare kinds depend on the village: dream and call in savanna and desert villages, yearn and admire in taiga and snowy ones, feel in plains ones.
 
 - **When:** before a serious fight, with three or more enemies or one strong enemy such as a ravager, an evoker or a warden, the guard steps back a little if an enemy is close, blows the horn and then charges. Every 30 seconds per settlement (`cooldownTicks` 600).
 - **Who comes:** up to 12 guards (`maxHelpers`) within 96 blocks (`range`): free guards of the settlement, guards on a post, on patrol or holding, and strays. Guards that follow someone, already fight or retreat do not come.
@@ -292,7 +293,7 @@ A settlement is a village or a place founded with a Scribe's Desk. It has a name
   | Town (`townMaxChunks`, `townMaxGuards`, `townReputation`) | 100 | 48 | 250 | 128 emeralds, 64 iron ingots, 32 gold ingots |
   | Castle (`castleMaxChunks`, `castleMaxGuards`, `castleReputation`) | 144 | 64 | 300 | 28 emerald blocks, 14 iron blocks, 7 gold blocks, 16 diamonds |
 
-- **Land page (Scribe's Desk):** a map of the land with the padding and the land of neighbouring settlements. Click or drag chunks next to your land (or next to a chunk you have marked) to mark them to claim (blue) or release (red), then apply all marks at once. Claiming is free up to the level's chunk limit. The server checks the whole batch and applies all of it or none: the limit, one connected piece, a gap to other settlements, and nothing in a released chunk. A batch is at most 64 chunks, each within 32 chunks of the desk. Every manager (the owner and whitelist, or any commander of an unowned settlement) can claim, release and upgrade.
+- **Land page (Scribe's Desk):** a map of the land with the padding and the claims of all other settlements in the dimension. Click or drag chunks next to your land (or next to a chunk you have marked) to mark them to claim (blue) or release (red), then apply all marks at once. Claiming is free up to the level's chunk limit. The server checks the whole batch and applies all of it or none: the limit, one connected piece, a gap to other settlements, and nothing in a released chunk. A batch is at most 64 chunks, each within 32 chunks of the desk. Every manager (the owner and whitelist, or any commander of an unowned settlement) can claim, release and upgrade.
 - **Releasing:** refused, with the reason and the name of what blocks it, for a chunk that holds an area, post, patrol point, a guard's assigned spot or a home a player set, the settlement centre, a desk bound to the settlement, or one that would split the land.
 - **Upgrading:** one level at a time, by a manager whose global reputation reaches the level's value (`hamletReputation` and so on). The Land page shows the next level, the reputation and the costs; press Upgrade, then click again to confirm. The items come from the player's inventory, all or nothing (creative players pay nothing), and the costs are the data pack files `data/guardvillagersgarrison/upgrade_costs/<level>.json`; a level without a file cannot be bought. Guards over a lowered limit stay, but no new one joins until there are fewer. There is no downgrade. A village whose footprint is not measured yet cannot be upgraded.
 - **Maps:** the Land page and the territory map show Minecraft terrain in the background. The client remembers the terrain on the player's own computer as they explore, so seen parts stay on the map when they are no longer loaded. Claimed land has a yellow border, padding a purple outline. A map covers 2048 x 2048 blocks around the settlement centre, more when the land reaches farther.

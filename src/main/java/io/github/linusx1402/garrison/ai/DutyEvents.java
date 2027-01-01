@@ -31,6 +31,7 @@ public final class DutyEvents {
         if (guard.interacting) guard.interacting = false;
         // Before the early return, on every join (also on reload): the base mod adds the horse compensator only in startRiding.
         Mounts.ensureModifiers(guard);
+        GuardSwim.apply(guard);
         if (guard.goalSelector.getAvailableGoals().stream().anyMatch(g -> g.getGoal() instanceof DutyGoal)) return;
         guard.goalSelector.addGoal(0, new LeashGoal(guard));
         // No flags: sets a target only while the guard has none, so the base target goals (retaliation) are never blocked.
