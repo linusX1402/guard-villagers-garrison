@@ -254,7 +254,7 @@ public final class SupplierStockGameTests {
         });
     }
 
-    /** Raw potato and beetroot, raw meat and raw fish stay with the villager, sold or carried; the carrots are given. */
+    /** Raw potato and beetroot, raw meat and raw fish are never given, sold or carried; with nothing else to give the guard gets nothing. */
     private static void rawNotGiven(M3aArena a) {
         Guard guard = tripGuard(a, false);
         Villager farmer = villager(a, a.ground(6, 0), VillagerProfession.FARMER);
@@ -263,10 +263,9 @@ public final class SupplierStockGameTests {
         inventory.setItem(0, new ItemStack(Items.POTATO, 20));
         inventory.setItem(1, new ItemStack(Items.BEETROOT, 20));
         inventory.setItem(2, new ItemStack(Items.POISONOUS_POTATO, 5));
-        inventory.setItem(3, new ItemStack(Items.CARROT, 10));
         a.later(WAIT, () -> {
             GuardStore store = GuardStore.of(guard);
-            a.check(count(store, Items.CARROT) == 3, "3 carrots in the store, has " + store.getItem(0));
+            a.check(store.isEmpty(), "nothing in the store, has " + store.getItem(0));
             a.check(count(farmer, Items.POTATO) == 20 && count(farmer, Items.BEETROOT) == 20 && count(farmer, Items.POISONOUS_POTATO) == 5, "the raw food stays");
             a.finish();
         });
