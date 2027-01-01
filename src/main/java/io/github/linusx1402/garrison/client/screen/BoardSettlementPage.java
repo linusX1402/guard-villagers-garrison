@@ -57,8 +57,10 @@ final class BoardSettlementPage {
 
         // Rename: labelled field and button on one row, as for territories. Blank goes back to the automatic name.
         // The server decides who may: the owner, or an operator for a settlement without an owner.
-        boolean mayRename = a.mayRenameOrDissolve();
+        boolean mayRename = a.mayRename();
+        boolean mayDissolve = a.mayDissolve();
         Component noRename = Component.translatable(K + (owned ? "settlement.only_owner" : "settlement.only_operator"));
+        Component noDissolve = Component.translatable(K + "settlement.no_dissolve." + a.dissolve().name().toLowerCase(java.util.Locale.ROOT));
         // The field starts with the shown name, generated or custom. Clearing it asks for the automatic name.
         boolean shownCustom = info.nameSource() == io.github.linusx1402.garrison.model.NameSource.CUSTOM;
         // Refill after the shown name changes (a rename) unless the player is typing something else.
@@ -108,7 +110,7 @@ final class BoardSettlementPage {
         List<Ui.Btn> buttons = new ArrayList<>();
         if (!c.confirmAbandon) {
             buttons.add(new Ui.Btn(Component.translatable(c.confirmDissolve ? K + "settlement.dissolve_confirm" : K + "settlement.dissolve"),
-                    mayRename, noRename, b -> {
+                    mayDissolve, noDissolve, b -> {
                         if (c.confirmDissolve) {
                             c.confirmDissolve = false;
                             c.act(new BoardAction.DissolveSettlement(s.settlementId()));

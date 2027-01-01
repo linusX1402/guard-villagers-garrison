@@ -72,6 +72,7 @@ public final class OwnershipGameTests {
         M3aArena.register(event, "ownership_abandon_open", 100, -108_000, Z, OwnershipGameTests::abandonOpen);
         M3aArena.register(event, "ownership_abandon_whitelist", 100, -110_000, Z, OwnershipGameTests::abandonWhitelist);
         M3aArena.register(event, "ownership_abandon_refused_and_packet", 100, -112_000, Z, OwnershipGameTests::abandonRefusedAndPacket);
+        M3aArena.register(event, "ownership_dissolve_rules", 100, -114_000, Z, OwnershipGameTests::dissolveRules);
     }
 
     // ---- helpers --------------------------------------------------------------------------------------------
@@ -398,7 +399,7 @@ public final class OwnershipGameTests {
         own(a, s, owner.getUUID());
         a.data().setAccess(s.id(), access(a, s).withWhitelisted(manager.getUUID()).withWhitelisted(heir).withWhitelisted(plain).withBlacklisted(banned));
         AccessView mine = SnapshotFactory.board(owner, a.level, s).access();
-        a.check("BossV".equals(mine.ownerName()) && mine.viewerIsOwner() && mine.viewerManages() && mine.mayRenameOrDissolve(), "owner view");
+        a.check("BossV".equals(mine.ownerName()) && mine.viewerIsOwner() && mine.viewerManages() && mine.mayRename(), "owner view");
         a.check(mine.claim() == ClaimState.OWNED, "owned: no claim");
         a.check(mine.whitelist().size() == 3 && mine.blacklist().size() == 1 && "BannedV".equals(mine.blacklist().get(0).name()), "owner sees both lists with names");
         a.check(mine.transferTargets().stream().anyMatch(e -> e.player().equals(heir)) && mine.transferTargets().stream().noneMatch(e -> e.player().equals(plain)),
@@ -407,7 +408,7 @@ public final class OwnershipGameTests {
         a.check(SnapshotFactory.board(owner, a.level, s).access().transferTargets().stream().noneMatch(e -> e.player().equals(heir)), "a target at the limit drops out");
 
         AccessView manager1 = SnapshotFactory.board(manager, a.level, s).access();
-        a.check(manager1.viewerManages() && !manager1.viewerIsOwner() && !manager1.mayRenameOrDissolve() && manager1.whitelist().size() == 3
+        a.check(manager1.viewerManages() && !manager1.viewerIsOwner() && !manager1.mayRename() && manager1.whitelist().size() == 3
                 && manager1.addable().isEmpty() && manager1.transferTargets().isEmpty(), "a whitelisted player manages and reads the lists, nothing more");
         AccessView outsider = SnapshotFactory.board(stranger, a.level, s).access();
         a.check(!outsider.viewerManages() && outsider.whitelist().isEmpty() && outsider.blacklist().isEmpty() && "BossV".equals(outsider.ownerName()),
@@ -591,6 +592,56 @@ public final class OwnershipGameTests {
                 "the answer shows the former owner as a stranger of an abandoned settlement");
         ServerHandlers.onBoardAction(owner, new BoardActionPayload(boardPos, new BoardAction.Abandon()));
         a.check(!"ok".equals(lastResult(ownerBox)), "abandoning twice is refused");
+        a.finish();
+    }
+
+    // ---- dissolve -------------------------------------------------------------------------------------------
+
+    private static final String S = "message.guardvillagersgarrison.settlement.";
+
+    /** Tries the board's dissolve as {@code p}; "ok" or the refusal key. A successful dissolve removes the settlement. */
+    private static String dissolve(ServerPlayer p, Settlement s) {
+        return refusal(io.github.linusx1402.garrison.command.SettlementService.dissolve(p, s, s.id(), d -> { }));
+    }
+
+    /**
+     * Who may dissolve from the desk: the owner only when owned; unowned village: commander rank; unowned with a whitelist:
+     * only whitelisted players with rank and room; unowned player settlement: nobody (claim it first).
+     */
+    private static void dissolveRules(M3aArena a) {
+        int n = 0;
+        BlockPos near = a.ground(1, 1);
+        ServerPlayer ranked = player(a, near, true, GameType.SURVIVAL, null);
+        ServerPlayer plain = player(a, near, false, GameType.SURVIVAL, null);
+        ServerPlayer listed = player(a, near, true, GameType.SURVIVAL, null);
+        ServerPlayer listedNoRank = player(a, near, false, GameType.SURVIVAL, null);
+
+        Settlement village = kindOf(a, SettlementKind.VILLAGE, a.ground(300 * n++, 0));
+        a.check((S + "dissolve_needs_rank").equals(dissolve(plain, village)) && a.data().settlement(village.id()).isPresent(), "unowned village: no rank, refused");
+        a.check("ok".equals(dissolve(ranked, village)) && a.data().settlement(village.id()).isEmpty(), "unowned village: a commander dissolves it");
+
+        Settlement listedVillage = kindOf(a, SettlementKind.VILLAGE, a.ground(300 * n++, 0));
+        a.data().setAccess(listedVillage.id(), new SettlementAccess(Optional.empty(), new java.util.LinkedHashSet<>(List.of(listed.getUUID(), listedNoRank.getUUID())), java.util.Set.of()));
+        a.check((S + "dissolve_only_whitelisted").equals(dissolve(ranked, listedVillage)), "village with whitelist: a commander who is not listed is refused");
+        a.check((S + "dissolve_only_whitelisted").equals(dissolve(listedNoRank, listedVillage)), "village with whitelist: listed without rank is refused");
+        int limit = GarrisonConfig.OWNED_SETTLEMENT_LIMIT.get();
+        for (int i = 0; i < limit; i++) own(a, kindOf(a, SettlementKind.BOARD, a.ground(300 * n++, 0)), listed.getUUID());
+        a.check((S + "dissolve_only_whitelisted").equals(dissolve(listed, listedVillage)), "village with whitelist: listed with rank but no room is refused");
+        a.data().settlements().stream().filter(s -> a.data().access(s.id()).owner().equals(Optional.of(listed.getUUID())))
+                .findFirst().ifPresent(s -> a.data().removeSettlement(s.id()));
+        a.check("ok".equals(dissolve(listed, listedVillage)) && a.data().settlement(listedVillage.id()).isEmpty(), "village with whitelist: listed, rank and room dissolve it");
+
+        Settlement board = kindOf(a, SettlementKind.BOARD, a.ground(300 * n++, 0));
+        a.check((S + "dissolve_claim_first").equals(dissolve(ranked, board)) && a.data().settlement(board.id()).isPresent(), "unowned player settlement: claim it first");
+        Settlement listedBoard = kindOf(a, SettlementKind.BOARD, a.ground(300 * n++, 0));
+        a.data().setAccess(listedBoard.id(), new SettlementAccess(Optional.empty(), new java.util.LinkedHashSet<>(List.of(listedNoRank.getUUID(), listed.getUUID())), java.util.Set.of()));
+        a.check((S + "dissolve_only_whitelisted").equals(dissolve(ranked, listedBoard)), "player settlement with whitelist: a stranger is refused");
+
+        Settlement mine = kindOf(a, SettlementKind.BOARD, a.ground(300 * n++, 0));
+        own(a, mine, ranked.getUUID());
+        a.data().setAccess(mine.id(), access(a, mine).withWhitelisted(listed.getUUID()));
+        a.check((S + "dissolve_only_owner").equals(dissolve(listed, mine)) && (S + "dissolve_only_owner").equals(dissolve(plain, mine)), "owned: only the owner");
+        a.check("ok".equals(dissolve(ranked, mine)) && a.data().settlement(mine.id()).isEmpty(), "owned: the owner dissolves it");
         a.finish();
     }
 }

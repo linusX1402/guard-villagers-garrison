@@ -508,8 +508,9 @@ class PayloadCodecTest {
                 BlockPos.ZERO, List.of(), false, Optional.empty(), List.of(), List.of(), List.of(), SettlementInfo.DEFAULT);
         assertEquals(io.github.linusx1402.garrison.network.AccessView.NONE, plain.access());
         assertEquals(plain, roundTripReg(BoardSnapshot.STREAM_CODEC, plain));
-        for (io.github.linusx1402.garrison.rules.ClaimState claim : io.github.linusx1402.garrison.rules.ClaimState.values()) {
-            io.github.linusx1402.garrison.network.AccessView view = new io.github.linusx1402.garrison.network.AccessView("Alex", true, true, true, claim, 64,
+        for (io.github.linusx1402.garrison.rules.ClaimState claim : io.github.linusx1402.garrison.rules.ClaimState.values())
+        for (io.github.linusx1402.garrison.rules.SettlementRule.Dissolve why : io.github.linusx1402.garrison.rules.SettlementRule.Dissolve.values()) {
+            io.github.linusx1402.garrison.network.AccessView view = new io.github.linusx1402.garrison.network.AccessView("Alex", true, true, true, why, claim, 64,
                     List.of(new TrustEntry(A, "Bob")), List.of(new TrustEntry(B, "")), List.of("Steve", "Zed"), List.of(new TrustEntry(A, "Bob")), List.of("Alma", "Zora"));
             BoardSnapshot with = new BoardSnapshot(plain.rank(), A, SettlementKind.BOARD, BlockPos.ZERO, List.of(), true, Optional.of(B),
                     List.of(), List.of(), List.of(), SettlementInfo.DEFAULT, MembersInfo.NONE, view);
