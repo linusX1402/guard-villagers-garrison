@@ -25,6 +25,23 @@ public class GuardChaseGoal extends Guard.GuardMeleeGoal {
     }
 
     @Override
+    public boolean canUse() {
+        return super.canUse() && !holdsBack();
+    }
+
+    @Override
+    public boolean canContinueToUse() {
+        return super.canContinueToUse() && !holdsBack();
+    }
+
+    /** Close to a roar nobody walks up to the ravager: the guards are leaving (or have left) its roar box. One without a way out fights on. */
+    private boolean holdsBack() {
+        return guard.getTarget() instanceof Ravager r && RavagerRules.holdsBack(RavagerRules.phase(r.getAttackTick(), r.getStunnedTick(), r.getRoarTick()),
+                RavagerRules.ticksToRoar(r.getAttackTick(), r.getStunnedTick(), r.getRoarTick()))
+                && !RavagerEvadeGoal.foundNoWayOut(guard);
+    }
+
+    @Override
     public void start() {
         super.start();
         fixSpeed();

@@ -340,12 +340,12 @@ public final class SettlementDissolveGameTests {
         viewerInbox.clear();
         strangerInbox.clear();
 
-        // Unowned: not even a commander dissolves it, only an operator.
+        // Founded by a player and given up: it has to be claimed first, also by a commander.
         ServerHandlers.onBoardAction(actor, new BoardActionPayload(board, new BoardAction.DissolveSettlement(home.id())));
-        a.check("message.guardvillagersgarrison.settlement.only_operators".equals(lastResult(inbox)), "no owner: " + lastResult(inbox));
+        a.check("message.guardvillagersgarrison.settlement.dissolve_claim_first".equals(lastResult(inbox)), "no owner: " + lastResult(inbox));
         a.data().updateStanding(actor.getUUID(), s -> s.withCommander(true));
         ServerHandlers.onBoardAction(actor, new BoardActionPayload(board, new BoardAction.DissolveSettlement(home.id())));
-        a.check("message.guardvillagersgarrison.settlement.only_operators".equals(lastResult(inbox)), "a commander is no operator: " + lastResult(inbox));
+        a.check("message.guardvillagersgarrison.settlement.dissolve_claim_first".equals(lastResult(inbox)), "not for a commander either: " + lastResult(inbox));
         a.data().setAccess(home.id(), io.github.linusx1402.garrison.model.SettlementAccess.NONE.withOwner(java.util.Optional.of(actor.getUUID())));
         // A foreign id (another settlement) and a made-up one.
         ServerHandlers.onBoardAction(actor, new BoardActionPayload(board, new BoardAction.DissolveSettlement(other.id())));

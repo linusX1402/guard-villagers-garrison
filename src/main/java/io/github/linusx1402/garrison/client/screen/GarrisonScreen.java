@@ -44,7 +44,7 @@ abstract class GarrisonScreen extends Screen implements Host {
     private final List<AbstractWidget> footerPending = new ArrayList<>();
     private final List<AbstractWidget> fixedWidgets = new ArrayList<>();
     private final List<ScrollList> fixedLists = new ArrayList<>();
-    private int contentScroll;
+    private final ScrollIntent contentIntent = new ScrollIntent();
     private InkText statusWidget;
     private Component status = Component.empty();
     private int statusColour = Theme.TEXT;
@@ -87,7 +87,6 @@ abstract class GarrisonScreen extends Screen implements Host {
     protected final void init() {
         pw = Math.min(prefW, width - 8);
         int most = Math.min(maxH, height - 8);
-        int wanted = contentScroll;
         layout(most);
         if (fillsPanel()) return;
         // Measured with the most room; shrink the panel to what the content needs and lay out again.
@@ -95,7 +94,6 @@ abstract class GarrisonScreen extends Screen implements Host {
         int fitted = Math.min(most, Math.max(needed, Math.min(most, MIN_H)));
         if (fitted < most) {
             clearWidgets();
-            contentScroll = wanted; // the roomier pass had less to scroll and cut it back
             layout(fitted);
         }
     }
@@ -166,7 +164,7 @@ abstract class GarrisonScreen extends Screen implements Host {
         int bottom = contentTop;
         for (AbstractWidget w : content) bottom = Math.max(bottom, w.getBottom());
         int max = ScrolledContent.maxScroll(bottom, contentBottom);
-        contentScroll = Math.max(0, Math.min(max, contentScroll));
+        int contentScroll = contentIntent.apply(max);
         ScrolledContent.place(this, content, contentScroll, contentTop, contentBottom);
         if (max > 0) {
             int size = STRIP - 2;
@@ -188,7 +186,7 @@ abstract class GarrisonScreen extends Screen implements Host {
     }
 
     private void scrollContent(int delta) {
-        contentScroll = Math.max(0, contentScroll + delta);
+        contentIntent.scrollBy(delta);
         rebuild();
     }
 
@@ -215,7 +213,8 @@ abstract class GarrisonScreen extends Screen implements Host {
     public void tick() {
         super.tick();
         if (isGone()) onClose();
-        else if (io.github.linusx1402.garrison.client.RideBlockersState.buttonNow() != rideShown) rebuild();
+        else if (io.github.linusx1402.garrison.client.RideBlockersState.buttonNow() != rideShown
+                || children().stream().anyMatch(w -> w instanceof io.github.linusx1402.garrison.client.screen.widget.HeartRow hearts && hearts.outgrown())) rebuild();
     }
 
     /** Server answer to the last action: shown in the status line with a text prefix, not only a colour. */
@@ -270,7 +269,7 @@ abstract class GarrisonScreen extends Screen implements Host {
             }
         }
         for (ScrollList list : lists) {
-            if (list.contains(x, y, contentScroll)) {
+            if (list.contains(x, y, contentIntent.shown())) {
                 list.scrollBy(scrollY > 0 ? -1 : 1, this);
                 return true;
             }
@@ -333,7 +332,13 @@ abstract class GarrisonScreen extends Screen implements Host {
     public void rebuild() {
         GuiEventListener focused = getFocused();
         int index = focused == null ? -1 : children().indexOf(focused);
+        var text = io.github.linusx1402.garrison.client.screen.widget.TextFocus.of(focused, children());
         rebuildWidgets();
+        if (text != null) { // a text field keeps the focus however it got it, so the player can go on typing
+            var box = text.find(children());
+            if (box != null) setFocused(box);
+            return;
+        }
         if (index >= 0 && index < children().size() && minecraft.getLastInputType().isKeyboard()) {
             GuiEventListener again = children().get(index);
             if (again instanceof AbstractWidget w && w.isActive()) setInitialFocus(again);
@@ -342,17 +347,17 @@ abstract class GarrisonScreen extends Screen implements Host {
 
     @Override
     public int contentScroll() {
-        return contentScroll;
+        return contentIntent.shown();
     }
 
     @Override
-    public void setContentScroll(int scroll) {
-        contentScroll = Math.max(0, scroll);
+    public void setContentScroll(int offset) {
+        contentIntent.set(offset);
     }
 
     @Override
     public void rebuildFromTop() {
-        contentScroll = 0;
+        contentIntent.reset();
         rebuild();
     }
 

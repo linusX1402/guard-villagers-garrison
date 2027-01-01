@@ -86,7 +86,7 @@ public final class SettlementService {
      */
     public static GuardOrders.Result rename(ServerPlayer player, Settlement settlement, @Nullable String raw) {
         MinecraftServer server = player.level().getServer();
-        GuardOrders.Result denied = checkRenameOrDissolve(player, settlement.id());
+        GuardOrders.Result denied = checkRename(player, settlement.id());
         if (denied != null) return denied;
         GarrisonData data = GarrisonData.get(server);
         if (raw == null || raw.isBlank()) {
@@ -107,12 +107,21 @@ public final class SettlementService {
         return player.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER);
     }
 
-    /** Rename and dissolve: the owner of an owned settlement, an operator for an unowned one. Null when allowed. */
-    private static GuardOrders.Result checkRenameOrDissolve(ServerPlayer player, UUID settlementId) {
+    /** Rename: the owner of an owned settlement, an operator for an unowned one. Null when allowed. */
+    private static GuardOrders.Result checkRename(ServerPlayer player, UUID settlementId) {
         if (!Authority.isActing(player)) return refuse("denied");
         io.github.linusx1402.garrison.model.SettlementAccess access = GarrisonData.get(player.level().getServer()).access(settlementId);
-        if (io.github.linusx1402.garrison.rules.SettlementRule.mayRenameOrDissolve(access, player.getUUID(), isOperator(player))) return null;
+        if (io.github.linusx1402.garrison.rules.SettlementRule.mayRename(access, player.getUUID(), isOperator(player))) return null;
         return refuse(access.owner().isPresent() ? "only_owner" : "only_operators");
+    }
+
+    /** Who may dissolve from the desk, see {@link io.github.linusx1402.garrison.rules.SettlementRule#dissolve}. Rank and room come from the server's data. */
+    public static io.github.linusx1402.garrison.rules.SettlementRule.Dissolve dissolveCheck(ServerPlayer player, Settlement settlement) {
+        GarrisonData data = GarrisonData.get(player.level().getServer());
+        UUID id = player.getUUID();
+        boolean room = data.ownedCount(id) < io.github.linusx1402.garrison.GarrisonConfig.OWNED_SETTLEMENT_LIMIT.get();
+        return io.github.linusx1402.garrison.rules.SettlementRule.dissolve(settlement.kind() == io.github.linusx1402.garrison.model.SettlementKind.VILLAGE,
+                data.access(settlement.id()), id, data.standing(id).commander(), room);
     }
 
     /**
@@ -122,14 +131,15 @@ public final class SettlementService {
     public record Dissolved(String name, int territories, int returned, int strays) {}
 
     /**
-     * Board action: the owner (an operator when unowned) may dissolve the board's own settlement. The
+     * Board action: see {@link #dissolveCheck}: who may dissolve the board's own settlement. The
      * caller has checked the board; {@code id} must be that board's settlement, so a stale or foreign id changes nothing.
      * Returns the refusal, or the outcome in {@code done}.
      */
     public static GuardOrders.Result dissolve(ServerPlayer player, Settlement boardSettlement, UUID id, Consumer<Dissolved> done) {
         MinecraftServer server = player.level().getServer();
-        GuardOrders.Result denied = checkRenameOrDissolve(player, boardSettlement.id());
-        if (denied != null) return denied;
+        if (!Authority.isActing(player)) return refuse("denied");
+        io.github.linusx1402.garrison.rules.SettlementRule.Dissolve check = dissolveCheck(player, boardSettlement);
+        if (!check.allowed()) return refuse("dissolve_" + check.name().toLowerCase(java.util.Locale.ROOT));
         if (!boardSettlement.id().equals(id) || GarrisonData.get(server).settlement(id).isEmpty()) return refuse("foreign_settlement");
         done.accept(dissolve(server, boardSettlement));
         return GuardOrders.Result.OK;

@@ -15,7 +15,7 @@ public final class VillageFootprint {
 
     /**
      * Chunks touched by the boxes, holes filled, gaps bridged (anchor: the member nearest the chunk of the mean
-     * of the box centres), then one chunk of padding on every side. Empty input gives an empty set.
+     * of the box centres). No ring of extra chunks around them. Empty input gives an empty set.
      */
     public static Set<ChunkPos> claim(Collection<PieceBox> pieces) {
         if (pieces.isEmpty()) return new HashSet<>();
@@ -51,7 +51,7 @@ public final class VillageFootprint {
     private static Set<ChunkPos> finish(Set<ChunkPos> touched, ChunkPos mean) {
         Set<ChunkPos> filled = LandGeometry.fillHoles(touched);
         ChunkPos anchor = nearest(filled, mean);
-        return LandGeometry.dilate(LandGeometry.bridge(filled, anchor, c -> false));
+        return LandGeometry.bridge(filled, anchor, c -> false);
     }
 
     private static ChunkPos nearest(Set<ChunkPos> chunks, ChunkPos to) {

@@ -3,6 +3,7 @@ package io.github.linusx1402.garrison.worldgen;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -80,6 +81,20 @@ class SavannaArmouryTest {
     void hasTwoGuardMarkersAndSixEntrances() {
         assertEquals(2, BLOCKS.stream().filter(b -> b.nbt().getStringOr("metadata", "").equals(NS + ":guard_spawn")).count());
         assertEquals(6, count("jigsaw"));
+    }
+
+    @Test
+    void theShelfUnderTheCushionIsTheSeat() throws IOException {
+        try (InputStream in = open("structure/village/savanna/armoury.nbt")) {
+            CompoundTag root = NbtIo.readCompressed(in, NbtAccounter.unlimitedHeap());
+            ListTag at = root.getListOrEmpty("entities").compoundStream()
+                    .filter(e -> e.getCompoundOrEmpty("nbt").getStringOr("id", "").equals("minecraft:cushion")).findFirst().orElseThrow().getListOrEmpty("blockPos");
+            assertTrue(BuildingDecor.isSeatShelf("savanna", "armoury", at.getIntOr(0, -1), at.getIntOr(1, -1), at.getIntOr(2, -1)), "cushion at " + at);
+            ListTag palette = root.getListOrEmpty("palette");
+            long seats = root.getListOrEmpty("blocks").compoundStream().filter(b -> palette.getCompoundOrEmpty(b.getIntOr("state", -1)).getStringOr("id", "").endsWith("_shelf"))
+                    .map(b -> b.getListOrEmpty("pos")).filter(p -> BuildingDecor.isSeatShelf("savanna", "armoury", p.getIntOr(0, -1), p.getIntOr(1, -1), p.getIntOr(2, -1))).count();
+            assertEquals(1, seats);
+        }
     }
 
     @Test

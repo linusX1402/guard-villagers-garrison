@@ -158,8 +158,9 @@ public record BuildingDecorProcessor(String style, String type) implements Struc
     private StructureTemplate.StructureBlockInfo shelf(StructureTemplate.StructureBlockInfo processed, StructureTemplate.StructureBlockInfo original,
             ServerLevel server, long worldSeed) {
         if (!BuildingDecor.hasShelfLoot(type)) return processed;
-        // original is the block as stored in the template, so its y is template relative (rotation does not change it)
-        if (BuildingDecor.shelfStaysEmpty(style, type, original.pos().getY())) {
+        // original is the block as stored in the template, so its position is template relative (rotation does not change it)
+        BlockPos at = original.pos();
+        if (BuildingDecor.shelfStaysEmpty(style, type, at.getY()) || BuildingDecor.isSeatShelf(style, type, at.getX(), at.getY(), at.getZ())) {
             if (processed.nbt() == null || !processed.nbt().contains("Items")) return processed;
             CompoundTag cleared = processed.nbt().copy();
             cleared.remove("Items");

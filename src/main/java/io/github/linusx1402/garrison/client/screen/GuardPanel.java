@@ -488,13 +488,20 @@ final class GuardPanel {
 
         int guiH = Minecraft.getInstance().getWindow().getGuiScaledHeight();
         boolean preview = GuardHeaderLayout.showsPreview(host.showsGuardPreview(), w);
+        GuardVitals vitals = guard.vitals();
+        int id = guard.entityId();
+        float snapHp = vitals.health(), snapMax = vitals.maxHealth();
         int fixedH = GuardHeaderLayout.blockHeight(guiH);
-        int blockH = preview ? fixedH : GuardHeaderLayout.KIND_LINE + 12;
         int colW = preview ? GuardHeaderLayout.LEFT_COLUMN_W : w;
+        // Rows of hearts beyond two push the guard type line and everything below down; the preview keeps its size.
+        int heartRows = io.github.linusx1402.garrison.rules.HeartLayout.rows(LiveHealth.health(id, snapHp), LiveHealth.maxHealth(id, snapMax),
+                LiveVitals.absorption(id, vitals), HeartRow.columns(colW));
+        int extra = GuardHeaderLayout.extraHeight(heartRows, HeartRow.ROW_PITCH);
+        int blockH = (preview ? fixedH : GuardHeaderLayout.KIND_LINE + 12) + extra;
         if (preview) {
-            host.add(new GuardPreviewWidget(x + colW + GuardHeaderLayout.PREVIEW_GAP, y, GuardHeaderLayout.previewWidth(w), blockH, guard));
+            host.add(new GuardPreviewWidget(x + colW + GuardHeaderLayout.PREVIEW_GAP, y, GuardHeaderLayout.previewWidth(w), blockH - extra, guard));
         }
-        // Left column: role, hearts, guard type. Positions are fixed, so extra hearts never move the block.
+        // Left column: role, hearts, guard type. A third row of hearts and more move the guard type line and the rest down.
         boolean noDuty = noDuty(guard);
         Component roleText = roleText(guard);
         Identifier icon = noDuty ? null : Ui.roleIcon(guard.role());
@@ -505,13 +512,10 @@ final class GuardPanel {
             tx += 16;
         }
         Ui.text(host, tx, ty, colW - (tx - x), roleText, Theme.TEXT, 1);
-        int id = guard.entityId();
-        GuardVitals vitals = guard.vitals();
-        float snapHp = vitals.health(), snapMax = vitals.maxHealth();
         host.add(new HeartRow(x, y + 12, colW,
                 () -> LiveHealth.health(id, snapHp), () -> LiveHealth.maxHealth(id, snapMax),
                 () -> LiveVitals.absorption(id, vitals), () -> LiveVitals.heartStyle(id, vitals), Ui::number));
-        Ui.text(host, x, y + GuardHeaderLayout.KIND_LINE, colW, kindName(guard.status().kind()), Theme.MUTED, 1);
+        Ui.text(host, x, y + GuardHeaderLayout.KIND_LINE + extra, colW, kindName(guard.status().kind()), Theme.MUTED, 1);
         y += blockH + 4;
 
         // Full-width lines, one fact each.

@@ -467,14 +467,18 @@ public final class BuildingLootGameTests {
                 remove(level, p);
             }
         }
-        for (String style : STYLES) for (int k = 0; k < 2; k++) {
+        int seats = 0;
+        for (String style : STYLES) for (int k = 0; k < (style.equals("savanna") ? 6 : 2); k++) {
             Placed p = place(helper, style, "armoury", n++, 2);
             try {
                 for (BlockPos pos : blocks(p)) {
                     if (!(level.getBlockState(pos).getBlock() instanceof ShelfBlock)) continue;
+                    boolean seat = !level.getEntitiesOfClass(net.minecraft.world.entity.decoration.Cushion.class, new net.minecraft.world.phys.AABB(pos)).isEmpty();
+                    if (seat) seats++;
                     for (ItemStack stack : items(level, pos)) {
                         if (stack.isEmpty()) continue;
                         armouryItems++;
+                        if (seat) problems.add(p.name() + " shelf under the cushion holds " + describe(stack));
                         if (stack.has(DataComponents.FOOD) || stack.is(Items.TORCH))
                             problems.add(p.name() + " shelf " + pos.toShortString() + ": " + describe(stack));
                     }
@@ -486,6 +490,7 @@ public final class BuildingLootGameTests {
         if (groundShelves != 6 || loftShelves != 24) problems.add("snowy barracks shelves: " + groundShelves + " ground floor (6 expected), " + loftShelves + " loft (24 expected)");
         if (fishShelves == 0) problems.add("no snowy barracks shelf got fish");
         if (emptySlots == 0) problems.add("no empty snowy barracks shelf slot");
+        if (seats != 6) problems.add("shelves under a cushion: " + seats + " (6 expected)");
         if (armouryItems == 0) problems.add("no armoury shelf got anything");
 
         MinecraftServer server = level.getServer();

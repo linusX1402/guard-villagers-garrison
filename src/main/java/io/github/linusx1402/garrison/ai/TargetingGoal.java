@@ -32,6 +32,8 @@ final class TargetingGoal extends Goal {
     static final TagKey<EntityType<?>> LOW_PRIORITY =
             TagKey.create(Registries.ENTITY_TYPE, Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "low_priority_targets"));
     private static final int PAUSE_TICKS = 40;
+    /** Ticks between two looks for an enemy that hits the guard from within its reach. */
+    private static final int REACH_CHECK = 4;
     /** HurtByTargetGoal only checks on every other tick: a hit this recent makes a null target its work. */
     private static final int FRESH_HIT = 2;
     private static final double SCAN_EXTRA = 8;
@@ -97,8 +99,32 @@ final class TargetingGoal extends Goal {
             held = null;
             return;
         }
+        if (!paused() && (guard.tickCount + guard.getId()) % REACH_CHECK == 0) {
+            LivingEntity hitter = hitterInReach(cur);
+            if (hitter != null) {
+                change(hitter);
+                return;
+            }
+        }
         if (paused() || guard.tickCount < pauseUntil || (guard.tickCount + guard.getId()) % TargetRules.RECHECK != 0) return;
         recheck(cur);
+    }
+
+    /** The nearest enemy that hits this melee guard from within its reach while the target is out of reach; null if there is none. */
+    private @Nullable LivingEntity hitterInReach(LivingEntity cur) {
+        int ts = guard.getLastHurtByMobTimestamp();
+        if (ts == 0 || guard.tickCount - ts > TargetRules.HIT_WINDOW || DutyState.holdsRanged(guard) || inReach(cur)) return null;
+        double reach = DutyState.weaponReach(guard);
+        LivingEntity best = null;
+        for (LivingEntity e : guard.level().getEntitiesOfClass(LivingEntity.class, guard.getBoundingBox().inflate(reach), this::candidate)) {
+            if (e == cur || !TargetRules.fightsHitterInReach(false, cur.is(LOW_PRIORITY), inReach(e), cand(e, false, reach))) continue;
+            if (best == null || guard.distanceToSqr(e) < guard.distanceToSqr(best)) best = e;
+        }
+        return best;
+    }
+
+    private boolean inReach(LivingEntity e) {
+        return guard.isWithinMeleeAttackRange(e) || SpearStab.holdsSpear(guard) && SpearStab.reaches(guard, e);
     }
 
     /** True when the held target is back. Only after a hit took the target over: other losses are vanilla's call. */
@@ -138,7 +164,10 @@ final class TargetingGoal extends Goal {
                 : TargetRules.shouldSwitchMelee(heldTicks, curCand, best, reach);
         if (!switchNow || best == null || best.id() == cur.getId()) return;
         LivingEntity next = guard.level().getEntity(best.id()) instanceof LivingEntity l ? l : null;
-        if (next == null) return;
+        if (next != null) change(next);
+    }
+
+    private void change(LivingEntity next) {
         applying = true;
         try {
             guard.setTarget(next);
@@ -179,6 +208,7 @@ final class TargetingGoal extends Goal {
         boolean hitChange = next == guard.getLastHurtByMob() && next instanceof Enemy && !(next instanceof Player)
                 && guard.getLastHurtByMobTimestamp() != 0 && guard.tickCount - guard.getLastHurtByMobTimestamp() <= FRESH_HIT;
         if (!hitChange || !curCand.visible()) return false;
+        if (!ranged && TargetRules.fightsHitterInReach(inReach(target), curCand.lowPriority(), inReach(next), nextCand)) return false;
         Cand best = TargetRules.best(List.of(curCand, nextCand));
         if (best == null || best.id() == curCand.id()) return true;
         int heldTicks = guard.tickCount - heldSince;

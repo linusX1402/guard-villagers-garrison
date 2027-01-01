@@ -63,8 +63,8 @@ public final class MapTerrain implements AutoCloseable {
             texture = new MapTexture(MapTiles.TEX);
             dirty = true;
         }
-        // Another map of the same world keeps the tiles; they are dropped only when they no longer fit in memory.
-        if (level != this.level || tiles.size() >= MapTiles.MAX_TILES && !bounds.equals(this.bounds)) tiles.clear();
+        // Another map of the same world keeps the tiles; when they no longer fit in memory, requeue drops the ones farthest from the view.
+        if (level != this.level) tiles.clear();
         if (level != this.level || !bounds.equals(this.bounds)) {
             queue = List.of();
             next = 0;
@@ -137,12 +137,15 @@ public final class MapTerrain implements AutoCloseable {
         queuedTick = now;
         queuedNanos = nanos;
         MapTiles.Range r = MapTiles.visible(viewX, viewZ, viewSpan, bounds);
+        int cap = MapTiles.cap(r.count());
+        if (tiles.size() >= cap) {
+            for (long key : MapTiles.farthest(tiles.keySet(), cap - r.count(), viewX + viewSpan / 2.0, viewZ + viewSpan / 2.0)) tiles.remove(key);
+        }
         java.util.ArrayList<Long> wanted = new java.util.ArrayList<>();
         for (int cz = r.minZ(); cz <= r.maxZ(); cz++) {
             for (int cx = r.minX(); cx <= r.maxX(); cx++) {
                 long key = MapTiles.key(cx, cz);
                 Tile tile = tiles.get(key);
-                if (tile == null && tiles.size() >= MapTiles.MAX_TILES) continue;
                 if (TerrainSampler.isLoaded(level, cx, cz)) {
                     if (tile != null && tile.live && now - tile.tick < REFRESH_TICKS && now >= tile.tick) continue;
                     wanted.add(key);

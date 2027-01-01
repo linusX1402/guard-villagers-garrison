@@ -30,25 +30,25 @@ class VillageFootprintTest {
     }
 
     @Test
-    void singleBoxInsideOneChunkGetsThe3x3() {
+    void singleBoxInsideOneChunkGetsThatChunk() {
         Set<ChunkPos> out = VillageFootprint.claim(List.of(new PieceBox(2, 2, 10, 10)));
-        assertEquals(rect(-1, -1, 1, 1), out);
+        assertEquals(rect(0, 0, 0, 0), out);
     }
 
     @Test
-    void boxSpanningChunksIncludesEveryTouchedChunkPlusPadding() {
-        // Blocks 10..40 in x touch chunks 0..2; z 0..5 touches chunk 0. Padding makes (-1..3, -1..1).
+    void boxSpanningChunksGetsTheTouchedChunksOnly() {
+        // Blocks 10..40 in x touch chunks 0..2; z 0..5 touches chunk 0.
         Set<ChunkPos> out = VillageFootprint.claim(List.of(new PieceBox(10, 0, 40, 5)));
-        assertEquals(rect(-1, -1, 3, 1), out);
+        assertEquals(rect(0, 0, 2, 0), out);
     }
 
     @Test
     void negativeCoordinatesUseFloorShift() {
         // Block -1 is chunk -1, block 0 is chunk 0.
         Set<ChunkPos> out = VillageFootprint.claim(List.of(new PieceBox(-5, -5, 5, 5)));
-        assertEquals(rect(-2, -2, 1, 1), out);
+        assertEquals(rect(-1, -1, 0, 0), out);
         Set<ChunkPos> far = VillageFootprint.claim(List.of(new PieceBox(-33, -33, -33, -33)));
-        assertEquals(rect(-4, -4, -2, -2), far);
+        assertEquals(rect(-3, -3, -3, -3), far);
     }
 
     @Test
@@ -60,16 +60,16 @@ class VillageFootprintTest {
                 new PieceBox(0, 0, 15, 79), // x0
                 new PieceBox(64, 0, 79, 79)); // x4
         Set<ChunkPos> out = VillageFootprint.claim(ring);
-        assertEquals(rect(-1, -1, 5, 5), out);
+        assertEquals(rect(0, 0, 4, 4), out);
         assertTrue(out.contains(c(2, 2)));
     }
 
     @Test
-    void twoBoxesFiveChunksApartAreBridgedThenDilated() {
+    void twoBoxesFiveChunksApartAreBridged() {
         // Chunks (0,0) and (5,0): gap of 4 chunks.
         Set<ChunkPos> out = VillageFootprint.claim(List.of(
                 new PieceBox(0, 0, 15, 15), new PieceBox(80, 0, 95, 15)));
-        assertEquals(rect(-1, -1, 6, 1), out);
+        assertEquals(rect(0, 0, 5, 0), out);
         assertTrue(LandGeometry.connected(out));
     }
 
@@ -89,13 +89,13 @@ class VillageFootprintTest {
         assertEquals(
                 VillageFootprint.claim(List.of(new PieceBox(3, 3, 3, 3), new PieceBox(85, 5, 85, 5))),
                 VillageFootprint.claimFromPois(pois));
-        assertEquals(rect(-1, -1, 6, 1), VillageFootprint.claimFromPois(pois));
+        assertEquals(rect(0, 0, 5, 0), VillageFootprint.claimFromPois(pois));
     }
 
     @Test
     void claimFromPoisNegative() {
         Set<ChunkPos> out = VillageFootprint.claimFromPois(List.of(new BlockPos(-1, 64, -1)));
-        assertEquals(rect(-2, -2, 0, 0), out);
+        assertEquals(rect(-1, -1, -1, -1), out);
         assertFalse(out.contains(c(1, 1)));
     }
 

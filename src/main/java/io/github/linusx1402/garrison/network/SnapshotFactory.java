@@ -367,7 +367,7 @@ public final class SnapshotFactory {
             targets = white.stream().filter(e -> data.standing(e.player()).commander() && data.ownedCount(e.player()) < limit).toList();
         }
         return new AccessView(ownerNameOf(server, data, settlementId), owner, manages,
-                SettlementRule.mayRenameOrDissolve(access, id, operator), OwnershipService.claimState(viewer, settlementId),
+                SettlementRule.mayRename(access, id, operator), data.settlement(settlementId).map(s -> SettlementService.dissolveCheck(viewer, s)).orElse(SettlementRule.Dissolve.ONLY_OWNER), OwnershipService.claimState(viewer, settlementId),
                 OwnershipService.price(viewer), white, black, addable, targets,
                 io.github.linusx1402.garrison.command.TrustService.addable(viewer));
     }

@@ -57,6 +57,14 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue HELP_DURATION_TICKS;
     public static final ModConfigSpec.IntValue HELP_ARRIVE_DISTANCE;
     public static final ModConfigSpec.BooleanValue HORN_ENABLED;
+    public static final ModConfigSpec.BooleanValue HORN_EFFECTS;
+    public static final ModConfigSpec.IntValue HORN_EFFECT_SECONDS;
+    public static final ModConfigSpec.IntValue SMITH_GUARDS_PER_DAY;
+    public static final ModConfigSpec.DoubleValue SMITH_SHARE_NOVICE;
+    public static final ModConfigSpec.DoubleValue SMITH_SHARE_APPRENTICE;
+    public static final ModConfigSpec.DoubleValue SMITH_SHARE_JOURNEYMAN;
+    public static final ModConfigSpec.DoubleValue SMITH_SHARE_EXPERT;
+    public static final ModConfigSpec.DoubleValue SMITH_SHARE_MASTER;
     public static final ModConfigSpec.IntValue HORN_RANGE;
     public static final ModConfigSpec.IntValue HORN_COOLDOWN_TICKS;
     public static final ModConfigSpec.IntValue HORN_MAX_HELPERS;
@@ -267,16 +275,35 @@ public final class GarrisonConfig {
         b.pop();
 
         enter(b, "horn", "Guards with a goat horn calling every free guard to a serious fight");
-        HORN_ENABLED = key(b, "enabled").comment("A guard with a goat horn blows it before a serious fight and calls free guards.")
+        HORN_ENABLED = key(b, "enabled").comment("A guard with a goat horn blows it in a serious fight (three or more enemies near, or one strong one) and calls free guards. It steps back a little first when an enemy is close.")
                 .define("enabled", true);
         HORN_RANGE = key(b, "range").comment("Blocks from the guard within which guards answer a horn.")
                 .defineInRange("range", 96, 16, 256);
-        HORN_COOLDOWN_TICKS = key(b, "cooldownTicks").comment("Ticks before a settlement's guards may blow a horn again (a guard without a settlement: ticks for that guard).")
-                .defineInRange("cooldownTicks", 1200, 100, 24000);
+        HORN_COOLDOWN_TICKS = key(b, "cooldownTicks").comment("Ticks before a settlement's guards may blow a horn again (a guard without a settlement: ticks for that guard). Default 600 (30 s).")
+                .defineInRange("cooldownTicks", 600, 100, 24000);
         HORN_MAX_HELPERS = key(b, "maxHelpers").comment("Most guards one horn call brings.")
                 .defineInRange("maxHelpers", 12, 1, 32);
         HORN_SPAWN_CHANCE = key(b, "spawnChance").comment("Chance that a newly spawned guard carries a goat horn. Existing guards never get one.")
                 .defineInRange("spawnChance", 0.10, 0.0, 1.0);
+        HORN_EFFECTS = key(b, "effects").comment("A blown horn gives the blower, every called guard and friendly guards within 32 blocks a short effect. It depends on the horn.")
+                .define("effects", true);
+        HORN_EFFECT_SECONDS = key(b, "effectSeconds").comment("Seconds a horn effect lasts.")
+                .defineInRange("effectSeconds", 30, 1, 600);
+        b.pop();
+
+        enter(b, "smith", "Smiths repairing the gear of guards");
+        SMITH_GUARDS_PER_DAY = key(b, "guardsPerDay").comment("Guards one smith repairs per day. Only items at or below half durability are repaired.")
+                .defineInRange("guardsPerDay", 3, 1, 10);
+        SMITH_SHARE_NOVICE = key(b, "shareNovice").comment("Share of an item's maximum durability a novice smith restores in one visit.")
+                .defineInRange("shareNovice", 0.20, 0.01, 1.0);
+        SMITH_SHARE_APPRENTICE = key(b, "shareApprentice").comment("Share restored by an apprentice smith.")
+                .defineInRange("shareApprentice", 0.25, 0.01, 1.0);
+        SMITH_SHARE_JOURNEYMAN = key(b, "shareJourneyman").comment("Share restored by a journeyman smith.")
+                .defineInRange("shareJourneyman", 0.30, 0.01, 1.0);
+        SMITH_SHARE_EXPERT = key(b, "shareExpert").comment("Share restored by an expert smith.")
+                .defineInRange("shareExpert", 0.40, 0.01, 1.0);
+        SMITH_SHARE_MASTER = key(b, "shareMaster").comment("Share restored by a master smith.")
+                .defineInRange("shareMaster", 0.50, 0.01, 1.0);
         b.pop();
 
         enter(b, "retreat", "Badly hurt guards falling back from a fight and coming back once healed");

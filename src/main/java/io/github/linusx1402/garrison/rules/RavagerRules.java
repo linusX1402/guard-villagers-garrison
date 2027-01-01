@@ -12,12 +12,16 @@ package io.github.linusx1402.garrison.rules;
 public final class RavagerRules {
     /** The roar reaches everything in the ravager's bounding box inflated by this much. */
     public static final double ROAR_RADIUS = 4.0;
-    /** Extra room a guard keeps beyond the roar box. */
-    public static final double MARGIN = 1.0;
+    /** Extra room a guard keeps beyond the roar box: the roar box plus this is a gap of about 7 blocks, with room for a shove. */
+    public static final double MARGIN = 3.0;
     /** Ticks from the stun to the roar: 40 stun ticks plus the 10 roar ticks before it fires. */
     public static final int STUN_TO_ROAR_TICKS = 50;
     /** A guard wants to be out of the box this many ticks before the roar. */
-    public static final int LEAD_TICKS = 6;
+    public static final int LEAD_TICKS = 10;
+    /** From this many ticks before the roar, at the latest, every guard in the roar zone leaves, however close it stands. */
+    public static final int DEPART_TICKS = 30;
+    /** A guard pushed in closer than this gap (blocks outside the roar box) has to run again. */
+    public static final double HOLD_MARGIN = 1.5;
     /** Distance to the ravager at which the shield goes up: early enough, it only blocks five ticks after it was raised. */
     public static final double BITE_REACH = 6.0;
 
@@ -78,13 +82,18 @@ public final class RavagerRules {
     public static boolean mustLeave(Phase phase, int ticksToRoar, double distance, double travelTicks) {
         if (phase != Phase.STUNNED && phase != Phase.ROAR_PENDING) return false;
         if (distance >= safeGap()) return false;
-        return ticksToRoar <= travelTicks + LEAD_TICKS;
+        return ticksToRoar <= Math.max(DEPART_TICKS, travelTicks + LEAD_TICKS);
     }
 
     /** Ticks a guard needs to cover the way from {@code gap} to the safe gap at {@code blocksPerTick}. */
     public static double travelTicks(double gap, double blocksPerTick) {
         double way = Math.max(0, safeGap() - gap);
         return way / Math.max(0.05, blocksPerTick);
+    }
+
+    /** The roar is near enough that guards stop closing in on the ravager: they are on their way out or already outside. */
+    public static boolean holdsBack(Phase phase, int ticksToRoar) {
+        return (phase == Phase.STUNNED || phase == Phase.ROAR_PENDING) && ticksToRoar <= DEPART_TICKS;
     }
 
     /** True once the roar is over or none is coming: guards may close in again. */

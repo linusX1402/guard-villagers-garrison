@@ -53,11 +53,43 @@ class SettlementRuleTest {
     }
 
     @Test
-    void renameOrDissolve() {
-        assertTrue(SettlementRule.mayRenameOrDissolve(owned, owner, false));
-        assertFalse(SettlementRule.mayRenameOrDissolve(owned, white, true));
-        assertTrue(SettlementRule.mayRenameOrDissolve(SettlementAccess.NONE, other, true));
-        assertFalse(SettlementRule.mayRenameOrDissolve(SettlementAccess.NONE, other, false));
+    void rename() {
+        assertTrue(SettlementRule.mayRename(owned, owner, false));
+        assertFalse(SettlementRule.mayRename(owned, white, true));
+        assertTrue(SettlementRule.mayRename(SettlementAccess.NONE, other, true));
+        assertFalse(SettlementRule.mayRename(SettlementAccess.NONE, other, false));
+    }
+
+    @Test
+    void dissolveOwnedIsOwnerOnly() {
+        for (boolean village : new boolean[] {true, false}) {
+            assertEquals(SettlementRule.Dissolve.OK, SettlementRule.dissolve(village, owned, owner, false, false));
+            assertEquals(SettlementRule.Dissolve.ONLY_OWNER, SettlementRule.dissolve(village, owned, white, true, true));
+            assertEquals(SettlementRule.Dissolve.ONLY_OWNER, SettlementRule.dissolve(village, owned, other, true, true));
+        }
+    }
+
+    @Test
+    void dissolveUnownedVillageNeedsRank() {
+        assertEquals(SettlementRule.Dissolve.OK, SettlementRule.dissolve(true, SettlementAccess.NONE, other, true, false));
+        assertEquals(SettlementRule.Dissolve.NEEDS_RANK, SettlementRule.dissolve(true, SettlementAccess.NONE, other, false, true));
+    }
+
+    @Test
+    void dissolveUnownedWithWhitelistNeedsWhitelistRankAndRoom() {
+        SettlementAccess listed = new SettlementAccess(Optional.empty(), java.util.Set.of(white), java.util.Set.of());
+        for (boolean village : new boolean[] {true, false}) {
+            assertEquals(SettlementRule.Dissolve.OK, SettlementRule.dissolve(village, listed, white, true, true));
+            assertEquals(SettlementRule.Dissolve.ONLY_WHITELISTED, SettlementRule.dissolve(village, listed, white, false, true));
+            assertEquals(SettlementRule.Dissolve.ONLY_WHITELISTED, SettlementRule.dissolve(village, listed, white, true, false));
+            assertEquals(SettlementRule.Dissolve.ONLY_WHITELISTED, SettlementRule.dissolve(village, listed, other, true, true));
+        }
+    }
+
+    @Test
+    void dissolveUnownedPlayerSettlementMustBeClaimed() {
+        assertEquals(SettlementRule.Dissolve.CLAIM_FIRST, SettlementRule.dissolve(false, SettlementAccess.NONE, other, true, true));
+        assertFalse(SettlementRule.dissolve(false, SettlementAccess.NONE, other, true, true).allowed());
     }
 
     @Test

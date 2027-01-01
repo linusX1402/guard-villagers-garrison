@@ -16,15 +16,28 @@ class HornRulesTest {
     }
 
     @Test
-    void blowsOnlyWhenFarFreeAndNotHurt() {
-        assertTrue(HornRules.mayBlow(true, 20, false, false, false, false, true));
-        assertFalse(HornRules.mayBlow(false, 20, false, false, false, false, true));
-        assertFalse(HornRules.mayBlow(true, 6, false, false, false, false, true), "target within 6 blocks");
-        assertFalse(HornRules.mayBlow(true, 20, true, false, false, false, true), "already has a target");
-        assertFalse(HornRules.mayBlow(true, 20, false, true, false, false, true), "hurt a moment ago");
-        assertFalse(HornRules.mayBlow(true, 20, false, false, true, false, true), "retreating or evading");
-        assertFalse(HornRules.mayBlow(true, 20, false, false, false, true, true), "back seat of a camel");
-        assertFalse(HornRules.mayBlow(true, 20, false, false, false, false, false), "cooldown");
+    void blowsInAFightUnlessBusyOrCoolingDown() {
+        assertTrue(HornRules.mayBlow(true, false, false, true));
+        assertFalse(HornRules.mayBlow(false, false, false, true));
+        assertFalse(HornRules.mayBlow(true, true, false, true), "retreating or evading");
+        assertFalse(HornRules.mayBlow(true, false, true, true), "back seat of a camel");
+        assertFalse(HornRules.mayBlow(true, false, false, false), "cooldown");
+    }
+
+    @Test
+    void fallsBackWhenCloseOrHurtAndBlowsOnlyWithRoom() {
+        assertTrue(HornRules.needsFallBack(5.9, false));
+        assertTrue(HornRules.needsFallBack(20, true), "hurt a moment ago");
+        assertFalse(HornRules.needsFallBack(6.0, false));
+        assertTrue(HornRules.mayBlowHere(3.5));
+        assertFalse(HornRules.mayBlowHere(3.0));
+    }
+
+    @Test
+    void onlyEnemiesAfterDefendersOrInSightCount() {
+        assertTrue(HornRules.counts(true, false));
+        assertTrue(HornRules.counts(false, true));
+        assertFalse(HornRules.counts(false, false), "asleep behind a wall");
     }
 
     @Test

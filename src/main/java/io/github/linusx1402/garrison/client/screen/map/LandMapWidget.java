@@ -85,6 +85,8 @@ public final class LandMapWidget extends AbstractWidget {
     private final Map<ChunkPos, Integer> neighbourAt = new HashMap<>();
     private final int[] neighbourColour;
     private final List<LandOutline> neighbourEdges = new ArrayList<>();
+    private final List<List<ChunkPos>> neighbourChunks = new ArrayList<>();
+    private final List<int[]> neighbourBox = new ArrayList<>();
     private final int minX;
     private final int minZ;
     private final int maxX;
@@ -137,6 +139,13 @@ public final class LandMapWidget extends AbstractWidget {
         this.maxX = box1;
         this.minZ = box2;
         int reach = Math.max(Math.max(Math.abs(box0 - centre.x()), Math.abs(box1 - centre.x())), Math.max(Math.abs(box2 - centre.z()), Math.abs(box3 - centre.z())));
+        // Other settlements' claims may lie far away: the pan range covers them too, so the player can scroll to any of them.
+        for (NeighbourLand n : info.neighbours()) {
+            for (long l : n.chunks()) {
+                ChunkPos c = ChunkPos.unpack(l);
+                reach = Math.max(reach, Math.max(Math.abs(c.x() - centre.x()), Math.abs(c.z() - centre.z())));
+            }
+        }
         this.bounds = MapProjection.bounded(centre.x() * 16, centre.z() * 16, (reach + 1) * 16);
         this.boundChunks = MapTiles.boundsChunks(bounds);
         this.maxZ = box3;
@@ -147,6 +156,15 @@ public final class LandMapWidget extends AbstractWidget {
             for (long l : n.chunks()) theirs.add(ChunkPos.unpack(l));
             for (ChunkPos c : theirs) neighbourAt.put(c, i);
             neighbourEdges.add(LandOutline.of(theirs));
+            int[] box = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
+            for (ChunkPos c : theirs) {
+                box[0] = Math.min(box[0], c.x());
+                box[1] = Math.min(box[1], c.z());
+                box[2] = Math.max(box[2], c.x());
+                box[3] = Math.max(box[3], c.z());
+            }
+            neighbourBox.add(box);
+            neighbourChunks.add(new ArrayList<>(theirs));
         }
         if (interactive && view.laidOut) {
             cell = view.cell;
@@ -270,11 +288,14 @@ public final class LandMapWidget extends AbstractWidget {
         int c1z = c0z + ih / cell + 1;
 
         if (cell >= 8) drawGrid(g, c0x, c0z, c1x, c1z);
-        for (var e : neighbourAt.entrySet()) {
-            ChunkPos c = e.getKey();
-            if (visible(c, c0x, c0z, c1x, c1z)) fillChunk(g, c, neighbourColour[e.getValue()]);
+        for (int i = 0; i < neighbourEdges.size(); i++) {
+            int[] box = neighbourBox.get(i);
+            if (box[2] < c0x || box[0] > c1x || box[3] < c0z || box[1] > c1z) continue;
+            for (ChunkPos c : neighbourChunks.get(i)) {
+                if (visible(c, c0x, c0z, c1x, c1z)) fillChunk(g, c, neighbourColour[i]);
+            }
+            border(g, neighbourEdges.get(i), 0xFF000000 | neighbourColour[i]);
         }
-        for (int i = 0; i < neighbourEdges.size(); i++) border(g, neighbourEdges.get(i), 0xFF000000 | neighbourColour[i]);
         border(g, paddingEdges, Theme.LAND_PADDING);
         border(g, edges, Theme.LAND_LINE);
         if (interactive) {
