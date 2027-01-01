@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.UUID;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.TagKey;
@@ -134,11 +135,41 @@ public final class HornCall {
             level.playSound(null, blower, instrument.soundEvent().value(), SoundSource.RECORDS, instrument.range() / 16.0F, 1.0F);
         }
         level.gameEvent(GameEvent.INSTRUMENT_PLAY, blower.position(), GameEvent.Context.of(blower));
-        return callHelpers(level, blower, target);
+        List<Guard> called = callHelpers(level, blower, target);
+        if (horn != null) giveEffects(level, blower, called, instrument == null ? null : level.registryAccess().lookupOrThrow(Registries.INSTRUMENT).getResourceKey(instrument).orElse(null));
+        return called.size();
+    }
+
+    /** The horn buff for the blower, the called guards (with riders on their mount) and the related guards within {@link HornEffects#NEAR_RADIUS}. */
+    static void giveEffects(ServerLevel level, Guard blower, List<Guard> called, @Nullable ResourceKey<Instrument> horn) {
+        if (!GarrisonConfig.HORN_EFFECTS.get()) return;
+        int ticks = GarrisonConfig.HORN_EFFECT_SECONDS.get() * 20;
+        List<HornEffects.Buff> buffs = HornEffects.of(horn);
+        java.util.Set<Guard> who = new java.util.LinkedHashSet<>();
+        who.add(blower);
+        who.addAll(called);
+        GuardDuty mine = blower.getData(ModAttachments.GUARD_DUTY);
+        Settlement settlement = Memberships.settlementOf(GarrisonData.get(level.getServer()), mine).orElse(null);
+        double r = HornEffects.NEAR_RADIUS;
+        for (Guard g : level.getEntitiesOfClass(Guard.class, blower.getBoundingBox().inflate(r), g -> g.isAlive() && g.distanceTo(blower) <= r)) {
+            if (relatedTo(settlement, mine, g)) who.add(g);
+        }
+        for (Guard g : List.copyOf(who)) {
+            if (g.getRootVehicle() == g) continue;
+            for (net.minecraft.world.entity.Entity rider : g.getRootVehicle().getPassengers()) if (rider instanceof Guard other) who.add(other);
+        }
+        for (Guard g : who) if (g.isAlive()) HornEffects.give(g, buffs, ticks);
+    }
+
+    private static boolean relatedTo(@Nullable Settlement settlement, GuardDuty mine, Guard g) {
+        GuardDuty duty = g.getData(ModAttachments.GUARD_DUTY);
+        boolean stray = !duty.membership().isMember() && duty.commander().isEmpty();
+        boolean sameOwner = mine.commander().isPresent() && mine.commander().equals(duty.commander());
+        return HornRules.related(settlement != null && Memberships.isMemberOf(duty, settlement.id()), settlement != null, sameOwner, stray);
     }
 
     /** Calls the free guards within the horn range; the nearest ones, at most {@code horn.maxHelpers}. */
-    static int callHelpers(ServerLevel level, Guard blower, LivingEntity target) {
+    static List<Guard> callHelpers(ServerLevel level, Guard blower, LivingEntity target) {
         GarrisonData data = GarrisonData.get(level.getServer());
         GuardDuty mine = blower.getData(ModAttachments.GUARD_DUTY);
         Settlement settlement = Memberships.settlementOf(data, mine).orElse(null);
@@ -164,6 +195,6 @@ public final class HornCall {
         int count = Math.min(candidates.size(), GarrisonConfig.HORN_MAX_HELPERS.get());
         HelpCall call = new HelpCall(target.getUUID(), target.blockPosition(), level.getGameTime() + CALL_TICKS, range);
         for (int i = 0; i < count; i++) DutyState.of(candidates.get(i)).answer(call, candidates.get(i).blockPosition());
-        return count;
+        return List.copyOf(candidates.subList(0, count));
     }
 }
