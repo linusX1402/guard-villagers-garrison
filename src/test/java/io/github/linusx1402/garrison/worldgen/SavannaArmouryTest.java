@@ -116,8 +116,12 @@ class SavannaArmouryTest {
     void theSavannaPoolUsesTheList() throws IOException {
         for (JsonElement e : json("worldgen/template_pool/village/savanna/garrison.json").getAsJsonArray("elements")) {
             JsonObject el = e.getAsJsonObject().getAsJsonObject("element");
-            boolean armoury = el.get("location").getAsString().equals(NS + ":village/savanna/armoury");
-            assertEquals(armoury ? NS + ":armoury_savanna" : "minecraft:empty", el.get("processors").getAsString());
+            String expected = switch (el.get("location").getAsString()) {
+                case NS + ":village/savanna/armoury" -> NS + ":armoury_savanna";
+                case NS + ":village/savanna/barracks_1" -> NS + ":barracks_savanna";
+                default -> "minecraft:empty";
+            };
+            assertEquals(expected, el.get("processors").getAsString());
             // only the legacy element leaves the terrain alone where the template has air
             assertEquals("minecraft:legacy_single_pool_element", el.get("element_type").getAsString());
         }

@@ -101,7 +101,7 @@ public final class ArmouryVillagerGameTests {
         helper.assertTrue(a.equals(b), style + " armoury villagers stand on different spots: " + a + " vs " + b);
         discardAll(level, box);
 
-        for (String other : List.of("barracks", "guard_tower")) {
+        for (String other : BuildingLootGameTests.templateNames(style, List.of("barracks", "guard_tower"))) {
             BoundingBox otherBox = place(level, style, other, armouryAt.offset(0, 0, 0), false);
             helper.assertTrue(villagers(level, otherBox).isEmpty(), style + " " + other + " should get no armoury villagers");
             discardAll(level, otherBox);
