@@ -68,6 +68,15 @@ public final class TargetRules {
         return heldTicks >= MIN_HOLD && score(best) > score(cur) + RANGED_MARGIN;
     }
 
+    /**
+     * A melee guard that cannot reach its target fights the enemy that hits it and stands within its reach, at once. Otherwise it
+     * pushes against that enemy on its way to the target and only takes the hits.
+     */
+    public static boolean fightsHitterInReach(boolean targetInReach, boolean targetLowPriority, boolean hitterInReach, Cand hitter) {
+        return !targetInReach && hitterInReach && hitter.visible() && hitter.sinceHitMe() <= HIT_WINDOW
+                && (targetLowPriority || !hitter.lowPriority());
+    }
+
     /** Melee guards switch rarely: only off a target out of reach (or unseen) onto a close enemy that hit them. */
     public static boolean shouldSwitchMelee(int heldTicks, @Nullable Cand cur, @Nullable Cand best, double reach) {
         if (best == null) return false;

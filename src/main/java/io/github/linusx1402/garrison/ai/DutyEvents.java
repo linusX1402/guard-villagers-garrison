@@ -73,6 +73,9 @@ public final class DutyEvents {
         // again. At equal rank the melee goal took over after the first charge and the guard only jabbed.
         guard.goalSelector.addGoal(2, new GuardSpearGoal(guard, SPEAR_CHARGE_SPEED, SPEAR_REPOSITION_SPEED, 10.0F, 2.0F));
         guard.goalSelector.addGoal(3, new GuardChaseGoal(guard, MELEE_CHASE_SPEED, true));
+        // Bow guards on foot stand and draw like crossbow guards instead of strafing; riders keep the base behaviour.
+        guard.goalSelector.removeAllGoals(g -> g.getClass() == Guard.GuardBowAttack.class);
+        guard.goalSelector.addGoal(3, new GuardBowGoal(guard));
         // Priority 1 like the retreat (which it yields to): out of the roar box of a stunned ravager, back after the roar.
         guard.goalSelector.addGoal(1, new RavagerEvadeGoal(guard));
         // No flags, and added after the base mod's ranged goals: it overrides their movement while they keep shooting.

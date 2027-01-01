@@ -91,4 +91,16 @@ class TargetRulesTest {
         assertFalse(TargetRules.shouldSwitchMelee(100, pillager, vex, 3));
         assertFalse(TargetRules.shouldSwitchRanged(100, pillager, vex));
     }
+
+    @Test
+    void aHitterInReachIsFoughtWhileTheTargetIsNot() {
+        TargetRules.Cand hitter = new TargetRules.Cand(2, 1.3, true, 5);
+        assertTrue(TargetRules.fightsHitterInReach(false, false, true, hitter));
+        assertFalse(TargetRules.fightsHitterInReach(true, false, true, hitter), "the target is in reach");
+        assertFalse(TargetRules.fightsHitterInReach(false, false, false, hitter), "the hitter is not in reach");
+        assertFalse(TargetRules.fightsHitterInReach(false, false, true, new TargetRules.Cand(2, 1.3, true, TargetRules.HIT_WINDOW + 1)), "an old hit");
+        TargetRules.Cand vex = new TargetRules.Cand(3, 1.3, true, 5, true, true);
+        assertFalse(TargetRules.fightsHitterInReach(false, false, true, vex), "a vex does not draw the guard off its summoner");
+        assertTrue(TargetRules.fightsHitterInReach(false, true, true, vex));
+    }
 }
