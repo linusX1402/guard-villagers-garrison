@@ -137,6 +137,13 @@ public final class LandMapWidget extends AbstractWidget {
         this.maxX = box1;
         this.minZ = box2;
         int reach = Math.max(Math.max(Math.abs(box0 - centre.x()), Math.abs(box1 - centre.x())), Math.max(Math.abs(box2 - centre.z()), Math.abs(box3 - centre.z())));
+        // Other settlements' claims may lie far away: the pan range covers them too, so the player can scroll to any of them.
+        for (NeighbourLand n : info.neighbours()) {
+            for (long l : n.chunks()) {
+                ChunkPos c = ChunkPos.unpack(l);
+                reach = Math.max(reach, Math.max(Math.abs(c.x() - centre.x()), Math.abs(c.z() - centre.z())));
+            }
+        }
         this.bounds = MapProjection.bounded(centre.x() * 16, centre.z() * 16, (reach + 1) * 16);
         this.boundChunks = MapTiles.boundsChunks(bounds);
         this.maxZ = box3;

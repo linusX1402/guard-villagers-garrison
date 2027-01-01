@@ -28,10 +28,10 @@ public final class Limits {
     public static final int LAND_BATCH = 64;
     /** Every chunk of a batch lies within this Chebyshev distance of the desk's chunk. */
     public static final int LAND_BATCH_REACH = 32;
-    /** Other settlements' chunks sent to a client. */
-    public static final int LAND_NEIGHBOUR_CHUNKS = 2048;
+    /** Other settlements' chunks sent to a client, in all (the nearest; every claim in the dimension when fewer). */
+    public static final int LAND_NEIGHBOUR_CHUNKS = 16384;
     /** Neighbouring settlements sent to a client. */
-    public static final int LAND_NEIGHBOURS = 64;
+    public static final int LAND_NEIGHBOURS = 512;
 
     private Limits() {}
 }
