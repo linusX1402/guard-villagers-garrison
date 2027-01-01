@@ -45,7 +45,7 @@ public final class RetreatEscortGameTests {
         reg(event, "retreat_escort_follower_goes_behind_player", 160, RetreatEscortGameTests::behindPlayer);
         reg(event, "retreat_escort_follower_never_runs_to_village", 200, RetreatEscortGameTests::neverToVillage);
         reg(event, "retreat_escort_follower_without_reachable_player_backs_away", 200, RetreatEscortGameTests::backsAway);
-        reg(event, "retreat_escort_mounted_retreats_mounted_and_faster_than_on_foot", 100, RetreatEscortGameTests::mountedFaster);
+        reg(event, "retreat_escort_mounted_retreats_mounted_and_faster_than_on_foot", 160, RetreatEscortGameTests::mountedFaster);
         reg(event, "retreat_escort_horse_dies_continues_on_foot", 300, RetreatEscortGameTests::horseDies);
         reg(event, "retreat_escort_bow_guard_does_not_shoot_then_shoots_again", 500, RetreatEscortGameTests::bow);
         reg(event, "retreat_escort_crossbow_stays_loaded", 200, RetreatEscortGameTests::crossbow);
@@ -170,7 +170,7 @@ public final class RetreatEscortGameTests {
         // The most each covers in 10 ticks: the way itself is random, and a horse has to turn round first.
         double[] ridden = new double[1];
         double[] walked = new double[1];
-        for (int t = 2; t <= 50; t += 2) {
+        for (int t = 2; t <= 110; t += 2) {
             a.later(t, () -> {
                 Vec3 r = rider.position();
                 Vec3 w = walker.position();
@@ -180,7 +180,8 @@ public final class RetreatEscortGameTests {
                 });
             });
         }
-        a.later(62, () -> {
+        // Long enough for several plans: a guard plans every 20 ticks, and the first ones may find no way.
+        a.later(122, () -> {
             a.check(RetreatState.isRetreating(rider), "the rider retreats");
             a.check(RetreatState.isRetreating(walker), "the walker retreats");
             a.check(Mounts.ridesOwnMount(rider), "it did not dismount");

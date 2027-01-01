@@ -1031,7 +1031,8 @@ public final class DutyGameTests {
     private static void leaderOfflineHoldsThenReturns(GameTestArena a) {
         int before = GarrisonConfig.FOLLOW_HOLD_TIMEOUT_TICKS.get();
         GarrisonConfig.FOLLOW_HOLD_TIMEOUT_TICKS.set(200);
-        BlockPos spot = a.at(30, 0);
+        // Outside the home radius (32): inside it the guard only strolls and comes closer by chance.
+        BlockPos spot = a.at(60, 0);
         // A leader UUID with no player in the level: the guard holds, the timer runs.
         Guard guard = a.spawn(GuardEntityType.GUARD.get(), spot, g -> {
             g.setData(ModAttachments.GUARD_DUTY, a.home(a.centre).withLeader(Optional.of(UUID.randomUUID())));
@@ -1044,7 +1045,7 @@ public final class DutyGameTests {
                 })
                 .thenWaitUntil(() -> a.check(!guard.isFollowing() && duty(guard).leader().isEmpty(), "the follow ends after the timeout"))
                 .thenExecute(() -> a.check(duty(guard).home().orElseThrow().pos().equals(a.centre), "its home is kept: " + duty(guard)))
-                .thenWaitUntil(() -> a.check(flatDistance(guard, a.centre) <= 12, "it walks back, at " + flatDistance(guard, a.centre)))
+                .thenWaitUntil(() -> a.check(flatDistance(guard, a.centre) <= 32, "it walks back, at " + flatDistance(guard, a.centre)))
                 .thenExecute(() -> {
                     GarrisonConfig.FOLLOW_HOLD_TIMEOUT_TICKS.set(before);
                     a.succeed();
@@ -1130,7 +1131,9 @@ public final class DutyGameTests {
         double[] farthest = {0};
         int window = 2000;
         a.helper.startSequence()
-                .thenWaitUntil(() -> a.check(DutyState.of(guard).isStuck(), "guard becomes stuck, fails so far " + DutyGoal.fails(guard)))
+                .thenWaitUntil(() -> a.check(DutyState.of(guard).isStuck(), "guard becomes stuck, fails so far " + DutyGoal.fails(guard)
+                        + ", give-ups " + DutyGoal.giveUps(guard) + ", searches " + DutyGoal.searches(guard) + ", at " + guard.blockPosition().subtract(a.centre)
+                        + ", path running " + !guard.getNavigation().isDone() + ", target " + guard.getTarget() + ", health " + guard.getHealth()))
                 .thenExecute(() -> {
                     a.check(DutyGoal.fails(guard) >= 1, "the failed paths counted");
                     a.check(DutyState.of(guard).stuckTarget().equals(Optional.of(t.posts().getFirst().id())), "stuck at its post");
@@ -1418,10 +1421,10 @@ public final class DutyGameTests {
         a.check(SettlementDetector.findOrRegister(a.level, a.at(-10, 0)).isEmpty(), "nor from another spot");
         a.check(a.data().settlements().stream().noneMatch(s -> s.center().equals(bell)), "nothing registered at the bell");
 
-        Settlement back = io.github.linusx1402.garrison.block.GarrisonBoardBlock.resolveSettlement(a.level, a.at(5, 0));
+        Settlement back = io.github.linusx1402.garrison.block.GarrisonBoardBlock.resolveSettlement(a.level, a.at(24, 0));
         a.check(back.kind() == SettlementKind.VILLAGE && back.center().equals(bell) && !back.id().equals(village.id()),
                 "a board used there registers it again: " + back);
-        a.check(!a.data().isDissolved(a.level.dimension(), bell, 10), "the mark is cleared");
+        a.check(!a.data().isDissolved(a.level.dimension(), bell), "the mark is cleared");
         a.check(SettlementDetector.findOrRegister(a.level, a.centre).orElseThrow().id().equals(back.id()), "found by the guard path again");
         a.level.removeBlock(bell, false);
         a.succeed();
@@ -1437,7 +1440,7 @@ public final class DutyGameTests {
         a.check(a.level.getPoiManager().take(type -> type.is(PoiTypeTags.VILLAGE), (type, p) -> p.equals(bell), bell, 1).isPresent(),
                 "point of interest can be taken");
         a.check(SettlementDetector.findOrRegister(a.level, a.centre).isEmpty(), "the cache still answers no village");
-        Settlement joined = io.github.linusx1402.garrison.block.GarrisonBoardBlock.resolveSettlement(a.level, a.at(5, 0));
+        Settlement joined = io.github.linusx1402.garrison.block.GarrisonBoardBlock.resolveSettlement(a.level, a.at(24, 0));
         a.check(joined.kind() == SettlementKind.VILLAGE && joined.center().equals(bell), "the board joined the village: " + joined);
         a.level.removeBlock(bell, false);
         a.succeed();

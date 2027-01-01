@@ -2302,7 +2302,7 @@ public final class UiShotDriver {
         // The prompt: 1.5 x the radius from the first settlement's centre (inside the ring), a board placed there is used.
         BlockPos[] first = new BlockPos[1];
         add("remember first centre", 0, () -> first[0] = board);
-        java.util.function.IntSupplier ringX = () -> first[0].getX() - io.github.linusx1402.garrison.GarrisonConfig.SETTLEMENT_RADIUS.get() * 3 / 2;
+        java.util.function.IntSupplier ringX = () -> first[0].getX() - 144;
         java.util.function.IntSupplier ringZ = () -> first[0].getZ();
         goTo(mc, "ring", ringX, ringZ);
         add("board in the ring", 20, () -> {
@@ -2499,7 +2499,7 @@ public final class UiShotDriver {
     private static void restoreCaps() {
         if (!capsTouched) return;
         try {
-            io.github.linusx1402.garrison.GarrisonConfig.SETTLEMENT_GUARD_CAP.set(io.github.linusx1402.garrison.GarrisonConfig.SETTLEMENT_GUARD_CAP.getDefault());
+            io.github.linusx1402.garrison.GarrisonConfig.OUTPOST_MAX_GUARDS.set(io.github.linusx1402.garrison.GarrisonConfig.OUTPOST_MAX_GUARDS.getDefault());
             io.github.linusx1402.garrison.GarrisonConfig.PERSONAL_GUARD_CAP.set(io.github.linusx1402.garrison.GarrisonConfig.PERSONAL_GUARD_CAP.getDefault());
             capsTouched = false;
         } catch (RuntimeException e) {
@@ -2530,7 +2530,7 @@ public final class UiShotDriver {
             var sp = viewer(server, mc);
             GarrisonData data = GarrisonData.get(server);
             var settlement = data.settlementAt(sp.level().dimension(), board).orElseThrow();
-            var sc = io.github.linusx1402.garrison.GarrisonConfig.SETTLEMENT_GUARD_CAP;
+            var sc = io.github.linusx1402.garrison.GarrisonConfig.OUTPOST_MAX_GUARDS;
             var pc = io.github.linusx1402.garrison.GarrisonConfig.PERSONAL_GUARD_CAP;
             int s = settlementCap == CAP_DEFAULT ? sc.getDefault() : settlementCap == CAP_COUNT ? io.github.linusx1402.garrison.settlement.Caps.members(data, settlement) : settlementCap;
             int p = personalCap == CAP_DEFAULT ? pc.getDefault() : personalCap == CAP_COUNT ? io.github.linusx1402.garrison.settlement.Caps.personal(data, sp.getUUID()) : personalCap;
@@ -3125,7 +3125,7 @@ public final class UiShotDriver {
         BlockPos[] first = new BlockPos[1];
         add("remember first centre", 0, () -> first[0] = board);
         java.util.function.IntSupplier ringX = () -> first[0].getX();
-        java.util.function.IntSupplier ringZ = () -> first[0].getZ() + io.github.linusx1402.garrison.GarrisonConfig.SETTLEMENT_RADIUS.get() * 3 / 2;
+        java.util.function.IntSupplier ringZ = () -> first[0].getZ() + 144;
         goTo(mc, "ring", ringX, ringZ);
         goTo(mc, "ring again", ringX, ringZ); // the first platform can fail while the chunks load
         add("board in the ring", 20, () -> {

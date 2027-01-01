@@ -55,11 +55,12 @@ public final class PersonalSnapshots {
 
         Optional<Camp> camp = data.camp(owner);
         List<PersonalRow> personalRows = rows(server, data, player, here, personal, camp, personalSlots, personalCap, NetLimits.PERSONAL_ROWS);
-        List<PersonalRow> memberRows = rows(server, data, player, here, members, camp, personalSlots, personalCap, NetLimits.OWNED_ROWS);
+        List<PersonalRow> memberRows = rows(server, data, player, here, members, camp, personalSlots, personalCap, Integer.MAX_VALUE);
         Optional<CampSummary> summary = camp.map(c -> CampSummary.of(c, GarrisonConfig.CAMP_MAX_RADIUS.get(), GarrisonConfig.CAMP_MAX_POSTS.get()));
         return new PersonalView(personalRows, memberRows, summary, nearBoard(player, data), here, Authority.hasRank(server, owner),
                 personalCap, personal.size(), members.size(), ReputationService.progress(player),
-                SnapshotFactory.trusted(server, data, owner), io.github.linusx1402.garrison.command.TrustService.addable(player));
+                SnapshotFactory.trusted(server, data, owner), io.github.linusx1402.garrison.command.TrustService.addable(player),
+                PersonalRows.tally(memberRows));
     }
 
     private static List<PersonalRow> rows(MinecraftServer server, GarrisonData data, ServerPlayer player, GlobalPos here,
@@ -78,7 +79,8 @@ public final class PersonalSnapshots {
             String settlement = e.settlement().filter(id -> data.settlement(id).isPresent()).map(data::name).orElse("");
             return new PersonalRow(e.guard(), -1, e.name(), e.kind(), e.role(), place, e.lastPos(), false,
                     distance(here, e.lastPos()), e.stuck(), FollowState.NONE, e.following(), false, false, settlement, false,
-                    new GuardAssignment(e.post(), e.route(), data.guardNumber(e.guard()), e.home(), place), e.mounted(), Optional.empty(), "", false);
+                    new GuardAssignment(e.post(), e.route(), data.guardNumber(e.guard()), e.home(), place), e.mounted(), Optional.empty(), "", false,
+                    io.github.linusx1402.garrison.naming.GuardGender.NEUTRAL, e.settlement().filter(id -> data.settlement(id).isPresent()));
         }
         Guard g = live.get();
         GuardDuty duty = g.getData(ModAttachments.GUARD_DUTY);
@@ -96,7 +98,7 @@ public final class PersonalSnapshots {
                 io.github.linusx1402.garrison.ai.Seats.ridesLinkedMount(g), partner.map(Guard::getUUID),
                 partner.map(o -> o.hasCustomName() ? o.getCustomName().getString() : "").orElse(""),
                 partner.isPresent() && (Authority.allowed(player, partner.get()) & CommandPolicy.FULL_ORDERS) != 0,
-                io.github.linusx1402.garrison.naming.GuardGenders.of(g));
+                io.github.linusx1402.garrison.naming.GuardGenders.of(g), Memberships.settlementOf(data, duty).map(Settlement::id));
     }
 
     /** Horizontal blocks when both are in the same dimension, else -1. */
@@ -123,7 +125,7 @@ public final class PersonalSnapshots {
             BoardAccess access = BoardAccess.resolve(player, pos, false);
             if (access.refusal() != null || access.settlement() == null) continue;
             Settlement s = access.settlement();
-            return Optional.of(new PersonalView.NearBoard(pos, data.name(s.id()), Caps.members(data, s), SettlementCaps.capFor(s)));
+            return Optional.of(new PersonalView.NearBoard(pos, data.name(s.id()), Caps.members(data, s), SettlementCaps.capFor(data, s)));
         }
         return Optional.empty();
     }

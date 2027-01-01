@@ -144,7 +144,7 @@ public final class WaystonesCheckDriver {
         add("open board, no waystone", 20, () -> {
             MinecraftServer s = mc.getSingleplayerServer();
             onServer(mc, () -> { ServerHandlers.openBoard(player(s), BOARD); return null; });
-            Settlement st = onServer(mc, () -> GarrisonData.get(s).settlementAt(s.overworld().dimension(), BOARD, 64).orElse(null));
+            Settlement st = onServer(mc, () -> GarrisonData.get(s).settlementAt(s.overworld().dimension(), BOARD).orElse(null));
             if (st == null) throw new IllegalStateException("no settlement at the board");
             settlementId = st.id();
             generated = onServer(mc, () -> GarrisonData.get(s).names(settlementId).name());

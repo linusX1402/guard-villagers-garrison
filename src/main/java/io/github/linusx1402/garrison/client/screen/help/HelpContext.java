@@ -2,7 +2,12 @@ package io.github.linusx1402.garrison.client.screen.help;
 
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.config.LiveConfig;
+import io.github.linusx1402.garrison.land.SettlementLevel;
 import io.github.linusx1402.garrison.reputation.RankProgress;
+import io.github.linusx1402.garrison.rules.SettlementLevels;
+import io.github.linusx1402.garrison.rules.SettlementLevels.LevelSpec;
+import io.github.linusx1402.garrison.rules.SettlementLevels.LevelTable;
+import net.neoforged.neoforge.common.ModConfigSpec;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -47,29 +52,9 @@ public record HelpContext(@Nullable RankProgress rank) {
         return LiveConfig.number(GarrisonConfig.MAX_PATROL_SPACING);
     }
 
-    /** Blocks from a village's centre within which its territory shapes must lie. */
-    public String villageReach() {
-        return Integer.toString(LiveConfig.get(GarrisonConfig.SETTLEMENT_RADIUS) + LiveConfig.get(GarrisonConfig.VILLAGE_SHAPE_MARGIN));
-    }
-
     /** Blocks within which a guard takes orders from the scroll. */
     public String scrollOrderRange() {
         return LiveConfig.number(GarrisonConfig.SCROLL_ORDER_RANGE);
-    }
-
-    /** Blocks from the centre within which shapes of a board settlement must lie. */
-    public String boardReach() {
-        return LiveConfig.number(GarrisonConfig.BOARD_SHAPE_REACH);
-    }
-
-    /** The settlement radius: a board this close to a settlement centre joins it by itself, and a re-placed board reconnects within it. */
-    public String promptNear() {
-        return LiveConfig.number(GarrisonConfig.SETTLEMENT_RADIUS);
-    }
-
-    /** Twice the settlement radius: the outer edge of the ring in which a new board asks to join or found. */
-    public String promptFar() {
-        return Integer.toString(2 * LiveConfig.get(GarrisonConfig.SETTLEMENT_RADIUS));
     }
 
     /** In-game days a roster guard may go unseen before it is forgotten. */
@@ -77,9 +62,31 @@ public record HelpContext(@Nullable RankProgress rank) {
         return LiveConfig.number(GarrisonConfig.ROSTER_STALE_DAYS);
     }
 
-    /** Most guards a settlement holds. */
-    public String settlementGuardCap() {
-        return LiveConfig.number(GarrisonConfig.SETTLEMENT_GUARD_CAP);
+    /** The chunk limit, guard limit and upgrade reputation of one settlement level, as numbers for lang text. */
+    public record Level(String chunks, String guards, String reputation) {}
+
+    /** The limits of {@code level} from the config (an Outpost comes with founding, so its reputation is 0). */
+    public Level level(SettlementLevel level) {
+        LevelSpec spec = SettlementLevels.spec(level, new LevelTable(
+                spec(GarrisonConfig.OUTPOST_MAX_CHUNKS, GarrisonConfig.OUTPOST_MAX_GUARDS, null),
+                spec(GarrisonConfig.HAMLET_MAX_CHUNKS, GarrisonConfig.HAMLET_MAX_GUARDS, GarrisonConfig.HAMLET_REPUTATION),
+                spec(GarrisonConfig.VILLAGE_MAX_CHUNKS, GarrisonConfig.VILLAGE_MAX_GUARDS, GarrisonConfig.VILLAGE_REPUTATION),
+                spec(GarrisonConfig.TOWN_MAX_CHUNKS, GarrisonConfig.TOWN_MAX_GUARDS, GarrisonConfig.TOWN_REPUTATION),
+                spec(GarrisonConfig.CASTLE_MAX_CHUNKS, GarrisonConfig.CASTLE_MAX_GUARDS, GarrisonConfig.CASTLE_REPUTATION)));
+        return new Level(Integer.toString(spec.maxChunks()), Integer.toString(spec.maxGuards()),
+                io.github.linusx1402.garrison.client.screen.Ui.whole(spec.reputation()));
+    }
+
+    private static LevelSpec spec(ModConfigSpec.IntValue chunks, ModConfigSpec.IntValue guards, ModConfigSpec.DoubleValue reputation) {
+        return new LevelSpec(LiveConfig.get(chunks), LiveConfig.get(guards), reputation == null ? 0.0 : LiveConfig.get(reputation));
+    }
+
+    /** The guard caps of the lowest and the highest settlement level (Outpost and Castle). */
+    public record Range(int min, int max) {}
+
+    /** Most guards a settlement holds, from Outpost to Castle. */
+    public Range settlementGuardCaps() {
+        return new Range(LiveConfig.get(GarrisonConfig.OUTPOST_MAX_GUARDS), LiveConfig.get(GarrisonConfig.CASTLE_MAX_GUARDS));
     }
 
     /** Most personal guards a player keeps. */

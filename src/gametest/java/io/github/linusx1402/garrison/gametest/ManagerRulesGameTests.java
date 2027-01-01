@@ -61,7 +61,7 @@ public final class ManagerRulesGameTests {
     // ---- helpers --------------------------------------------------------------------------------------------
 
     private static Settlement settlement(M3aArena a, UUID owner) {
-        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.ground(0, 0), 1);
+        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.ground(0, 0));
         a.onRelease(() -> a.data().removeSettlement(s.id()));
         a.data().setAccess(s.id(), a.data().access(s.id()).withOwner(Optional.of(owner)));
         return s;

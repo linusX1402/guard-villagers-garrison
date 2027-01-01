@@ -131,18 +131,7 @@ public final class Helping {
     private static @Nullable Settlement settlementOf(ServerLevel level, GarrisonData data, LivingEntity victim) {
         if (victim instanceof Guard guard) return Memberships.settlementOf(data, guard.getData(ModAttachments.GUARD_DUTY)).orElse(null);
         if (!(victim instanceof Villager)) return null;
-        int radius = GarrisonConfig.SETTLEMENT_RADIUS.get();
-        Settlement best = null;
-        double bestDistance = Double.MAX_VALUE;
-        for (Settlement s : data.settlements()) {
-            if (!s.dimension().equals(level.dimension())) continue;
-            double d = s.horizontalDistance(victim.blockPosition());
-            if (d <= radius && d < bestDistance) {
-                best = s;
-                bestDistance = d;
-            }
-        }
-        return best;
+        return data.settlementAt(level.dimension(), victim.blockPosition()).orElse(null);
     }
 
     private static double horizontal(BlockPos a, BlockPos b) {

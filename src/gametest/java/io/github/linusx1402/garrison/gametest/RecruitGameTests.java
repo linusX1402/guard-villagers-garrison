@@ -80,7 +80,7 @@ public final class RecruitGameTests {
     // ---- helpers --------------------------------------------------------------------------------------------
 
     private static Settlement settlement(M3aArena a, BlockPos centre) {
-        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), centre, 1);
+        Settlement s = TestLand.settlement(a.level, SettlementKind.BOARD, centre, 1);
         a.onRelease(() -> a.data().removeSettlement(s.id()));
         return s;
     }
@@ -376,7 +376,7 @@ public final class RecruitGameTests {
         Guard toFull = guard(a, a.ground(3, 2), memberOf(s));
         guard(a, a.ground(4, 2), memberOf(s)); // stays a member: S keeps one member
         a.check(Recruiting.recruit(player, toFull).success(), "recruited from S");
-        withCap(GarrisonConfig.SETTLEMENT_GUARD_CAP, 1, () -> {
+        withCap(GarrisonConfig.OUTPOST_MAX_GUARDS, 1, () -> {
             a.check(GuardOrders.release(player, toFull).success(), "released while S is full");
             return null;
         });

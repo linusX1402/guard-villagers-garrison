@@ -50,7 +50,7 @@ public final class SettlementOrdersGameTests {
     }
 
     private static Settlement owned(M3aArena a, ServerPlayer owner, ServerPlayer... whitelisted) {
-        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.ground(0, 0), 1);
+        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.ground(0, 0));
         a.onRelease(() -> a.data().removeSettlement(s.id()));
         SettlementAccess access = SettlementAccess.NONE.withOwner(Optional.of(owner.getUUID()));
         for (ServerPlayer w : whitelisted) access = access.withWhitelisted(w.getUUID());
@@ -148,7 +148,7 @@ public final class SettlementOrdersGameTests {
         ServerPlayer mover = a.player(a.ground(1, 1), true);
         ServerPlayer trustedNoRank = a.player(a.ground(1, 2), false);
         ServerPlayer commander = a.player(a.ground(1, 3), true);
-        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.ground(0, 0), 1);
+        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.ground(0, 0));
         a.onRelease(() -> a.data().removeSettlement(s.id()));
         a.data().updateStanding(mover.getUUID(), st -> st.withTrusted(trustedNoRank.getUUID(), true));
         Guard moved = member(a, a.ground(4, 2), s, mover);

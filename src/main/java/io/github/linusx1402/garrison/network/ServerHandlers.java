@@ -94,7 +94,16 @@ public final class ServerHandlers {
             send(player, false, access.refusal());
             return;
         }
+        bindClaimedDesk(access.level(), pos, access.settlement());
         showBoard(player, access.level(), pos, access.settlement());
+    }
+
+    /** A desk that resolved through claimed land is saved as bound, so releasing its chunk is refused. Player-driven only. */
+    private static void bindClaimedDesk(ServerLevel level, BlockPos pos, Settlement settlement) {
+        GarrisonData data = GarrisonData.get(level.getServer());
+        if (data.binding(level.dimension(), pos).isPresent()) return;
+        if (data.settlementAt(level.dimension(), pos).filter(s -> s.id().equals(settlement.id())).isEmpty()) return;
+        data.bind(level.dimension(), pos, settlement.id());
     }
 
     private static void showBoard(ServerPlayer player, ServerLevel level, BlockPos pos, Settlement settlement) {
@@ -103,19 +112,26 @@ public final class ServerHandlers {
         OrdersSync.trackBoard(player, pos, settlement.id());
     }
 
-    /** The found-or-join question for the board at {@code pos}. Nothing is saved: the question is derived. */
-    public static void sendPrompt(ServerPlayer player, BlockPos pos, BoardResolution.Prompt prompt) {
+    /**
+     * The question for the board at {@code pos}: join the settlement whose padding it stands in ({@link BoardResolution.Padding},
+     * the candidate is set and only joining is offered), or found one ({@link BoardResolution.Unbound}, no candidate).
+     * Nothing is saved: the question is derived.
+     */
+    public static void sendPrompt(ServerPlayer player, BlockPos pos, BoardResolution question) {
         var server = player.level().getServer();
         GarrisonData data = GarrisonData.get(server);
-        String name = prompt.candidate().map(c -> data.name(c.id())).orElse("");
-        GarrisonNetwork.send(player, new BoardPromptPayload(pos.immutable(), prompt.candidate().map(Settlement::id), name,
-                prompt.distance(), SettlementService.foundState(server, player.getUUID()), GarrisonConfig.OWNED_SETTLEMENT_LIMIT.get()));
+        Settlement candidate = question instanceof BoardResolution.Padding p ? p.settlement() : null;
+        String name = candidate == null ? "" : data.name(candidate.id());
+        GarrisonNetwork.send(player, new BoardPromptPayload(pos.immutable(), Optional.ofNullable(candidate).map(Settlement::id), name,
+                SettlementService.foundState(server, player.getUUID()), GarrisonConfig.OWNED_SETTLEMENT_LIMIT.get()));
     }
 
     /**
-     * The answer to the board prompt. Found: rank, limit and name are checked and the sender becomes the owner. Join:
-     * refused when the candidate blacklists the sender. The question must still stand with the same candidate; an
-     * already bound board is left alone.
+     * The answer to the board prompt. The question is resolved again here, never taken from what the client was shown:
+     * a board in claimed land is already bound, a board in a padding ring may only join (an answer that founds is refused),
+     * a board on free land may only found. Found: rank, limit, name and free land are checked and the sender becomes the
+     * owner. Join: refused when the settlement blacklists the sender. The candidate must still be the same; an already
+     * bound board is left alone.
      */
     public static void onPromptAnswer(Player sender, BoardPromptAnswerPayload payload) {
         if (!(sender instanceof ServerPlayer player) || !admit(player)) return;
@@ -131,37 +147,40 @@ public final class ServerHandlers {
         switch (GarrisonBoardBlock.resolve(level, pos, true)) {
             case BoardResolution.Bound b -> {
                 if (SettlementRule.blacklisted(data.access(b.settlement().id()), player.getUUID())) send(player, false, reason("blacklisted"));
-                // Answered meanwhile: nothing to do.
+                // Answered meanwhile, or the land is claimed: nothing to found or join.
                 return;
             }
-            case BoardResolution.Prompt p when !p.candidate().map(Settlement::id).equals(payload.candidate()) -> {
-                send(player, false, reason("prompt_stale"));
-                sendPrompt(player, pos, p);
-                return;
-            }
-            case BoardResolution.Prompt p -> {
-                if (payload.join()) {
-                    if (p.candidate().isEmpty()) return;
-                    Settlement candidate = p.candidate().get();
-                    if (SettlementRule.blacklisted(data.access(candidate.id()), player.getUUID())) {
-                        send(player, false, reason("join_blacklisted"));
-                        return;
-                    }
-                    data.bind(level.dimension(), pos, candidate.id());
-                    settlement = candidate;
-                } else {
-                    SettlementService.Founded founded = SettlementService.found(player, level, pos, payload.name());
-                    if (founded.settlement() == null) {
-                        send(player, founded.result());
-                        return;
-                    }
-                    settlement = founded.settlement();
+            case BoardResolution.Padding p -> {
+                if (!payload.candidate().equals(Optional.of(p.settlement().id()))) {
+                    send(player, false, reason("prompt_stale"));
+                    sendPrompt(player, pos, p);
+                    return;
                 }
+                if (!payload.join()) {
+                    send(player, false, reason("found_in_padding", data.name(p.settlement().id())));
+                    sendPrompt(player, pos, p);
+                    return;
+                }
+                if (SettlementRule.blacklisted(data.access(p.settlement().id()), player.getUUID())) {
+                    send(player, false, reason("join_blacklisted"));
+                    return;
+                }
+                data.bind(level.dimension(), pos, p.settlement().id());
+                settlement = p.settlement();
             }
             case BoardResolution.Unbound u -> {
-                // Cannot happen with mayFound; refuse rather than guess.
-                send(player, false, reason("board_unbound"));
-                return;
+                if (payload.join() || payload.candidate().isPresent()) {
+                    // The client still shows a settlement (or joining) that is not there any more.
+                    send(player, false, reason("prompt_stale"));
+                    sendPrompt(player, pos, u);
+                    return;
+                }
+                SettlementService.Founded founded = SettlementService.found(player, level, pos, payload.name());
+                if (founded.settlement() == null) {
+                    send(player, founded.result());
+                    return;
+                }
+                settlement = founded.settlement();
             }
         }
         showBoard(player, level, pos, settlement);
@@ -171,7 +190,8 @@ public final class ServerHandlers {
         if (!(sender instanceof ServerPlayer player) || !admit(player)) return;
         // Refresh only reads; every other board action is player-driven and may found (DECISIONS.md, Settlements).
         // A stale dissolve must never found a new settlement on an unbound board, so it reads only.
-        boolean mayFound = !(payload.action() instanceof BoardAction.Refresh || payload.action() instanceof BoardAction.DissolveSettlement);
+        boolean mayFound = !(payload.action() instanceof BoardAction.Refresh || payload.action() instanceof BoardAction.DissolveSettlement
+                || payload.action() instanceof BoardAction.ApplyLand || payload.action() instanceof BoardAction.UpgradeLevel);
         BoardAccess access = BoardAccess.resolve(player, payload.boardPos(), mayFound);
         if (access.refusal() != null) {
             send(player, false, access.refusal());
@@ -184,6 +204,8 @@ public final class ServerHandlers {
         if (payload.action() instanceof BoardAction.DissolveSettlement) OrdersSync.trackBoard(player, payload.boardPos(), settlement.id());
         // The dissolve's success line with its outcome counts (set by the dissolve case only).
         Component[] dissolved = {null};
+        // The land line (applied, upgraded) of a successful land action.
+        Component[] landDone = {null};
         GuardOrders.Result result = switch (payload.action()) {
             case BoardAction.ConfirmRank x -> ReputationService.confirmRank(player)
                     ? GuardOrders.Result.OK : new GuardOrders.Result(reason("rank_not_ready"));
@@ -208,12 +230,16 @@ public final class ServerHandlers {
             case BoardAction.Transfer a -> OwnershipService.transfer(player, settlement, a.player());
             case BoardAction.ListAdd a -> OwnershipService.addToList(player, settlement, a.name(), a.blacklist());
             case BoardAction.ListRemove a -> OwnershipService.removeFromList(player, settlement, a.player(), a.blacklist());
+            case BoardAction.ApplyLand a -> landResult(io.github.linusx1402.garrison.command.LandService.apply(player, payload.boardPos(),
+                    io.github.linusx1402.garrison.command.LandService.batch(a.claim(), a.release())), landDone);
+            case BoardAction.UpgradeLevel a -> landResult(io.github.linusx1402.garrison.command.LandService.upgrade(player, payload.boardPos()), landDone);
             case BoardAction.Refresh a -> GuardOrders.Result.OK;
         };
         if (!refresh) {
             if (result.success() && payload.action() instanceof BoardAction.MoveIn) send(player, true, reason("moved_in"));
             else if (result.success() && payload.action() instanceof BoardAction.MoveOut) send(player, true, reason("moved_out"));
             else if (result.success() && dissolved[0] != null) send(player, true, dissolved[0]);
+            else if (result.success() && landDone[0] != null) send(player, true, landDone[0]);
             else send(player, result);
         }
         if (result.success() && payload.action() instanceof BoardAction.DissolveSettlement) return; // the settlement is gone: its views were closed
@@ -221,6 +247,12 @@ public final class ServerHandlers {
         GarrisonNetwork.send(player, new BoardViewPayload(payload.boardPos(), SnapshotFactory.board(player, level, settlement, payload.boardPos()), false));
         OrdersSync.trackBoard(player, payload.boardPos(), settlement.id());
         if (result.success() && !refresh) OrdersSync.pushViews(level.getServer(), settlement.id(), -1, player);
+    }
+
+    private static GuardOrders.Result landResult(io.github.linusx1402.garrison.command.LandService.LandResult r, Component[] done) {
+        if (!r.ok()) return new GuardOrders.Result(r.component());
+        done[0] = r.component();
+        return GuardOrders.Result.OK;
     }
 
     /** A member of the board's settlement that is not loaded; the same rights as unassigning a loaded one there. */

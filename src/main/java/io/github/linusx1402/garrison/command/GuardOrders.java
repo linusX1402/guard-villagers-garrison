@@ -20,7 +20,7 @@ import io.github.linusx1402.garrison.rules.CampHome;
 import io.github.linusx1402.garrison.rules.ReleaseRule;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.Settlement;
-import io.github.linusx1402.garrison.model.ShapeReach;
+import io.github.linusx1402.garrison.land.LandShapes;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.model.GuardKind;
@@ -434,12 +434,8 @@ public final class GuardOrders {
         if (before.role() == GuardRole.STAY) return Result.refuse("home_stay");
         String bounds = ShapeChecks.spotBounds(level, spot);
         if (bounds != null) return spotRefusal(bounds);
-        Optional<Settlement> member = Memberships.settlementOf(GarrisonData.get(level.getServer()), before);
-        if (member.isPresent()) {
-            if (!member.get().dimension().equals(level.dimension())) return Result.refuse("home_dimension");
-            int reach = ShapeReach.of(member.get());
-            if (member.get().horizontalDistance(spot) > reach) return spotRefusal("shape_far_centre", reach);
-        }
+        Result memberRefusal = memberHomeRefusal(level, before, spot);
+        if (memberRefusal != null) return memberRefusal;
         String problem = ShapeChecks.spotProblem(player, level, spot);
         if (problem != null) return spotRefusal(problem);
         GlobalPos home = GlobalPos.of(level.dimension(), spot.immutable());
@@ -524,7 +520,7 @@ public final class GuardOrders {
                 && originA.get().dimension().equals(a.level().dimension())) {
             Settlement origin = originA.get();
             int joining = (Memberships.isMemberOf(da, origin.id()) ? 0 : 1) + (Memberships.isMemberOf(db, origin.id()) ? 0 : 1);
-            if (Caps.members(data, origin) + joining <= io.github.linusx1402.garrison.rules.SettlementCaps.capFor(origin)) return PairRelease.ORIGIN;
+            if (Caps.members(data, origin) + joining <= io.github.linusx1402.garrison.rules.SettlementCaps.capFor(data, origin)) return PairRelease.ORIGIN;
         }
         Optional<java.util.UUID> common = da.membership().settlement().filter(id -> db.membership().settlement().equals(Optional.of(id)))
                 .filter(id -> Memberships.isMemberOf(da, id) && Memberships.isMemberOf(db, id));
@@ -560,12 +556,26 @@ public final class GuardOrders {
         endUntrustedFollow(guard);
     }
 
+    /** A settlement member's home must lie in its claimed land, in its dimension. Null when the spot is fine or the guard has no settlement. */
+    private static Result memberHomeRefusal(ServerLevel level, GuardDuty duty, BlockPos spot) {
+        GarrisonData data = GarrisonData.get(level.getServer());
+        Optional<Settlement> member = Memberships.settlementOf(data, duty);
+        if (member.isEmpty()) return null;
+        if (!member.get().dimension().equals(level.dimension())) return Result.refuse("home_dimension");
+        boolean inside = data.land(member.get().id()).map(l -> LandShapes.inside(spot, l.chunks())).orElse(false);
+        return inside ? null : spotRefusal("spot_outside_land");
+    }
+
     private static Result placeAt(ServerPlayer player, Guard guard, BlockPos spot, GuardRole role) {
         Result viaDriver = viaDriver(player, guard, role == GuardRole.STAY ? Order.STAY : Order.HOME,
                 g -> placeAt(player, g, spot, role));
         if (viaDriver != null) return viaDriver;
         Result check = check(player, guard, role == GuardRole.STAY ? Order.STAY : Order.HOME);
         if (!check.success()) return check;
+        if (role == GuardRole.HOME && guard.level() instanceof ServerLevel level) {
+            Result memberRefusal = memberHomeRefusal(level, guard.getData(ModAttachments.GUARD_DUTY), spot);
+            if (memberRefusal != null) return memberRefusal;
+        }
         GlobalPos home = GlobalPos.of(guard.level().dimension(), spot.immutable());
         DutyState.of(guard).orderGiven();
         endFollowing(guard);

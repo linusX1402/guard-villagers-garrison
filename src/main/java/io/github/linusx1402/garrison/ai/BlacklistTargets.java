@@ -7,6 +7,7 @@ import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.rules.BlacklistRule;
 import io.github.linusx1402.garrison.rules.SettlementRule;
 import io.github.linusx1402.garrison.settlement.Memberships;
+import io.github.linusx1402.garrison.settlement.Zone;
 import java.util.Optional;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
@@ -31,9 +32,9 @@ public final class BlacklistTargets {
         if (!blacklisted) return false;
         boolean sameLevel = player.level() == level && settlement.get().dimension().equals(level.dimension());
         boolean attackable = !player.isCreative() && !player.isSpectator();
-        double distance = sameLevel ? settlement.get().horizontalDistance(player.blockPosition()) : Double.MAX_VALUE;
+        boolean inside = sameLevel && data.zoneAt(level.dimension(), player.blockPosition(), settlement.get().id()) == Zone.INSIDE;
         boolean chase = !withChase || withinChase(guard, player);
-        return BlacklistRule.mayAttack(member, true, sameLevel, distance, GarrisonConfig.SETTLEMENT_RADIUS.get(), attackable,
+        return BlacklistRule.mayAttack(member, true, sameLevel, inside, attackable,
                 player.isAlive(), level.isPvpAllowed(), chase);
     }
 

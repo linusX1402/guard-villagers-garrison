@@ -96,7 +96,6 @@ final class TrustListPanel {
             state.run();
         });
         host.add(add);
-        host.keepTogether(box, add);
         y += Ui.ROW_PITCH;
         if (!on) return y + 2;
         List<String> online = new ArrayList<>();

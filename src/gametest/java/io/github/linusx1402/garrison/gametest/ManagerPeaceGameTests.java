@@ -91,7 +91,7 @@ public final class ManagerPeaceGameTests {
 
         /** A village guard (no personal owner) in a settlement with {@code owner} and {@code white}; null = unowned / none. */
         void village(UUID owner, UUID white) {
-            settlement = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.ground(0, 0), 1);
+            settlement = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.ground(0, 0));
             a.onRelease(() -> a.data().removeSettlement(settlement.id()));
             var access = a.data().access(settlement.id());
             if (owner != null) access = access.withOwner(Optional.of(owner));

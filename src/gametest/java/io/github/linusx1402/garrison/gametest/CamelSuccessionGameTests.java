@@ -236,7 +236,7 @@ public final class CamelSuccessionGameTests {
     private static void postToFellowMember(GameTestArena a) {
         ServerPlayer player = player(a);
         Camel camel = camel(a, player);
-        Settlement s = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), a.at(0, 0), 1);
+        Settlement s = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), a.at(0, 0));
         try {
             UUID ownerA = player.getUUID();
             UUID ownerB = UUID.randomUUID();
@@ -256,7 +256,7 @@ public final class CamelSuccessionGameTests {
     private static void campNotPassed(GameTestArena a) {
         ServerPlayer player = player(a);
         Camel camel = camel(a, player);
-        Settlement s = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), a.at(0, 0), 1);
+        Settlement s = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), a.at(0, 0));
         try {
             UUID ownerA = player.getUUID();
             GuardDuty camp = GuardDuty.UNASSIGNED.withCommander(Optional.of(ownerA)).withRole(GuardRole.CAMP)

@@ -322,7 +322,7 @@ public final class MountOrderGameTests {
     private static void villageRefused(GameTestHelper helper) {
         ServerPlayer player = player(helper);
         GarrisonData data = GarrisonData.get(helper.getLevel().getServer());
-        Settlement s = data.registerSettlement(SettlementKind.VILLAGE, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)), 1);
+        Settlement s = data.registerSettlement(SettlementKind.VILLAGE, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)));
         Guard guard = helper.spawn(GuardEntityType.GUARD.get(), new BlockPos(2, 1, 2));
         guard.setPersistenceRequired();
         guard.setData(ModAttachments.GUARD_DUTY, GuardDuty.UNASSIGNED.withMembership(Membership.NONE.joined(s.id(), 1L)));

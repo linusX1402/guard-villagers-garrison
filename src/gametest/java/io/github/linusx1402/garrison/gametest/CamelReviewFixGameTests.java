@@ -190,7 +190,7 @@ public final class CamelReviewFixGameTests {
     private static void moveGunnerInWindow(GameTestArena a) {
         ServerPlayer player = player(a);
         UUID owner = player.getUUID();
-        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.at(0, 0), 1);
+        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.at(0, 0));
         int before = GarrisonConfig.PERSONAL_GUARD_CAP.get();
         try {
             long now = Rosters.now(a.level.getServer());
@@ -250,9 +250,9 @@ public final class CamelReviewFixGameTests {
         ServerPlayer player = player(a);
         UUID owner = player.getUUID();
         a.data().updateStanding(owner, st -> st.withCommander(true)); // releasing a member needs the rank
-        Settlement s = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), a.at(0, 0), 1);
-        Settlement t = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), a.at(40, 40), 1);
-        Settlement u = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), a.at(80, 80), 1);
+        Settlement s = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), a.at(0, 0));
+        Settlement t = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), a.at(40, 40));
+        Settlement u = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), a.at(80, 80));
         try {
             long now = Rosters.now(a.level.getServer());
             // Both are members of S; S is the origin of the driver only.

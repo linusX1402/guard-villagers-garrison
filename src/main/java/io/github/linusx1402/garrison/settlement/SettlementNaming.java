@@ -1,7 +1,6 @@
 package io.github.linusx1402.garrison.settlement;
 
 import com.mojang.logging.LogUtils;
-import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Settlement;
 import java.util.Optional;
@@ -22,13 +21,13 @@ public final class SettlementNaming {
     private SettlementNaming() {}
 
     public static void refresh(MinecraftServer server, Settlement settlement) {
-        refresh(GarrisonData.get(server), WaystonesCompat.get(), server, settlement, GarrisonConfig.SETTLEMENT_RADIUS.get());
+        refresh(GarrisonData.get(server), WaystonesCompat.get(), server, settlement);
     }
 
     /** The testable core: config and compat passed in. */
-    public static void refresh(GarrisonData data, WaystonesCompat compat, @Nullable MinecraftServer server, Settlement settlement, int radius) {
+    public static void refresh(GarrisonData data, WaystonesCompat compat, @Nullable MinecraftServer server, Settlement settlement) {
         if (!compat.active()) return;
-        compat.nameWaystones(server, data, settlement, radius, data.name(settlement.id()));
+        compat.nameWaystones(server, data, settlement, data.name(settlement.id()));
     }
 
     /** Called once at startup: names new waystones after the settlement they stand in. Does nothing without Waystones. */
@@ -36,11 +35,10 @@ public final class SettlementNaming {
         WaystonesCompat compat = WaystonesCompat.get();
         compat.listenForFirstNames((server, waystone) -> {
             GarrisonData data = GarrisonData.get(server);
-            int radius = GarrisonConfig.SETTLEMENT_RADIUS.get();
-            Optional<Settlement> in = data.settlementAt(waystone.dimension(), waystone.pos(), radius);
+            Optional<Settlement> in = data.settlementAt(waystone.dimension(), waystone.pos());
             if (in.isEmpty()) return Optional.empty();
             Settlement settlement = in.get();
-            Optional<String> name = compat.firstName(server, data, settlement, data.name(settlement.id()), waystone, radius);
+            Optional<String> name = compat.firstName(server, data, settlement, data.name(settlement.id()), waystone);
             name.ifPresent(n -> {
                 String given = WaystonesCompat.clean(n);
                 data.setGivenWaystoneName(waystone.id(), given);

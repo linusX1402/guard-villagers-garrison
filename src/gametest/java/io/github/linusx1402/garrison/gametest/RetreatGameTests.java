@@ -388,6 +388,7 @@ public final class RetreatGameTests {
         a.force(a.ground(-20, 0));
         a.forceThen(a.ground(-40, 0), () -> {
             Settlement s = HelpingGameTests.settlement(a);
+            TestLand.give(a.data(), s, 3); // reaches the cleric wherever the arena lies on the chunk grid
             Guard guard = hurtGuard(a, s, 0, 0.2F);
             Villager cleric = cleric(a, -40);
             Zombie zombie = foe(a, 8, 0, guard);

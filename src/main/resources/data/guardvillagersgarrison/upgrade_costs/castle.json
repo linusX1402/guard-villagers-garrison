@@ -1,0 +1,8 @@
+{
+  "items": [
+    { "item": "minecraft:emerald_block", "count": 28 },
+    { "item": "minecraft:iron_block", "count": 14 },
+    { "item": "minecraft:gold_block", "count": 7 },
+    { "item": "minecraft:diamond", "count": 16 }
+  ]
+}

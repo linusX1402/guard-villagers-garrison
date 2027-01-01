@@ -172,7 +172,7 @@ public final class CamelPairOrderGameTests {
 
     private static void move(GameTestArena a) {
         ServerPlayer player = player(a, 0);
-        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.at(0, 0), 1);
+        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.at(0, 0));
         int before = GarrisonConfig.PERSONAL_GUARD_CAP.get();
         try {
             GuardDuty member = Memberships.joined(owned(player), s.id(), Rosters.now(a.level.getServer()));
@@ -217,7 +217,7 @@ public final class CamelPairOrderGameTests {
         ServerPlayer player = player(a, 200);
         int cap = GarrisonConfig.PERSONAL_GUARD_CAP.get();
         double reputation = GarrisonConfig.RECRUIT_MIN_REPUTATION.get();
-        Settlement s = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), a.at(0, 0), 1);
+        Settlement s = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), a.at(0, 0));
         try {
             GarrisonConfig.PERSONAL_GUARD_CAP.set(5);
             GarrisonConfig.RECRUIT_MIN_REPUTATION.set(0.0);

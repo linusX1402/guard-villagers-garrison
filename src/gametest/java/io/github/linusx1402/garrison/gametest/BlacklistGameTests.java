@@ -8,6 +8,7 @@ import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.SettlementKind;
 import io.github.linusx1402.garrison.settlement.Memberships;
+import io.github.linusx1402.garrison.settlement.Zone;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.Optional;
 import java.util.UUID;
@@ -67,7 +68,7 @@ public final class BlacklistGameTests {
     // ---- helpers --------------------------------------------------------------------------------------------
 
     private static Settlement settlement(M3aArena a, BlockPos centre, UUID owner, UUID blacklisted) {
-        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), centre, 1);
+        Settlement s = TestLand.settlement(a.level, SettlementKind.BOARD, centre, 4);
         a.onRelease(() -> a.data().removeSettlement(s.id()));
         var access = a.data().access(s.id()).withOwner(Optional.of(owner));
         if (blacklisted != null) access = access.withBlacklisted(blacklisted);
@@ -141,13 +142,14 @@ public final class BlacklistGameTests {
     private static void attacksAndChaseLimit(M3aArena a) {
         UUID id = UUID.randomUUID();
         Settlement s = settlement(a, a.ground(0, 0), UUID.randomUUID(), id);
+        TestLand.give(a.data(), s, 6); // reaches past the chase limit wherever the arena lies on the chunk grid
         a.check(a.level.getDifficulty() != Difficulty.PEACEFUL, "difficulty is not peaceful");
         Guard guard = armedGuard(a, a.ground(0, 0), memberDuty(a, s), new ItemStack(Items.IRON_SWORD));
         int far = GarrisonConfig.HOME_RADIUS.get() + (int) GarrisonConfig.CHASE_HOME.get().doubleValue() + 20;
-        a.check(far < GarrisonConfig.SETTLEMENT_RADIUS.get(), "the chase limit is inside the radius");
         ServerPlayer p = survival(a, a.ground(far, 0), id, GameType.SURVIVAL);
+        a.check(a.data().zoneAt(a.level.dimension(), p.blockPosition(), s.id()) == Zone.INSIDE, "the chase limit is inside the claimed chunks");
         a.later(60, () -> {
-            a.check(guard.getTarget() == null, "inside the radius but beyond the home chase limit: no target");
+            a.check(guard.getTarget() == null, "in a claimed chunk but beyond the home chase limit: no target");
             p.setPos(guard.getX() + 6, guard.getY(), guard.getZ());
             until(a, () -> targets(guard, p), "attack on sight", 60, a::finish);
         });
@@ -159,9 +161,9 @@ public final class BlacklistGameTests {
         Guard guard = armedGuard(a, a.ground(0, 0), memberDuty(a, s), new ItemStack(Items.IRON_SWORD));
         ServerPlayer p = survival(a, a.ground(6, 0), id, GameType.SURVIVAL);
         until(a, () -> targets(guard, p), "attack on sight", 100, () -> {
-            p.setPos(guard.getX() + GarrisonConfig.SETTLEMENT_RADIUS.get() + 20, guard.getY(), guard.getZ());
+            p.setPos(guard.getX() + 6 * 16, guard.getY(), guard.getZ());
             a.later(40, () -> {
-                a.check(guard.getTarget() == null, "target dropped outside the radius");
+                a.check(guard.getTarget() == null, "target dropped outside the claimed chunks");
                 a.later(40, () -> {
                     a.check(guard.getTarget() == null, "still no target many ticks later");
                     a.finish();
@@ -314,16 +316,20 @@ public final class BlacklistGameTests {
     /** The guard stands near the edge, so only the radius can end the fight, not the chase limit. */
     private static void stopsJustOutsideRadius(M3aArena a) {
         UUID id = UUID.randomUUID();
-        int radius = GarrisonConfig.SETTLEMENT_RADIUS.get();
-        Settlement s = settlement(a, a.ground(-(radius - 6), 0), UUID.randomUUID(), id);
-        GuardDuty duty = memberDuty(a, s).withHome(Optional.of(GlobalPos.of(a.level.dimension(), a.ground(0, 0))));
-        Guard guard = armedGuard(a, a.ground(0, 0), duty, new ItemStack(Items.IRON_SWORD));
-        ServerPlayer p = survival(a, a.ground(4, 0), id, GameType.SURVIVAL);
+        // One claimed chunk; guard and player stand in its middle, then the player steps three blocks over its east edge.
+        BlockPos o = a.ground(0, 0);
+        int dx = (o.getX() & ~15) + 8 - o.getX();
+        int dz = (o.getZ() & ~15) + 8 - o.getZ();
+        Settlement s = settlement(a, a.ground(dx, dz), UUID.randomUUID(), id);
+        TestLand.give(a.data(), s, 0);
+        GuardDuty duty = memberDuty(a, s).withHome(Optional.of(GlobalPos.of(a.level.dimension(), a.ground(dx, dz))));
+        Guard guard = armedGuard(a, a.ground(dx, dz), duty, new ItemStack(Items.IRON_SWORD));
+        ServerPlayer p = survival(a, a.ground(dx + 4, dz), id, GameType.SURVIVAL);
         until(a, () -> targets(guard, p), "attack on sight near the edge", 100, () -> {
-            BlockPos out = a.ground(9, 0);
+            BlockPos out = a.ground(dx + 11, dz);
             p.setPos(out.getX() + 0.5, out.getY(), out.getZ() + 0.5);
             a.later(20, () -> {
-                a.check(guard.getTarget() == null, "three blocks outside the radius: target dropped");
+                a.check(guard.getTarget() == null, "three blocks outside the claimed chunk: target dropped");
                 a.finish();
             });
         });

@@ -23,16 +23,26 @@ import net.minecraft.network.codec.StreamCodec;
  * @param settlementOwnedCount how many owned settlement guards the viewer has
  * @param rank                the viewer's standing and rank progress, for the Standing page of the screen (no activity log)
  * @param trusted             the viewer's personal trust list, sorted by name
- * @param addable             names of players online the viewer may add to it now (empty without the rank)
+  * @param addable             names of players online the viewer may add to it now (empty without the rank)
+ * @param settlements         the viewer's settlements with the number of guards there, sorted by name; counts cover all guards, also those cut from the row list
  */
 public record PersonalView(List<PersonalRow> personal, List<PersonalRow> settlementOwned, Optional<CampSummary> camp,
                            Optional<NearBoard> nearBoard, GlobalPos playerPos, boolean hasRank, int personalCap, int personalCount,
-                           int settlementOwnedCount, RankProgress rank, List<TrustEntry> trusted, List<String> addable) {
+                           int settlementOwnedCount, RankProgress rank, List<TrustEntry> trusted, List<String> addable,
+                           List<SettlementTally> settlements) {
+    /** Without a settlement tally (old callers and tests). */
+    public PersonalView(List<PersonalRow> personal, List<PersonalRow> settlementOwned, Optional<CampSummary> camp,
+                        Optional<NearBoard> nearBoard, GlobalPos playerPos, boolean hasRank, int personalCap, int personalCount,
+                        int settlementOwnedCount, RankProgress rank, List<TrustEntry> trusted, List<String> addable) {
+        this(personal, settlementOwned, camp, nearBoard, playerPos, hasRank, personalCap, personalCount, settlementOwnedCount, rank,
+                trusted, addable, PersonalRows.tally(settlementOwned));
+    }
+
     /** Without a trust list (tests, the empty view). */
     public PersonalView(List<PersonalRow> personal, List<PersonalRow> settlementOwned, Optional<CampSummary> camp,
                         Optional<NearBoard> nearBoard, GlobalPos playerPos, boolean hasRank, int personalCap, int personalCount,
                         int settlementOwnedCount, RankProgress rank) {
-        this(personal, settlementOwned, camp, nearBoard, playerPos, hasRank, personalCap, personalCount, settlementOwnedCount, rank, List.of(), List.of());
+        this(personal, settlementOwned, camp, nearBoard, playerPos, hasRank, personalCap, personalCount, settlementOwnedCount, rank, List.of(), List.of(), PersonalRows.tally(settlementOwned));
     }
 
     /**
@@ -56,6 +66,8 @@ public record PersonalView(List<PersonalRow> personal, List<PersonalRow> settlem
     public PersonalView {
         trusted = List.copyOf(trusted);
         addable = List.copyOf(addable);
+        settlements = settlements.size() > NetLimits.SETTLEMENT_TALLIES ? List.copyOf(settlements.subList(0, NetLimits.SETTLEMENT_TALLIES))
+                : List.copyOf(settlements);
         personal = personal.size() > NetLimits.PERSONAL_ROWS ? List.copyOf(personal.subList(0, NetLimits.PERSONAL_ROWS)) : List.copyOf(personal);
         settlementOwned = settlementOwned.size() > NetLimits.OWNED_ROWS ? List.copyOf(settlementOwned.subList(0, NetLimits.OWNED_ROWS))
                 : List.copyOf(settlementOwned);
@@ -72,9 +84,18 @@ public record PersonalView(List<PersonalRow> personal, List<PersonalRow> settlem
             ByteBufCodecs.VAR_INT, PersonalView::personalCount,
             ByteBufCodecs.VAR_INT, PersonalView::settlementOwnedCount,
             BoardSnapshot.RANK_CODEC, PersonalView::rank,
-            TrustEntry.STREAM_CODEC.apply(ByteBufCodecs.list(NetLimits.TRUSTED_PLAYERS)), PersonalView::trusted,
-            ByteBufCodecs.stringUtf8(NetLimits.TEXT).apply(ByteBufCodecs.list(NetLimits.TRUSTED_PLAYERS)), PersonalView::addable,
-            PersonalView::new);
+            Tail.STREAM_CODEC, v -> new Tail(v.trusted, v.addable, v.settlements),
+            (personal, owned, camp, board, pos, rank, cap, count, ownedCount, progress, tail) -> new PersonalView(personal, owned, camp, board, pos,
+                    rank, cap, count, ownedCount, progress, tail.trusted, tail.addable, tail.settlements));
+
+    /** The last three lists in one codec: the composite codec has a field limit. */
+    private record Tail(List<TrustEntry> trusted, List<String> addable, List<SettlementTally> settlements) {
+        static final StreamCodec<ByteBuf, Tail> STREAM_CODEC = StreamCodec.composite(
+                TrustEntry.STREAM_CODEC.apply(ByteBufCodecs.list(NetLimits.TRUSTED_PLAYERS)), Tail::trusted,
+                ByteBufCodecs.stringUtf8(NetLimits.TEXT).apply(ByteBufCodecs.list(NetLimits.TRUSTED_PLAYERS)), Tail::addable,
+                SettlementTally.STREAM_CODEC.apply(ByteBufCodecs.list(NetLimits.SETTLEMENT_TALLIES)), Tail::settlements,
+                Tail::new);
+    }
 
     /** Zero standing: the placeholder of {@link #empty} (the 150 and 200 breakpoints are the defaults). */
     public static final RankProgress NO_RANK = new RankProgress(0, 100, 0, 25, false, false, false, 150, 200);

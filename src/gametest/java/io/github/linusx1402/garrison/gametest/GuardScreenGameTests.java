@@ -105,7 +105,7 @@ public final class GuardScreenGameTests {
     }
 
     private static Settlement settlement(GameTestHelper helper) {
-        return data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(0, 1, 0)), 1);
+        return data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(0, 1, 0)));
     }
 
     private static GuardDuty memberOf(GuardDuty duty, Settlement settlement) {

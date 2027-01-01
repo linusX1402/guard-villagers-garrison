@@ -16,8 +16,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * The question a board asks when it stands outside every settlement (spec Phase 2.3): a name to found a new settlement here,
- * or join a nearby one. Closing it (Escape, walking away, breaking the board) sends nothing, so
+ * The question a board asks when it is not bound yet: in the padding of a settlement only joining it is offered, on free land a name to found a new settlement.
+
+ * Closing it (Escape, walking away, breaking the board) sends nothing, so
  * nothing is founded and the next use asks again. The server answers by opening the board.
  */
 public final class BoardPromptScreen extends GarrisonScreen {
@@ -46,11 +47,18 @@ public final class BoardPromptScreen extends GarrisonScreen {
         int w = cw;
         int y = contentTop;
         if (prompt.candidate().isPresent()) {
+            // Just outside a settlement: only joining is possible, the server refuses founding here.
             Component name = Component.literal(prompt.candidateName()).withStyle(ChatFormatting.BOLD);
-            y = Ui.text(this, x, y, w, Component.translatable(K + "question", name, prompt.distance()));
-        } else {
-            y = Ui.text(this, x, y, w, Component.translatable(K + "intro"));
+            y = Ui.text(this, x, y, w, Component.translatable(K + "padding", name));
+            y += 4;
+            y = Ui.buttons(this, x, y, w, List.of(new Ui.Btn(Component.translatable(K + "join", prompt.candidateName()),
+                    b -> send(new BoardPromptAnswerPayload(prompt.board(), prompt.candidate(), true, "")))));
+            y = Ui.text(this, x, y, w, Component.translatable(K + "join_desc", prompt.candidateName()), Theme.MUTED);
+            y += 4;
+            Ui.text(this, x, y, w, Component.translatable(K + "later_join"), Theme.MUTED);
+            return;
         }
+        y = Ui.text(this, x, y, w, Component.translatable(K + "intro"));
         y += 4;
         Component randomLabel = Component.translatable(K + "random");
         int randomW = Ui.widthFor(font(), randomLabel);
@@ -73,12 +81,6 @@ public final class BoardPromptScreen extends GarrisonScreen {
                 b -> send(new BoardPromptAnswerPayload(prompt.board(), prompt.candidate(), false, Limits.clampName(typed))))));
         y = Ui.text(this, x, y, w, whyNot != null ? whyNot : Component.translatable(K + "found_desc"), whyNot != null ? Theme.WARNING : Theme.MUTED);
         y += 4;
-        if (prompt.candidate().isPresent()) {
-            y = Ui.buttons(this, x, y, w, List.of(new Ui.Btn(Component.translatable(K + "join", prompt.candidateName()),
-                    b -> send(new BoardPromptAnswerPayload(prompt.board(), prompt.candidate(), true, "")))));
-            y = Ui.text(this, x, y, w, Component.translatable(K + "join_desc", prompt.candidateName()), Theme.MUTED);
-            y += 4;
-        }
         Ui.text(this, x, y, w, Component.translatable(K + "later"), Theme.MUTED);
     }
 
