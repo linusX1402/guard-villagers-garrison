@@ -180,6 +180,7 @@ public final class DutyState {
     /** The horn this guard is blowing before a fight: the enemy it will charge and when it began; transient, never saved. */
     private @Nullable UUID hornTarget;
     private long hornStart;
+    private boolean hornBlowing;
     /** The enemy the guard has blown for and charges now, until when; the target change then passes without another horn. */
     private @Nullable UUID hornDoneTarget;
     private long hornDoneUntil;
@@ -195,10 +196,22 @@ public final class DutyState {
     public void startHorn(UUID target, long now) {
         this.hornTarget = target;
         this.hornStart = now;
+        this.hornBlowing = false;
+    }
+
+    /** The guard has fallen back (or had no need to) and blows now: a hit from here on ends the blow. */
+    public void beginHornBlow(long now) {
+        this.hornStart = now;
+        this.hornBlowing = true;
+    }
+
+    public boolean hornBlowing() {
+        return hornBlowing;
     }
 
     public void endHorn() {
         this.hornTarget = null;
+        this.hornBlowing = false;
     }
 
     public void hornDone(UUID target, long until) {
