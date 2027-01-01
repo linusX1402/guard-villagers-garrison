@@ -64,6 +64,12 @@ public final class ModAttachments {
             () -> AttachmentType.builder(io.github.linusx1402.garrison.store.GuardStore::new)
                     .serialize(new io.github.linusx1402.garrison.store.GuardStore.Serializer()).build());
 
+    /** How many guards a smith repaired on which day. Saved with the villager, never synced; missing in old saves: none yet. */
+    public static final Supplier<AttachmentType<io.github.linusx1402.garrison.support.SmithRepair.Day>> SMITH_DAY = ATTACHMENT_TYPES.register("smith_day",
+            () -> AttachmentType.builder(() -> io.github.linusx1402.garrison.support.SmithRepair.Day.NONE)
+                    .serialize(io.github.linusx1402.garrison.support.SmithRepair.Day.CODEC.fieldOf("smith_day"),
+                            d -> !d.equals(io.github.linusx1402.garrison.support.SmithRepair.Day.NONE)).build());
+
     /** Game time from which a fletcher may give the guard tipped arrows again. Missing in old saves: ready. */
     public static final Supplier<AttachmentType<Long>> ARROWS_READY_AT = ATTACHMENT_TYPES.register("arrows_ready_at",
             () -> AttachmentType.builder(() -> 0L)

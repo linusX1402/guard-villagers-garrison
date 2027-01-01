@@ -59,6 +59,12 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.BooleanValue HORN_ENABLED;
     public static final ModConfigSpec.BooleanValue HORN_EFFECTS;
     public static final ModConfigSpec.IntValue HORN_EFFECT_SECONDS;
+    public static final ModConfigSpec.IntValue SMITH_GUARDS_PER_DAY;
+    public static final ModConfigSpec.DoubleValue SMITH_SHARE_NOVICE;
+    public static final ModConfigSpec.DoubleValue SMITH_SHARE_APPRENTICE;
+    public static final ModConfigSpec.DoubleValue SMITH_SHARE_JOURNEYMAN;
+    public static final ModConfigSpec.DoubleValue SMITH_SHARE_EXPERT;
+    public static final ModConfigSpec.DoubleValue SMITH_SHARE_MASTER;
     public static final ModConfigSpec.IntValue HORN_RANGE;
     public static final ModConfigSpec.IntValue HORN_COOLDOWN_TICKS;
     public static final ModConfigSpec.IntValue HORN_MAX_HELPERS;
@@ -283,6 +289,21 @@ public final class GarrisonConfig {
                 .define("effects", true);
         HORN_EFFECT_SECONDS = key(b, "effectSeconds").comment("Seconds a horn effect lasts.")
                 .defineInRange("effectSeconds", 30, 1, 600);
+        b.pop();
+
+        enter(b, "smith", "Smiths repairing the gear of guards");
+        SMITH_GUARDS_PER_DAY = key(b, "guardsPerDay").comment("Guards one smith repairs per day. Only items at or below half durability are repaired.")
+                .defineInRange("guardsPerDay", 3, 1, 10);
+        SMITH_SHARE_NOVICE = key(b, "shareNovice").comment("Share of an item's maximum durability a novice smith restores in one visit.")
+                .defineInRange("shareNovice", 0.20, 0.01, 1.0);
+        SMITH_SHARE_APPRENTICE = key(b, "shareApprentice").comment("Share restored by an apprentice smith.")
+                .defineInRange("shareApprentice", 0.25, 0.01, 1.0);
+        SMITH_SHARE_JOURNEYMAN = key(b, "shareJourneyman").comment("Share restored by a journeyman smith.")
+                .defineInRange("shareJourneyman", 0.30, 0.01, 1.0);
+        SMITH_SHARE_EXPERT = key(b, "shareExpert").comment("Share restored by an expert smith.")
+                .defineInRange("shareExpert", 0.40, 0.01, 1.0);
+        SMITH_SHARE_MASTER = key(b, "shareMaster").comment("Share restored by a master smith.")
+                .defineInRange("shareMaster", 0.50, 0.01, 1.0);
         b.pop();
 
         enter(b, "retreat", "Badly hurt guards falling back from a fight and coming back once healed");
