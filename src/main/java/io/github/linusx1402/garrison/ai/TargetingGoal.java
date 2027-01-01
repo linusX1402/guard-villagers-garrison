@@ -34,6 +34,8 @@ final class TargetingGoal extends Goal {
     private static final int PAUSE_TICKS = 40;
     /** HurtByTargetGoal only checks on every other tick: a hit this recent makes a null target its work. */
     private static final int FRESH_HIT = 2;
+    /** A target that a hit took away is put back for this long after the hit: the target goals may drop it a few ticks later. */
+    private static final int RESTORE_WINDOW = 40;
     private static final double SCAN_EXTRA = 8;
 
     private final Guard guard;
@@ -85,7 +87,7 @@ final class TargetingGoal extends Goal {
     public void tick() {
         LivingEntity cur = guard.getTarget();
         if (cur == null) {
-            if (held != null && !restore()) held = null;
+            if (held != null && !restore() && !keepHeld()) held = null;
             cur = guard.getTarget();
         }
         if (cur != lastSeen) {
@@ -101,12 +103,24 @@ final class TargetingGoal extends Goal {
         recheck(cur);
     }
 
+    /** A recent hit took the target over and it is still a legal one: wait for the next try instead of forgetting it. */
+    private boolean keepHeld() {
+        int ts = guard.getLastHurtByMobTimestamp();
+        return valid(held) && !paused() && ts != 0 && guard.tickCount - ts <= RESTORE_WINDOW;
+    }
+
+    /** Close enough, and seen or near: a target the guard would not have dropped by itself. */
+    private boolean stillInFight(LivingEntity e) {
+        double range = Math.max(16, guard.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.FOLLOW_RANGE));
+        return guard.distanceToSqr(e) <= range * range && (guard.distanceToSqr(e) <= 36 || guard.hasLineOfSight(e));
+    }
+
     /** True when the held target is back. Only after a hit took the target over: other losses are vanilla's call. */
     private boolean restore() {
         LivingEntity target = held;
         if (!valid(target) || paused()) return false;
         int ts = guard.getLastHurtByMobTimestamp();
-        if (ts == 0 || guard.tickCount - ts > FRESH_HIT) return false;
+        if (ts == 0 || guard.tickCount - ts > RESTORE_WINDOW || !stillInFight(target)) return false;
         applying = true;
         try {
             guard.setTarget(target);

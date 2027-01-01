@@ -24,6 +24,14 @@ public class GuardChaseGoal extends Guard.GuardMeleeGoal {
         super(guard, footSpeed, followIfNotSeen);
     }
 
+    /** The base goal checks only every 20 ticks; a target already in reach is fought at once, e.g. after a hit took the target over. */
+    @Override
+    public boolean canUse() {
+        LivingEntity target = guard.getTarget();
+        if (target != null && target.isAlive() && guard.isWithinMeleeAttackRange(target)) return true;
+        return super.canUse();
+    }
+
     @Override
     public void start() {
         super.start();
