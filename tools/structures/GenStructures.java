@@ -30,7 +30,7 @@
  *   guards, dropped items) is dropped and printed. The keys UUID, Pos, Motion and Waystones* are removed from kept ones;
  *   vanilla rewrites the position and block_pos when it places the template.
  * - Blocks: the save structure block and the ground layer at y=0 (dirt, grass, sand, ...) are dropped, so the village
- *   terrain stays. KEEP_GROUND lists the exceptions (the desert barracks keep their sand for the processor list). Data markers are kept. Empty Items:[] and components:{} keys are removed.
+ *   terrain stays. Air at y=0 is dropped too (except in the cellar). KEEP_GROUND lists the exceptions (the desert barracks keep their sand for the processor list). Data markers are kept. Empty Items:[] and components:{} keys are removed.
  * - Containers: chests, trapped chests and barrels lose their items and get a LootTable (see lootTable()). Decorated
  *   pots get the shared pot table and keep their sherds. Shelves and
  *   chiseled bookshelves lose their items (they have no loot table support in 26.4; the mod fills them at worldgen), and
@@ -48,6 +48,8 @@
  * west entrances) are not dropped but become minecraft:lime_wool, which armoury_plains.json turns into dirt_path (30%) or
  * grass_block. All other ground is dropped as everywhere. Row z=0 is never shipped, because the street runs there when a
  * north entrance connects; andesite is not in GROUND and stays (the processor list turns 40% into gravel).
+ *
+ * The savanna armoury ships its coarse_dirt (KEEP_GROUND): armoury_savanna.json leaves out 10% of it, so the terrain shows.
  *
  * The stables differ: only grass_block is dropped at y=0 (their floor is real: coarse_dirt, smooth_stone, sand); besides
  * the one entrance jigsaw they have spawn jigsaws (minecraft:bottom, facing up, non-empty final_state, pool in SPAWN_POOLS
@@ -113,6 +115,7 @@ public class GenStructures {
     static final Set<String> STABLE_GROUND = Set.of("minecraft:dirt", "minecraft:coarse_dirt", "minecraft:smooth_stone",
             "minecraft:podzol", "minecraft:sand", "minecraft:snow_block", "minecraft:red_sand");
     static final Map<String, Set<String>> KEEP_GROUND = Map.of("desert/barracks", Set.of("minecraft:sand"),
+            "savanna/armoury", Set.of("minecraft:coarse_dirt"),
             "plains/stable", STABLE_GROUND, "desert/stable", STABLE_GROUND);
     /** Ground cells (x0, x1, z0, z1, inclusive) that become the lime_wool marker instead of being dropped, per building. */
     static final Map<String, int[]> MARKED_GROUND = Map.of("plains/armoury", new int[]{0, 2, 1, 9});
@@ -194,6 +197,7 @@ public class GenStructures {
             System.out.println("warning: " + file + " has DataVersion " + g.dataVersion + ", expected " + DATA_VERSION);
         Summary s = new Summary();
         cleanBlocks(g, KEEP_GROUND.getOrDefault(name, Set.of()), MARKED_GROUND.get(name), s);
+        if (!type.equals(CELLAR)) dropGroundAir(g, s);
         cleanEntities(g, s);
         cleanBlockEntities(g, style, type, s);
         checks(g, type, name, s);
@@ -247,6 +251,16 @@ public class GenStructures {
                 g.set(x, y, z, null);
                 s.ground.merge(idOf(b).substring(10), 1, Integer::sum);
             }
+        }
+    }
+
+    /** Drops the air at y=0, so nothing of the build touches the terrain around it. */
+    static void dropGroundAir(Grid g, Summary s) {
+        for (int x = 0; x < g.sx; x++) for (int z = 0; z < g.sz; z++) {
+            String b = g.get(x, 0, z);
+            if (b == null || !idOf(b).equals("minecraft:air")) continue;
+            g.set(x, 0, z, null);
+            s.ground.merge("air", 1, Integer::sum);
         }
     }
 
@@ -490,6 +504,15 @@ public class GenStructures {
             if (marked ? !MARKER_BLOCK.equals(b) : (x == 5 && z == 5 ? b == null : b != null))
                 throw new IllegalStateException("selftest: armoury marker at " + x + "," + z + ": " + b);
         }
+        Grid savanna = new Grid(4, 2, 1);
+        savanna.set(0, 0, 0, "coarse_dirt");
+        savanna.set(1, 0, 0, "air");
+        savanna.set(2, 0, 0, "grass_block");
+        savanna.set(3, 1, 0, "air");
+        cleanBlocks(savanna, KEEP_GROUND.get("savanna/armoury"), new Summary());
+        dropGroundAir(savanna, new Summary());
+        if (savanna.get(0, 0, 0) == null || savanna.get(1, 0, 0) != null || savanna.get(2, 0, 0) != null || savanna.get(3, 1, 0) == null)
+            throw new IllegalStateException("selftest: savanna armoury ground");
         System.out.println("selftest passed");
     }
 
