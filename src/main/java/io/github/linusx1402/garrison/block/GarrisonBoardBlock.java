@@ -1,6 +1,5 @@
 package io.github.linusx1402.garrison.block;
 
-import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.SettlementKind;
@@ -15,9 +14,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -29,7 +26,6 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import org.jspecify.annotations.Nullable;
 
 public class GarrisonBoardBlock extends HorizontalDirectionalBlock {
     /** Desk body plus the book stack and inkwell on top, modelled facing north and turned with the block. */
@@ -58,17 +54,7 @@ public class GarrisonBoardBlock extends HorizontalDirectionalBlock {
         return defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
     }
 
-    @Override
-    public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity by, ItemStack stack) {
-        super.setPlacedBy(level, pos, state, by, stack);
-        if (level instanceof ServerLevel serverLevel) {
-            // Placement may found or register; a PROMPT asks the player who placed it, or nobody (and does nothing).
-            BoardResolution resolution = resolve(serverLevel, pos, true);
-            if (resolution instanceof BoardResolution.Prompt prompt && by instanceof ServerPlayer player) {
-                ServerHandlers.sendPrompt(player, pos, prompt);
-            }
-        }
-    }
+    // Placing a board does nothing: no binding, no village registration, no prompt. All of it happens on right-click.
 
     /** Breaking (or any removal of) a board drops its binding; the settlement and everything in it stay (spec 2.4). */
     @Override
@@ -81,12 +67,12 @@ public class GarrisonBoardBlock extends HorizontalDirectionalBlock {
      * The one board resolver (DECISIONS.md, Settlements), checked in this order:
      * <ol>
      *   <li>a saved binding of this position whose settlement still exists;</li>
-     *   <li>the settlement covering the board ({@code settlementRadius}, boundary inside);</li>
-     *   <li>village detection, only a village whose centre covers the board ({@code mayFound} only);</li>
-     *   <li>the nearest settlement whose centre is more than the radius and at most twice the radius away: PROMPT;</li>
-     *   <li>a new BOARD settlement at the board ({@code mayFound} only), else UNBOUND.</li>
+     *   <li>the settlement that claims the board's chunk: BOUND;</li>
+     *   <li>the settlement whose padding ring holds the board's chunk (the nearer centre when two share it): PADDING, join only;</li>
+     *   <li>village detection ({@code mayFound} only), when the village then claims the board's chunk: BOUND;</li>
+     *   <li>otherwise UNBOUND. Founding never happens here; the prompt answer founds.</li>
      * </ol>
-     * Only player-driven paths (placement, using the block, the prompt answer, board actions other than Refresh) pass
+     * Only player-driven paths (using the block, the prompt answer, board actions other than Refresh) pass
      * {@code mayFound = true}; refreshes, live-view pushes and guard actions never create or register anything.
      */
     public static BoardResolution resolve(ServerLevel level, BlockPos pos, boolean mayFound) {
@@ -100,39 +86,44 @@ public class GarrisonBoardBlock extends HorizontalDirectionalBlock {
             if (settlement.isPresent() && !boardGone) return new BoardResolution.Bound(settlement.get());
             data.unbind(dimension, pos);
         }
-        int radius = GarrisonConfig.SETTLEMENT_RADIUS.get();
-        Optional<Settlement> covering = data.settlementAt(dimension, pos, radius);
-        if (covering.isPresent()) return new BoardResolution.Bound(covering.get());
-        if (mayFound) {
-            Optional<Settlement> village = SettlementDetector.findOrRegisterFresh(level, pos);
-            if (village.isPresent()) return new BoardResolution.Bound(village.get());
+        BoardResolution land = byLand(data, dimension, pos);
+        if (land != null) return land;
+        if (mayFound && SettlementDetector.findOrRegisterFresh(level, pos).isPresent()) {
+            // The detector registered the village with its land; the desk only counts when that land holds or pads its chunk.
+            land = byLand(data, dimension, pos);
+            if (land != null) return land;
         }
-        // Nothing within the radius, so the nearest within twice the radius lies in the ring.
-        Optional<Settlement> candidate = data.settlementAt(dimension, pos, 2 * radius);
-        if (candidate.isPresent()) {
-            return new BoardResolution.Prompt(candidate.get(), (int) Math.round(candidate.get().horizontalDistance(pos)));
-        }
-        if (!mayFound) return new BoardResolution.Unbound();
-        return new BoardResolution.Bound(found(level, pos));
+        return new BoardResolution.Unbound();
     }
 
-    /** Registers a BOARD settlement centred on the board. It may overlap a neighbour's radius (prompt answer "found"). */
+    private static BoardResolution byLand(GarrisonData data, net.minecraft.resources.ResourceKey<Level> dimension, BlockPos pos) {
+        Optional<Settlement> claimed = data.settlementAt(dimension, pos);
+        if (claimed.isPresent()) return new BoardResolution.Bound(claimed.get());
+        Optional<Settlement> padding = data.paddingSettlementAt(dimension, pos);
+        return padding.isPresent() ? new BoardResolution.Padding(padding.get()) : null;
+    }
+
+    /**
+     * Registers an unowned BOARD settlement centred on the board with the default 3x3 land (minus chunks owned or padded
+     * by others). Callers that act for a player go through {@code SettlementService.found}, which checks rank, limit,
+     * name and that the board stands on free land.
+     */
     public static Settlement found(ServerLevel level, BlockPos pos) {
-        Settlement created = GarrisonData.get(level.getServer())
-                .registerSettlement(SettlementKind.BOARD, level.dimension(), pos, GarrisonConfig.SETTLEMENT_RADIUS.get());
+        Settlement created = GarrisonData.get(level.getServer()).registerSettlement(SettlementKind.BOARD, level.dimension(), pos);
         SettlementNaming.refresh(level.getServer(), created);
         SettlementDetector.invalidateNoVillage(level.dimension(), pos);
         return created;
     }
 
     /**
-     * For tests and callers that resolve as a player would: the board's settlement, founding one if needed.
+     * For tests: the board's settlement; an unowned one is founded when nothing is nearby.
      *
-     * @throws IllegalStateException when the board would ask the player (PROMPT)
+     * @throws IllegalStateException when the board would ask the player to choose (PADDING, join only)
      */
     public static Settlement resolveSettlement(ServerLevel level, BlockPos pos) {
         BoardResolution resolution = resolve(level, pos, true);
         if (resolution instanceof BoardResolution.Bound bound) return bound.settlement();
+        if (resolution instanceof BoardResolution.Unbound) return found(level, pos);
         throw new IllegalStateException("board at " + pos + " needs an answer: " + resolution);
     }
 

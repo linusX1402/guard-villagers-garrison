@@ -21,7 +21,12 @@ public sealed interface GuardAction {
     /** {@code route} is only valid with PATROL; empty means the territory's first route. */
     record Assign(UUID territory, GuardRole role, Optional<UUID> post, Optional<UUID> route) implements GuardAction {}
 
-    record Rename(String name) implements GuardAction {}
+    /** {@code gender}: the He / She / They choice of the rename page; empty keeps the guard's gender (name tag, Personal screen). */
+    record Rename(String name, Optional<io.github.linusx1402.garrison.naming.GuardGender> gender) implements GuardAction {
+        public Rename(String name) {
+            this(name, Optional.empty());
+        }
+    }
 
     record Release() implements GuardAction {}
 
@@ -33,9 +38,10 @@ public sealed interface GuardAction {
 
     /**
      * Moves only the guard's home to {@code pos}, the block it would stand in; the duty stays. A scroll order: the sender
-     * holds an orders scroll and the guard is within {@code scrollOrderRange}. No board can send it.
+     * holds an orders scroll. The guard is named by its UUID (the packet's entity id is ignored), so a guard beyond the client's
+     * tracking range works; it only has to be loaded. No board can send it.
      */
-    record MoveHome(BlockPos pos) implements GuardAction {}
+    record MoveHome(UUID guard, BlockPos pos) implements GuardAction {}
 
     /** The guard walks to a nearby saddled horse and mounts it; the server picks the horse. */
     record Mount() implements GuardAction {}
@@ -48,6 +54,25 @@ public sealed interface GuardAction {
      * selected the guard, then clicked the horse.
      */
     record MountHorse(UUID horse) implements GuardAction {}
+
+    /**
+     * Takes a settlement member out at the guard itself, no desk needed: it goes back to its own player as a personal
+     * guard, waiting where it stands. The server checks who may do it (the guard's own player, or a manager when the
+     * config allows).
+     */
+    record MoveOut() implements GuardAction {}
+
+    /** The two guards on one camel change seats; sent for either of them. */
+    record SwapSeats() implements GuardAction {}
+
+    /** Both guards on one camel get off, the one behind first; sent for either of them. */
+    record DismountBoth() implements GuardAction {}
+
+    /** A settlement member drops its own home and roams all claimed chunks; the same permission as setting a home. */
+    record RoamSettlement() implements GuardAction {}
+
+    /** A guard that holds position goes back to the home it had before; the same permission as Stay. */
+    record CancelStay() implements GuardAction {}
 
     StreamCodec<ByteBuf, GuardAction> STREAM_CODEC = ActionCodecs.byTag(
             a -> switch (a) {
@@ -64,6 +89,11 @@ public sealed interface GuardAction {
                 case Mount x -> 10;
                 case Dismount x -> 11;
                 case MountHorse x -> 12;
+                case MoveOut x -> 13;
+                case SwapSeats x -> 14;
+                case DismountBoth x -> 15;
+                case RoamSettlement x -> 16;
+                case CancelStay x -> 17;
             },
             StreamCodec.<ByteBuf, Follow>unit(new Follow()),
             StreamCodec.<ByteBuf, StopFollowing>unit(new StopFollowing()),
@@ -71,12 +101,18 @@ public sealed interface GuardAction {
             StreamCodec.<ByteBuf, SetHome>unit(new SetHome()),
             StreamCodec.composite(UUIDUtil.STREAM_CODEC, Assign::territory, GuardRole.STREAM_CODEC, Assign::role,
                     ActionCodecs.OPTIONAL_UUID, Assign::post, ActionCodecs.OPTIONAL_UUID, Assign::route, Assign::new),
-            StreamCodec.composite(ActionCodecs.NAME, Rename::name, Rename::new),
+            StreamCodec.composite(ActionCodecs.NAME, Rename::name,
+                    net.minecraft.network.codec.ByteBufCodecs.optional(io.github.linusx1402.garrison.naming.GuardGender.STREAM_CODEC), Rename::gender, Rename::new),
             StreamCodec.<ByteBuf, Release>unit(new Release()),
             StreamCodec.<ByteBuf, Recruit>unit(new Recruit()),
             StreamCodec.<ByteBuf, Unassign>unit(new Unassign()),
-            StreamCodec.composite(BlockPos.STREAM_CODEC, MoveHome::pos, MoveHome::new),
+            StreamCodec.composite(UUIDUtil.STREAM_CODEC, MoveHome::guard, BlockPos.STREAM_CODEC, MoveHome::pos, MoveHome::new),
             StreamCodec.<ByteBuf, Mount>unit(new Mount()),
             StreamCodec.<ByteBuf, Dismount>unit(new Dismount()),
-            StreamCodec.composite(UUIDUtil.STREAM_CODEC, MountHorse::horse, MountHorse::new));
+            StreamCodec.composite(UUIDUtil.STREAM_CODEC, MountHorse::horse, MountHorse::new),
+            StreamCodec.<ByteBuf, MoveOut>unit(new MoveOut()),
+            StreamCodec.<ByteBuf, SwapSeats>unit(new SwapSeats()),
+            StreamCodec.<ByteBuf, DismountBoth>unit(new DismountBoth()),
+            StreamCodec.<ByteBuf, RoamSettlement>unit(new RoamSettlement()),
+            StreamCodec.<ByteBuf, CancelStay>unit(new CancelStay()));
 }

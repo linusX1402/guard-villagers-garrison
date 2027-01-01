@@ -2,6 +2,9 @@ package io.github.linusx1402.garrison.client.screen;
 
 import io.github.linusx1402.garrison.client.BoardGuardSections;
 import io.github.linusx1402.garrison.model.Limits;
+import io.github.linusx1402.garrison.network.AccessView;
+import io.github.linusx1402.garrison.network.TrustEntry;
+import io.github.linusx1402.garrison.rules.ClaimState;
 import io.github.linusx1402.garrison.network.BoardAction;
 import io.github.linusx1402.garrison.network.BoardSnapshot;
 import io.github.linusx1402.garrison.network.SettlementInfo;
@@ -39,12 +42,23 @@ final class BoardSettlementPage {
                 Component.translatable(K + "home.kind." + s.kind().getSerializedName())));
         var centre = s.centre();
         y = Ui.text(host, x, y, w, Component.translatable(K + "settlement.centre", centre.getX(), centre.getY(), centre.getZ()));
-        y = Ui.text(host, x, y, w, Component.translatable(K + "settlement.reach", info.shapeReach()));
+        var land = s.land();
+        y = Ui.text(host, x, y, w, Component.translatable(K + "settlement.land_line",
+                Component.translatable(K + "settlement.level." + land.level().key()), land.chunks().size(), land.maxChunks()));
+        y = Ui.buttons(host, x, y, w, java.util.List.of(new Ui.Btn(Component.translatable(K + "settlement.open_land"), b -> c.open(BoardScreen.Page.LAND))));
+        AccessView a = s.access();
+        boolean owned = a.claim() == ClaimState.OWNED;
+        y = Ui.text(host, x, y, w, owned
+                ? Component.translatable(K + "settlement.owner", a.ownerName().isEmpty() ? Component.translatable(K + "unknown") : Component.literal(a.ownerName()))
+                : Component.translatable(K + "settlement.owner_none"));
         y = garrison(c, x, y + 2, w);
         y += 4;
+        y = access(c, x, y, w);
 
         // Rename: labelled field and button on one row, as for territories. Blank goes back to the automatic name.
-        boolean mayRename = s.rank().commander();
+        // The server decides who may: the owner, or an operator for a settlement without an owner.
+        boolean mayRename = a.mayRenameOrDissolve();
+        Component noRename = Component.translatable(K + (owned ? "settlement.only_owner" : "settlement.only_operator"));
         // The field starts with the shown name, generated or custom. Clearing it asks for the automatic name.
         boolean shownCustom = info.nameSource() == io.github.linusx1402.garrison.model.NameSource.CUSTOM;
         // Refill after the shown name changes (a rename) unless the player is typing something else.
@@ -68,7 +82,7 @@ final class BoardSettlementPage {
         Runnable refresh = () -> {
             boolean unchanged = BoardGuardSections.renameIsNoChange(c.settlementName, info.name(), shownCustom);
             rename.active = mayRename && !unchanged;
-            rename.whyNot(!mayRename ? Component.translatable(K + "need_rank")
+            rename.whyNot(!mayRename ? noRename
                     : unchanged ? Component.translatable(K + "settlement.rename_unchanged") : null);
         };
         refresh.run();
@@ -77,36 +91,129 @@ final class BoardSettlementPage {
             refresh.run();
         });
         host.add(rename);
-        host.keepTogether(field, rename);
         y += Ui.ROW_PITCH;
         y = Ui.text(host, x, y, w, Component.translatable(K + "settlement.rename_desc"), Theme.MUTED);
-
-        // Dissolve: rank holders only, with a confirmation that says what is lost. Any rank holder may (DECISIONS.md).
+        // Dissolve: same rule as rename, with a confirmation that says what is lost. Abandon sits next to it (owner only).
         y += 8;
         y = Ui.text(host, x, y, w, Component.translatable(K + "settlement.dissolve_header").withStyle(ChatFormatting.BOLD));
         if (c.confirmDissolve) {
             y = Ui.text(host, x, y, w, Component.translatable(K + "settlement.dissolve_warning", info.name(), s.territories().size()), Theme.WARNING);
             y += 2;
         }
+        if (c.confirmAbandon) {
+            y = Ui.text(host, x, y, w, Component.translatable(K + (a.whitelist().isEmpty() ? "settlement.abandon_warning_open" : "settlement.abandon_warning_list"),
+                    info.name()), Theme.WARNING);
+            y += 2;
+        }
         List<Ui.Btn> buttons = new ArrayList<>();
-        buttons.add(new Ui.Btn(Component.translatable(c.confirmDissolve ? K + "settlement.dissolve_confirm" : K + "settlement.dissolve"),
-                mayRename, Component.translatable(K + "need_rank"), b -> {
-                    if (c.confirmDissolve) {
-                        c.confirmDissolve = false;
-                        c.act(new BoardAction.DissolveSettlement(s.settlementId()));
-                    } else {
-                        c.confirmDissolve = true;
-                        host.rebuild();
-                    }
-                }).variant(SpriteButton.Variant.RED));
-        if (c.confirmDissolve) {
+        if (!c.confirmAbandon) {
+            buttons.add(new Ui.Btn(Component.translatable(c.confirmDissolve ? K + "settlement.dissolve_confirm" : K + "settlement.dissolve"),
+                    mayRename, noRename, b -> {
+                        if (c.confirmDissolve) {
+                            c.confirmDissolve = false;
+                            c.act(new BoardAction.DissolveSettlement(s.settlementId()));
+                        } else {
+                            c.confirmDissolve = true;
+                            host.rebuild();
+                        }
+                    }).variant(SpriteButton.Variant.RED));
+        }
+        if (!c.confirmDissolve) {
+            buttons.add(new Ui.Btn(Component.translatable(c.confirmAbandon ? K + "settlement.abandon_confirm" : K + "settlement.abandon"),
+                    a.viewerIsOwner(), Component.translatable(K + "settlement.only_owner"), b -> {
+                        if (c.confirmAbandon) {
+                            c.confirmAbandon = false;
+                            c.act(new BoardAction.Abandon());
+                        } else {
+                            c.confirmAbandon = true;
+                            host.rebuild();
+                        }
+                    }).variant(SpriteButton.Variant.RED));
+        }
+        if (c.confirmDissolve || c.confirmAbandon) {
             buttons.add(new Ui.Btn(Component.translatable(K + "cancel"), b -> {
                 c.confirmDissolve = false;
+                c.confirmAbandon = false;
                 host.rebuild();
             }).variant(SpriteButton.Variant.GREY));
         }
         y = Ui.buttons(host, x, y, w, buttons);
-        Ui.text(host, x, y + 1, w, Component.translatable(K + "settlement.dissolve_desc"), Theme.MUTED);
+        y = Ui.text(host, x, y + 1, w, Component.translatable(K + "settlement.dissolve_desc"), Theme.MUTED);
+        Ui.text(host, x, y + 1, w, Component.translatable(K + "settlement.abandon_desc"), Theme.MUTED);
+    }
+
+    /**
+     * Ownership: Claim with its price for a settlement without an owner; Transfer with an inline confirm for the owner;
+     * a short note for everybody else. Returns the y below.
+     */
+    private static int access(BoardContext c, int x, int y, int w) {
+        Host host = c.host();
+        AccessView a = c.snap().access();
+        if (a.claim() != ClaimState.OWNED) {
+            y = Ui.text(host, x, y, w, Component.translatable(K + "settlement.claim_header").withStyle(ChatFormatting.BOLD));
+            Component why = switch (a.claim()) {
+                case NO_RANK -> Component.translatable(K + "settlement.claim_no_rank");
+                case LIMIT -> Component.translatable(K + "settlement.claim_limit");
+                case NO_EMERALDS -> Component.translatable(K + "settlement.claim_no_emeralds", a.price());
+                case WHITELIST_ONLY -> Component.translatable(K + "settlement.claim_whitelist_only");
+                default -> null;
+            };
+            Component label = a.price() > 0 ? Component.translatable(K + "settlement.claim_priced", a.price()) : Component.translatable(K + "settlement.claim");
+            y = Ui.buttons(host, x, y, w, List.of(new Ui.Btn(label, a.claim() == ClaimState.OK, why, b -> c.act(new BoardAction.Claim()))
+                    .variant(SpriteButton.Variant.GREEN)));
+            y = Ui.text(host, x, y + 1, w, Component.translatable(K + "settlement.claim_desc"), Theme.MUTED);
+            return y + 4;
+        }
+        if (!a.viewerIsOwner()) {
+            y = Ui.text(host, x, y, w, Component.translatable(K + (a.viewerManages() ? "settlement.you_whitelisted" : "settlement.you_visitor")), Theme.MUTED);
+            return y + 4;
+        }
+        y = Ui.text(host, x, y, w, Component.translatable(K + "settlement.transfer_header").withStyle(ChatFormatting.BOLD));
+        List<TrustEntry> targets = a.transferTargets();
+        TrustEntry pick = null;
+        for (TrustEntry t : targets) if (t.player().equals(c.transferPick)) pick = t;
+        if (pick == null) c.transferPick = null;
+        if (targets.isEmpty()) c.transferOpen = false;
+        Component noTargets = Component.translatable(K + (a.whitelist().isEmpty() ? "settlement.transfer_no_whitelist" : "settlement.transfer_none_eligible"));
+        if (pick != null) {
+            String name = pick.name().isEmpty() ? Component.translatable(K + "unknown").getString() : pick.name();
+            y = Ui.text(host, x, y, w, Component.translatable(K + "settlement.transfer_warning", name), Theme.WARNING);
+            TrustEntry chosen = pick;
+            y = Ui.buttons(host, x, y + 2, w, List.of(
+                    new Ui.Btn(Component.translatable(K + "settlement.transfer_confirm"), b -> {
+                        c.transferPick = null;
+                        c.transferOpen = false;
+                        c.act(new BoardAction.Transfer(chosen.player()));
+                    }).variant(SpriteButton.Variant.RED),
+                    new Ui.Btn(Component.translatable(K + "cancel"), b -> {
+                        c.transferPick = null;
+                        host.rebuild();
+                    }).variant(SpriteButton.Variant.GREY)));
+            return y + 4;
+        }
+        y = Ui.buttons(host, x, y, w, List.of(new Ui.Btn(Component.translatable(c.transferOpen ? K + "cancel" : K + "settlement.transfer"),
+                !targets.isEmpty() || c.transferOpen, noTargets, b -> {
+                    c.transferOpen = !c.transferOpen;
+                    host.rebuild();
+                })));
+        if (c.transferOpen) {
+            y = Ui.text(host, x, y, w, Component.translatable(K + "settlement.transfer_pick"), Theme.MUTED);
+            for (TrustEntry t : targets) {
+                Component n = t.name().isEmpty() ? Component.translatable(K + "unknown") : Component.literal(t.name());
+                SpriteButton b = new SpriteButton(host.font(), x, y, w, Ui.BUTTON_H, n, bb -> {
+                    c.transferPick = t.player();
+                    host.rebuild();
+                });
+                if (host.font().width(n) + 16 > w) b.setTooltip(net.minecraft.client.gui.components.Tooltip.create(n));
+                host.add(b);
+                y += Ui.ROW_PITCH;
+            }
+        } else if (targets.isEmpty()) {
+            y = Ui.text(host, x, y, w, noTargets, Theme.MUTED);
+        } else {
+            y = Ui.text(host, x, y, w, Component.translatable(K + "settlement.transfer_desc"), Theme.MUTED);
+        }
+        return y + 4;
     }
 
     /**

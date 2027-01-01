@@ -112,7 +112,7 @@ public final class RideCheckOrdersGameTests {
 
     private static Settlement settlement(GameTestHelper helper) {
         return data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(),
-                helper.absolutePos(new BlockPos(0, 1, 0)), 1);
+                helper.absolutePos(new BlockPos(0, 1, 0)));
     }
 
     private static GuardDuty member(Settlement s, ServerPlayer owner) {
@@ -137,7 +137,7 @@ public final class RideCheckOrdersGameTests {
 
     private static Territory territory(GameTestHelper helper, Settlement s, ServerPlayer owner, List<AreaEntry> areas,
                                        List<Post> posts, List<PatrolRoute> routes) {
-        Territory t = new Territory(UUID.randomUUID(), "T", s.id(), owner.getUUID(), areas, posts, routes);
+        Territory t = new Territory(UUID.randomUUID(), "T", s.id(), areas, posts, routes);
         data(helper).putTerritory(t);
         return t;
     }

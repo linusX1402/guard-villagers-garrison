@@ -133,7 +133,7 @@ public final class ScrollOrdersGameTests {
     /** A territory with an area, two posts and one route near the centre. */
     private static Territory territory(M3aArena a, Settlement s, ServerPlayer owner) {
         BlockPos c = s.center();
-        Territory t = new Territory(UUID.randomUUID(), "Gate", s.id(), owner.getUUID(),
+        Territory t = new Territory(UUID.randomUUID(), "Gate", s.id(),
                 List.of(new AreaEntry(UUID.randomUUID(), RectArea.of(c.getX() - 4, c.getY() - 3, c.getZ() - 4, c.getX() + 4, c.getY() + 5, c.getZ() + 4))),
                 List.of(new Post(UUID.randomUUID(), a.ground(3, 0), "East"), new Post(UUID.randomUUID(), a.ground(-3, 0), "West")),
                 List.of(new PatrolRoute(UUID.randomUUID(), "Walk", List.of(a.ground(2, 2), a.ground(-2, 2)))));
@@ -234,15 +234,15 @@ public final class ScrollOrdersGameTests {
         a.check(Assigned.at(assigned, post.get()).equals(Optional.of(new Assigned(post.get(), 1, "Ulf")))
                 && Assigned.at(assigned, camp.id()).equals(Optional.of(new Assigned(camp.id(), 1, "Rex"))), "both in the scroll view: " + assigned);
 
-        // Another player's guard: refused, also for someone it takes orders from (that needs the owner's trust and the rank).
+        // Another player's guard: refused, also for someone it takes orders from (the owner's trust, no rank needed).
         ServerPlayer other = holder(a, a.ground(2, 0), false);
         expect(a, "ok", key(CampService.setUp(other)), "set up");
         List<CustomPacketPayload> otherBox = box(other);
         GuardDuty kept = M3aArena.duty(rex);
         Runnable toOwnCamp = () -> camp(other, new CampAction.AssignGuard(rex.getUUID(), Optional.empty()));
-        expect(a, "order.denied", answer(otherBox, toOwnCamp), "a foreign guard");
+        expect(a, "net.unknown_guard", answer(otherBox, toOwnCamp), "a foreign guard");
         a.data().updateStanding(owner.getUUID(), st -> st.withTrusted(other.getUUID(), true));
-        expect(a, "order.denied", answer(otherBox, toOwnCamp), "trusted without the rank");
+        expect(a, "camp.other_owner", answer(otherBox, toOwnCamp), "trusted without the rank");
         a.data().updateStanding(other.getUUID(), st -> st.withCommander(true));
         expect(a, "camp.other_owner", answer(otherBox, toOwnCamp), "trusted with the rank");
         a.check(M3aArena.duty(rex).equals(kept), "refusals changed nothing");
@@ -311,24 +311,25 @@ public final class ScrollOrdersGameTests {
         BlockPos spot = a.ground(5, 5);
 
         GuardDuty posted = M3aArena.duty(ulf);
-        expect(a, "ok", answer(box, () -> guardAction(owner, ulf, new GuardAction.MoveHome(spot))), "move the home of a posted guard");
+        expect(a, "ok", answer(box, () -> guardAction(owner, ulf, new GuardAction.MoveHome(ulf.getUUID(), spot))), "move the home of a posted guard");
         a.check(M3aArena.duty(ulf).equals(posted.withHome(Optional.of(at(a, spot)))), "only the home changed: " + M3aArena.duty(ulf));
         expect(a, "ok", key(GuardOrders.unassign(owner, ulf)), "unassign");
         a.check(M3aArena.duty(ulf).home().equals(Optional.of(at(a, spot))), "it goes to the moved home");
 
         GuardDuty kept = M3aArena.duty(ulf);
-        expect(a, "territory.no_floor", answer(box, () -> guardAction(owner, ulf, new GuardAction.MoveHome(spot.above(6)))), "in the air");
-        String far = answer(box, () -> guardAction(owner, ulf, new GuardAction.MoveHome(spot.offset(5_000, 0, 0))));
+        expect(a, "territory.no_floor", answer(box, () -> guardAction(owner, ulf, new GuardAction.MoveHome(ulf.getUUID(), spot.above(6)))), "in the air");
+        String far = answer(box, () -> guardAction(owner, ulf, new GuardAction.MoveHome(ulf.getUUID(), spot.offset(5_000, 0, 0))));
         a.check(far.startsWith("territory."), "far away: " + far);
         owner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-        expect(a, "net.no_scroll", answer(box, () -> guardAction(owner, ulf, new GuardAction.MoveHome(spot))), "without a scroll");
+        expect(a, "net.no_scroll", answer(box, () -> guardAction(owner, ulf, new GuardAction.MoveHome(ulf.getUUID(), spot))), "without a scroll");
         owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.ORDERS_SCROLL.get()));
         ServerPlayer stranger = holder(a, a.ground(1, 0), false);
-        String denied = answer(box(stranger), () -> guardAction(stranger, ulf, new GuardAction.MoveHome(a.ground(4, 4))));
+        String denied = answer(box(stranger), () -> guardAction(stranger, ulf, new GuardAction.MoveHome(ulf.getUUID(), a.ground(4, 4))));
         a.check(!denied.equals("ok") && !denied.equals("none"), "no authority: " + denied);
         a.check(M3aArena.duty(ulf).equals(kept), "refusals changed nothing");
         expect(a, "ok", key(GuardOrders.stay(owner, ulf)), "stay");
-        expect(a, "order.home_stay", answer(box, () -> guardAction(owner, ulf, new GuardAction.MoveHome(spot))), "a guard that stays");
+        expect(a, "ok", answer(box, () -> guardAction(owner, ulf, new GuardAction.MoveHome(ulf.getUUID(), spot))), "a guard that stays moves the home it goes back to");
+        a.check(M3aArena.duty(ulf).role() == GuardRole.STAY && M3aArena.duty(ulf).heldHome().map(GlobalPos::pos).equals(Optional.of(spot)), "the hold goes on, the held home moved: " + M3aArena.duty(ulf));
 
         // The repair and the adoption of a settlement leave a moved home alone, also for a guard without any duty.
         Guard fresh = a.guard(a.ground(2, 2), GuardDuty.UNASSIGNED.withMembership(Membership.NONE.joined(s.id(), 1L)), false);
@@ -338,6 +339,21 @@ public final class ScrollOrdersGameTests {
             a.check(M3aArena.duty(fresh).home().equals(Optional.of(at(a, spot))), "the home survives the duty ticks: " + M3aArena.duty(fresh));
             a.finish();
         });
+    }
+
+    private static void setHomeLand(M3aArena a) {
+        Settlement s = settlement(a);
+        ServerPlayer owner = holder(a, a.ground(0, 0), true);
+        Guard ulf = member(a, s, a.ground(1, 1), "Ulf");
+        BlockPos inside = a.ground(5, 5);
+        BlockPos outside = inside.offset(5_000, 0, 0);
+        String refused = key(GuardOrders.setHome(owner, ulf, outside));
+        a.check(refused.endsWith("spot_outside_land"), "set home outside the claim is refused: " + refused);
+        a.check(!M3aArena.duty(ulf).home().equals(Optional.of(at(a, outside))), "the home did not change");
+        expect(a, "ok", key(GuardOrders.setHome(owner, ulf, inside)), "set home inside the claim");
+        a.check(M3aArena.duty(ulf).home().equals(Optional.of(at(a, inside))), "home inside: " + M3aArena.duty(ulf));
+        expect(a, "ok", key(GuardOrders.stay(owner, ulf, outside)), "stay outside the claim stays allowed");
+        a.finish();
     }
 
     // ---- range ------------------------------------------------------------------------------------------------------
@@ -352,21 +368,15 @@ public final class ScrollOrdersGameTests {
         Guard ulf = member(a, s, a.ground(0, 0), "Ulf");
         a.check(GarrisonConfig.SCROLL_ORDER_RANGE.get() == 32, "default range");
 
-        owner.setPos(ulf.getX() + 33, ulf.getY(), ulf.getZ());
+        // Placement orders have no guard distance: 50 blocks away works, as long as the guard is loaded.
+        owner.setPos(ulf.getX() + 50, ulf.getY(), ulf.getZ());
         for (OrdersAction action : List.of(new OrdersAction.AssignPost(ulf.getUUID(), post), new OrdersAction.AssignArea(ulf.getUUID()),
                 new OrdersAction.AssignRoute(ulf.getUUID(), route))) {
-            expect(a, "net.scroll_too_far", answer(box, () -> orders(owner, t.id(), action)), "33 blocks away: " + action);
+            expect(a, "ok", answer(box, () -> orders(owner, t.id(), action)), "50 blocks away: " + action);
         }
-        expect(a, "net.scroll_too_far", answer(box, () -> camp(owner, new CampAction.AssignGuard(ulf.getUUID(), Optional.empty()))), "camp");
-        expect(a, "net.scroll_too_far", answer(box, () -> guardAction(owner, ulf, new GuardAction.MoveHome(a.ground(1, 1)))), "home");
-        owner.setPos(ulf.getX() + 31.5, ulf.getY(), ulf.getZ());
-        expect(a, "ok", answer(box, () -> orders(owner, t.id(), new OrdersAction.AssignRoute(ulf.getUUID(), route))), "31.5 blocks away");
-
-        GarrisonConfig.SCROLL_ORDER_RANGE.set(10);
-        a.onRelease(() -> GarrisonConfig.SCROLL_ORDER_RANGE.set(32));
-        expect(a, "net.scroll_too_far", answer(box, () -> orders(owner, t.id(), new OrdersAction.AssignPost(ulf.getUUID(), post))), "range 10");
-        owner.setPos(ulf.getX() + 9, ulf.getY(), ulf.getZ());
-        expect(a, "ok", answer(box, () -> orders(owner, t.id(), new OrdersAction.AssignPost(ulf.getUUID(), post))), "9 blocks away");
+        expect(a, "ok", answer(box, () -> guardAction(owner, ulf, new GuardAction.MoveHome(ulf.getUUID(), a.ground(1, 1)))), "home, 50 blocks away");
+        // The other scroll orders keep scrollOrderRange: sending the guard to a horse 50 blocks away is refused.
+        expect(a, "net.scroll_too_far", answer(box, () -> guardAction(owner, ulf, new GuardAction.MountHorse(UUID.randomUUID()))), "mount, 50 blocks away");
         owner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         expect(a, "net.no_scroll", answer(box, () -> orders(owner, t.id(), new OrdersAction.AssignArea(ulf.getUUID()))), "no scroll");
         a.finish();
@@ -605,7 +615,7 @@ public final class ScrollOrdersGameTests {
         List<CustomPacketPayload> box = box(owner);
         Guard ulf = member(a, far, a.ground(1, 1), "Ulf");
         GuardDuty before = M3aArena.duty(ulf);
-        expect(a, "order.home_dimension", answer(box, () -> guardAction(owner, ulf, new GuardAction.MoveHome(a.ground(3, 3)))), "over the packet");
+        expect(a, "order.home_dimension", answer(box, () -> guardAction(owner, ulf, new GuardAction.MoveHome(ulf.getUUID(), a.ground(3, 3)))), "over the packet");
         a.check(M3aArena.duty(ulf).equals(before), "nothing changed");
         a.finish();
     }

@@ -38,7 +38,7 @@ class CodecTest {
     }
 
     private static Territory sampleTerritory() {
-        return new Territory(A, "North wall", B, A,
+        return new Territory(A, "North wall", B,
                 List.of(new AreaEntry(A, RectArea.of(-3, 60, -9, 4, 70, 8)),
                         new AreaEntry(B, CircleArea.of(-100, 50, 12, 55, 80))),
                 List.of(new Post(A, new BlockPos(-1, 64, 3))),
@@ -116,6 +116,12 @@ class CodecTest {
                 .withTrusted(B, true).withLastKnownName("Steve");
         roundTrip(PlayerStanding.CODEC, s);
         roundTrip(PlayerStanding.CODEC, PlayerStanding.EMPTY);
+        roundTrip(PlayerStanding.CODEC, s.withRaids(Map.of(A, new RepeatCounter(1.5, 5), B, new RepeatCounter(0.5, 7))));
+        // a standing saved before raids were counted per village has no such field and still loads
+        var old = PlayerStanding.CODEC.encodeStart(JsonOps.INSTANCE, s).getOrThrow().getAsJsonObject();
+        old.remove("raids_by_settlement");
+        assertEquals(s, PlayerStanding.CODEC.parse(JsonOps.INSTANCE, old).getOrThrow());
+        assertEquals(Map.of(), s.raidsBySettlement());
 
         GuardDuty d = GuardDuty.UNASSIGNED.withRole(GuardRole.POST).withCommander(Optional.of(A)).withLeader(Optional.of(B))
                 .withTerritoryId(Optional.of(A)).withPostId(Optional.of(B))
@@ -167,6 +173,7 @@ class CodecTest {
         assertEquals(loaded, Territory.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow(), "same id on every load");
         var saved = Territory.CODEC.encodeStart(JsonOps.INSTANCE, loaded).getOrThrow().getAsJsonObject();
         assertFalse(saved.has("patrol"), "saved in the new shape");
+        assertFalse(saved.has("owner_id"), "the old owner key is read and ignored, never written");
         assertEquals(loaded, Territory.CODEC.parse(JsonOps.INSTANCE, saved).getOrThrow());
 
         var empty = new com.google.gson.JsonObject();
@@ -181,6 +188,8 @@ class CodecTest {
         GuardDuty loaded = GuardDuty.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
         assertEquals(Optional.empty(), loaded.routeId());
     }
+
+    private static final GlobalPos HELD = GlobalPos.of(Level.OVERWORLD, new BlockPos(7, 64, 8));
 
     private static final GuardDuty FULL_DUTY = new GuardDuty(GuardRole.POST, Optional.of(A), Optional.of(B),
             Optional.of(A), Optional.of(B), Optional.of(GlobalPos.of(Level.OVERWORLD, new BlockPos(1, 2, 3))),
@@ -202,6 +211,22 @@ class CodecTest {
             assertTrue(full.has(k), "flat key " + k + " in " + full);
         }
         assertFalse(full.has("membership"), "membership is flattened, not nested");
+    }
+
+    @Test
+    void heldHomeIsOptionalAndOnlyKeptWhileStaying() {
+        GuardDuty staying = FULL_DUTY.withRole(GuardRole.STAY).withHeldHome(Optional.of(HELD));
+        roundTrip(GuardDuty.CODEC, staying);
+        assertEquals(Optional.of(HELD), GuardDuty.CODEC.parse(JsonOps.INSTANCE, GuardDuty.CODEC.encodeStart(JsonOps.INSTANCE, staying).getOrThrow()).getOrThrow().heldHome());
+        var json = GuardDuty.CODEC.encodeStart(JsonOps.INSTANCE, staying).getOrThrow().getAsJsonObject();
+        assertTrue(json.has("held_home"));
+        json.remove("held_home");
+        GuardDuty old = GuardDuty.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(Optional.empty(), old.heldHome(), "an old save has no held home");
+        assertEquals(GuardRole.STAY, old.role());
+        assertFalse(GuardDuty.CODEC.encodeStart(JsonOps.INSTANCE, FULL_DUTY).getOrThrow().getAsJsonObject().has("held_home"));
+        assertEquals(Optional.empty(), staying.withRole(GuardRole.HOME).heldHome(), "dropped when the role is not STAY");
+        assertEquals(Optional.empty(), FULL_DUTY.withHeldHome(Optional.of(HELD)).heldHome());
     }
 
     @Test

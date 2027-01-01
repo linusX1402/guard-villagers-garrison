@@ -127,7 +127,7 @@ final class MountedShots {
     static void rider(Minecraft mc, String key, String kind, Supplier<BlockPos> pos, float yaw, boolean noAi) {
         add("spawn rider " + key, 25, () -> sv(mc, l -> {
             BlockPos p = pos.get();
-            Guard g = GuardSpawns.spawnMountedGuard(l, Vec3.atBottomCenterOf(p), yaw, GuardSpawns.MountType.HORSE, l.getRandom()).orElseThrow();
+            Guard g = GuardSpawns.spawnMountedGuard(l, Vec3.atBottomCenterOf(p), yaw, io.github.linusx1402.garrison.rules.MountKind.HORSE, l.getRandom()).orElseThrow();
             setup(mc, l, g, key, kind, noAi);
             if (noAi && g.getVehicle() instanceof Horse h) h.setNoAi(true);
         }));

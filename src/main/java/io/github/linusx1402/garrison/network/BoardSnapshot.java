@@ -23,16 +23,32 @@ import net.minecraft.network.codec.StreamCodec;
  * @param settlement facts about the settlement itself (shape reach)
  * @param guards loaded guards of the settlement plus the viewer's own nearby guards, at most {@link NetLimits#LISTED_GUARDS}
  * @param members the members that are not loaded (greyed, read-only rows) and the member count; {@link MembersInfo#NONE} when unknown
+ * @param land claimed chunks, level, neighbours, upgrade and blocked chunks; {@link LandInfo#NONE} when unknown
+ * @param access owner, lists, claim state and what the viewer may do about them; {@link AccessView#NONE} when unknown
  */
 public record BoardSnapshot(RankProgress rank, UUID settlementId, SettlementKind kind, BlockPos centre,
                             List<TerritoryEntry> territories, boolean hasOrders, Optional<UUID> activeTerritory,
                             List<GuardEntry> guards, List<TrustEntry> trusted, List<LogEntry> recent,
-                            SettlementInfo settlement, MembersInfo members) {
+                            SettlementInfo settlement, MembersInfo members, AccessView access, LandInfo land) {
+    /** Without land: {@link LandInfo#NONE}. */
+    public BoardSnapshot(RankProgress rank, UUID settlementId, SettlementKind kind, BlockPos centre,
+                         List<TerritoryEntry> territories, boolean hasOrders, Optional<UUID> activeTerritory,
+                         List<GuardEntry> guards, List<TrustEntry> trusted, List<LogEntry> recent, SettlementInfo settlement, MembersInfo members, AccessView access) {
+        this(rank, settlementId, kind, centre, territories, hasOrders, activeTerritory, guards, trusted, recent, settlement, members, access, LandInfo.NONE);
+    }
+
+    /** Without access information: {@link AccessView#NONE}. */
+    public BoardSnapshot(RankProgress rank, UUID settlementId, SettlementKind kind, BlockPos centre,
+                         List<TerritoryEntry> territories, boolean hasOrders, Optional<UUID> activeTerritory,
+                         List<GuardEntry> guards, List<TrustEntry> trusted, List<LogEntry> recent, SettlementInfo settlement, MembersInfo members) {
+        this(rank, settlementId, kind, centre, territories, hasOrders, activeTerritory, guards, trusted, recent, settlement, members, AccessView.NONE);
+    }
+
     /** Without roster information: no unloaded rows, member count 0. */
     public BoardSnapshot(RankProgress rank, UUID settlementId, SettlementKind kind, BlockPos centre,
                          List<TerritoryEntry> territories, boolean hasOrders, Optional<UUID> activeTerritory,
                          List<GuardEntry> guards, List<TrustEntry> trusted, List<LogEntry> recent, SettlementInfo settlement) {
-        this(rank, settlementId, kind, centre, territories, hasOrders, activeTerritory, guards, trusted, recent, settlement, MembersInfo.NONE);
+        this(rank, settlementId, kind, centre, territories, hasOrders, activeTerritory, guards, trusted, recent, settlement, MembersInfo.NONE, AccessView.NONE);
     }
 
     static final StreamCodec<ByteBuf, RankProgress> RANK_CODEC = StreamCodec.composite(
@@ -47,7 +63,7 @@ public record BoardSnapshot(RankProgress rank, UUID settlementId, SettlementKind
             ByteBufCodecs.DOUBLE, RankProgress::convertReputation,
             RankProgress::new);
 
-    public static final StreamCodec<RegistryFriendlyByteBuf, BoardSnapshot> STREAM_CODEC = StreamCodec.composite(
+    private static final StreamCodec<RegistryFriendlyByteBuf, BoardSnapshot> BASE = StreamCodec.composite(
             RANK_CODEC, BoardSnapshot::rank,
             UUIDUtil.STREAM_CODEC, BoardSnapshot::settlementId,
             SettlementKind.STREAM_CODEC, BoardSnapshot::kind,
@@ -60,5 +76,19 @@ public record BoardSnapshot(RankProgress rank, UUID settlementId, SettlementKind
             LogEntry.STREAM_CODEC.apply(ByteBufCodecs.list(Limits.ACTIVITY_LOG)), BoardSnapshot::recent,
             SettlementInfo.STREAM_CODEC, BoardSnapshot::settlement,
             MembersInfo.STREAM_CODEC, BoardSnapshot::members,
-            BoardSnapshot::new);
+            (rank, id, kind, centre, territories, hasOrders, active, guards, trusted, recent, settlement, members) ->
+                    new BoardSnapshot(rank, id, kind, centre, territories, hasOrders, active, guards, trusted, recent, settlement, members, AccessView.NONE, LandInfo.NONE));
+
+    /** {@link #BASE} (the first twelve fields; composite codecs stop there) followed by the access view and the land. */
+    public static final StreamCodec<RegistryFriendlyByteBuf, BoardSnapshot> STREAM_CODEC = StreamCodec.of(
+            (buf, s) -> {
+                BASE.encode(buf, s);
+                AccessView.STREAM_CODEC.encode(buf, s.access());
+                LandInfo.STREAM_CODEC.encode(buf, s.land());
+            },
+            buf -> {
+                BoardSnapshot b = BASE.decode(buf);
+                return new BoardSnapshot(b.rank, b.settlementId, b.kind, b.centre, b.territories, b.hasOrders, b.activeTerritory,
+                        b.guards, b.trusted, b.recent, b.settlement, b.members, AccessView.STREAM_CODEC.decode(buf), LandInfo.STREAM_CODEC.decode(buf));
+            });
 }

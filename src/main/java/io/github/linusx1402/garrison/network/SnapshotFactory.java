@@ -1,7 +1,13 @@
 package io.github.linusx1402.garrison.network;
 
 import io.github.linusx1402.garrison.ai.DutyState;
+import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.command.Authority;
+import io.github.linusx1402.garrison.command.Homes;
+import io.github.linusx1402.garrison.command.OwnershipService;
+import io.github.linusx1402.garrison.command.SettlementService;
+import io.github.linusx1402.garrison.model.SettlementAccess;
+import io.github.linusx1402.garrison.rules.SettlementRule;
 import io.github.linusx1402.garrison.command.Moving;
 import io.github.linusx1402.garrison.command.PostHolders;
 import net.minecraft.core.BlockPos;
@@ -12,7 +18,6 @@ import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardKind;
 import io.github.linusx1402.garrison.model.PlayerStanding;
 import io.github.linusx1402.garrison.model.Settlement;
-import io.github.linusx1402.garrison.model.ShapeReach;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.registry.ModDataComponents;
@@ -34,6 +39,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -68,8 +74,9 @@ public final class SnapshotFactory {
         return new BoardSnapshot(ReputationService.progress(player), settlement.id(), settlement.kind(), settlement.center(),
                 territories(player, data, settlement, stuckMarks(listed)), !orders.isEmpty(), active,
                 guards, trusted(server, data, player.getUUID()),
-                data.recentActivity(player.getUUID(), settlement.id()), new SettlementInfo(ShapeReach.of(settlement),
-                data.name(settlement.id()), data.names(settlement.id()).source()), members);
+                data.recentActivity(player.getUUID(), settlement.id()), new SettlementInfo(
+                data.name(settlement.id()), data.names(settlement.id()).source()), members, access(player, server, data, settlement.id()),
+                LandSnapshots.of(player, data, settlement, boardPos));
     }
 
     /**
@@ -87,13 +94,15 @@ public final class SnapshotFactory {
                 .map(e -> RosterRow.of(e, e.owner().map(o -> nameOf(server, data, o)).orElse(""), e.owner().filter(viewer::equals).isPresent(),
                         data.guardNumber(e.guard()), PlaceNames.of(data, PlaceNames.campFor(data::camp, e.owner(), viewer), e)))
                 .toList();
-        return new MembersInfo(unloaded, all.size(), SettlementCaps.capFor(settlement),
+        return new MembersInfo(unloaded, all.size(), SettlementCaps.capFor(data, settlement),
                 new MembersInfo.Personal(Caps.personal(data, viewer), SettlementCaps.personalCap()));
     }
 
     public static GuardOrdersSnapshot orders(ServerPlayer player, Guard guard) {
         GarrisonData data = GarrisonData.get(guard.level().getServer());
+        boolean mayAssign = CommandPolicy.Order.ASSIGN.in(Authority.allowed(player, guard));
         List<TerritoryEntry> territories = Memberships.actingSettlement(data, guard)
+                .filter(s -> mayAssign)
                 .map(s -> territories(player, data, s, stuckMarks(settlementGuards(guard.level().getServer(), data, s))))
                 .orElse(List.of());
         return new GuardOrdersSnapshot(entry(player, guard, data), territories);
@@ -113,22 +122,32 @@ public final class SnapshotFactory {
         List<Assigned> assigned = new ArrayList<>(camp.camp().map(c -> assigned(level.getServer(), data.ownedGuards(player.getUUID()),
                 List.of(c.view(player.getUUID())), c.id())).orElse(List.of()));
         OrdersTerritoryPayload campOnly = camp.camp().isEmpty() ? OrdersTerritoryPayload.EMPTY : OrdersTerritoryPayload.campOnly(camp, assigned);
-        if (camp.drawsCamp() || !data.standing(player.getUUID()).commander()) return campOnly;
+        if (camp.drawsCamp()) return campOnly;
 
         UUID activeId = stack.get(ModDataComponents.ACTIVE_TERRITORY.get());
         Optional<Settlement> settlement;
         if (activeId == null) {
-            settlement = data.settlementAt(level.dimension(), player.blockPosition());
+            settlement = displayedAt(data, level, player.blockPosition());
         } else {
             settlement = data.territory(activeId).flatMap(t -> data.settlement(t.settlementId()))
                     .filter(s -> s.dimension().equals(level.dimension()));
             if (settlement.isEmpty()) return campOnly;
         }
-        if (settlement.isEmpty()) return campOnly;
+        if (settlement.isEmpty() || !Authority.manages(player, settlement.get().id())) return campOnly;
         List<Territory> territories = List.copyOf(data.territoriesOf(settlement.get().id()));
         assigned.addAll(assigned(level.getServer(), data.members(settlement.get().id()), territories, null));
         return new OrdersTerritoryPayload(Optional.ofNullable(activeId), territories,
-                Optional.of(new OrdersFrame(settlement.get().center(), ShapeReach.of(settlement.get()))), camp, assigned);
+                Optional.of(OrdersFrame.of(settlement.get().center(), data.land(settlement.get().id()).map(io.github.linusx1402.garrison.land.SettlementLand::chunks).orElse(Set.of()), data.name(settlement.get().id()))), camp, assigned);
+    }
+
+    /**
+     * The settlement the scroll shows at {@code pos}: the one whose claimed chunk they stand in, else the one whose padding they stand in.
+     * For display only; orders and other rules keep using {@link GarrisonData#settlementAt}.
+     */
+    public static Optional<Settlement> displayedAt(GarrisonData data, ServerLevel level, BlockPos pos) {
+        Optional<Settlement> inside = data.settlementAt(level.dimension(), pos);
+        if (inside.isPresent()) return inside;
+        return data.paddingSettlementAt(level.dimension(), pos);
     }
 
     /**
@@ -202,9 +221,9 @@ public final class SnapshotFactory {
             List<UUID> shapes = shapes(t);
             TerritoryStatus status = new TerritoryStatus(blockedNow(player, data, t), stuck.getOrDefault(t.id(), List.of()),
                     io.github.linusx1402.garrison.model.Coverage.missing(t),
-                    data.settlement(t.settlementId()).map(s -> ShapeReach.beyond(t, s.center(), ShapeReach.of(s))).orElse(List.of()),
+                    io.github.linusx1402.garrison.land.LandShapes.outside(t, data.land(t.settlementId()).map(io.github.linusx1402.garrison.land.SettlementLand::chunks).orElse(java.util.Set.of())),
                     assigned.stream().filter(a -> shapes.contains(a.shape())).toList());
-            out.add(new TerritoryEntry(t, nameOf(player.level().getServer(), data, t.ownerId()), Authority.mayEditTerritory(player, t), status));
+            out.add(new TerritoryEntry(t, ownerNameOf(player.level().getServer(), data, t.settlementId()), Authority.mayEditTerritory(player, t), status));
         }
         return out;
     }
@@ -278,23 +297,38 @@ public final class SnapshotFactory {
     /** {@code move}: the board's Move in / Move out card (board snapshots only; the Guard Orders view has none). */
     static GuardEntry entry(ServerPlayer player, Guard guard, GarrisonData data, GuardStatus.MoveOffer move) {
         GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
+        // A pair acts as one (the driver holds the duty): the back rider shows what the driver does; name, health, owner, kind and rights stay its own.
+        GuardDuty shown = io.github.linusx1402.garrison.ai.Seats.pairOf(guard).isPresent()
+                ? io.github.linusx1402.garrison.ai.Seats.driverOf(guard).getData(ModAttachments.GUARD_DUTY) : duty;
         Optional<UUID> owner = duty.owner();
         GuardEntry.Relation relation = owner.isEmpty() ? GuardEntry.Relation.UNCLAIMED
                 : owner.get().equals(player.getUUID()) ? GuardEntry.Relation.OWN : GuardEntry.Relation.OTHER;
         String name = guard.hasCustomName() ? cut(guard.getCustomName().getString()) : "";
         int orders = Authority.allowed(player, guard);
-        return new GuardEntry(guard.getId(), name, duty.role(), duty.territoryId(),
+        // Away from the desk the guard screen still offers Take out, to whoever the server rule allows.
+        if (!move.shown()) move = Moving.takeOutOffer(player, guard, data);
+        return new GuardEntry(guard.getId(), name, shown.role(), shown.territoryId(),
                 owner.map(c -> nameOf(player.level().getServer(), data, c)).orElse(""),
-                guard.getHealth(), guard.getMaxHealth(), relation,
+                GuardVitals.of(guard), relation,
                 (orders & CommandPolicy.SIMPLE_ORDERS) != 0, (orders & CommandPolicy.FULL_ORDERS) != 0,
-                DutyState.of(guard).isAway(), GuardEquipment.of(guard), duty.routeId(),
+                DutyState.of(guard).isAway(), GuardEquipment.of(guard), shown.routeId(),
                 new GuardStatus(DutyState.of(guard).isStuck(), Authority.kindOf(data, duty), orders,
                         io.github.linusx1402.garrison.command.Recruiting.offer(player, guard), move,
                         ownership(player, data, duty),
                         new GuardStatus.Follow(io.github.linusx1402.garrison.ai.FollowStates.of(guard, player)), guard.getUUID(),
-                        new GuardAssignment(duty.postId(), duty.routeId(), data.guardNumber(guard.getUUID()), duty.home(),
-                                PlaceNames.of(data, PlaceNames.campFor(data::camp, duty.owner(), player.getUUID()), duty)),
-                        io.github.linusx1402.garrison.ai.Mounts.ridesOwnMount(guard)));
+                        GuardAssignment.of(shown.postId(), shown.routeId(), data.guardNumber(guard.getUUID()), shown.home(),
+                                PlaceNames.of(data, PlaceNames.campFor(data::camp, duty.owner(), player.getUUID()), shown), shown.role(),
+                                Homes.centre(data, duty.membership().settlement())),
+                        io.github.linusx1402.garrison.ai.Seats.ridesLinkedMount(guard), canSwap(player, guard),
+                        io.github.linusx1402.garrison.ai.Seats.mountOrdered(guard),
+                        RideInfo.of(guard)),
+                io.github.linusx1402.garrison.naming.GuardGenders.of(guard));
+    }
+
+    /** Two guards share a camel and the viewer may give the Mount order to both. */
+    static boolean canSwap(ServerPlayer player, Guard guard) {
+        return io.github.linusx1402.garrison.ai.Seats.partner(guard).filter(other -> guard.getVehicle().getPassengers().size() == 2
+                && Authority.mayOrder(player, guard, CommandPolicy.Order.MOUNT) && Authority.mayOrder(player, other, CommandPolicy.Order.MOUNT)).isPresent();
     }
 
     /** Owner (the stored one), member settlement and origin of a guard, for the viewer. Names, except the settlement id the screens use to find the settlement. */
@@ -307,11 +341,53 @@ public final class SnapshotFactory {
                 Memberships.settlementOf(data, duty).map(s -> s.id()));
     }
 
-    private static List<TrustEntry> trusted(MinecraftServer server, GarrisonData data, UUID owner) {
+    /**
+     * Owner, lists and what {@code viewer} may do about them. The lists go only to the owner and whitelisted players (other
+     * players' names stay private); the addable and transfer lists only to the owner.
+     */
+    static AccessView access(ServerPlayer viewer, MinecraftServer server, GarrisonData data, UUID settlementId) {
+        SettlementAccess access = data.access(settlementId);
+        UUID id = viewer.getUUID();
+        boolean owner = SettlementRule.ownerOnly(access, id);
+        boolean manages = Authority.manages(viewer, settlementId);
+        boolean operator = SettlementService.isOperator(viewer);
+        List<TrustEntry> white = List.of();
+        List<TrustEntry> black = List.of();
+        List<String> addable = List.of();
+        List<TrustEntry> targets = List.of();
+        if (manages && access.owner().isPresent()) {
+            white = entries(server, data, access.whitelist());
+            black = entries(server, data, access.blacklist());
+        }
+        if (owner) {
+            addable = server.getPlayerList().getPlayers().stream()
+                    .filter(p -> !p.getUUID().equals(id) && !access.whitelist().contains(p.getUUID()) && !access.blacklist().contains(p.getUUID()))
+                    .map(p -> cut(p.getGameProfile().name())).sorted(String.CASE_INSENSITIVE_ORDER).limit(NetLimits.TRUSTED_PLAYERS).toList();
+            int limit = GarrisonConfig.OWNED_SETTLEMENT_LIMIT.get();
+            targets = white.stream().filter(e -> data.standing(e.player()).commander() && data.ownedCount(e.player()) < limit).toList();
+        }
+        return new AccessView(ownerNameOf(server, data, settlementId), owner, manages,
+                SettlementRule.mayRenameOrDissolve(access, id, operator), OwnershipService.claimState(viewer, settlementId),
+                OwnershipService.price(viewer), white, black, addable, targets,
+                io.github.linusx1402.garrison.command.TrustService.addable(viewer));
+    }
+
+    private static List<TrustEntry> entries(MinecraftServer server, GarrisonData data, java.util.Collection<UUID> players) {
+        return players.stream().map(p -> new TrustEntry(p, nameOf(server, data, p)))
+                .sorted(Comparator.comparing(TrustEntry::name, String.CASE_INSENSITIVE_ORDER).thenComparing(TrustEntry::player))
+                .limit(NetLimits.TRUSTED_PLAYERS).toList();
+    }
+
+    static List<TrustEntry> trusted(MinecraftServer server, GarrisonData data, UUID owner) {
         PlayerStanding standing = data.standing(owner);
         return standing.trusted().stream().map(id -> new TrustEntry(id, nameOf(server, data, id)))
                 .sorted(Comparator.comparing(TrustEntry::name, String.CASE_INSENSITIVE_ORDER).thenComparing(TrustEntry::player))
                 .limit(NetLimits.TRUSTED_PLAYERS).toList();
+    }
+
+    /** The settlement owner's name, or empty when the settlement has no owner. */
+    public static String ownerNameOf(MinecraftServer server, GarrisonData data, UUID settlementId) {
+        return data.access(settlementId).owner().map(o -> nameOf(server, data, o)).orElse("");
     }
 
     /** Online name, else the last name the mod saw, else empty. Never asks for a profile. */

@@ -15,15 +15,19 @@ public final class GarrisonClientConfig {
 
     public static final ModConfigSpec.IntValue HIGHLIGHT_SECONDS;
     public static final ModConfigSpec.BooleanValue FOLLOW_MARKER;
+    public static final ModConfigSpec.BooleanValue SETTLEMENT_BANNER;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
         HIGHLIGHT_SECONDS = b.translation(GarrisonConfig.translationKey("highlightSeconds", null))
-                .comment("How many seconds a guard stays outlined after you pick it from a list or screen.")
+                .comment("How many seconds a guard stays outlined after you pick one from a list or screen.")
                 .defineInRange("highlightSeconds", 10, 1, 60);
         FOLLOW_MARKER = b.translation(GarrisonConfig.translationKey("followMarker", null))
                 .comment("Show a small icon above the head of guards that follow you.")
                 .define("followMarker", true);
+        SETTLEMENT_BANNER = b.translation(GarrisonConfig.translationKey("settlementBanner", null))
+                .comment("Show the settlement's name on screen when you walk into it.")
+                .define("settlementBanner", true);
         SPEC = b.build();
     }
 

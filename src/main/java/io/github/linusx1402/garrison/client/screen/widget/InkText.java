@@ -16,7 +16,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
 /** Wrapped text in ink colour, drawn without shadow. Not interactive; narrates its text. Height is lines * 10. */
-public class InkText extends AbstractWidget implements LineClipped {
+public class InkText extends AbstractWidget {
     public static final int LINE = 10;
 
     private final Font font;
@@ -24,8 +24,6 @@ public class InkText extends AbstractWidget implements LineClipped {
     private int maxLines = Integer.MAX_VALUE;
     private boolean shadow;
     private List<FormattedCharSequence> lines;
-    private int clipTop = Integer.MIN_VALUE;
-    private int clipBottom = Integer.MAX_VALUE;
 
     public InkText(Font font, int x, int y, int width, Component text) {
         this(font, x, y, width, text, Theme.TEXT);
@@ -76,12 +74,6 @@ public class InkText extends AbstractWidget implements LineClipped {
     }
 
     @Override
-    public void clipTo(int top, int bottom) {
-        this.clipTop = top;
-        this.clipBottom = bottom;
-    }
-
-    @Override
     public void setMessage(Component message) {
         super.setMessage(message);
         wrap();
@@ -91,7 +83,6 @@ public class InkText extends AbstractWidget implements LineClipped {
     protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
         for (int i = 0; i < lines.size(); i++) {
             int ly = getY() + i * LINE;
-            if (ly < clipTop || ly + LINE > clipBottom) continue;
             graphics.text(font, lines.get(i), getX(), ly, colour, shadow);
         }
     }

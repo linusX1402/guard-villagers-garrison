@@ -33,6 +33,11 @@ public final class DutyEvents {
         Mounts.ensureModifiers(guard);
         if (guard.goalSelector.getAvailableGoals().stream().anyMatch(g -> g.getGoal() instanceof DutyGoal)) return;
         guard.goalSelector.addGoal(0, new LeashGoal(guard));
+        // No flags: sets a target only while the guard has none, so the base target goals (retaliation) are never blocked.
+        guard.targetSelector.addGoal(0, new BlacklistTargetGoal(guard));
+        // Above duty, repair, food and combat: a hurt guard in a fight runs instead; only runs while a retreat is active.
+        guard.goalSelector.addGoal(1, new RetreatGoal(guard));
+        guard.goalSelector.addGoal(1, new HornGoal(guard));
         // Above duty (3), repair (2) and drift (4); it only runs without a target, so combat is never held back.
         guard.goalSelector.addGoal(1, new ViewerHoldGoal(guard));
         guard.goalSelector.addGoal(3, new DutyGoal(guard));
@@ -52,14 +57,24 @@ public final class DutyEvents {
         guard.goalSelector.addGoal(4, new MountedFollowGoal(guard));
         // No flags: reloads an empty crossbow while the guard walks its duty and has no target.
         guard.goalSelector.addGoal(5, new CrossbowReloadGoal(guard));
+        // No flags, once a second each: food from the store for a hurt guard, a spare shield for a melee guard.
+        guard.goalSelector.addGoal(5, new SpareShieldGoal(guard));
+        guard.goalSelector.addGoal(5, new StoreEatGoal(guard));
+        GuardMeals.replaceOffhandGoal(guard);
         // Above duty (3), like repair and food, so a posted guard gets to it: loose armour and shields for empty slots,
         // only when idle and for items inside the duty zone.
         guard.goalSelector.addGoal(2, new GearPickupGoal(guard));
+        // Each adds its own goals when its config is on.
+        TargetingGoals.install(guard);
+        CasterFocus.install(guard);
+        PotionDrinks.install(guard);
         guard.goalSelector.removeAllGoals(g -> g instanceof Guard.GuardMeleeGoal || g instanceof Guard.PassiveMobSpearUseGoal);
         // As vanilla zombies do: the spear charge ranks above melee, so after each charge and retreat the guard charges
         // again. At equal rank the melee goal took over after the first charge and the guard only jabbed.
         guard.goalSelector.addGoal(2, new GuardSpearGoal(guard, SPEAR_CHARGE_SPEED, SPEAR_REPOSITION_SPEED, 10.0F, 2.0F));
         guard.goalSelector.addGoal(3, new GuardChaseGoal(guard, MELEE_CHASE_SPEED, true));
+        // Priority 1 like the retreat (which it yields to): out of the roar box of a stunned ravager, back after the roar.
+        guard.goalSelector.addGoal(1, new RavagerEvadeGoal(guard));
         // No flags, and added after the base mod's ranged goals: it overrides their movement while they keep shooting.
         guard.goalSelector.addGoal(3, new MountedKeepDistanceGoal(guard));
         // Only where the base config lets guards use doors at all.
@@ -73,7 +88,14 @@ public final class DutyEvents {
     @SubscribeEvent
     static void onTick(EntityTickEvent.Pre event) {
         if (event.getEntity() instanceof Guard guard && guard.level() instanceof ServerLevel level) {
+            GunnerGate.sync(guard);
+            // A meal whose goal never got to stop it (save and load, dimension change): item use is not saved, so on the first tick
+            // after joining this puts the weapon back. Idempotent with the goal's own stop().
+            if (!guard.isUsingItem() && MainHandMeal.isEating(guard)) MainHandMeal.end(guard);
+            MountTargets.tick(guard);
             DutyState.of(guard).tick(guard, level);
+            DutyState.of(guard).retreat().tick(guard, level);
+            DrawSlow.tick(guard);
         }
     }
 
@@ -81,8 +103,17 @@ public final class DutyEvents {
     static void onChangeTarget(LivingChangeTargetEvent event) {
         LivingEntity target = event.getNewAboutToBeSetTarget();
         if (target == null || !(event.getEntity() instanceof Guard guard)) return;
+        if (refuses(guard, target)) event.setCanceled(true);
+    }
+
+    /** True when the guard may not take {@code target}: the vetoes of every rule, then the duty zone. The goat horn asks it before it blows. */
+    static boolean refuses(Guard guard, LivingEntity target) {
+        // Before the zone check, also for a guard without a duty: never the own mount, its riders or a mount that carries a guard.
+        if (MountTargets.forbids(guard, target)) return true;
+        if (RetreatState.vetoes(guard, target) || ManagerPeace.protects(guard, target)) return true;
+        if (CasterFocus.vetoes(guard, target) || PotionDrinks.vetoes(guard, target) || TargetingGoals.vetoes(guard, target)) return true;
         DutyState state = DutyState.of(guard);
         DutyZone zone = state.activeZone(guard);
-        if (zone != null && !state.mayTarget(guard, zone, target)) event.setCanceled(true);
+        return zone != null && !state.mayTarget(guard, zone, target);
     }
 }

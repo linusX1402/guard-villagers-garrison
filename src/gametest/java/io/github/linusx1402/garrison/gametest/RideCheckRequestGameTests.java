@@ -93,8 +93,8 @@ public final class RideCheckRequestGameTests {
 
     private static Territory territory(GameTestHelper helper, ServerPlayer owner, List<AreaEntry> areas, List<PatrolRoute> routes) {
         Settlement s = data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(),
-                helper.absolutePos(new BlockPos(0, 1, 0)), 1);
-        Territory t = new Territory(UUID.randomUUID(), "T", s.id(), owner.getUUID(), areas, List.of(), routes);
+                helper.absolutePos(new BlockPos(0, 1, 0)));
+        Territory t = new Territory(UUID.randomUUID(), "T", s.id(), areas, List.of(), routes);
         data(helper).putTerritory(t);
         return t;
     }
@@ -228,15 +228,15 @@ public final class RideCheckRequestGameTests {
         ServerPlayer owner = player(helper, false, false);
         Territory t = territory(helper, owner, List.of(rect(helper, 0, 0, 10, 10)), List.of());
         BlockPos own = helper.absolutePos(new BlockPos(2, 1, 2));
-        BlockPos foreign = helper.absolutePos(new BlockPos(20, 1, 12));
+        BlockPos foreign = helper.absolutePos(new BlockPos(100, 1, 12));
         helper.setBlock(new BlockPos(2, 1, 2), ModBlocks.GARRISON_BOARD.get().defaultBlockState());
-        helper.setBlock(new BlockPos(20, 1, 12), ModBlocks.GARRISON_BOARD.get().defaultBlockState());
-        data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), foreign, 1);
+        helper.setBlock(new BlockPos(100, 1, 12), ModBlocks.GARRISON_BOARD.get().defaultBlockState());
+        data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), foreign);
         List<CustomPacketPayload> got = listen(owner);
         ServerHandlers.onRideCheckRequest(owner, new RideCheckRequestPayload(t.id(), Optional.empty(), Optional.of(own)));
         helper.assertTrue(accepted(got), "from the right board it is accepted, got " + lastResult(got));
         got.clear();
-        Vec3 near = helper.absoluteVec(new Vec3(19.5, 1, 11.5));
+        Vec3 near = helper.absoluteVec(new Vec3(99.5, 1, 11.5));
         owner.setPos(near.x, near.y, near.z);
         ServerHandlers.onRideCheckRequest(owner, new RideCheckRequestPayload(t.id(), Optional.empty(), Optional.of(foreign)));
         helper.assertTrue(lastResult(got) != null && !lastResult(got).success() && cells(got).isEmpty(),

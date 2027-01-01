@@ -1,15 +1,19 @@
 package io.github.linusx1402.garrison.client.screen;
 
 import io.github.linusx1402.garrison.client.GarrisonClientConfig;
+import io.github.linusx1402.garrison.client.GuardHeaderLayout;
 import io.github.linusx1402.garrison.client.highlight.GuardHighlight;
 import io.github.linusx1402.garrison.client.screen.widget.InkText;
 import io.github.linusx1402.garrison.client.screen.widget.MenuCard;
-import io.github.linusx1402.garrison.client.screen.widget.ProgressBar;
+import io.github.linusx1402.garrison.client.screen.widget.HeartRow;
+import io.github.linusx1402.garrison.network.GuardVitals;
 import io.github.linusx1402.garrison.client.screen.widget.SpriteButton;
 import io.github.linusx1402.garrison.client.screen.widget.Swatch;
 import io.github.linusx1402.garrison.model.GuardKind;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.rules.CommandPolicy.Order;
+import io.github.linusx1402.garrison.naming.GuardGender;
+import io.github.linusx1402.garrison.naming.GuardText;
 import io.github.linusx1402.garrison.network.RosterRow;
 import io.github.linusx1402.garrison.client.orders.DisplayNames;
 import io.github.linusx1402.garrison.model.GuardNumber;
@@ -65,16 +69,20 @@ final class GuardPanel {
     /** Narrowest card that still has room for its label and two lines of description. */
     private static final int MIN_CARD_W = 130;
     private static final int GAP = 2;
-    /** Narrowest health bar that still holds its "18.0 / 20.0" label. */
-    private static final int HEALTH_MIN_W = 64;
 
-    enum Page { MAIN, ASSIGN, RENAME, RELEASE }
+    enum Page { MAIN, ASSIGN, RENAME, RELEASE, RECRUIT }
+    /** What the mount card offers: Mount (saddle), Cancel mounting while an order stands (barrier), Dismount while mounted (barrier). */
+    enum MountCard { MOUNT, CANCEL, DISMOUNT }
 
     /** What survives a rebuild. Reset whenever another guard is shown. */
     static final class State {
         int forEntity = Integer.MIN_VALUE;
         Page page = Page.MAIN;
+        /** The chosen tab; stays while the screen is open and another guard is shown. */
+        ActionCards.Tab tab = ActionCards.Tab.ORDERS;
         String name = "";
+        /** The He / She / They choice on the rename page; null = not touched, the guard's own gender shows. */
+        GuardGender pick;
         UUID territory;
         GuardRole role = GuardRole.AREA;
         UUID post;
@@ -100,17 +108,18 @@ final class GuardPanel {
             followExpected = follow(guard).unfollowOffered() ? FollowState.NONE : FollowState.FOLLOWING_YOU;
         }
 
-        /** Same idea for the Mount/Dismount swap. */
+        /** Same idea for the Mount / Cancel mounting / Dismount card. */
         GuardEntry mountFor;
-        boolean mountExpected;
+        MountCard mountExpected = MountCard.MOUNT;
 
-        boolean mounted(GuardEntry guard) {
+        MountCard mountCard(GuardEntry guard) {
             if (mountFor != null && mountFor != guard) mountFor = null;
-            return mountFor != null ? mountExpected : guard.status().mounted();
+            if (mountFor != null) return mountExpected;
+            return guard.status().mounted() ? MountCard.DISMOUNT : guard.status().mountOrdered() ? MountCard.CANCEL : MountCard.MOUNT;
         }
 
         void mountToggled(GuardEntry guard) {
-            boolean now = !mounted(guard);
+            MountCard now = mountCard(guard) == MountCard.MOUNT ? MountCard.CANCEL : MountCard.MOUNT;
             mountFor = guard;
             mountExpected = now;
         }
@@ -126,6 +135,7 @@ final class GuardPanel {
                 forEntity = guard.entityId();
                 page = Page.MAIN;
                 name = guard.name();
+                pick = null;
                 territory = guard.territoryId().filter(id -> territories.stream().anyMatch(t -> t.territory().id().equals(id)))
                         .orElse(territories.isEmpty() ? null : territories.get(0).territory().id());
                 role = guard.role() == GuardRole.POST || guard.role() == GuardRole.PATROL ? guard.role() : GuardRole.AREA;
@@ -215,6 +225,9 @@ final class GuardPanel {
     }
 
     static Component territoryName(GuardEntry guard, List<TerritoryEntry> territories) {
+        if (territories.isEmpty() && guard.territoryId().isPresent() && !guard.status().assignment().place().isEmpty()) {
+            return Component.literal(guard.status().assignment().place());
+        }
         return territoryName(guard.territoryId(), territories);
     }
 
@@ -230,19 +243,6 @@ final class GuardPanel {
                 : Component.translatable(K + (guard.relation() == GuardEntry.Relation.UNCLAIMED ? "unclaimed" : "unknown_commander"));
     }
 
-    /**
-     * The third line of a list row, from the kind: "Village guard", "Owner: %s", "Personal · %s" or "Stray". The fixed
-     * words come first, so only a long owner name is cut (the tooltip has it in full).
-     */
-    static Component kindLine(GuardKind kind, Component owner, boolean ownerIsViewer) {
-        return switch (kind) {
-            case VILLAGE -> Component.translatable(K + "row_kind.village");
-            case SETTLEMENT_OWNED -> ownerIsViewer ? Component.translatable(K + "row_kind.owned_you") : Component.translatable(K + "row_kind.owned", owner);
-            case PERSONAL -> ownerIsViewer ? Component.translatable(K + "row_kind.personal_you") : Component.translatable(K + "row_kind.personal", owner);
-            case STRAY -> Component.translatable(K + "row_kind.stray");
-        };
-    }
-
     /** The kind as a header line: "Village guard", "Settlement guard", "Personal guard" or "Stray". */
     static Component kindName(GuardKind kind) {
         return Component.translatable(switch (kind) {
@@ -251,26 +251,6 @@ final class GuardPanel {
             case PERSONAL -> K + "kind.personal";
             case STRAY -> K + "kind.stray";
         });
-    }
-
-    /** The lines of a list row: name, territory, kind and owner. Short, so the fixed words never get cut. */
-    static List<Component> rowLines(GuardEntry guard, List<TerritoryEntry> territories) {
-        Component commander = kindLine(guard.status().kind(), commanderName(guard), guard.status().ownership().ownerIsViewer());
-        // A stray or a personal guard has no territory to name: the second line says what it does instead.
-        Component territory = outsideTerritories(guard) ? dutyText(guard, territories) : rowPlace(guard, territories);
-        // The fixed word goes first, so a long territory name is what gets cut.
-        if (guard.status().stuck()) territory = Component.translatable(K + "row_stuck").withColor(Theme.WARNING).append(territory);
-        return List.of(rowName(guard), territory, commander);
-    }
-
-    /** The second line of a row: the exact duty ("Post: Gate · Eastwatch"), else the territory. */
-    private static Component rowPlace(GuardEntry guard, List<TerritoryEntry> territories) {
-        Component territory = territoryName(guard, territories);
-        if (noDuty(guard)) return territory;
-        DutyLabel.Label duty = dutyOf(guard, territories);
-        if (duty.kind() == DutyLabel.Kind.NONE) return territory;
-        Component text = dutyText(duty, guard.role());
-        return duty.coversTerritory() || guard.territoryId().isEmpty() ? text : Component.translatable(K + "row_role_territory", text, territory);
     }
 
     /** A stray or a personal guard with no territory: "No territory" would only be noise, so the screens leave the line out. */
@@ -291,11 +271,6 @@ final class GuardPanel {
     /** The name of a row; guards with the same name carry their fixed number so the rows can be told apart. */
     static Component rowName(GuardEntry guard) {
         return guardName(guard);
-    }
-
-    /** Compact health for the right edge of a row, e.g. "18/20". */
-    static Component rowHealth(GuardEntry guard) {
-        return Component.literal(Ui.whole(guard.health()) + "/" + Ui.whole(guard.maxHealth()));
     }
 
     /** The labelled version of a row, for its tooltip. */
@@ -400,13 +375,6 @@ final class GuardPanel {
                 Component.translatable(K + "seen_dimension", dimensionName(row.lastPos().dimension().identifier())));
     }
 
-    /** The three lines of an unloaded row: name, kind/owner, last known duty. All muted by the row itself. */
-    static List<Component> unloadedRowLines(RosterRow row, List<TerritoryEntry> territories) {
-        // The dimension is in the detail pane; the owner comes first so only the duty text can be cut.
-        return List.of(unloadedName(row), kindLine(row.kind(), ownerOf(row), row.ownerIsViewer()),
-                Component.translatable(K + "row_last_duty", unloadedRole(row, territories)));
-    }
-
     static List<Component> unloadedRowTooltip(RosterRow row, List<TerritoryEntry> territories) {
         List<Component> lines = new ArrayList<>();
         lines.add(unloadedName(row));
@@ -454,8 +422,23 @@ final class GuardPanel {
         state.sync(guard, territories);
         int orders = guard.status().orders();
         if (state.page == Page.ASSIGN && !Order.ASSIGN.in(orders) || state.page == Page.RENAME && !Order.RENAME.in(orders)
-                || state.page == Page.RELEASE && !Order.RELEASE.in(orders)) {
+                || state.page == Page.RELEASE && !Order.RELEASE.in(orders) || state.page == Page.RECRUIT && !guard.status().recruit().shown()) {
             state.page = Page.MAIN;
+        }
+        // Recruit and release are one confirm page in place of the header and the cards; nothing is sent before its button.
+        if (state.page == Page.RECRUIT) {
+            return RecruitPage.build(host, x, y, w, RecruitPage.Input.of(guard, RecruitPage.Mode.RECRUIT), () -> {
+                state.page = Page.MAIN;
+                act(host, guard, boardPos, new GuardAction.Recruit());
+                host.rebuildFromTop();
+            }, () -> go(host, state, Page.MAIN));
+        }
+        if (state.page == Page.RELEASE) {
+            return RecruitPage.build(host, x, y, w, RecruitPage.Input.of(guard, RecruitPage.Mode.DISMISS), () -> {
+                state.page = Page.MAIN;
+                act(host, guard, boardPos, new GuardAction.Release());
+                host.rebuildFromTop();
+            }, () -> go(host, state, Page.MAIN));
         }
         // A sub-page on a short panel gets the guard's name only, so its own controls (territories, buttons) have room.
         boolean compact = state.page != Page.MAIN && host.contentBottom() - y < COMPACT_BELOW;
@@ -469,40 +452,96 @@ final class GuardPanel {
             return Ui.text(host, x, y, w, Component.translatable(K + "no_orders"));
         }
         return switch (state.page) {
-            case MAIN -> main(host, x, y, w, guard, boardPos, state);
+            case MAIN, RECRUIT, RELEASE -> main(host, x, y, w, guard, boardPos, state);
             case ASSIGN -> assign(host, x, y, w, guard, territories, boardPos, state);
             case RENAME -> rename(host, x, y, w, guard, boardPos, state);
-            case RELEASE -> release(host, x, y, w, guard, boardPos, state);
         };
     }
 
     // ---- header -------------------------------------------------------------------------------------------
 
     /**
-     * Preview placement rule: the 3D guard sits at the right edge of the header, as tall as the header text (at least
-     * {@link #PREVIEW_MIN_H}), and the header text gets the width left of it. Wide column (>= {@link #PREVIEW_MIN_COLUMN}):
-     * always, 46 px wide. Narrow column (>= {@link #PREVIEW_NARROW_COLUMN}, the board's detail column): 36 px wide and only
-     * when the window is at least {@link #PREVIEW_NARROW_GUI_H} GUI px tall (a stable test, the panel height itself depends on the content), so the command cards
-     * (compact ones at GUI height 240) never lose room; otherwise nothing is drawn and nothing moves.
+     * The header: the name line, then a block of fixed height (see {@link GuardHeaderLayout}) with the role, the hearts and the
+     * guard type in a column as wide as ten hearts and the 3D preview from there to the right edge, then one fact per line at the
+     * full width (cut with "…" and the whole text as tooltip). Where the host shows no preview, or the column is narrow, the text
+     * uses the whole width.
      */
-    private static final int PREVIEW_MIN_COLUMN = 210;
-    private static final int PREVIEW_NARROW_COLUMN = 150;
-    private static final int PREVIEW_NARROW_GUI_H = 300;
-    private static final int PREVIEW_W = 46;
-    private static final int PREVIEW_NARROW_W = 36;
-    private static final int PREVIEW_MIN_H = 40;
-    private static final int PREVIEW_GAP = 4;
-
     private static int header(Host host, int x, int y, int w, GuardEntry guard, List<TerritoryEntry> territories) {
-        boolean wide = w >= PREVIEW_MIN_COLUMN;
-        boolean preview = host.showsGuardPreview() && (wide || w >= PREVIEW_NARROW_COLUMN && net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScaledHeight() >= PREVIEW_NARROW_GUI_H);
-        int pw = wide ? PREVIEW_W : PREVIEW_NARROW_W;
-        int top = wide ? y : y + 2; // the narrow board preview gets a small gap under the header band
-        int end = headerText(host, x, y, preview ? w - pw - PREVIEW_GAP : w, guard, territories);
-        if (!preview) return end;
-        int h = Math.max(PREVIEW_MIN_H, end - top - 2);
-        host.add(new GuardPreviewWidget(x + w - pw, top, pw, h, guard));
-        return Math.max(end, top + h);
+        Font font = host.font();
+        y += 2; // the icons are taller than the name and would be cut at the top edge
+        Component full = guardName(guard);
+        Component shown = full;
+        // A mounted guard gets a saddle icon at the right end of the name line; the name gives up its width.
+        boolean mounted = guard.status().mounted();
+        int nameW = (mounted ? w - MOUNT_ICON - 2 : w) - HighlightIcon.SIZE - 3;
+        if (font.width(full) > nameW) {
+            shown = Component.literal(font.plainSubstrByWidth(full.getString(), nameW - font.width("\u2026")) + "\u2026");
+        }
+        InkText name = new InkText(font, x, y, nameW, shown.copy().withStyle(ChatFormatting.BOLD)).maxLines(1);
+        if (shown != full) name.setTooltip(Tooltip.create(full));
+        host.add(name);
+        // Both icons are centred on the 8 px glyphs of the name line.
+        int hlX = x + Math.min(nameW, font.width(shown.copy().withStyle(ChatFormatting.BOLD))) + 3;
+        host.add(new HighlightIcon(hlX, y + (8 - HighlightIcon.SIZE) / 2, guard.entityId()));
+        if (mounted) host.add(new MountIcon(x + w - MOUNT_ICON, y + (8 - MOUNT_ICON) / 2, Component.translatable(K + "status.mounted")));
+        y += name.getHeight() + 2;
+
+        int guiH = Minecraft.getInstance().getWindow().getGuiScaledHeight();
+        boolean preview = GuardHeaderLayout.showsPreview(host.showsGuardPreview(), w);
+        int fixedH = GuardHeaderLayout.blockHeight(guiH);
+        int blockH = preview ? fixedH : GuardHeaderLayout.KIND_LINE + 12;
+        int colW = preview ? GuardHeaderLayout.LEFT_COLUMN_W : w;
+        if (preview) {
+            host.add(new GuardPreviewWidget(x + colW + GuardHeaderLayout.PREVIEW_GAP, y, GuardHeaderLayout.previewWidth(w), blockH, guard));
+        }
+        // Left column: role, hearts, guard type. Positions are fixed, so extra hearts never move the block.
+        boolean noDuty = noDuty(guard);
+        Component roleText = roleText(guard);
+        Identifier icon = noDuty ? null : Ui.roleIcon(guard.role());
+        int tx = x;
+        int ty = y;
+        if (icon != null) {
+            host.add(new RoleIcon(icon, x, y - 1, roleText));
+            tx += 16;
+        }
+        Ui.text(host, tx, ty, colW - (tx - x), roleText, Theme.TEXT, 1);
+        int id = guard.entityId();
+        GuardVitals vitals = guard.vitals();
+        float snapHp = vitals.health(), snapMax = vitals.maxHealth();
+        host.add(new HeartRow(x, y + 12, colW,
+                () -> LiveHealth.health(id, snapHp), () -> LiveHealth.maxHealth(id, snapMax),
+                () -> LiveVitals.absorption(id, vitals), () -> LiveVitals.heartStyle(id, vitals), Ui::number));
+        Ui.text(host, x, y + GuardHeaderLayout.KIND_LINE, colW, kindName(guard.status().kind()), Theme.MUTED, 1);
+        y += blockH + 4;
+
+        // Full-width lines, one fact each.
+        var ride = guard.status().ride();
+        if (ride.isPresent() && ride.get().partner().isPresent()) {
+            y = Ui.text(host, x, y, w, Component.translatable(K + (ride.get().front() ? "seat.front" : "seat.back"),
+                    label(ride.get().partner().get().name(), 0)), Theme.MUTED, 1);
+        }
+        var own = guard.status().ownership();
+        if (!own.settlementName().isEmpty()) y = Ui.text(host, x, y, w, settlementLine(guard), Theme.TEXT, 1);
+        y = Ui.text(host, x, y, w, ownerLine(guard), Theme.TEXT, 1);
+        if (hasOrigin(guard)) y = Ui.text(host, x, y, w, originLine(guard), Theme.TEXT, 1);
+        if (!outsideTerritories(guard)) {
+            y = Ui.text(host, x, y, w, Component.translatable(K + "territory", territoryName(guard, territories))
+                    .append(guard.away() ? Component.translatable(K + "away") : Component.empty()), Theme.TEXT, 1);
+        }
+        // The exact post or route. An area guard's territory line says it all, and a camp area needs no second line.
+        DutyLabel.Label duty = dutyOf(guard, territories);
+        if (!noDuty && duty.named() && duty.kind() != DutyLabel.Kind.AREA) y = Ui.text(host, x, y, w, dutyText(duty, guard.role()), Theme.TEXT, 1);
+        Optional<Component> home = homeLine(guard.status().assignment().home());
+        if (home.isPresent()) y = Ui.text(host, x, y, w, home.get(), Theme.TEXT, 1);
+        // Which of the two modes: a home circle or the whole settlement.
+        switch (guard.status().assignment().mode()) {
+            case CIRCLE -> y = Ui.text(host, x, y, w, Component.translatable(K + "mode.circle",
+                    io.github.linusx1402.garrison.config.LiveConfig.number(io.github.linusx1402.garrison.GarrisonConfig.HOME_RADIUS)), Theme.MUTED, 1);
+            case SETTLEMENT -> y = Ui.text(host, x, y, w, Component.translatable(K + "mode.settlement"), Theme.MUTED, 1);
+            default -> { }
+        }
+        if (guard.status().stuck()) y = Ui.text(host, x, y, w, stuckText(guard), Theme.WARNING, 1);
+        return y;
     }
 
     /** Panels whose content area is shorter than this show only the guard's name above a sub-page. */
@@ -520,63 +559,6 @@ final class GuardPanel {
         return y + name.getHeight() + 2;
     }
 
-    private static int headerText(Host host, int x, int y, int w, GuardEntry guard, List<TerritoryEntry> territories) {
-        Font font = host.font();
-        Component full = guardName(guard);
-        Component shown = full;
-        // A mounted guard gets a saddle icon at the right end of the name line; the name gives up its width.
-        boolean mounted = guard.status().mounted();
-        int nameW = mounted ? w - MOUNT_ICON - 2 : w;
-        if (font.width(full) > nameW) {
-            shown = Component.literal(font.plainSubstrByWidth(full.getString(), nameW - font.width("\u2026")) + "\u2026");
-        }
-        InkText name = new InkText(font, x, y, nameW, shown.copy().withStyle(ChatFormatting.BOLD)).maxLines(1);
-        if (shown != full) name.setTooltip(Tooltip.create(full));
-        host.add(name);
-        if (mounted) host.add(new MountIcon(x + w - MOUNT_ICON, y, Component.translatable(K + "status.mounted")));
-        y += name.getHeight() + 2;
-
-        // A guard without territory has "home" or no role at all; neither is a duty, so say so instead of "Home".
-        boolean noDuty = noDuty(guard);
-        Component roleText = roleText(guard);
-        Identifier icon = noDuty ? null : Ui.roleIcon(guard.role());
-        int tx = x;
-        if (icon != null) {
-            host.add(new RoleIcon(icon, x, y - 1, roleText));
-            tx += 16;
-        }
-        // Role and health share a line when the bar still gets a usable width, else the bar goes below.
-        int roleW = font.width(roleText) + 2;
-        int barX = tx + roleW + 6;
-        boolean sameLine = x + w - barX >= HEALTH_MIN_W;
-        Ui.text(host, tx, y, roleW, roleText);
-        if (!sameLine) y += 11;
-        double max = Math.max(1, guard.maxHealth());
-        Component hp = Component.translatable(K + "health", Ui.number(guard.health()), Ui.number(guard.maxHealth()));
-        int barW = sameLine ? x + w - barX : w;
-        host.add(new ProgressBar(font, sameLine ? barX : x, y - (sameLine ? 1 : 0), barW, 10, guard.health() / max, hp,
-                Component.translatable(K + "health_narration", Ui.number(guard.health()), Ui.number(guard.maxHealth()))));
-        y += 13;
-
-        y = Ui.text(host, x, y, w, kindName(guard.status().kind()), Theme.MUTED);
-        var own = guard.status().ownership();
-        // Settlement, owner and origin name the guard's place and owner (the stored owner, never the leader). A long name is
-        // cut to two lines with "…" and the whole text as tooltip.
-        if (!own.settlementName().isEmpty()) y = Ui.text(host, x, y, w, settlementLine(guard), Theme.TEXT, 2);
-        y = Ui.text(host, x, y, w, ownerLine(guard), Theme.TEXT, 2);
-        if (hasOrigin(guard)) y = Ui.text(host, x, y, w, originLine(guard), Theme.TEXT, 2);
-        if (!outsideTerritories(guard)) {
-            y = Ui.text(host, x, y, w, Component.translatable(K + "territory", territoryName(guard, territories))
-                    .append(guard.away() ? Component.translatable(K + "away") : Component.empty()));
-        }
-        if (guard.status().stuck()) y = Ui.text(host, x, y, w, stuckText(guard), Theme.WARNING);
-        // The exact post or route. An area guard's territory line says it all, and a camp area needs no second line.
-        DutyLabel.Label duty = dutyOf(guard, territories);
-        if (!noDuty(guard) && duty.named() && duty.kind() != DutyLabel.Kind.AREA) y = Ui.text(host, x, y, w, dutyText(duty, guard.role()), Theme.TEXT, 2);
-        Optional<Component> home = homeLine(guard.status().assignment().home());
-        if (home.isPresent()) y = Ui.text(host, x, y, w, home.get(), Theme.TEXT, 2);
-        return y;
-    }
 
     /** A 12x12 sprite that only narrates its text. */
     private static final class RoleIcon extends AbstractWidget {
@@ -654,9 +636,10 @@ final class GuardPanel {
     static Component recruitText(GuardStatus.RecruitOffer offer) {
         return switch (offer.reason()) {
             case NO_REPUTATION -> Component.translatable(K + "recruit.no_reputation", offer.needed(), offer.reputation());
-            case NO_SLOT -> Component.translatable(K + "recruit.no_slot", offer.slots());
+            case NOT_MANAGER -> Component.translatable(K + "recruit.not_manager");
+            case NO_SLOT -> Component.translatable(K + (offer.pair() ? "recruit.no_slot_pair" : "recruit.no_slot"), offer.slots());
             case NO_EMERALDS -> Component.translatable(K + "recruit.no_emeralds", offer.cost(), offer.emeralds());
-            default -> Component.translatable(K + "card.recruit.desc", offer.cost());
+            default -> Component.translatable(K + (offer.pair() ? "card.recruit.desc_pair" : "card.recruit.desc"), offer.cost());
         };
     }
 
@@ -666,78 +649,115 @@ final class GuardPanel {
             case FULL -> Component.translatable(K + "move.full", offer.count(), offer.cap());
             case NO_SLOT -> Component.translatable(K + "move.no_slot", offer.cap());
             case TOO_FAR -> Component.translatable(K + "move.too_far");
+            case NOT_MANAGER -> Component.translatable(K + "move.not_manager");
             case OK -> Component.translatable(offer.kind() == MoveRules.Kind.OUT ? K + "card.move_out.desc" : K + "card.move_in.desc");
         };
     }
 
-    private static int main(Host host, int x, int y, int w, GuardEntry guard, Optional<BlockPos> boardPos, State state) {
-        // One card per order the server allows (the server checks every order again): a village guard gets no Follow or
-        // Stop card, an unowned guard no Release card.
-        int orders = guard.status().orders();
-        List<CardSpec> cards = new ArrayList<>();
-        GuardStatus.RecruitOffer offer = guard.status().recruit();
-        if (offer.shown()) {
-            // Shown to every viewer the server offers it to, with or without the rank; greyed out with the reason.
-            cards.add(new CardSpec(new ItemStack(Items.EMERALD), "recruit", b -> act(host, guard, boardPos, new GuardAction.Recruit()),
-                    recruitText(offer), offer.reason() == RecruitRules.Reason.OK, true));
-        }
-        GuardStatus.MoveOffer move = guard.status().move();
-        if (boardPos.isPresent() && move.shown()) {
-            // Moving happens at the board only; only the owner sees it. Greyed out with the reason.
-            BlockPos board = boardPos.get();
-            boolean in = move.kind() == MoveRules.Kind.IN;
-            cards.add(new CardSpec(new ItemStack(in ? Items.BELL : Items.OAK_DOOR), in ? "move_in" : "move_out",
-                    b -> host.send(new BoardActionPayload(board, in ? new BoardAction.MoveIn(guard.entityId()) : new BoardAction.MoveOut(guard.entityId()))),
-                    moveText(move), move.reason() == MoveRules.Reason.OK, true));
-        }
-        if (Order.FOLLOW.in(orders)) {
-            // One toggle: Unfollow while the guard follows (or holds for) the viewer, Follow otherwise. The click swaps it
-            // at once; the next snapshot or a refusal puts the server's state back.
-            boolean unfollow = state.follow(guard).unfollowOffered();
-            cards.add(new CardSpec(new ItemStack(unfollow ? Items.BARRIER : Items.LEAD), unfollow ? "unfollow" : "follow", b -> {
-                act(host, guard, boardPos, unfollow ? new GuardAction.StopFollowing() : new GuardAction.Follow());
-                state.toggled(guard);
-                host.rebuild();
+    /** What the card list depends on, read from the snapshot and the panel's optimistic toggles. */
+    private static ActionCards.Input input(GuardEntry guard, Optional<BlockPos> boardPos, State state) {
+        GuardStatus st = guard.status();
+        GuardStatus.RecruitOffer offer = st.recruit();
+        GuardStatus.MoveOffer move = st.move();
+        boolean known = !st.guard().equals(GuardStatus.NO_GUARD);
+        return new ActionCards.Input(st.orders(), st.kind(), guard.role(), boardPos.isPresent(), offer.shown(),
+                offer.reason() == RecruitRules.Reason.OK, move.shown(), move.kind(), move.reason() == MoveRules.Reason.OK,
+                state.follow(guard).unfollowOffered(), ActionCards.MountState.valueOf(state.mountCard(guard).name()), st.canSwap(),
+                st.ride().flatMap(io.github.linusx1402.garrison.network.RideInfo::partner).isPresent(), st.assignment().mayRoam(),
+                known && holdsScroll());
+    }
+
+    private static final int TAB_H = 14;
+
+    /** The tab buttons: the shown one is underlined and inactive. */
+    private static int tabBar(Host host, int x, int y, int w, List<ActionCards.Tab> tabs, ActionCards.Tab shown, State state) {
+        int n = tabs.size();
+        int bw = (w - GAP * (n - 1)) / n;
+        int bx = x;
+        for (ActionCards.Tab tab : tabs) {
+            Component label = Component.translatable(K + "tab." + tab.key);
+            int width = tab == tabs.get(n - 1) ? x + w - bx : bw;
+            if (tab == shown) host.add(Ui.selected(label, bx, y, width, TAB_H));
+            else host.add(Ui.button(label, bx, y, width, TAB_H, b -> {
+                state.tab = tab;
+                host.rebuildFromTop();
             }));
+            bx += bw + GAP;
         }
-        if (Order.MOUNT.in(orders)) {
-            // One toggle like Follow: Dismount while it rides its own mount, Mount otherwise.
-            boolean dismount = state.mounted(guard);
-            cards.add(new CardSpec(new ItemStack(dismount ? Items.BARRIER : Items.SADDLE), dismount ? "dismount" : "mount", b -> {
-                act(host, guard, boardPos, dismount ? new GuardAction.Dismount() : new GuardAction.Mount());
+        return y + TAB_H + 3;
+    }
+
+    /** The icon and the action of one card of {@link ActionCards}. */
+    private static CardSpec spec(Host host, GuardEntry guard, Optional<BlockPos> boardPos, State state, ActionCards.Card card) {
+        GuardStatus.RecruitOffer offer = guard.status().recruit();
+        GuardStatus.MoveOffer move = guard.status().move();
+        String key = card.kind().key;
+        return switch (card.kind()) {
+            case ASSIGN -> new CardSpec(new ItemStack(Items.FILLED_MAP), key, b -> go(host, state, Page.ASSIGN));
+            case UNASSIGN -> new CardSpec(new ItemStack(Items.MAP), key, b -> act(host, guard, boardPos, new GuardAction.Unassign()));
+            case HOME -> new CardSpec(new ItemStack(Items.BED.red()), key, b -> act(host, guard, boardPos, new GuardAction.SetHome()));
+            case ROAM -> new CardSpec(new ItemStack(Items.COMPASS), key, b -> act(host, guard, boardPos, new GuardAction.RoamSettlement()));
+            case FOLLOW, UNFOLLOW -> {
+                // One toggle; the click swaps it at once, the next snapshot or a refusal puts the server's state back.
+                boolean unfollow = card.kind() == ActionCards.Kind.UNFOLLOW;
+                yield new CardSpec(new ItemStack(unfollow ? Items.BARRIER : Items.LEAD), key, b -> {
+                    act(host, guard, boardPos, unfollow ? new GuardAction.StopFollowing() : new GuardAction.Follow());
+                    state.toggled(guard);
+                    host.rebuild();
+                });
+            }
+            case MOUNT, CANCEL_MOUNT, DISMOUNT -> {
+                boolean mount = card.kind() == ActionCards.Kind.MOUNT;
+                yield new CardSpec(new ItemStack(mount ? Items.SADDLE : Items.BARRIER), key, b -> {
+                    act(host, guard, boardPos, mount ? new GuardAction.Mount() : new GuardAction.Dismount());
+                    state.mountToggled(guard);
+                    host.rebuild();
+                });
+            }
+            case DISMOUNT_BOTH -> new CardSpec(new ItemStack(Items.BARRIER), key, b -> {
+                act(host, guard, boardPos, new GuardAction.DismountBoth());
                 state.mountToggled(guard);
                 host.rebuild();
-            }));
-        }
-        if (Order.STAY.in(orders)) {
-            cards.add(new CardSpec(new ItemStack(Items.SHIELD), "stay", b -> act(host, guard, boardPos, new GuardAction.Stay())));
-        }
-        if (Order.HOME.in(orders)) {
-            cards.add(new CardSpec(new ItemStack(Items.BED.red()), "home", b -> act(host, guard, boardPos, new GuardAction.SetHome())));
-        }
-        // A personal guard has no settlement to serve (the server refuses with not_member): move it in first, no Assign card.
-        if (Order.ASSIGN.in(orders) && guard.status().kind() != GuardKind.PERSONAL) cards.add(new CardSpec(new ItemStack(Items.FILLED_MAP), "assign", b -> go(host, state, Page.ASSIGN)));
-        // Off duty again: only for a guard that has one, and with the order that gave it (a camp duty needs the camp order).
-        boolean territoryDuty = guard.role() == GuardRole.AREA || guard.role() == GuardRole.POST || guard.role() == GuardRole.PATROL;
-        if (territoryDuty && Order.ASSIGN.in(orders) || guard.role().isCamp() && Order.CAMP.in(orders)) {
-            cards.add(new CardSpec(new ItemStack(Items.MAP), "unassign", b -> act(host, guard, boardPos, new GuardAction.Unassign())));
-        }
-        cards.add(highlightCard(guard.entityId()));
-        cards.add(selectCard(host, guard.status().guard()));
-        if (Order.RENAME.in(orders)) cards.add(new CardSpec(new ItemStack(Items.NAME_TAG), "rename", b -> go(host, state, Page.RENAME)));
-        if (Order.RELEASE.in(orders)) cards.add(new CardSpec(new ItemStack(Items.IRON_DOOR), "release", b -> go(host, state, Page.RELEASE)));
-        // An owner without the rank gets a hint under the cards; the cards go compact early enough to leave it room.
+            });
+            case SWAP -> new CardSpec(new ItemStack(Items.ENDER_PEARL), key, b -> act(host, guard, boardPos, new GuardAction.SwapSeats()));
+            case STAY -> new CardSpec(new ItemStack(Items.SHIELD), key, b -> act(host, guard, boardPos, new GuardAction.Stay()));
+            case CANCEL_STAY -> new CardSpec(new ItemStack(Items.BARRIER), key, b -> act(host, guard, boardPos, new GuardAction.CancelStay()));
+            case RECRUIT -> new CardSpec(new ItemStack(Items.EMERALD), key, b -> go(host, state, Page.RECRUIT), recruitText(offer), card.active(), true);
+            case MOVE_IN, MOVE_OUT -> {
+                boolean in = card.kind() == ActionCards.Kind.MOVE_IN;
+                // Moving in happens at the board only, for the owner. Taking out is also offered at the guard itself.
+                yield new CardSpec(new ItemStack(in ? Items.BELL : Items.OAK_DOOR), key, b -> {
+                    if (in) host.send(new BoardActionPayload(boardPos.get(), new BoardAction.MoveIn(guard.entityId())));
+                    else act(host, guard, boardPos, new GuardAction.MoveOut());
+                }, moveText(move), card.active(), true);
+            }
+            case SELECT -> selectCard(host, guard.status().guard());
+            case RENAME -> new CardSpec(new ItemStack(Items.NAME_TAG), key, b -> {
+                state.pick = null;
+                go(host, state, Page.RENAME);
+            });
+            case RELEASE -> new CardSpec(new ItemStack(Items.IRON_DOOR), key, b -> go(host, state, Page.RELEASE));
+        };
+    }
+
+    private static int main(Host host, int x, int y, int w, GuardEntry guard, Optional<BlockPos> boardPos, State state) {
+        // One card per order the server allows (the server checks every order again), sorted into tabs. A tab that does
+        // not fit scrolls with the column; the descriptions stay readable.
+        int orders = guard.status().orders();
+        ActionCards.Input in = input(guard, boardPos, state);
+        List<ActionCards.Tab> tabs = ActionCards.tabs(in);
+        ActionCards.Tab shown = ActionCards.shown(in, state.tab);
+        if (tabs.size() > 1) y = tabBar(host, x, y + 3, w, tabs, shown, state);
+        List<CardSpec> specs = new ArrayList<>();
+        for (ActionCards.Card card : ActionCards.cards(in, shown)) specs.add(spec(host, guard, boardPos, state, card));
+        // An owner without the rank gets a hint under the cards.
         boolean simpleOnly = orders != 0 && !Order.ASSIGN.in(orders) && guard.relation() == GuardEntry.Relation.OWN;
         String hintKey = Order.RENAME.in(orders) ? "assign_only" : "simple_only";
-        int hintH = simpleOnly ? host.font().split(Component.translatable(K + hintKey), w).size() * 9 + 4 : 0;
-        y = cards(host, x, y, w, cards, hintH);
+        y = cards(host, x, y, w, specs, 0, false);
         // A stray only has the Recruit card: say what it is instead of the general "no orders".
-        if (orders == 0 && guard.status().kind() == GuardKind.STRAY) return Ui.text(host, x, y + 2, w, Component.translatable(K + "stray_hint"), Theme.MUTED);
+        if (orders == 0 && guard.status().kind() == GuardKind.STRAY) return Ui.text(host, x, y + 2, w, GuardText.of(K + "stray_hint", guard.gender()), Theme.MUTED);
         if (orders == 0) return Ui.text(host, x, y + 2, w, Component.translatable(K + "no_orders"), Theme.MUTED);
-        // An owner without the rank: assigning needs it; for a settlement guard rename and release too.
-        if (simpleOnly) {
-            y = Ui.text(host, x, y + 2, w, Component.translatable(K + hintKey), Theme.MUTED);
-        }
+        if (simpleOnly) y = Ui.text(host, x, y + 2, w, Component.translatable(K + hintKey), Theme.MUTED);
         return y;
     }
 
@@ -766,6 +786,11 @@ final class GuardPanel {
 
     /** Cards two per row when the column is wide enough, else one per row. Both cards of a row get the same height. */
     private static int cards(Host host, int x, int y, int w, List<CardSpec> specs, int reserve) {
+        return cards(host, x, y, w, specs, reserve, true);
+    }
+
+    /** {@code compactWhenShort} false: the cards keep their descriptions and the host scrolls what does not fit. */
+    private static int cards(Host host, int x, int y, int w, List<CardSpec> specs, int reserve, boolean compactWhenShort) {
         Font font = host.font();
         boolean two = (w - GAP) / 2 >= MIN_CARD_W;
         int per = two ? 2 : 1;
@@ -779,7 +804,7 @@ final class GuardPanel {
             }
             fullH += rowH + GAP;
         }
-        boolean compact = y + fullH + reserve > host.contentBottom();
+        boolean compact = compactWhenShort && y + fullH + reserve > host.contentBottom();
         for (int i = 0; i < specs.size(); i += per) {
             List<MenuCard> row = new ArrayList<>();
             for (int j = i; j < Math.min(specs.size(), i + per); j++) {
@@ -810,13 +835,13 @@ final class GuardPanel {
 
     // ---- sub-pages ------------------------------------------------------------------------------------------
 
-    private static int pageHeading(Host host, int x, int y, int w, String key) {
-        return pageHeading(host, x, y, w, key, Theme.MUTED);
+    private static int pageHeading(Host host, GuardEntry guard, int x, int y, int w, String key) {
+        return pageHeading(host, guard, x, y, w, key, Theme.MUTED);
     }
 
-    private static int pageHeading(Host host, int x, int y, int w, String key, int introColour) {
+    private static int pageHeading(Host host, GuardEntry guard, int x, int y, int w, String key, int introColour) {
         y = Ui.text(host, x, y, w, Component.translatable(K + "card." + key).withStyle(ChatFormatting.BOLD));
-        return Ui.text(host, x, y, w, Component.translatable(K + "page." + key + ".intro"), introColour);
+        return Ui.text(host, x, y, w, GuardText.of(K + "page." + key + ".intro", guard.gender()), introColour);
     }
 
     /** The primary button followed by a grey Cancel that returns to the command cards. */
@@ -827,11 +852,11 @@ final class GuardPanel {
 
     private static int assign(Host host, int x, int y, int w, GuardEntry guard, List<TerritoryEntry> territories,
                               Optional<BlockPos> boardPos, State state) {
-        y = pageHeading(host, x, y, w, "assign");
+        y = pageHeading(host, guard, x, y, w, "assign");
         // A non-member has no settlement to serve yet: say how it gets one (the server refuses with not_member).
         // Nothing else on the page then: no Territory heading, no Duty row, no Apply.
         if (guard.status().kind() == GuardKind.PERSONAL) {
-            y = Ui.text(host, x, y + 2, w, Component.translatable(K + "assign_move_in_first"), Theme.MUTED);
+            y = Ui.text(host, x, y + 2, w, GuardText.of(K + "assign_move_in_first", guard.gender()), Theme.MUTED);
             return Ui.buttons(host, x, y, w, List.of(new Ui.Btn(Component.translatable(K + "back"), b -> go(host, state, Page.MAIN))
                     .variant(SpriteButton.Variant.GREY)));
         }
@@ -986,8 +1011,15 @@ final class GuardPanel {
         return role.name().toLowerCase(Locale.ROOT);
     }
 
+    private static Ui.Btn genderButton(String key, GuardGender value, GuardGender shown, Host host, State state) {
+        return new Ui.Btn(Component.translatable(K + key), b -> {
+            state.pick = value;
+            host.rebuildFromTop();
+        }).variant(value == shown ? SpriteButton.Variant.GREEN : SpriteButton.Variant.GREY);
+    }
+
     private static int rename(Host host, int x, int y, int w, GuardEntry guard, Optional<BlockPos> boardPos, State state) {
-        y = pageHeading(host, x, y, w, "rename") + 2;
+        y = pageHeading(host, guard, x, y, w, "rename") + 2;
         FocusEditBox box = new FocusEditBox(host.font(), x, y, w, Ui.BUTTON_H, Component.translatable(K + "name_field"));
         box.setMaxLength(Limits.NAME_LENGTH);
         box.setHint(Component.translatable(K + "name_hint"));
@@ -995,20 +1027,15 @@ final class GuardPanel {
         box.setResponder(v -> state.name = v);
         host.add(box);
         y += Ui.ROW_PITCH + 2;
+        // He / She / They: the chosen one is green; a click only switches the choice, Save sends it.
+        GuardGender shown = state.pick != null ? state.pick : guard.gender();
+        y = Ui.buttons(host, x, y, w, List.of(genderButton("gender_he", GuardGender.MALE, shown, host, state),
+                genderButton("gender_she", GuardGender.FEMALE, shown, host, state),
+                genderButton("gender_they", GuardGender.NEUTRAL, shown, host, state)));
         return withCancel(host, x, y, w, state, new Ui.Btn(Component.translatable(K + "save"), b -> {
             state.page = Page.MAIN;
-            act(host, guard, boardPos, new GuardAction.Rename(Limits.clampName(state.name)));
+            // Untouched = no choice sent, the server keeps the guard's gender.
+            act(host, guard, boardPos, new GuardAction.Rename(Limits.clampName(state.name), Optional.ofNullable(state.pick)));
         }).variant(SpriteButton.Variant.GREEN));
-    }
-
-    private static int release(Host host, int x, int y, int w, GuardEntry guard, Optional<BlockPos> boardPos, State state) {
-        y = pageHeading(host, x, y, w, "release", Theme.TEXT);
-        y = Ui.text(host, x, y + 2, w, Component.translatable(K + "release_warning"), Theme.NEGATIVE);
-        // Release and Cancel stay pinned below the scrolling text, so a short panel never hides them.
-        host.footer(fy -> withCancel(host, x, fy + 2, w, state, new Ui.Btn(Component.translatable(K + "release_confirm"), b -> {
-            state.page = Page.MAIN;
-            act(host, guard, boardPos, new GuardAction.Release());
-        }).variant(SpriteButton.Variant.RED)));
-        return y;
     }
 }

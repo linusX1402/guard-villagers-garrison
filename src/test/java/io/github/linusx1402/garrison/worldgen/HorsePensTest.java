@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.linusx1402.garrison.rules.MountKind;
+import io.github.linusx1402.garrison.worldgen.HorsePens.MountedPen;
 import io.github.linusx1402.garrison.worldgen.HorsePens.PieceRef;
 import java.util.List;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -14,6 +16,10 @@ class HorsePensTest {
     private static final String H3 = "minecraft:village/common/animals/horses_3";
     private static final String PEN = "minecraft:village/plains/animal_pen_1";
     private static final String HOUSE = "minecraft:village/plains/houses/plains_small_house_1";
+
+    private static final String CAMEL = "minecraft:village/desert/camel_spawn";
+    private static final String YARD = "minecraft:village/desert/animal_pen_1";
+    private static final String STABLE = "guardvillagersgarrison:village/desert/stable";
 
     private static BoundingBox box(int x0, int z0, int x1, int z1) {
         return new BoundingBox(x0, 60, z0, x1, 70, z1);
@@ -108,5 +114,71 @@ class HorsePensTest {
                 new PieceRef("guardvillagersgarrison:village/common/spawn/horse", box(2, 2, 2, 2)),
                 new PieceRef("guardvillagersgarrison:village/common/spawn/mounted_guard", box(4, 4, 4, 4)));
         assertTrue(HorsePens.pens(pieces, 5).isEmpty());
+    }
+
+    @Test
+    void camelPieceIdIsExact() {
+        assertTrue(HorsePens.isCamelPiece(CAMEL));
+        assertFalse(HorsePens.isCamelPiece("minecraft:village/desert/camel_spawn_2"));
+        assertFalse(HorsePens.isCamelPiece("guardvillagersgarrison:village/desert/camel_spawn"));
+        assertFalse(HorsePens.isCamelPiece("minecraft:village/desert/zombie/camel_spawn"));
+        assertFalse(HorsePens.isCamelPiece(null));
+        assertFalse(HorsePens.isHorsePiece(CAMEL));
+    }
+
+    @Test
+    void camelPieceIsPickedWithItsYard() {
+        BoundingBox yard = box(0, 0, 9, 9);
+        List<PieceRef> pieces = List.of(new PieceRef(HOUSE, box(-9, -9, 30, 30)), new PieceRef(YARD, yard), new PieceRef(CAMEL, box(3, 3, 5, 5)));
+        assertEquals(List.of(new MountedPen(MountKind.CAMEL, yard)), HorsePens.mountedPens(pieces, 1, true));
+        // a piece without a yard stands for itself
+        BoundingBox free = box(3, 3, 5, 5);
+        assertEquals(List.of(new MountedPen(MountKind.CAMEL, free)), HorsePens.mountedPens(List.of(new PieceRef(CAMEL, free)), 1, true));
+        assertEquals(HorsePens.mountedPens(pieces, 1, true), HorsePens.mountedPens(pieces, 1, true));
+    }
+
+    @Test
+    void horsePensAreServedFirstAndTheCapIsShared() {
+        BoundingBox horsePen = box(0, 0, 9, 9);
+        BoundingBox yard = box(20, 20, 29, 29);
+        List<PieceRef> pieces = List.of(new PieceRef(CAMEL, box(22, 22, 24, 24)), new PieceRef(YARD, yard), new PieceRef(PEN, horsePen),
+                new PieceRef(H1, box(1, 1, 3, 3)));
+        assertEquals(List.of(new MountedPen(MountKind.HORSE, horsePen)), HorsePens.mountedPens(pieces, 1, true));
+        assertEquals(List.of(new MountedPen(MountKind.HORSE, horsePen), new MountedPen(MountKind.CAMEL, yard)), HorsePens.mountedPens(pieces, 2, true));
+        assertEquals(2, HorsePens.mountedPens(pieces, 16, true).size());
+        assertTrue(HorsePens.mountedPens(pieces, 0, true).isEmpty());
+        // without a horse pen the camel yard is the first spawn
+        assertEquals(List.of(new MountedPen(MountKind.CAMEL, yard)), HorsePens.mountedPens(pieces.subList(0, 2), 1, true));
+    }
+
+    @Test
+    void camelYardPairComesNextToAGarrisonStableWhileThereIsRoom() {
+        String desertStable = "guardvillagersgarrison:village/desert/stable";
+        BoundingBox yard = box(0, 0, 9, 9);
+        List<PieceRef> pieces = List.of(new PieceRef(YARD, yard), new PieceRef(CAMEL, box(3, 3, 5, 5)), new PieceRef(desertStable, box(20, 20, 34, 34)));
+        assertTrue(HorsePens.hasGarrisonStable(pieces));
+        assertEquals(1, HorsePens.desertStables(pieces));
+        // the pair of the stable counts as one: limit 2 leaves room for the yard pair
+        assertEquals(List.of(new MountedPen(MountKind.CAMEL, yard)), HorsePens.mountedPens(pieces, 2, true));
+        assertEquals(List.of(new MountedPen(MountKind.CAMEL, yard)), HorsePens.mountedPens(pieces, 16, true));
+        // guards of the stable on foot (stableGuardMounted off): no pair to count
+        assertEquals(1, HorsePens.mountedPens(pieces, 1, false).size());
+        // limit used up by the stable: no yard pair
+        assertTrue(HorsePens.mountedPens(pieces, 1, true).isEmpty());
+        assertTrue(HorsePens.mountedPens(pieces, 0, true).isEmpty());
+        // a horse pen is served before the camel yard, and the stable still counts
+        BoundingBox pen = box(40, 40, 49, 49);
+        List<PieceRef> withHorse = List.of(new PieceRef(PEN, pen), new PieceRef(H1, box(41, 41, 43, 43)), new PieceRef(YARD, yard),
+                new PieceRef(CAMEL, box(3, 3, 5, 5)), new PieceRef(desertStable, box(60, 60, 74, 74)));
+        assertEquals(List.of(new MountedPen(MountKind.HORSE, pen)), HorsePens.mountedPens(withHorse, 2, true));
+        assertEquals(List.of(new MountedPen(MountKind.HORSE, pen), new MountedPen(MountKind.CAMEL, yard)), HorsePens.mountedPens(withHorse, 3, true));
+        assertFalse(HorsePens.hasGarrisonStable(List.of(new PieceRef(CAMEL, box(3, 3, 5, 5)), new PieceRef("guardvillagersgarrison:village/desert/barracks", box(9, 9, 12, 12)))));
+    }
+
+    @Test
+    void severalCamelPiecesInOneYardGiveOnePair() {
+        BoundingBox yard = box(0, 0, 9, 9);
+        List<PieceRef> pieces = List.of(new PieceRef(YARD, yard), new PieceRef(CAMEL, box(1, 1, 2, 2)), new PieceRef(CAMEL, box(5, 5, 6, 6)));
+        assertEquals(List.of(new MountedPen(MountKind.CAMEL, yard)), HorsePens.mountedPens(pieces, 5, true));
     }
 }

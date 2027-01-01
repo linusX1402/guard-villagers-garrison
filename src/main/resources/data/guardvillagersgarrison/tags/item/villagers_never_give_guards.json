@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:potato",
+    "minecraft:beetroot",
+    "minecraft:poisonous_potato",
+    "#c:foods/raw_meat",
+    "#c:foods/raw_fish",
+    "#c:foods/food_poisoning"
+  ]
+}

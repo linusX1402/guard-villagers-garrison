@@ -1,29 +1,50 @@
 package io.github.linusx1402.garrison.settlement;
 
-import io.github.linusx1402.garrison.GarrisonConfig;
+import com.mojang.logging.LogUtils;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Settlement;
+import java.util.Optional;
 import net.minecraft.server.MinecraftServer;
 import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
 
 /**
- * Keeps a settlement's waystone name up to date: at registration and whenever one of its boards opens. A custom name
- * still wins (it is only shadowed, never overwritten); a waystone that is gone clears the waystone name, so the stored
- * generated name shows again.
+ * The waystone takes the name of the settlement it stands in (the rules are in {@link WaystoneNaming}). A waystone
+ * generated with the world, for example in a village, gets its first name when a player first activates it
+ * ({@link #listenForWaystoneNames}); a waystone a player places has no name until the player types one, and keeps it.
+ * {@link #refresh} renames waystones that still carry a name we gave or one Waystones generated, at registration,
+ * when a board opens and after a settlement rename. A name a player typed on a waystone is never overwritten.
  */
 public final class SettlementNaming {
+    private static final Logger LOG = LogUtils.getLogger();
+
     private SettlementNaming() {}
 
     public static void refresh(MinecraftServer server, Settlement settlement) {
-        refresh(GarrisonData.get(server), WaystonesCompat.get(), server, settlement, GarrisonConfig.SETTLEMENT_RADIUS.get());
+        refresh(GarrisonData.get(server), WaystonesCompat.get(), server, settlement);
     }
 
     /** The testable core: config and compat passed in. */
-    public static void refresh(GarrisonData data, WaystonesCompat compat, @Nullable MinecraftServer server, Settlement settlement, int radius) {
+    public static void refresh(GarrisonData data, WaystonesCompat compat, @Nullable MinecraftServer server, Settlement settlement) {
         if (!compat.active()) return;
-        String found = compat.nameNear(server, settlement.dimension(), settlement.center(), radius).orElse("");
-        // A failed lookup turns the compat off and answers nothing: keep what is stored rather than drop a good name.
-        if (!compat.active()) return;
-        data.setWaystoneName(settlement.id(), found);
+        compat.nameWaystones(server, data, settlement, data.name(settlement.id()));
+    }
+
+    /** Called once at startup: names new waystones after the settlement they stand in. Does nothing without Waystones. */
+    public static void listenForWaystoneNames() {
+        WaystonesCompat compat = WaystonesCompat.get();
+        compat.listenForFirstNames((server, waystone) -> {
+            GarrisonData data = GarrisonData.get(server);
+            Optional<Settlement> in = data.settlementAt(waystone.dimension(), waystone.pos());
+            if (in.isEmpty()) return Optional.empty();
+            Settlement settlement = in.get();
+            Optional<String> name = compat.firstName(server, data, settlement, data.name(settlement.id()), waystone);
+            name.ifPresent(n -> {
+                String given = WaystonesCompat.clean(n);
+                data.setGivenWaystoneName(waystone.id(), given);
+                LOG.debug("Waystone at {} named after its settlement: {}", waystone.pos(), given);
+            });
+            return name;
+        });
     }
 }

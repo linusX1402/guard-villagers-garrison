@@ -15,6 +15,7 @@ import java.util.Deque;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import io.github.linusx1402.garrison.settlement.Zone;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
@@ -97,6 +98,7 @@ public final class StrayDriftGoal extends Goal {
 
     @Override
     public boolean canUse() {
+        if (RetreatState.isRetreating(guard)) return false;
         if (!(guard.level() instanceof ServerLevel level)) return false;
         GarrisonData data = GarrisonData.get(level.getServer());
         if (!drifts(guard, data)) {
@@ -140,7 +142,7 @@ public final class StrayDriftGoal extends Goal {
         scanIfDue(level, data);
         Settlement village = heading(data);
         if (village == null) return;
-        if (village.horizontalDistance(guard.blockPosition()) <= GarrisonConfig.SETTLEMENT_RADIUS.get()) {
+        if (data.zoneAt(guard.level().dimension(), guard.blockPosition(), village.id()) == Zone.INSIDE) {
             join(level, data, village);
             return;
         }
@@ -187,16 +189,15 @@ public final class StrayDriftGoal extends Goal {
         target = null;
         int range = GarrisonConfig.STRAY_VILLAGE_RANGE.get();
         if (range <= 0) return;
-        int radius = GarrisonConfig.SETTLEMENT_RADIUS.get();
         BlockPos here = guard.blockPosition();
-        for (Settlement s : data.settlementsWithin(level.dimension(), here, Math.max(range, radius))) {
+        Optional<Settlement> standingIn = data.settlementAt(level.dimension(), here);
+        if (standingIn.isPresent() && standingIn.get().kind() == SettlementKind.VILLAGE && Caps.settlementRoom(data, standingIn.get())) {
+            join(level, data, standingIn.get());
+            return;
+        }
+        for (Settlement s : data.settlementsWithin(level.dimension(), here, range)) {
             if (s.kind() != SettlementKind.VILLAGE || !Caps.settlementRoom(data, s)) continue;
-            double distance = s.horizontalDistance(here);
-            if (distance <= radius) {
-                join(level, data, s);
-            } else if (distance <= range) {
-                target = s.id();
-            }
+            target = s.id();
             return;
         }
     }

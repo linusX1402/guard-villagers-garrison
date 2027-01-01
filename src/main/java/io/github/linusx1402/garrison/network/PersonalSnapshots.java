@@ -5,6 +5,7 @@ import io.github.linusx1402.garrison.ai.DutyState;
 import io.github.linusx1402.garrison.ai.FollowStates;
 import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
 import io.github.linusx1402.garrison.command.Authority;
+import io.github.linusx1402.garrison.command.Homes;
 import io.github.linusx1402.garrison.reputation.ReputationService;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Camp;
@@ -55,10 +56,12 @@ public final class PersonalSnapshots {
 
         Optional<Camp> camp = data.camp(owner);
         List<PersonalRow> personalRows = rows(server, data, player, here, personal, camp, personalSlots, personalCap, NetLimits.PERSONAL_ROWS);
-        List<PersonalRow> memberRows = rows(server, data, player, here, members, camp, personalSlots, personalCap, NetLimits.OWNED_ROWS);
+        List<PersonalRow> memberRows = rows(server, data, player, here, members, camp, personalSlots, personalCap, Integer.MAX_VALUE);
         Optional<CampSummary> summary = camp.map(c -> CampSummary.of(c, GarrisonConfig.CAMP_MAX_RADIUS.get(), GarrisonConfig.CAMP_MAX_POSTS.get()));
         return new PersonalView(personalRows, memberRows, summary, nearBoard(player, data), here, Authority.hasRank(server, owner),
-                personalCap, personal.size(), members.size(), ReputationService.progress(player));
+                personalCap, personal.size(), members.size(), ReputationService.progress(player),
+                SnapshotFactory.trusted(server, data, owner), io.github.linusx1402.garrison.command.TrustService.addable(player),
+                PersonalRows.tally(memberRows));
     }
 
     private static List<PersonalRow> rows(MinecraftServer server, GarrisonData data, ServerPlayer player, GlobalPos here,
@@ -77,21 +80,30 @@ public final class PersonalSnapshots {
             String settlement = e.settlement().filter(id -> data.settlement(id).isPresent()).map(data::name).orElse("");
             return new PersonalRow(e.guard(), -1, e.name(), e.kind(), e.role(), place, e.lastPos(), false,
                     distance(here, e.lastPos()), e.stuck(), FollowState.NONE, e.following(), false, false, settlement, false,
-                    new GuardAssignment(e.post(), e.route(), data.guardNumber(e.guard()), e.home(), place), e.mounted());
+                    GuardAssignment.of(e.post(), e.route(), data.guardNumber(e.guard()), e.home(), place, e.role(), Homes.centre(data, e.settlement())), e.mounted(), Optional.empty(), "", false,
+                    io.github.linusx1402.garrison.naming.GuardGender.NEUTRAL, e.settlement().filter(id -> data.settlement(id).isPresent()));
         }
         Guard g = live.get();
         GuardDuty duty = g.getData(ModAttachments.GUARD_DUTY);
         GuardKind kind = Authority.kindOf(data, duty);
         int orders = Authority.allowed(player, g);
         GlobalPos at = GlobalPos.of(g.level().dimension(), g.blockPosition());
-        String place = PlaceNames.of(data, camp, duty);
         String settlement = Memberships.settlementOf(data, duty).map(s -> data.name(s.id())).orElse("");
         boolean moveOut = kind == GuardKind.SETTLEMENT_OWNED && MoveRules.moveOut(personalSlots, personalCap) == MoveRules.Reason.OK;
-        return new PersonalRow(g.getUUID(), g.getId(), g.hasCustomName() ? g.getCustomName().getString() : "", kind, duty.role(), place,
-                at, true, distance(here, at), DutyState.of(g).isStuck(), FollowStates.of(g, player), g.isFollowing(),
+        Optional<Guard> partner = io.github.linusx1402.garrison.ai.Seats.pairOf(g);
+        // A pair acts as one (the driver holds the duty): the back rider shows what the driver does, its name, health and rights stay its own.
+        Guard driver = partner.isPresent() ? io.github.linusx1402.garrison.ai.Seats.driverOf(g) : g;
+        GuardDuty shown = driver.getData(ModAttachments.GUARD_DUTY);
+        String place = PlaceNames.of(data, camp, shown);
+        return new PersonalRow(g.getUUID(), g.getId(), g.hasCustomName() ? g.getCustomName().getString() : "", kind, shown.role(), place,
+                at, true, distance(here, at), DutyState.of(g).isStuck(), FollowStates.of(g, player), driver.isFollowing(),
                 (orders & CommandPolicy.SIMPLE_ORDERS) != 0, (orders & CommandPolicy.FULL_ORDERS) != 0, settlement, moveOut,
-                new GuardAssignment(duty.postId(), duty.routeId(), data.guardNumber(g.getUUID()), duty.home(), place),
-                io.github.linusx1402.garrison.ai.Mounts.ridesOwnMount(g));
+                GuardAssignment.of(shown.postId(), shown.routeId(), data.guardNumber(g.getUUID()), shown.home(), place, shown.role(), Homes.centre(data, duty.membership().settlement())),
+                io.github.linusx1402.garrison.ai.Seats.ridesLinkedMount(g), partner.map(Guard::getUUID),
+                partner.map(o -> o.hasCustomName() ? o.getCustomName().getString() : "").orElse(""),
+                partner.isPresent() && (Authority.allowed(player, partner.get()) & CommandPolicy.FULL_ORDERS) != 0,
+                io.github.linusx1402.garrison.naming.GuardGenders.of(g), Memberships.settlementOf(data, duty).map(Settlement::id),
+                RideInfo.of(g), Optional.of(GuardEquipment.of(g)), Optional.of(GuardVitals.of(g)));
     }
 
     /** Horizontal blocks when both are in the same dimension, else -1. */
@@ -118,7 +130,7 @@ public final class PersonalSnapshots {
             BoardAccess access = BoardAccess.resolve(player, pos, false);
             if (access.refusal() != null || access.settlement() == null) continue;
             Settlement s = access.settlement();
-            return Optional.of(new PersonalView.NearBoard(pos, data.name(s.id()), Caps.members(data, s), SettlementCaps.capFor(s)));
+            return Optional.of(new PersonalView.NearBoard(pos, data.name(s.id()), Caps.members(data, s), SettlementCaps.capFor(data, s)));
         }
         return Optional.empty();
     }

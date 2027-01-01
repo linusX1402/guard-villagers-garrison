@@ -21,8 +21,7 @@ class GarrisonConfigTest {
     @Test
     void defaultsMatchDesign() {
         assertEquals(100.0, GarrisonConfig.REPUTATION_THRESHOLD.getDefault());
-        assertEquals(32, GarrisonConfig.HOME_RADIUS.getDefault());
-        assertEquals(96, GarrisonConfig.SETTLEMENT_RADIUS.getDefault());
+        assertEquals(16, GarrisonConfig.HOME_RADIUS.getDefault());
         assertEquals(160, GarrisonConfig.MAX_RETURN_DISTANCE.getDefault());
         assertEquals(8, GarrisonConfig.CHASE_POST.getDefault());
         assertEquals(32, GarrisonConfig.SCROLL_ORDER_RANGE.getDefault());
@@ -41,11 +40,7 @@ class GarrisonConfigTest {
 
     @Test
     void phaseTwoSettlementDefaultsMatchSpec() {
-        assertEquals(32, GarrisonConfig.VILLAGE_SHAPE_MARGIN.getDefault());
-        assertEquals(192, GarrisonConfig.BOARD_SHAPE_REACH.getDefault());
         assertEquals(true, GarrisonConfig.AUTO_DETECT_VILLAGES.getDefault());
-        // 96 + 32 = the 128 blocks the spec asks for
-        assertEquals(128, GarrisonConfig.SETTLEMENT_RADIUS.getDefault() + GarrisonConfig.VILLAGE_SHAPE_MARGIN.getDefault());
     }
 
     @Test
@@ -126,7 +121,7 @@ class GarrisonConfigTest {
     void mountedDefaultsMatchSpec() {
         assertEquals(true, GarrisonConfig.MOUNTED_GUARDS_IN_VILLAGES.getDefault());
         assertEquals(true, GarrisonConfig.STABLE_GUARD_MOUNTED.getDefault());
-        assertEquals(1, GarrisonConfig.MOUNTED_GUARDS_PER_VILLAGE.getDefault());
+        assertEquals(2, GarrisonConfig.MOUNTED_GUARDS_PER_VILLAGE.getDefault());
         assertEquals(8, GarrisonConfig.MOUNTED_SPAWN_SEARCH_RADIUS.getDefault());
         assertEquals(16, GarrisonConfig.MOUNT_SEARCH_RADIUS.getDefault());
         assertEquals(400, GarrisonConfig.MOUNT_WALK_TIMEOUT_TICKS.getDefault());
@@ -148,5 +143,47 @@ class GarrisonConfigTest {
         assertEquals(0.05, GarrisonConfig.SPAWN_ARMOUR_ENCHANT_CHANCE.getDefault());
         assertTrue(GarrisonConfig.SPAWN_ARMOUR_ENCHANT_CHANCE.getSpec().test(0.05) && !GarrisonConfig.SPAWN_ARMOUR_ENCHANT_CHANCE.getSpec().test(0.06));
         assertTrue(GarrisonConfig.SPAWN_ARMOUR_ENCHANT_CHANCE.getSpec().test(0.0) && !GarrisonConfig.SPAWN_ARMOUR_ENCHANT_CHANCE.getSpec().test(-0.01));
+    }
+
+    @Test
+    void raidRewardKeys() {
+        assertEquals(40.0, GarrisonConfig.REWARD_RAID_FIRST.getDefault());
+        assertEquals(15.0, GarrisonConfig.REWARD_RAID_PER_LEVEL.getDefault());
+        assertTrue(GarrisonConfig.REWARD_RAID_FIRST.getSpec().test(1000.0) && !GarrisonConfig.REWARD_RAID_FIRST.getSpec().test(1000.1));
+        assertTrue(GarrisonConfig.REWARD_RAID_PER_LEVEL.getSpec().test(500.0) && !GarrisonConfig.REWARD_RAID_PER_LEVEL.getSpec().test(500.1));
+        assertFalse(GarrisonConfig.REWARD_RAID_FIRST.getSpec().test(-0.1));
+    }
+
+    @Test
+    void guardHealthAndRegenKeys() {
+        assertEquals(30.0, GarrisonConfig.GUARD_HEALTH.getDefault());
+        assertEquals(5.0, GarrisonConfig.GUARD_HEALTH_HARD_BONUS.getDefault());
+        assertEquals(30, GarrisonConfig.REGEN_DELAY_SECONDS.getDefault());
+        assertEquals(2, GarrisonConfig.REGEN_INTERVAL_SECONDS.getDefault());
+        assertTrue(GarrisonConfig.GUARD_HEALTH.getSpec().test(1.0) && !GarrisonConfig.GUARD_HEALTH.getSpec().test(0.5));
+        assertTrue(GarrisonConfig.GUARD_HEALTH_HARD_BONUS.getSpec().test(0.0) && !GarrisonConfig.GUARD_HEALTH_HARD_BONUS.getSpec().test(1025.0));
+        assertTrue(GarrisonConfig.REGEN_DELAY_SECONDS.getSpec().test(600) && !GarrisonConfig.REGEN_DELAY_SECONDS.getSpec().test(0));
+        assertTrue(GarrisonConfig.REGEN_INTERVAL_SECONDS.getSpec().test(0) && !GarrisonConfig.REGEN_INTERVAL_SECONDS.getSpec().test(601));
+    }
+
+    @Test
+    void supportKeys() {
+        assertEquals(15, GarrisonConfig.CLERIC_RAID_HEAL_SECONDS.getDefault());
+        assertEquals(15, GarrisonConfig.BELL_BUFF_SECONDS.getDefault());
+        assertEquals(1, GarrisonConfig.BELL_BUFF_LEVEL.getDefault());
+        assertEquals(48, GarrisonConfig.BELL_BUFF_RADIUS.getDefault());
+        assertEquals(32, GarrisonConfig.BELL_BUFF_HOSTILE_RADIUS.getDefault());
+        assertEquals(60, GarrisonConfig.BELL_BUFF_COOLDOWN_SECONDS.getDefault());
+        assertTrue(GarrisonConfig.CLERIC_RAID_HEAL_SECONDS.getSpec().test(0) && !GarrisonConfig.CLERIC_RAID_HEAL_SECONDS.getSpec().test(601));
+        assertTrue(GarrisonConfig.BELL_BUFF_SECONDS.getSpec().test(0) && !GarrisonConfig.BELL_BUFF_SECONDS.getSpec().test(601));
+        assertTrue(GarrisonConfig.BELL_BUFF_LEVEL.getSpec().test(5) && !GarrisonConfig.BELL_BUFF_LEVEL.getSpec().test(0) && !GarrisonConfig.BELL_BUFF_LEVEL.getSpec().test(6));
+        assertTrue(GarrisonConfig.BELL_BUFF_RADIUS.getSpec().test(128) && !GarrisonConfig.BELL_BUFF_RADIUS.getSpec().test(129));
+        assertTrue(GarrisonConfig.BELL_BUFF_HOSTILE_RADIUS.getSpec().test(1) && !GarrisonConfig.BELL_BUFF_HOSTILE_RADIUS.getSpec().test(0));
+        assertTrue(GarrisonConfig.BELL_BUFF_COOLDOWN_SECONDS.getSpec().test(3600) && !GarrisonConfig.BELL_BUFF_COOLDOWN_SECONDS.getSpec().test(3601));
+    }
+
+    @Test
+    void avoidPortalsKey() {
+        assertEquals(true, GarrisonConfig.AVOID_PORTALS.getDefault());
     }
 }

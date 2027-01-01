@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.ai;
 
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.command.GuardOrders;
+import io.github.linusx1402.garrison.command.Homes;
 import io.github.linusx1402.garrison.command.SettlementService;
 import io.github.linusx1402.garrison.model.DissolveOutcome;
 import io.github.linusx1402.garrison.rules.DissolveRule;
@@ -46,6 +47,8 @@ import tallestegg.guardvillagers.configuration.GuardConfig;
 public final class DutyState {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final int VALIDATE_INTERVAL = 20;
+    /** How often a guard whose saved home chunk is not loaded looks again (a cheap loaded check, never loads). */
+    private static final int HOME_REPAIR_INTERVAL = 100;
     private static final int SEARCH_INTERVAL = 600;
     private static final double BOW_REACH = 15;
     private static final double MELEE_REACH = 3;
@@ -53,12 +56,16 @@ public final class DutyState {
     private enum Follow { NONE, FOLLOWING, HOLDING }
 
     private boolean ticked;
+    /** The saved home was checked for hanging in the air (once per load). */
+    private boolean homeRepaired;
     private @Nullable GuardDuty validated;
     private boolean wasFollowing;
     /** True for the tick after a follow ended: the guard was dismissed, not moved by someone else. */
     private boolean dismissed;
     /** Set when the guard may have been left far from where it belongs. */
     private boolean checkDistance;
+    /** A dismissed home guard found no ground to settle on: it looks again later (not saved). */
+    private boolean settlePending;
     private @Nullable BlockPos holdSpot;
     private @Nullable BlockPos awaySpot;
     private @Nullable GuardDuty awayDuty;
@@ -88,8 +95,120 @@ public final class DutyState {
     private @Nullable GuardDuty rosterDuty;
     /** Whether the last written roster entry says the guard rides its own mount. */
     private boolean rosterMounted;
+    /** The mount order / mounted flags last pushed to open guard screens; transient. */
+    private boolean shownOrdered, shownMounted;
     /** The horse a Mount order sent the guard to; transient, never saved. Set by the order, cleared by {@link MountGoal}. */
     private MountGoal.@Nullable Target mountTarget;
+    /** The player in front of this guard's seat the last time PlayerRiderEvents looked (transient). */
+    private @Nullable UUID frontPlayer;
+
+    public @Nullable UUID frontPlayer() {
+        return frontPlayer;
+    }
+
+    public void setFrontPlayer(@Nullable UUID player) {
+        this.frontPlayer = player;
+    }
+
+
+    /** The retreat of a badly hurt guard; transient, never saved. */
+    private final RetreatState retreat = new RetreatState();
+
+    public RetreatState retreat() {
+        return retreat;
+    }
+
+    /** The call for help the guard is answering; transient, never saved (a reload ends it). */
+    private @Nullable HelpCall help;
+    /** Where the guard stood when it answered; the call ends if the threat gets farther than the help range from it. */
+    private @Nullable BlockPos helpStart;
+
+    /** The live call for help, or null; an expired call, a dead or gone threat or another dimension clear it. */
+    public @Nullable HelpCall help(Guard guard) {
+        HelpCall call = help;
+        if (call == null) return null;
+        if (!(guard.level() instanceof ServerLevel level) || level.getGameTime() >= call.until()) {
+            endHelp();
+            return null;
+        }
+        if (!(level.getEntity(call.threat()) instanceof LivingEntity threat) || !threat.isAlive()) {
+            // A horn call is for a whole fight: on to the nearest enemy of it. A normal call ends with its threat.
+            HelpCall next = call.range() > 0 ? nextOfFight(level, call) : null;
+            if (next == null) {
+                endHelp();
+                return null;
+            }
+            help = next;
+            call = next;
+        }
+        return call;
+    }
+
+    /** The nearest living enemy within {@link HornRules#FIGHT_RADIUS} of where the call's threat was last seen, as a call of the same range and end. */
+    private static @Nullable HelpCall nextOfFight(ServerLevel level, HelpCall call) {
+        BlockPos last = level.getEntity(call.threat()) instanceof LivingEntity old ? old.blockPosition() : call.pos();
+        double radius = HornRules.FIGHT_RADIUS;
+        LivingEntity best = null;
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new net.minecraft.world.phys.AABB(last).inflate(radius, 64, radius),
+                e -> e instanceof net.minecraft.world.entity.monster.Enemy && e.isAlive() && !e.getUUID().equals(call.threat())
+                        && DutyZone.horizontal(e.blockPosition(), last) <= radius)) {
+            if (best == null || DutyZone.horizontal(e.blockPosition(), last) < DutyZone.horizontal(best.blockPosition(), last)) best = e;
+        }
+        return best == null ? null : new HelpCall(best.getUUID(), best.blockPosition(), call.until(), call.range());
+    }
+
+    public void answer(HelpCall call, BlockPos start) {
+        this.help = call;
+        this.helpStart = start;
+    }
+
+    /** Answers a call from where the threat was; for tests. */
+    public void answer(HelpCall call) {
+        answer(call, call.pos());
+    }
+
+    /** Where the guard stood when it answered the live call (the threat's start position if unknown). */
+    public BlockPos helpStart() {
+        return helpStart != null ? helpStart : help != null ? help.pos() : BlockPos.ZERO;
+    }
+
+    public void endHelp() {
+        this.help = null;
+        this.helpStart = null;
+    }
+
+    /** The horn this guard is blowing before a fight: the enemy it will charge and when it began; transient, never saved. */
+    private @Nullable UUID hornTarget;
+    private long hornStart;
+    /** The enemy the guard has blown for and charges now, until when; the target change then passes without another horn. */
+    private @Nullable UUID hornDoneTarget;
+    private long hornDoneUntil;
+
+    public @Nullable UUID hornTarget() {
+        return hornTarget;
+    }
+
+    public long hornStart() {
+        return hornStart;
+    }
+
+    public void startHorn(UUID target, long now) {
+        this.hornTarget = target;
+        this.hornStart = now;
+    }
+
+    public void endHorn() {
+        this.hornTarget = null;
+    }
+
+    public void hornDone(UUID target, long until) {
+        this.hornDoneTarget = target;
+        this.hornDoneUntil = until;
+    }
+
+    public boolean hornDoneFor(UUID target, long now) {
+        return target.equals(hornDoneTarget) && now < hornDoneUntil;
+    }
 
     public MountGoal.@Nullable Target mountTarget() {
         return mountTarget;
@@ -143,6 +262,7 @@ public final class DutyState {
     /** A new order from a player (assign, home, stay, follow): the guard tries afresh. */
     public void orderGiven() {
         clearStuck();
+        endHelp();
     }
 
     /**
@@ -150,6 +270,7 @@ public final class DutyState {
      * its own duty, not while it holds for a leader, waits as away or holds as stuck.
      */
     void tripFailed(Guard guard, @Nullable UUID target) {
+        if (retreat.active()) return; // running away is not a failure to reach the duty
         if (!dutyZoneActive) return;
         long now = guard.level().getGameTime();
         if (stuck.failed(now, GarrisonConfig.STUCK_AFTER_FAILURES.get(), GarrisonConfig.STUCK_RETRY_TICKS.get())) {
@@ -187,21 +308,37 @@ public final class DutyState {
         if (stuckSpot != null && stuck.holds(level.getGameTime())) return DutyZone.spot(level.dimension(), stuckSpot);
         DutyZone zone = DutyZone.of(duty, GarrisonData.get(level.getServer()))
                 .filter(z -> z.dimension().equals(level.dimension())).orElse(null);
+        // A guard without a zone (a stray) that answers a call goes from where it stands, and the call is its zone while it lasts.
+        if (zone == null && help != null && help(guard) != null) return DutyZone.spot(level.dimension(), helpStart());
         dutyZoneActive = zone != null;
         return zone;
     }
 
-    boolean mayTarget(Guard guard, DutyZone zone, LivingEntity target) {
-        return LeashMath.mayTarget(zone.distance(target.blockPosition()), zone.chaseLimit(), weaponReach(guard), guard.distanceTo(target));
+    public boolean mayTarget(Guard guard, DutyZone zone, LivingEntity target) {
+        if (retreat.cornersMe(target)) return true;
+        HelpCall call = help(guard);
+        if (call != null && target.getUUID().equals(call.threat())) return true;
+        double toZone = zone.distance(target.blockPosition());
+        if (LeashMath.mayTarget(toZone, zone.chaseLimit(), weaponReach(guard), guard.distanceTo(target))) return true;
+        // A mounted guard rides away between charges: that is part of the attack, not leaving the post.
+        // Whoever attacks it at close range is fought wherever that is: it must not stand there and take the hits.
+        if (!guard.isPassenger()) return false;
+        return MountTargets.attackedBy(guard, target) || target == guard.getTarget()
+                && LeashMath.mayKeepFighting(toZone, zone.chaseLimit(), weaponReach(guard), GarrisonConfig.MOUNTED_FIGHT_ROOM.get());
     }
 
     static boolean holdsRanged(Guard guard) {
-        return guard.getMainHandItem().getItem() instanceof BowItem || guard.isHolding(stack -> stack.getItem() instanceof CrossbowItem);
+        return MainHandMeal.effectiveMainHand(guard).getItem() instanceof BowItem || holdsCrossbow(guard);
+    }
+
+    /** Also while the guard eats and its weapon is stowed: a meal must not shorten its reach. */
+    private static boolean holdsCrossbow(Guard guard) {
+        return MainHandMeal.effectiveMainHand(guard).getItem() instanceof CrossbowItem || guard.getOffhandItem().getItem() instanceof CrossbowItem;
     }
 
     static double weaponReach(Guard guard) {
-        if (guard.getMainHandItem().getItem() instanceof BowItem) return BOW_REACH;
-        if (guard.isHolding(stack -> stack.getItem() instanceof CrossbowItem)) {
+        if (MainHandMeal.effectiveMainHand(guard).getItem() instanceof BowItem) return BOW_REACH;
+        if (holdsCrossbow(guard)) {
             return ShotAim.effectiveCrossbowRange(GuardConfig.COMMON.guardCrossbowAttackRadius.get(),
                     GarrisonConfig.CROSSBOW_RANGE.get());
         }
@@ -234,6 +371,14 @@ public final class DutyState {
             }
             validated = duty;
         }
+        if (!homeRepaired && (first || due(guard, HOME_REPAIR_INTERVAL)) && Homes.repairReady(guard)) {
+            homeRepaired = true;
+            Optional<GlobalPos> fixed = Homes.repair(guard);
+            if (fixed.isPresent()) {
+                duty = guard.getData(ModAttachments.GUARD_DUTY).withHome(fixed);
+                GuardDuties.set(guard, duty);
+            }
+        }
         if (duty.role() == GuardRole.UNASSIGNED && (first || due(guard, SEARCH_INTERVAL))) {
             duty = adoptSettlement(guard, duty, level, data);
         }
@@ -247,7 +392,7 @@ public final class DutyState {
         // A dropped lead or a dismount (boat, minecart, any vehicle) may have left the guard far away: check the away rule.
         boolean leashed = guard.isLeashed();
         // Riding its own horse is not "passenger": being unseated must not trigger the away check. A boat or cart still does.
-        boolean ownMount = Mounts.ridesOwnMount(guard);
+        boolean ownMount = Mounts.ridesOwnMount(guard) || Seats.isGunner(guard);
         if (ownMount && guard.getVehicle() != null) ownMountVehicleId = guard.getVehicle().getId();
         boolean onFormerMount = guard.getVehicle() != null && guard.getVehicle().getId() == ownMountVehicleId;
         if (!guard.isPassenger()) ownMountVehicleId = -1;
@@ -280,35 +425,61 @@ public final class DutyState {
             // Underway only counts for the assignment it was saved with: the territory may be gone since then.
             boolean walkingOn = underway && walksToZone(duty);
             if (first && !walkingOn || wasFollowing) checkDistance = true;
-            dismissed = wasFollowing;
+            dismissed = wasFollowing || settlePending;
             if (awayDuty != null && !sameAssignment(duty, awayDuty)) {
                 clearAway();
                 // A released guard settles here; a newly assigned one sets out for its new place.
                 checkDistance = duty.role() == GuardRole.HOME;
             }
             if (awaySpot != null) releaseIfBack(guard, duty, level, data);
-            if (!guard.isPatrolling()) settleIfStranded(guard, duty, level, data, dismissed);
+            boolean waitingToRetry = settlePending && !wasFollowing && !due(guard, HOME_REPAIR_INTERVAL);
+            if (!guard.isPatrolling() && !waitingToRetry) settleIfStranded(guard, duty, level, data, dismissed);
         } else {
             clearAway();
         }
         wasFollowing = follow != Follow.NONE;
+        if (follow != Follow.NONE) endHelp();
         underway = follow == Follow.NONE && awaySpot == null && !checkDistance && walksToZone(duty);
         updateReturning(guard);
         GuardDuty current = guard.getData(ModAttachments.GUARD_DUTY);
-        if (!current.equals(rosterDuty) || Mounts.ridesOwnMount(guard) != rosterMounted
+        pushMountChange(guard, level);
+        if (!current.equals(rosterDuty) || Seats.ridesLinkedMount(guard) != rosterMounted
                 || due(guard, GarrisonConfig.ROSTER_UPDATE_TICKS.get())) Rosters.update(guard);
     }
 
+    /** An open guard or board screen shows "ordered to mount" and "mounted": push a fresh view when either changed. */
+    private void pushMountChange(Guard guard, ServerLevel level) {
+        boolean ordered = Seats.mountOrdered(guard);
+        boolean mounted = Seats.ridesLinkedMount(guard);
+        if (ordered == shownOrdered && mounted == shownMounted) return;
+        shownOrdered = ordered;
+        shownMounted = mounted;
+        var server = level.getServer();
+        io.github.linusx1402.garrison.network.OrdersSync.pushViews(server,
+                io.github.linusx1402.garrison.settlement.Memberships.actingSettlement(GarrisonData.get(server), guard)
+                        .map(io.github.linusx1402.garrison.model.Settlement::id).orElse(null), guard.getId(), null);
+    }
+
     /**
-     * A follow whose leader is not the commander only lasts while the commander still trusts that leader.
-     * Trust removal ends it at once for loaded guards; this catches guards that were unloaded at that moment.
+     * A follow whose leader is not the commander only lasts while the commander still trusts that leader (personal
+     * guards). A member of a settlement follows only while its leader still may give the follow order under the settlement
+     * rule, the guard's own player included. Trust removal ends it at once for loaded guards; this catches guards that
+     * were unloaded at that moment.
      */
-    private static void endRevokedFollow(Guard guard, GarrisonData data) {
+    public static void endRevokedFollow(Guard guard, GarrisonData data) {
         if (!guard.isFollowing()) return;
         GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
-        if (duty.commander().isEmpty() || duty.leader().isEmpty() || duty.commander().equals(duty.leader())) return;
+        if (duty.leader().isEmpty()) return;
         UUID leader = duty.leader().get();
-        if (!data.standing(duty.commander().get()).trusts(leader) || !data.standing(leader).commander()) {
+        if (io.github.linusx1402.garrison.command.Authority.kindOf(data, duty) == io.github.linusx1402.garrison.model.GuardKind.SETTLEMENT_OWNED) {
+            if (!io.github.linusx1402.garrison.rules.CommandPolicy.Order.FOLLOW.in(
+                    io.github.linusx1402.garrison.command.Authority.allowedFor(data, leader, duty))) {
+                GuardOrders.endUntrustedFollow(guard);
+            }
+            return;
+        }
+        if (duty.commander().isEmpty() || duty.commander().equals(duty.leader())) return;
+        if (!data.standing(duty.commander().get()).trusts(leader)) {
             GuardOrders.endUntrustedFollow(guard);
         }
     }
@@ -495,7 +666,7 @@ public final class DutyState {
             }
         }
         if (duty.home().isPresent()) return duty;
-        GlobalPos here = GlobalPos.of(level.dimension(), guard.blockPosition());
+        GlobalPos here = GlobalPos.of(level.dimension(), Homes.groundSpot(guard).orElseGet(guard::blockPosition));
         if (duty.role() == GuardRole.STAY) return duty.withHome(Optional.of(here));
         GlobalPos home = Memberships.settlementOf(data, duty).or(() -> territorySettlement)
                 .or(() -> SettlementDetector.findOrRegister(level, guard.blockPosition()))
@@ -523,7 +694,14 @@ public final class DutyState {
             // Only a guard that was just dismissed takes its new surroundings as home. One moved by someone else
             // (lead, boat, portal) keeps the commander's order and counts as away.
             if (duty.role() == GuardRole.HOME && dismissed) {
-                GuardDuties.set(guard, duty.withHome(Optional.of(GlobalPos.of(level.dimension(), here))));
+                Optional<BlockPos> ground = Homes.groundSpot(guard);
+                if (ground.isEmpty()) {
+                    // No floor (over water, no ground below): keep the old home and try again while still stranded.
+                    settlePending = true;
+                    return;
+                }
+                settlePending = false;
+                GuardDuties.set(guard, duty.withHome(Optional.of(GlobalPos.of(level.dimension(), ground.get()))));
             } else {
                 awaySpot = here;
                 awayDuty = duty;
@@ -531,6 +709,7 @@ public final class DutyState {
             }
         }
         checkDistance = false;
+        settlePending = false;
     }
 
     /** An away guard that was brought back into range goes back to its normal zone. */

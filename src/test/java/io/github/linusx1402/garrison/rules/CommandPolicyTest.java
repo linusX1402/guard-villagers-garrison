@@ -4,95 +4,135 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import io.github.linusx1402.garrison.model.GuardKind;
 import io.github.linusx1402.garrison.rules.CommandPolicy.Order;
-import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class CommandPolicyTest {
     static final UUID ME = UUID.randomUUID(), OTHER = UUID.randomUUID();
+    private static final Optional<UUID> MINE = Optional.of(ME), THEIRS = Optional.of(OTHER);
 
-    /** How the acting player relates to the guard's stored owner. */
-    enum Relation { OWNER, TRUSTED, NOT_TRUSTED, NO_OWNER }
-
-    /**
-     * The spec table (Phase 3 "Authority", made exhaustive in M3b-S1), written out as data, independent of the
-     * implementation. Keys are "kind/relation/rank"; a missing key means no orders.
-     */
-    private static final Map<String, Set<String>> TABLE = Map.ofEntries(
-            Map.entry("VILLAGE/*/rank", Set.of("STAY", "HOME", "ASSIGN", "RENAME")),
-            Map.entry("OWNED/OWNER/rank", Set.of("FOLLOW", "STAY", "HOME", "ASSIGN", "RENAME", "RELEASE", "CAMP", "MOUNT")),
-            Map.entry("OWNED/OWNER/none", Set.of("FOLLOW", "STAY", "HOME", "CAMP", "MOUNT")),
-            Map.entry("OWNED/TRUSTED/rank", Set.of("FOLLOW", "STAY", "HOME", "ASSIGN", "RENAME", "RELEASE", "CAMP", "MOUNT")));
-
-    private static boolean expected(GuardKind kind, Relation relation, boolean rank, Order order) {
-        String k = switch (kind) {
-            case STRAY -> "STRAY";
-            case VILLAGE -> "VILLAGE";
-            case PERSONAL, SETTLEMENT_OWNED -> "OWNED";
-        };
-        // An owned kind without an owner is inconsistent and gets nothing.
-        if (k.equals("OWNED") && relation == Relation.NO_OWNER) return false;
-        // Only personal guards guard a camp (spec Phase 4, M4-S2): a settlement member serves its settlement.
-        if (order == Order.CAMP && kind != GuardKind.PERSONAL) return false;
-        // P1: the owner of a personal guard renames and dismisses it without the rank; a settlement member keeps the rank rule.
-        if (kind == GuardKind.PERSONAL && relation == Relation.OWNER && !rank && (order == Order.RENAME || order == Order.RELEASE)) return true;
-        String r = k.equals("OWNED") ? relation.name() : "*";
-        return TABLE.getOrDefault(k + "/" + r + "/" + (rank ? "rank" : "none"), Set.of()).contains(order.name());
+    /** A guard outside any settlement context: personal guards and strays do not read the settlement flags. */
+    private static boolean personal(Order o, boolean rank, Optional<UUID> owner, boolean trusted) {
+        return CommandPolicy.mayOrder(o, GuardKind.PERSONAL, ME, rank, owner, trusted, false, false, false);
     }
 
-    /** The stored owner the call gets: unowned kinds have none, whatever the relation. */
-    private static Optional<UUID> owner(GuardKind kind, Relation relation) {
-        if (!kind.isOwned() || relation == Relation.NO_OWNER) return Optional.empty();
-        return Optional.of(relation == Relation.OWNER ? ME : OTHER);
+    private static boolean village(Order o, boolean manages) {
+        return CommandPolicy.mayOrder(o, GuardKind.VILLAGE, ME, manages, Optional.empty(), false, manages, false, false);
     }
 
-    @Test void exhaustiveTable() {
-        int checked = 0;
-        for (GuardKind kind : GuardKind.values()) {
-            for (Relation relation : Relation.values()) {
-                for (boolean rank : new boolean[] {false, true}) {
-                    Optional<UUID> owner = owner(kind, relation);
-                    boolean trusted = relation == Relation.TRUSTED;
-                    int bits = CommandPolicy.allowed(kind, ME, rank, owner, trusted);
-                    for (Order order : Order.values()) {
-                        boolean want = expected(kind, relation, rank, order);
-                        String where = kind + " " + relation + " rank=" + rank + " " + order;
-                        assertEquals(want, CommandPolicy.mayOrder(order, kind, ME, rank, owner, trusted), where);
-                        assertEquals(want, order.in(bits), "allowed() bit: " + where);
-                        checked++;
+    private static boolean member(Order o, boolean rank, Optional<UUID> owner, boolean trusted, boolean manages,
+                                  boolean settlementOwned, boolean mayRemove) {
+        return CommandPolicy.mayOrder(o, GuardKind.SETTLEMENT_OWNED, ME, rank, owner, trusted, manages, settlementOwned, mayRemove);
+    }
+
+    @Test void personalTable() {
+        for (Order o : Order.values()) {
+            boolean simple = o.kind() == CommandKind.SIMPLE;
+            boolean ownNoRank = simple || o == Order.RENAME || o == Order.RELEASE;
+            assertEquals(ownNoRank, personal(o, false, MINE, false), "own, no rank " + o);
+            assertTrue(personal(o, true, MINE, false), "own, rank " + o);
+            assertEquals(o != Order.RELEASE, personal(o, true, THEIRS, true), "trusted with rank: all but dismissing " + o);
+            assertEquals(o != Order.RELEASE, personal(o, false, THEIRS, true), "trusted without rank: the same " + o);
+            assertFalse(personal(o, true, THEIRS, false), "not trusted " + o);
+            assertFalse(personal(o, true, Optional.empty(), false), "no owner " + o);
+        }
+    }
+
+    @Test void strayGetsNothing() {
+        for (Order o : Order.values()) {
+            assertFalse(CommandPolicy.mayOrder(o, GuardKind.STRAY, ME, true, Optional.empty(), true, true, true, true), o.name());
+        }
+    }
+
+    @Test void villageGuardFollowsTheSettlementRule() {
+        for (Order o : Order.values()) {
+            boolean excluded = o == Order.FOLLOW || o == Order.RELEASE || o == Order.CAMP || o == Order.MOUNT;
+            assertEquals(!excluded, village(o, true), "manager " + o);
+            assertFalse(village(o, false), "not a manager " + o);
+        }
+        // Rank alone gives nothing in an owned settlement: the caller passes manages=false then.
+        assertFalse(CommandPolicy.mayOrder(Order.STAY, GuardKind.VILLAGE, ME, true, Optional.empty(), false, false, true, false));
+    }
+
+    @Test void memberInAnOwnedSettlement() {
+        for (boolean mayRemove : new boolean[] {false, true}) {
+            for (Order o : Order.values()) {
+                String w = o + " mayRemove=" + mayRemove;
+                if (o == Order.CAMP) {
+                    assertFalse(member(o, true, MINE, false, true, true, mayRemove), "camp " + w);
+                    continue;
+                }
+                // Another player's guard: managers need no rank, personal trust gives nothing.
+                boolean otherManager = o != Order.RELEASE || mayRemove;
+                assertEquals(otherManager, member(o, false, THEIRS, false, true, true, mayRemove), "manager, no rank " + w);
+                assertFalse(member(o, true, THEIRS, true, false, true, mayRemove), "trusted commander, not a manager " + w);
+                // The guard's own player: release always, the rest only as a manager.
+                assertEquals(o == Order.RELEASE, member(o, true, MINE, false, false, true, mayRemove), "own, not a manager " + w);
+                assertTrue(member(o, false, MINE, false, true, true, mayRemove), "own manager " + w);
+            }
+        }
+    }
+
+    @Test void memberInAnUnownedSettlement() {
+        for (Order o : Order.values()) {
+            boolean simple = o.kind() == CommandKind.SIMPLE;
+            if (o == Order.CAMP) {
+                assertFalse(member(o, true, MINE, false, true, false, false), "camp");
+                continue;
+            }
+            // Own player as before, release without the rank now too.
+            assertEquals(simple || o == Order.RELEASE, member(o, false, MINE, false, false, false, false), "own no rank " + o);
+            assertTrue(member(o, true, MINE, false, true, false, false), "own rank " + o);
+            // A commander manages, trusted or not; release only with the config; no rank: nothing.
+            assertEquals(o != Order.RELEASE, member(o, true, THEIRS, false, true, false, false), "stranger commander " + o);
+            assertEquals(o != Order.RELEASE, member(o, true, THEIRS, true, true, false, false), "trusted commander " + o);
+            assertTrue(member(o, true, THEIRS, false, true, false, true), "stranger commander, config on " + o);
+            assertFalse(member(o, false, THEIRS, true, false, false, false), "trusted, no rank " + o);
+        }
+    }
+
+    @Test void memberWithoutOwnerIsRefused() {
+        for (Order o : Order.values()) assertFalse(member(o, true, Optional.empty(), false, true, true, true), o.name());
+    }
+
+    @Test void takeOut() {
+        GuardKind m = GuardKind.SETTLEMENT_OWNED;
+        assertTrue(CommandPolicy.mayTakeOut(m, ME, MINE, false, false), "own player, even blacklisted or without rank");
+        assertTrue(CommandPolicy.mayTakeOut(m, ME, MINE, false, true));
+        assertFalse(CommandPolicy.mayTakeOut(m, ME, THEIRS, true, false), "manager, config off");
+        assertTrue(CommandPolicy.mayTakeOut(m, ME, THEIRS, true, true), "manager, config on");
+        assertFalse(CommandPolicy.mayTakeOut(m, ME, THEIRS, false, true), "stranger, config on");
+        assertFalse(CommandPolicy.mayTakeOut(GuardKind.PERSONAL, ME, MINE, true, true), "personal guards are not taken out");
+        assertFalse(CommandPolicy.mayTakeOut(GuardKind.VILLAGE, ME, Optional.empty(), true, true));
+        assertFalse(CommandPolicy.mayTakeOut(m, ME, Optional.empty(), true, true));
+    }
+
+    @Test void allowedMatchesMayOrder() {
+        for (boolean rank : new boolean[] {false, true}) {
+            for (boolean manages : new boolean[] {false, true}) {
+                for (boolean owned : new boolean[] {false, true}) {
+                    for (boolean remove : new boolean[] {false, true}) {
+                        for (GuardKind kind : GuardKind.values()) {
+                            for (Optional<UUID> owner : new Optional[] {MINE, THEIRS, Optional.<UUID>empty()}) {
+                                int bits = CommandPolicy.allowed(kind, ME, rank, owner, true, manages, owned, remove);
+                                for (Order o : Order.values()) {
+                                    assertEquals(CommandPolicy.mayOrder(o, kind, ME, rank, owner, true, manages, owned, remove), o.in(bits));
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
-        assertEquals(GuardKind.values().length * Relation.values().length * 2 * Order.values().length, checked);
-    }
-
-    @Test void trustWithoutRankGivesNothing() {
-        for (GuardKind kind : new GuardKind[] {GuardKind.PERSONAL, GuardKind.SETTLEMENT_OWNED}) {
-            assertEquals(0, CommandPolicy.allowed(kind, ME, false, Optional.of(OTHER), true));
-        }
-    }
-
-    @Test void strayAndVillageEdges() {
-        assertEquals(0, CommandPolicy.allowed(GuardKind.STRAY, ME, true, Optional.empty(), true), "a stray takes no orders");
-        int village = CommandPolicy.allowed(GuardKind.VILLAGE, ME, true, Optional.empty(), false);
-        assertFalse(Order.FOLLOW.in(village), "village guards never follow");
-        assertFalse(Order.RELEASE.in(village), "an unowned guard has nothing to release");
-        assertTrue(Order.STAY.in(village) && Order.HOME.in(village) && Order.ASSIGN.in(village) && Order.RENAME.in(village));
-        assertEquals(0, CommandPolicy.allowed(GuardKind.VILLAGE, ME, false, Optional.empty(), false), "no rank, no orders");
     }
 
     @Test void mountFollowsFollow() {
-        assertEquals(7, Order.MOUNT.ordinal(), "appended: the older bits are unchanged");
-        assertEquals(CommandKind.SIMPLE, Order.MOUNT.kind());
         assertTrue(Order.MOUNT.in(CommandPolicy.SIMPLE_ORDERS));
-        assertFalse(CommandPolicy.mayOrder(Order.MOUNT, GuardKind.VILLAGE, ME, true, Optional.empty(), false), "village guard");
-        assertFalse(CommandPolicy.mayOrder(Order.MOUNT, GuardKind.STRAY, ME, true, Optional.empty(), true), "stray");
-        assertTrue(CommandPolicy.mayOrder(Order.MOUNT, GuardKind.PERSONAL, ME, false, Optional.of(ME), false), "owner without rank");
-        assertTrue(CommandPolicy.mayOrder(Order.MOUNT, GuardKind.SETTLEMENT_OWNED, ME, true, Optional.of(OTHER), true), "trusted with rank");
-        assertFalse(CommandPolicy.mayOrder(Order.MOUNT, GuardKind.PERSONAL, ME, false, Optional.of(OTHER), true), "trusted without rank");
+        assertFalse(village(Order.MOUNT, true), "village guard");
+        assertTrue(personal(Order.MOUNT, false, MINE, false), "owner without rank");
+        assertTrue(member(Order.MOUNT, false, THEIRS, false, true, true, false), "manager of an owned settlement");
+        assertTrue(personal(Order.MOUNT, false, THEIRS, true), "trusted without rank");
     }
 
     @Test void orderBitsAndKinds() {
@@ -103,36 +143,14 @@ class CommandPolicyTest {
         }
     }
 
-    /** M4-S2: the camp order. The owner gives it without the rank, a trusted player with it; strays, village and settlement-owned guards never take it. */
     @Test void campOrder() {
-        assertTrue(CommandPolicy.mayOrder(Order.CAMP, GuardKind.PERSONAL, ME, false, Optional.of(ME), false), "owner without rank");
-        assertTrue(CommandPolicy.mayOrder(Order.CAMP, GuardKind.PERSONAL, ME, true, Optional.of(OTHER), true), "trusted with rank");
-        assertFalse(CommandPolicy.mayOrder(Order.CAMP, GuardKind.PERSONAL, ME, false, Optional.of(OTHER), true), "trusted without rank");
-        assertFalse(CommandPolicy.mayOrder(Order.CAMP, GuardKind.PERSONAL, ME, true, Optional.of(OTHER), false), "not trusted");
-        assertFalse(CommandPolicy.mayOrder(Order.CAMP, GuardKind.STRAY, ME, true, Optional.empty(), true), "stray");
-        assertFalse(CommandPolicy.mayOrder(Order.CAMP, GuardKind.VILLAGE, ME, true, Optional.empty(), false), "village guard");
-        assertFalse(CommandPolicy.mayOrder(Order.CAMP, GuardKind.SETTLEMENT_OWNED, ME, true, Optional.of(ME), false), "settlement member");
-        assertEquals(CommandKind.SIMPLE, Order.CAMP.kind());
+        assertTrue(personal(Order.CAMP, false, MINE, false), "owner without rank");
+        assertTrue(personal(Order.CAMP, true, THEIRS, true), "trusted with rank");
+        assertTrue(personal(Order.CAMP, false, THEIRS, true), "trusted without rank");
+        assertFalse(personal(Order.CAMP, true, THEIRS, false), "not trusted");
+        assertFalse(village(Order.CAMP, true), "village guard");
+        assertFalse(member(Order.CAMP, true, MINE, false, true, true, true), "settlement member");
         assertTrue(Order.CAMP.in(CommandPolicy.SIMPLE_ORDERS));
-        assertEquals(6, Order.CAMP.ordinal(), "appended: the older bits are unchanged");
-    }
-
-    /** P1: an owner without the rank renames and dismisses a personal guard, but cannot assign it; a member and a trusted player still need it. */
-    @Test void personalOwnerWithoutRank() {
-        assertTrue(CommandPolicy.mayOrder(Order.RENAME, GuardKind.PERSONAL, ME, false, Optional.of(ME), false));
-        assertTrue(CommandPolicy.mayOrder(Order.RELEASE, GuardKind.PERSONAL, ME, false, Optional.of(ME), false));
-        assertFalse(CommandPolicy.mayOrder(Order.ASSIGN, GuardKind.PERSONAL, ME, false, Optional.of(ME), false));
-        assertFalse(CommandPolicy.mayOrder(Order.RENAME, GuardKind.SETTLEMENT_OWNED, ME, false, Optional.of(ME), false));
-        assertFalse(CommandPolicy.mayOrder(Order.RELEASE, GuardKind.SETTLEMENT_OWNED, ME, false, Optional.of(ME), false));
-        assertFalse(CommandPolicy.mayOrder(Order.RELEASE, GuardKind.PERSONAL, ME, false, Optional.of(OTHER), true));
-    }
-
-    @Test void territoryEditing() {
-        assertTrue(CommandPolicy.mayEditTerritory(ME, true, ME, false));
-        assertTrue(CommandPolicy.mayEditTerritory(ME, true, OTHER, true));
-        assertFalse(CommandPolicy.mayEditTerritory(ME, true, OTHER, false));
-        assertFalse(CommandPolicy.mayEditTerritory(ME, false, ME, true));
-        assertFalse(CommandPolicy.mayEditTerritory(ME, false, OTHER, true));
     }
 
     @Test void rankEarning() {

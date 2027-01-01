@@ -87,7 +87,7 @@ public final class FollowStateGameTests {
     }
 
     private static void bothSnapshots(M3aArena a) {
-        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.ground(0, 0), 1);
+        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.ground(0, 0));
         a.onRelease(() -> a.data().removeSettlement(s.id()));
         BlockPos boardPos = a.ground(0, 0);
         a.level.setBlock(boardPos, ModBlocks.GARRISON_BOARD.get().defaultBlockState(), 3);

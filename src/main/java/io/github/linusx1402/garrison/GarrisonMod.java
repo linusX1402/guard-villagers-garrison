@@ -38,6 +38,8 @@ public class GarrisonMod {
         ModEnchantments.register(modBus);
         container.registerConfig(ModConfig.Type.LOCAL, EnchantConfig.SPEC, "guardvillagersgarrison-enchantments.toml");
         BaseGuardSpawns.listenToBaseConfig();
+        modBus.addListener((net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent e) ->
+                e.enqueueWork(io.github.linusx1402.garrison.settlement.SettlementNaming::listenForWaystoneNames));
     }
 
     private static void migrateOldConfig() {
@@ -47,6 +49,11 @@ public class GarrisonMod {
         } catch (Exception e) {
             LogUtils.getLogger().warn("Could not move the old config {} into {}; the new config starts with defaults",
                     OLD_CONFIG_FILE, CONFIG_FILE, e);
+        }
+        try {
+            ConfigMigrationFiles.moveOldDefaults(FMLPaths.CONFIGDIR.get(), CONFIG_FILE);
+        } catch (Exception e) {
+            LogUtils.getLogger().warn("Could not move the old default values of {} to the new ones", CONFIG_FILE, e);
         }
     }
 }

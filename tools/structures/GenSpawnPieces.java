@@ -4,10 +4,11 @@ import java.util.*;
 import java.util.zip.*;
 
 /**
- * Generates the spawn templates of the village stable: {@code village/common/spawn/horse} and {@code .../mounted_guard}.
- * Each is one {@code minecraft:jigsaw} block ({@code down_south}, name and target {@code minecraft:bottom}, pool
+ * Generates the spawn templates of the village stable: {@code village/common/spawn/horse}, {@code .../mounted_guard},
+ * {@code .../camel} and {@code .../mounted_camel_guard}. Each is one {@code minecraft:jigsaw} block ({@code down_south}, name and target {@code minecraft:bottom}, pool
  * {@code minecraft:empty}, final state {@code structure_void}) and no entity. A stable jigsaw places such a piece through
- * the pools {@code village/common/horses} and {@code .../mounted_guards}; what spawns there is decided by code, since a
+ * the pools {@code village/common/horses}, {@code .../mounted_guards}, {@code .../camels} and
+ * {@code .../mounted_camel_guards}; what spawns there is decided by code, since a
  * template can only hold fixed data.
  *
  * <p>Why 1x1x1: the child always fits inside the stable, whatever space the jigsaw has around it.
@@ -22,7 +23,7 @@ import java.util.zip.*;
 public class GenSpawnPieces {
     static final Path OUT = Path.of("src/main/resources/data/guardvillagersgarrison/structure/village/common/spawn");
     static final int DATA_VERSION = 5141;
-    static final List<String> PIECES = List.of("horse", "mounted_guard");
+    static final List<String> PIECES = List.of("horse", "mounted_guard", "camel", "mounted_camel_guard");
 
     public static void main(String[] args) throws IOException {
         for (String piece : PIECES) write(OUT.resolve(piece + ".nbt"), build());

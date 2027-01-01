@@ -10,6 +10,7 @@ import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.Membership;
 import io.github.linusx1402.garrison.mixin.basemod.GuardAccessor;
+import io.github.linusx1402.garrison.rules.MountKind;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -27,6 +28,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.animal.camel.Camel;
 import net.minecraft.world.entity.animal.equine.Horse;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.equipment.Equippable;
@@ -77,8 +79,13 @@ public final class GuardSpawns {
     public static final String MARKER = GarrisonMod.MOD_ID + ":guard_spawn";
     public static final ResourceKey<LootTable> BUILDING_GEAR =
             ResourceKey.create(Registries.LOOT_TABLE, Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "entities/building_guard"));
+    /** Armour only: 1% per slot for diamond, rolled over the building roll for guards of an armoury. */
+    public static final ResourceKey<LootTable> ARMOURY_GEAR =
+            ResourceKey.create(Registries.LOOT_TABLE, Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "entities/armoury_guard"));
     private static final ResourceKey<LootTable> MOUNTED_GEAR =
             ResourceKey.create(Registries.LOOT_TABLE, Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "entities/mounted_guard"));
+    private static final ResourceKey<LootTable> CAMEL_GUNNER_GEAR =
+            ResourceKey.create(Registries.LOOT_TABLE, Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "entities/camel_gunner"));
     private static final ResourceKey<LootTable> MOUNTED_HORSE_GEAR =
             ResourceKey.create(Registries.LOOT_TABLE, Identifier.fromNamespaceAndPath(GarrisonMod.MOD_ID, "entities/mounted_guard_horse"));
     private static final Pattern TOWN_CENTRE = Pattern.compile("village/(plains|desert|savanna|taiga|snowy)/town_centers/.+");
@@ -95,7 +102,7 @@ public final class GuardSpawns {
             WorldGenLevel level, BlockPos position, Rotation rotation, BoundingBox chunkBB) {
         try {
             if (template.getNamespace().equals(GarrisonMod.MOD_ID)) {
-                buildingGuards(element, templates, level, position, rotation, chunkBB);
+                buildingGuards(element, templates, level, position, rotation, chunkBB, template.getPath().endsWith("/armoury"));
             } else if (template.getNamespace().equals(Identifier.DEFAULT_NAMESPACE) && TOWN_CENTRE.matcher(template.getPath()).matches()) {
                 villageGuards(element.getBoundingBox(templates, position, rotation), level, chunkBB);
             }
@@ -108,7 +115,7 @@ public final class GuardSpawns {
     // ------------------------------------------------------------------ garrison buildings
 
     private static void buildingGuards(SinglePoolElement element, StructureTemplateManager templates, WorldGenLevel level,
-            BlockPos position, Rotation rotation, BoundingBox chunkBB) {
+            BlockPos position, Rotation rotation, BoundingBox chunkBB, boolean armoury) {
         for (StructureTemplate.StructureBlockInfo marker : element.getDataMarkers(templates, position, rotation, true)) {
             if (marker.nbt() == null || !MARKER.equals(marker.nbt().getStringOr("metadata", ""))) continue;
             BlockPos pos = marker.pos();
@@ -116,7 +123,7 @@ public final class GuardSpawns {
             // The template's structure block is never placed; whatever stood here before goes.
             if (!level.getBlockState(pos).isAir()) level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
             RandomSource random = RandomSource.create(pos.asLong() ^ level.getSeed());
-            spawn(level, pos, random, true);
+            spawn(level, pos, random, true, armoury);
         }
     }
 
@@ -189,30 +196,53 @@ public final class GuardSpawns {
 
     /** Creates, initialises and adds one guard standing on {@code pos}; building guards get the better gear. */
     public static Guard spawn(WorldGenLevel level, BlockPos pos, RandomSource random, boolean buildingGear) {
+        return spawn(level, pos, random, buildingGear, false);
+    }
+
+    /** As above; {@code armoury} (only with building gear) gives the 1% diamond roll of an armoury guard. */
+    public static Guard spawn(WorldGenLevel level, BlockPos pos, RandomSource random, boolean buildingGear, boolean armoury) {
         Guard guard = createGuard(level, Vec3.atBottomCenterOf(pos), random.nextFloat() * 360f);
         if (guard == null) return null;
-        if (buildingGear) applyBuildingGear(guard, level.getLevel(), random.nextLong());
+        if (buildingGear) applyBuildingGear(guard, level.getLevel(), random.nextLong(), armoury);
         joinVillage(guard);
         level.addFreshEntityWithPassengers(guard);
         return guard;
     }
 
-    /** What a mounted guard rides. */
-    public enum MountType { HORSE }
+    /**
+     * A replacement for a lost building guard, on the live server thread: the gear of its building ({@code armoury} included, the
+     * building tag too), a name in the village style and membership of {@code settlement}. Its home and role come from the normal
+     * duty rules on its first ticks, as for a worldgen guard. Returns null if it could not be created.
+     */
+    public static Guard replacement(ServerLevel level, BlockPos pos, RandomSource random, boolean armoury,
+            io.github.linusx1402.garrison.model.Settlement settlement) {
+        Guard guard = createGuard(level, Vec3.atBottomCenterOf(pos), random.nextFloat() * 360f);
+        if (guard == null) return null;
+        applyBuildingGear(guard, level, random.nextLong(), armoury);
+        GuardDuties.initial(guard, io.github.linusx1402.garrison.settlement.Memberships.joined(GuardDuty.UNASSIGNED, settlement.id(),
+                io.github.linusx1402.garrison.ai.Rosters.now(level.getServer())));
+        io.github.linusx1402.garrison.naming.GuardNaming.nameIfUnnamed(guard);
+        level.addFreshEntityWithPassengers(guard);
+        return guard.isAddedToLevel() ? guard : null; // another mod may refuse it
+    }
+
 
     /**
      * Creates and adds one mounted village guard: a tamed, saddled, armoured horse without an owner, and a guard with a
      * spear on it. The only place where a mounted guard is built.
      *
      * @param pos bottom centre of the horse
+     * @param mount only {@link MountKind#HORSE} is built here; other kinds give empty
      * @param yaw the way horse and guard face
      * @return the guard, or empty (and nothing added) if it could not be built
      */
-    public static Optional<Guard> spawnMountedGuard(WorldGenLevel level, Vec3 pos, float yaw, MountType mount, RandomSource random) {
+    public static Optional<Guard> spawnMountedGuard(WorldGenLevel level, Vec3 pos, float yaw, MountKind mount, RandomSource random) {
+        if (mount != MountKind.HORSE) {
+            LOGGER.warn("Cannot spawn a mounted guard on a {} at {}", mount, pos);
+            return Optional.empty();
+        }
         ServerLevel server = level.getLevel();
-        Horse horse = switch (mount) {
-            case HORSE -> EntityTypes.HORSE.create(server, EntitySpawnReason.STRUCTURE);
-        };
+        Horse horse = EntityTypes.HORSE.create(server, EntitySpawnReason.STRUCTURE);
         Guard guard = horse == null ? null : createGuard(level, pos, yaw);
         if (guard == null) {
             LOGGER.warn("Could not create a mounted guard at {}", pos);
@@ -228,7 +258,7 @@ public final class GuardSpawns {
         horse.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(Items.SADDLE));
         horse.setItemSlot(EquipmentSlot.BODY, rollHorseArmour(horse, level, pos, random));
 
-        applyGear(guard, server, MOUNTED_GEAR, random.nextLong());
+        applyMountedGear(guard, server, random.nextLong());
         joinVillage(guard);
         guard.setData(ModAttachments.MOUNT, new MountLink(Optional.of(horse.getUUID()), true, 0L));
         // before adding: during world generation an entity is saved, passengers included, the moment it is added
@@ -238,6 +268,69 @@ public final class GuardSpawns {
         }
         level.addFreshEntityWithPassengers(horse);
         return Optional.of(guard);
+    }
+
+    /**
+     * Creates a loose adult camel at {@code pos}, persistent, with no owner and no saddle, not yet added. Null if it could not
+     * be created. The base of {@link #spawnCamelPair} and of the stable's wild camel.
+     */
+    public static Camel createCamel(WorldGenLevel level, Vec3 pos, float yaw) {
+        Camel camel = EntityTypes.CAMEL.create(level.getLevel(), EntitySpawnReason.STRUCTURE);
+        if (camel == null) return null;
+        camel.snapTo(pos.x, pos.y, pos.z, yaw, 0f);
+        camel.finalizeSpawn(level, level.getCurrentDifficultyAt(BlockPos.containing(pos)), EntitySpawnReason.STRUCTURE, null);
+        camel.setAge(0);
+        camel.setPersistenceRequired();
+        camel.setYHeadRot(yaw);
+        camel.setYBodyRot(yaw);
+        return camel;
+    }
+
+    /**
+     * Creates and adds a village camel with two guards: a driver with a spear in front and a gunner with a crossbow behind,
+     * on a saddled, unarmoured, adult camel without an owner. Both are village members and linked to the camel (the second
+     * link has the gunner flag), and both count against the settlement cap. Runs on worldgen threads: no world data.
+     *
+     * @param pos bottom centre of the camel
+     * @param yaw the way camel and guards face
+     * @return driver first, then gunner; empty (and nothing added) if the pair could not be built
+     */
+    public static List<Guard> spawnCamelPair(WorldGenLevel level, Vec3 pos, float yaw, RandomSource random) {
+        ServerLevel server = level.getLevel();
+        Camel camel = createCamel(level, pos, yaw);
+        Guard driver = camel == null ? null : createGuard(level, pos, yaw);
+        Guard gunner = driver == null ? null : createGuard(level, pos, yaw);
+        if (gunner == null) {
+            LOGGER.warn("Could not create a camel pair at {}", pos);
+            return List.of();
+        }
+        camel.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(Items.SADDLE));
+        applyMountedGear(driver, server, random.nextLong());
+        applyGear(gunner, server, CAMEL_GUNNER_GEAR, random.nextLong());
+        for (Guard guard : List.of(driver, gunner)) joinVillage(guard);
+        driver.setData(ModAttachments.MOUNT, new MountLink(Optional.of(camel.getUUID()), true, 0L));
+        gunner.setData(ModAttachments.MOUNT, new MountLink(Optional.of(camel.getUUID()), true, 0L).withGunner(true));
+        // before adding, and the driver first: it takes the front seat
+        if (!driver.startRiding(camel, true, false) || !gunner.startRiding(camel, true, false)) {
+            LOGGER.warn("Camel pair could not mount its camel at {}", pos);
+            return List.of();
+        }
+        level.addFreshEntityWithPassengers(camel);
+        return List.of(driver, gunner);
+    }
+
+    /**
+     * A free standing cell next to {@code cell} inside {@code chunkBB}, or {@code cell} itself if there is none: where a
+     * second guard on foot stands beside the first. Reads nothing outside the box.
+     */
+    static BlockPos neighbourCell(WorldGenLevel level, BlockPos cell, BoundingBox chunkBB) {
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            BlockPos next = cell.relative(side);
+            if (!chunkBB.isInside(next) || !chunkBB.isInside(next.below()) || !chunkBB.isInside(next.above())) continue;
+            if (isFree(level, next) && isFree(level, next.above()) && !isFree(level, next.below())
+                    && level.getBlockState(next.below()).getFluidState().isEmpty()) return next;
+        }
+        return cell;
     }
 
     private static ItemStack rollHorseArmour(Horse horse, WorldGenLevel level, Vec3 pos, RandomSource random) {
@@ -268,12 +361,21 @@ public final class GuardSpawns {
         guard.finalizeSpawn(level, level.getCurrentDifficultyAt(BlockPos.containing(pos)), EntitySpawnReason.STRUCTURE, null);
         guard.setYHeadRot(yaw);
         guard.setYBodyRot(yaw);
+        // Seeded by the guard, not the level: this can run on a worldgen thread.
+        io.github.linusx1402.garrison.ai.GuardHorns.rollSpawn(guard, level.registryAccess(), RandomSource.create(guard.getUUID().getLeastSignificantBits()));
         return guard;
     }
 
     /** A member of its village from the start, with no owner. The village is registered on its first tick (DutyState). */
     private static void joinVillage(Guard guard) {
         GuardDuties.initial(guard, GuardDuty.UNASSIGNED.withMembership(Membership.PENDING_VILLAGE));
+    }
+
+    /** Rolls {@code entities/mounted_guard} (armour and the spear, with its {@link SpearExtras extra enchantment}) onto {@code guard}. */
+    public static void applyMountedGear(Guard guard, ServerLevel server, long seed) {
+        applyGear(guard, server, MOUNTED_GEAR, seed);
+        ItemStack spear = guard.getMainHandItem();
+        if (SpearExtras.roll(spear, server.registryAccess(), RandomSource.create(seed ^ 0x5DEECE66DL))) guard.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, spear);
     }
 
     /**
@@ -288,9 +390,18 @@ public final class GuardSpawns {
         table.getRandomItems(params, seed);
     }
 
-    /** {@link #BUILDING_GEAR}, a ranged offhand and the building tag. */
+    /** {@link #BUILDING_GEAR}, a ranged offhand and the building tag; barracks and towers. */
     public static void applyBuildingGear(Guard guard, ServerLevel server, long seed) {
+        applyBuildingGear(guard, server, seed, false);
+    }
+
+    /**
+     * As above; with {@code armoury} each armour slot is then replaced by diamond with 1% ({@link #ARMOURY_GEAR}). Meant to be
+     * called with a plain flag, also for replacement guards outside worldgen.
+     */
+    public static void applyBuildingGear(Guard guard, ServerLevel server, long seed, boolean armoury) {
         applyGear(guard, server, BUILDING_GEAR, seed);
+        if (armoury) applyGear(guard, server, ARMOURY_GEAR, seed ^ 0x2545F4914F6CDD1DL);
         RangedOffhand.apply(guard, RandomSource.create(seed ^ 0x5DEECE66DL));
         guard.addTag(io.github.linusx1402.garrison.naming.GuardNaming.BUILDING_TAG);
     }

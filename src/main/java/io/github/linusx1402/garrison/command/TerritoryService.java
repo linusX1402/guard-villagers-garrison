@@ -11,7 +11,7 @@ import io.github.linusx1402.garrison.model.Names;
 import io.github.linusx1402.garrison.model.PatrolRoute;
 import io.github.linusx1402.garrison.model.Post;
 import io.github.linusx1402.garrison.model.Settlement;
-import io.github.linusx1402.garrison.model.ShapeReach;
+import io.github.linusx1402.garrison.land.LandShapes;
 import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.network.NetLimits;
 import io.github.linusx1402.garrison.registry.ModAttachments;
@@ -40,9 +40,9 @@ import tallestegg.guardvillagers.common.entities.Guard;
  * a check still cannot change anything it should not. A refused call changes nothing.
  *
  * <p>Distances use the player's position: the nearest point of a shape, or the spot itself, must be within
- * {@link NetLimits#ORDERS_REACH} blocks. Every point of a shape must lie within
- * {@link ShapeReach#of} horizontal blocks of the settlement centre (villages: settlement radius plus margin; boards: the
- * board reach). Shapes that already lie beyond it stay, but a route with a far point cannot be extended.
+ * {@link NetLimits#ORDERS_REACH} blocks. Every shape and spot must lie inside the settlement's claimed chunks
+ * ({@link LandShapes}); a landless settlement refuses all. Shapes that already lie outside stay, but a route with an
+ * outside point cannot be extended.
  */
 public final class TerritoryService {
     private TerritoryService() {}
@@ -51,7 +51,10 @@ public final class TerritoryService {
     public record Created(GuardOrders.Result result, @Nullable UUID id) {}
 
     public static Created create(ServerPlayer player, Settlement settlement, String rawName) {
-        if (!Authority.mayCreateTerritory(player)) return new Created(refuse("no_rank"), null);
+        if (!Authority.manages(player, settlement.id())) {
+            boolean owned = !GarrisonData.get(player.level().getServer()).access(settlement.id()).openToRank();
+            return new Created(refuse(owned ? "denied" : "no_rank"), null);
+        }
         if (!sameDimension(player, settlement)) return new Created(refuse("wrong_dimension"), null);
         String name = cleanName(rawName);
         if (name == null) return new Created(refuse("bad_name"), null);
@@ -59,7 +62,7 @@ public final class TerritoryService {
         if (data.territoriesOf(settlement.id()).size() >= Limits.TERRITORIES_PER_SETTLEMENT) {
             return new Created(refuse("limit_territories"), null);
         }
-        Territory territory = Territory.create(UUID.randomUUID(), name, settlement.id(), player.getUUID());
+        Territory territory = Territory.create(UUID.randomUUID(), name, settlement.id());
         data.putTerritory(territory);
         return new Created(GuardOrders.Result.OK, territory.id());
     }
@@ -278,7 +281,7 @@ public final class TerritoryService {
             if (stale(route, after, at)) return refuse("stale_patrol");
             if (route.points().size() >= Limits.PATROL_POINTS) return refuse("limit_patrol");
             if (route.points().contains(pos)) return refuse("duplicate_spot");
-            GuardOrders.Result beyond = routeBeyondReach(settlement, route);
+            GuardOrders.Result beyond = routeOutsideLand(level, settlement, route);
             if (!beyond.success()) return beyond;
             int max = io.github.linusx1402.garrison.GarrisonConfig.MAX_PATROL_SPACING.get();
             BlockPos next = after + 1 < route.points().size() ? route.points().get(after + 1) : null;
@@ -316,7 +319,7 @@ public final class TerritoryService {
             if (route.points().size() < 2) return refuse("patrol_too_short");
             if (index < 0 || index >= route.points().size()) return refuse("bad_index");
             if (stale(route, index, at)) return refuse("stale_patrol");
-            GuardOrders.Result beyond = routeBeyondReach(settlement, route);
+            GuardOrders.Result beyond = routeOutsideLand(level, settlement, route);
             if (!beyond.success()) return beyond;
             PatrolRoute finished = route.finish(index);
             int max = io.github.linusx1402.garrison.GarrisonConfig.MAX_PATROL_SPACING.get();
@@ -407,8 +410,7 @@ public final class TerritoryService {
     private static GuardOrders.Result checkShape(ServerPlayer player, ServerLevel level, Settlement settlement, Area area) {
         String problem = ShapeChecks.shapeProblem(level, area);
         if (problem != null) return refuse(problem);
-        int reach = ShapeReach.of(settlement);
-        if (ShapeReach.farthest(area, settlement.center().getX(), settlement.center().getZ()) > reach) return tooFar(reach);
+        if (!LandShapes.inside(area, claimed(level, settlement))) return refuse("shape_outside_land");
         if (ShapeChecks.farFromPlayer(player, area)) return refuse("shape_far_player");
         return GuardOrders.Result.OK;
     }
@@ -417,8 +419,7 @@ public final class TerritoryService {
     private static GuardOrders.Result checkSpot(ServerPlayer player, ServerLevel level, Settlement settlement, BlockPos pos) {
         String bounds = ShapeChecks.spotBounds(level, pos);
         if (bounds != null) return refuse(bounds);
-        int reach = ShapeReach.of(settlement);
-        if (settlement.horizontalDistance(pos) > reach) return tooFar(reach);
+        if (!LandShapes.inside(pos, claimed(level, settlement))) return refuse("shape_outside_land");
         String problem = ShapeChecks.spotProblem(player, level, pos);
         return problem != null ? refuse(problem) : GuardOrders.Result.OK;
     }
@@ -440,15 +441,16 @@ public final class TerritoryService {
         }
     }
 
-    private static GuardOrders.Result tooFar(int reach) {
-        return new GuardOrders.Result(Component.translatable("message.guardvillagersgarrison.territory.shape_far_centre", reach));
+    /** The settlement's claimed chunks; empty for a landless settlement, which refuses every shape. */
+    private static java.util.Set<net.minecraft.world.level.ChunkPos> claimed(ServerLevel level, Settlement settlement) {
+        return GarrisonData.get(level.getServer()).land(settlement.id())
+                .map(io.github.linusx1402.garrison.land.SettlementLand::chunks).orElse(java.util.Set.of());
     }
 
-    /** A route that has a point beyond the settlement's reach cannot get new points; removing the far points lifts this. */
-    private static GuardOrders.Result routeBeyondReach(Settlement settlement, PatrolRoute route) {
-        int reach = ShapeReach.of(settlement);
-        if (!ShapeReach.routeBeyond(route, settlement.center(), reach)) return GuardOrders.Result.OK;
-        return new GuardOrders.Result(Component.translatable("message.guardvillagersgarrison.territory.route_beyond_reach", reach));
+    /** A route that has a point outside the claim cannot get new points; removing the outside points lifts this. */
+    private static GuardOrders.Result routeOutsideLand(ServerLevel level, Settlement settlement, PatrolRoute route) {
+        if (!LandShapes.routeOutside(route, claimed(level, settlement))) return GuardOrders.Result.OK;
+        return refuse("route_outside_land");
     }
 
     private static GuardOrders.Result refuse(String key) {

@@ -25,6 +25,18 @@ public final class ModAttachments {
     public static final Supplier<AttachmentType<GuardDuty>> GUARD_DUTY = ATTACHMENT_TYPES.register("guard_duty",
             () -> AttachmentType.builder(() -> GuardDuty.UNASSIGNED).serialize(new DutySerializer()).build());
 
+    /**
+     * The guard's gender as the owner chose it or as its first name gave it. Empty = not saved yet (a guard from an older world):
+     * the name decides once, see {@code GuardGenders}. NEUTRAL is a stored choice. Server only. {@code copyOnDeath} covers mods that use NeoForge's clone event; Guard Villagers' own
+     * guard-to-zombie-villager change fires none, so a zombified, cured and re-recruited guard is a new entity whose gender comes from its name.
+     */
+    public static final Supplier<AttachmentType<java.util.Optional<io.github.linusx1402.garrison.naming.GuardGender>>> GUARD_GENDER =
+            ATTACHMENT_TYPES.register("guard_gender", () -> AttachmentType.<java.util.Optional<io.github.linusx1402.garrison.naming.GuardGender>>builder(() -> java.util.Optional.empty())
+                    .serialize(io.github.linusx1402.garrison.naming.GuardGender.CODEC
+                            .xmap(java.util.Optional::of, o -> o.orElse(io.github.linusx1402.garrison.naming.GuardGender.NEUTRAL)).fieldOf("guard_gender"),
+                            java.util.Optional::isPresent)
+                    .copyOnDeath().build());
+
     /** Which horse the guard rides. Saved only for mounted guards; never synced and not copied on death. */
     public static final Supplier<AttachmentType<MountLink>> MOUNT = ATTACHMENT_TYPES.register("mount",
             () -> AttachmentType.builder(() -> MountLink.EMPTY).serialize(new MountSerializer()).build());
@@ -46,6 +58,21 @@ public final class ModAttachments {
     public static final Supplier<AttachmentType<Long>> FOOD_READY_AT = ATTACHMENT_TYPES.register("food_ready_at",
             () -> AttachmentType.builder(() -> 0L)
                     .serialize(com.mojang.serialization.Codec.LONG.fieldOf("food_ready_at"), t -> t != 0L).build());
+
+    /** The guard's four extra slots. Server only, no copyOnDeath; a copy goes through the serializer (deep). */
+    public static final Supplier<AttachmentType<io.github.linusx1402.garrison.store.GuardStore>> GUARD_STORE = ATTACHMENT_TYPES.register("guard_store",
+            () -> AttachmentType.builder(io.github.linusx1402.garrison.store.GuardStore::new)
+                    .serialize(new io.github.linusx1402.garrison.store.GuardStore.Serializer()).build());
+
+    /** Game time from which a fletcher may give the guard tipped arrows again. Missing in old saves: ready. */
+    public static final Supplier<AttachmentType<Long>> ARROWS_READY_AT = ATTACHMENT_TYPES.register("arrows_ready_at",
+            () -> AttachmentType.builder(() -> 0L)
+                    .serialize(com.mojang.serialization.Codec.LONG.fieldOf("arrows_ready_at"), t -> t != 0L).build());
+
+    /** The weapon a guard put aside while it eats with the main hand; inactive otherwise. Saved, never synced, not copied on death. */
+    public static final Supplier<AttachmentType<io.github.linusx1402.garrison.store.StowedWeapon>> STOWED_WEAPON = ATTACHMENT_TYPES.register("stowed_weapon",
+            () -> AttachmentType.builder(() -> io.github.linusx1402.garrison.store.StowedWeapon.NONE)
+                    .serialize(new io.github.linusx1402.garrison.store.StowedWeapon.Serializer()).build());
 
     private ModAttachments() {}
 

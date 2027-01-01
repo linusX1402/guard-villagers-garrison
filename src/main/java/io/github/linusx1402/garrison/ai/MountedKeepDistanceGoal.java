@@ -92,7 +92,7 @@ public final class MountedKeepDistanceGoal extends Goal {
 
     private boolean active() {
         LivingEntity target = guard.getTarget();
-        return target != null && target.isAlive() && !guard.isPatrolling() && Mounts.ridesOwnMount(guard) && DutyState.holdsRanged(guard);
+        return target != null && target.isAlive() && !RavagerEvadeGoal.isEvading(guard) && !guard.isPatrolling() && Mounts.ridesOwnMount(guard) && DutyState.holdsRanged(guard);
     }
 
     private @Nullable Path search() {

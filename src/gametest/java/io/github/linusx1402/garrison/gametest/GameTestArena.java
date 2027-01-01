@@ -109,7 +109,7 @@ final class GameTestArena {
 
     Territory territory(List<Area> areas, List<BlockPos> posts, List<BlockPos> patrol) {
         Settlement s = data().registerSettlement(SettlementKind.BOARD, level.dimension(), centre);
-        Territory t = Territory.create(UUID.randomUUID(), "Test", s.id(), UUID.randomUUID())
+        Territory t = Territory.create(UUID.randomUUID(), "Test", s.id())
                 .withAreas(areas.stream().map(a -> new AreaEntry(UUID.randomUUID(), a)).toList())
                 .withPosts(posts.stream().map(p -> new Post(UUID.randomUUID(), p)).toList())
                 .withRoutes(TestRoutes.of(patrol));
@@ -119,7 +119,7 @@ final class GameTestArena {
 
     Territory territoryWithRoutes(List<PatrolRoute> routes) {
         Settlement s = data().registerSettlement(SettlementKind.BOARD, level.dimension(), centre);
-        Territory t = Territory.create(UUID.randomUUID(), "Test", s.id(), UUID.randomUUID()).withRoutes(routes);
+        Territory t = Territory.create(UUID.randomUUID(), "Test", s.id()).withRoutes(routes);
         data().putTerritory(t);
         return t;
     }

@@ -16,7 +16,10 @@ import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 
-/** Forceful (faster bolts) and Armour Piercing (flat armour ignore) for crossbow-fired projectiles, for every shooter. */
+/**
+ * Forceful (faster bolts), Heavy Draw (no critical hits, so its damage is steady) and Armour Piercing (flat armour ignore)
+ * for crossbow-fired projectiles, for every shooter. Heavy Draw's damage and reload time are in its enchantment JSON.
+ */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID)
 public final class CrossbowEnchantEvents {
     private static final String FORCEFUL_APPLIED = GarrisonMod.MOD_ID + ".forceful_applied";
@@ -43,6 +46,7 @@ public final class CrossbowEnchantEvents {
         if (!(e.getEntity() instanceof AbstractArrow arrow)) return;
         ItemStack weapon = arrow.getWeaponItem();
         if (!isCrossbow(weapon)) return;
+        if (ModEnchantments.level(e.getLevel(), ModEnchantments.HEAVY_DRAW, weapon) > 0) arrow.setCritArrow(false);
         int level = ModEnchantments.level(e.getLevel(), ModEnchantments.FORCEFUL, weapon);
         if (level <= 0) return;
         // The tag is saved with the arrow, so changing dimension (which joins again) does not speed it up twice.

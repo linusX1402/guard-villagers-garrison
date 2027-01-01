@@ -8,6 +8,7 @@ import io.github.linusx1402.garrison.model.Activity;
 import io.github.linusx1402.garrison.model.LogKind;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.registry.ModAttachments;
+import io.github.linusx1402.garrison.rules.RaidReward;
 import io.github.linusx1402.garrison.settlement.SettlementDetector;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -18,8 +19,6 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.stats.Stat;
-import net.minecraft.stats.Stats;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.LivingEntity;
@@ -27,11 +26,11 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ReputationEventHandler;
 import net.minecraft.world.entity.ai.village.ReputationEventType;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.raid.Raid;
 import net.minecraft.world.entity.raid.Raider;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.StatAwardEvent;
 import net.neoforged.neoforge.event.entity.living.FinalizeSpawnEvent;
 import net.neoforged.neoforge.event.entity.living.LivingConversionEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
@@ -116,7 +115,8 @@ public final class ReputationEvents {
         if (!(event.getSource().getEntity() instanceof ServerPlayer player)) return;
         LivingEntity dead = event.getEntity();
         try {
-            if (dead instanceof Guard) {
+            if (dead instanceof Guard guard) {
+                if (blacklistedFighter(level, player, guard)) return;
                 crime(player, "guard_killed", GarrisonConfig.PENALTY_KILL.get(), LogKind.KILL_GUARD, dead);
             } else if (isEarnedHostileKill(level, dead)) {
                 Optional<UUID> settlement = settlementAt(level, dead.blockPosition());
@@ -173,22 +173,39 @@ public final class ReputationEvents {
         if (isUnearned(event.getParent())) event.getChildren().forEach(ReputationEvents::markUnearned);
     }
 
-    @SubscribeEvent
-    static void onGuardHurt(LivingDamageEvent.Post event) {
-        if (!(event.getEntity() instanceof Guard)) return;
-        if (!(event.getSource().getEntity() instanceof ServerPlayer player)) return;
-        crime(player, "guard_hurt", GarrisonConfig.PENALTY_HURT.get(), null, null);
+    /**
+     * True when PvP is on and the player is blacklisted in the settlement the guard is a member of: that player is an
+     * enemy there, so hurting or killing its guard costs no reputation. Other victims are not affected.
+     */
+    static boolean blacklistedFighter(ServerLevel level, ServerPlayer player, Guard guard) {
+        if (!level.isPvpAllowed()) return false;
+        GarrisonData data = GarrisonData.get(level.getServer());
+        return io.github.linusx1402.garrison.settlement.Memberships.actingSettlement(data, guard)
+                .filter(s -> data.access(s.id()).blacklist().contains(player.getUUID())).isPresent();
     }
 
-    /** The stat event carries the new total and fires for every write, so only a real increase counts. */
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    static void onStat(StatAwardEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        Stat<?> stat = event.getStat();
-        if (stat.getType() != Stats.CUSTOM || !Stats.RAID_WIN.equals(stat.getValue())) return;
-        if (event.getValue() <= player.getStats().getValue(stat)) return;
-        // Raid only awards the stat to players who landed a kill on a raider.
-        ReputationService.reward(player, Activity.RAID, settlementAt(player.level(), player.blockPosition()));
+    @SubscribeEvent
+    static void onGuardHurt(LivingDamageEvent.Post event) {
+        if (!(event.getEntity() instanceof Guard guard)) return;
+        if (!(event.getSource().getEntity() instanceof ServerPlayer player)) return;
+        if (!(guard.level() instanceof ServerLevel level) || !blacklistedFighter(level, player, guard)) {
+            crime(player, "guard_hurt", GarrisonConfig.PENALTY_HURT.get(), null, null);
+        }
+        io.github.linusx1402.garrison.ai.Outlaws.onGuardHurt(player, guard);
+    }
+
+    /**
+     * Called by {@code RaidWinMixin} right after vanilla awards the win to a hero. The reward depends on the raid's
+     * Bad Omen level; the raid is handed over because the player may be far from it. Vanilla awards the stat once per
+     * hero per raid, so this pays exactly once.
+     */
+    public static void onRaidWin(ServerPlayer player, Raid raid) {
+        double amount = RaidReward.amount(raid.getRaidOmenLevel(), GarrisonConfig.REWARD_RAID_FIRST.get(),
+                GarrisonConfig.REWARD_RAID_PER_LEVEL.get());
+        ServerLevel level = player.level();
+        Optional<UUID> settlement = settlementAt(level, player.blockPosition());
+        if (settlement.isEmpty()) settlement = settlementAt(level, raid.getCenter());
+        ReputationService.reward(player, Activity.RAID, settlement, amount);
     }
 
     /** Keeps the name used for trust by name current, and takes it away from older accounts that held it. */

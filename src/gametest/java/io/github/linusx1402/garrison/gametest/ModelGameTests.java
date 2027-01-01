@@ -149,10 +149,10 @@ public final class ModelGameTests {
 
         GarrisonData local = new GarrisonData();
         Settlement s = local.registerSettlement(SettlementKind.VILLAGE, Level.OVERWORLD, new BlockPos(10, 64, 10));
-        helper.assertTrue(s.equals(local.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(90, 64, 10))),
-                "configured radius merges nearby registration");
+        helper.assertTrue(s.equals(local.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, new BlockPos(20, 64, 20))),
+                "a registration inside claimed land merges");
         UUID player = UUID.randomUUID();
-        local.putTerritory(Territory.create(UUID.randomUUID(), "Gate", s.id(), player)
+        local.putTerritory(Territory.create(UUID.randomUUID(), "Gate", s.id())
                 .withAreas(List.of(new AreaEntry(UUID.randomUUID(), CircleArea.of(10, 10, 8, 60, 70)))));
         local.updateStanding(player, p -> p.withCommander(true).withReputation(12));
 

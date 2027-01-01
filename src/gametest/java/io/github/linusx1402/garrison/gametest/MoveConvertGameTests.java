@@ -85,7 +85,7 @@ public final class MoveConvertGameTests {
     // ---- helpers --------------------------------------------------------------------------------------------
 
     private static Settlement settlement(M3aArena a, BlockPos centre) {
-        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), centre, 1);
+        Settlement s = TestLand.settlement(a.level, SettlementKind.BOARD, centre, 1);
         a.onRelease(() -> a.data().removeSettlement(s.id()));
         return s;
     }
@@ -99,7 +99,7 @@ public final class MoveConvertGameTests {
     }
 
     private static Territory territoryWithArea(M3aArena a, Settlement s, UUID owner) {
-        Territory t = Territory.create(UUID.randomUUID(), "Gate", s.id(), owner).withAreas(List.of(new AreaEntry(UUID.randomUUID(),
+        Territory t = Territory.create(UUID.randomUUID(), "Gate", s.id()).withAreas(List.of(new AreaEntry(UUID.randomUUID(),
                 CircleArea.of(s.center().getX(), s.center().getZ(), 5, s.center().getY() - 2, s.center().getY() + 8))));
         a.data().putTerritory(t);
         return t;
@@ -263,7 +263,7 @@ public final class MoveConvertGameTests {
             Guard second = guard(a, a.ground(-6, 3), ownedBy(player));
             int members = a.data().members(s.id()).size();
             GuardDuty before = duty(second);
-            withCap(GarrisonConfig.SETTLEMENT_GUARD_CAP, members, () -> {
+            withCap(GarrisonConfig.OUTPOST_MAX_GUARDS, members, () -> {
                 board(player, boardPos, new BoardAction.MoveIn(second.getId()));
                 return null;
             });
@@ -384,7 +384,7 @@ public final class MoveConvertGameTests {
         a.check(!entryOf(snap, theirs).status().move().shown(), "someone else's member: no move card");
 
         int members = a.data().members(s.id()).size();
-        GuardStatus.MoveOffer full = withCap(GarrisonConfig.SETTLEMENT_GUARD_CAP, members,
+        GuardStatus.MoveOffer full = withCap(GarrisonConfig.OUTPOST_MAX_GUARDS, members,
                 () -> entryOf(SnapshotFactory.board(player, a.level, s, boardPos), personal).status().move());
         a.check(full.kind() == MoveRules.Kind.IN && full.reason() == MoveRules.Reason.FULL && full.count() == members && full.cap() == members,
                 "S full: greyed out with the numbers: " + full);

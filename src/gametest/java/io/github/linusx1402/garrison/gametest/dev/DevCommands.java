@@ -42,6 +42,7 @@ import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.raid.Raid;
 import net.minecraft.world.entity.raid.Raider;
 import net.minecraft.world.item.ItemStack;
@@ -85,14 +86,14 @@ import tallestegg.guardvillagers.loot_tables.GuardLootTables;
  * Dev only (gametest source set: loaded by runClient and runClientBackground, never in the release jar).
  *
  * <ul>
- *   <li>{@code /garrisondev grid}: (re)builds the test grid of all 16 existing garrison buildings at a fixed spot (see
+ *   <li>{@code /garrisondev grid}: (re)builds the test grid of all 17 existing garrison buildings at a fixed spot (see
  *       {@link #ORIGIN}). Two copies: the <b>worldgen</b> grid (x 0..) is placed exactly like world generation does
- *       (pool element with the style's processors, markers become guards, the stable gets 1 mounted guard,
+ *       (pool element with the style's processors, markers become guards, stable jigsaws bring what they spawn in a village,
  *       jigsaws become their final state), the
  *       <b>edit</b> grid (x {@value #EDIT_OFFSET}..) is the raw template with markers and jigsaw kept and a structure
  *       block in Save mode at its north-west corner, ready to save an edited building. Rows are the village styles
  *       (north to south plains, desert, savanna, taiga, snowy), columns barracks, guard tower, armoury, stable (only
- *       styles that have a template; only plains has a stable). Signs name each building.</li>
+ *       styles that have a template; only plains and desert have a stable). Signs name each building.</li>
  *   <li>{@code /garrisondev spearcheck}: rolls the base guard table and the building guard table and logs the result.</li>
  *   <li>{@code /garrisondev villages <perStyle>}: locates and generates villages of all five styles and logs how many
  *       guards stand at each town centre and at each garrison building.</li>
@@ -110,8 +111,9 @@ public final class DevCommands {
     public static final BlockPos ORIGIN = new BlockPos(0, -61, 0); // grass layer of the default superflat
     public static final int EDIT_OFFSET = 80;
     static final List<String> STYLES = List.of("plains", "desert", "savanna", "taiga", "snowy");
-    static final List<String> TYPES = List.of("barracks", "guard_tower", "armoury", "stable");
-    static final int[] COLUMN_X = {0, 18, 35, 53};
+    static final List<String> TYPES = List.of("barracks", "barracks_1", "guard_tower", "guard_tower_1", "guard_tower_2", "armoury", "stable");
+    /** One column per type. barracks (other styles) and barracks_1 (snowy, savanna) share a column, guard_tower (other styles) and guard_tower_1 (plains, savanna) too; guard_tower_2 is 11 wide and has its own. */
+    static final int[] COLUMN_X = {0, 0, 18, 18, 29, 42, 55};
     static final int ROW_PITCH = 24;
     private static UUID spearGuard, spearZombie;
     /** Number of finished /garrisondev commands, so the dev driver can wait for long ones. */
@@ -147,16 +149,18 @@ public final class DevCommands {
 
         /** The processor list of the building's element in the garrison pool. */
         Identifier processors() {
-            return Identifier.parse(type.equals("stable") ? GarrisonMod.MOD_ID + ":stable_" + style : VillagePieces.processorsFor(style, type));
+            return Identifier.parse(VillagePieces.processorsFor(style, type));
         }
     }
 
-    /** Every existing building, by style and then by type. Not every style has every type (only plains has a stable). */
+    /** Every existing building, by style and then by type. Not every style has every type (only plains and desert have a stable). */
     static List<Building> buildings(StructureTemplateManager templates) {
         List<Building> out = new ArrayList<>();
         for (String style : STYLES)
             for (String type : TYPES) {
                 Building building = new Building(style, type);
+                // the file without suffix is the legacy template of 0.1.0 when a _1 variant exists: shipped, not built
+                if (templates.get(Identifier.parse(new Building(style, type + "_1").location())).isPresent()) continue;
                 if (templates.get(Identifier.parse(building.location())).isPresent()) out.add(building);
             }
         return out;
@@ -229,23 +233,24 @@ public final class DevCommands {
             int markers = 0;
             for (BlockPos p : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ()))
                 if (level.getBlockState(p).is(Blocks.STRUCTURE_BLOCK)) markers++;
-            boolean good = markers == 0 && (type.equals("stable")
-                    ? guards.size() == 1 && guards.get(0).getVehicle() instanceof AbstractHorse
-                    : guards.size() == GuardSpawns.markerCount(template));
+            boolean good = markers == 0 && guards.size() == StableRiders.expectedGuards(style, type, template)
+                    && guards.stream().filter(g -> g.getVehicle() instanceof AbstractHorse).count() == StableRiders.riders(style, type);
             if (good) ok++; else problems++;
             LOG.info(P + "grid {} {}: {} guards, {} structure blocks left {}", style, type, guards.size(), markers, good ? "OK" : "PROBLEM");
             for (Guard g : guards) LOG.info(P + "  guard at {}: {}", g.blockPosition().toShortString(), gear(g));
         }
+        clearItems(level, all);
         LOG.info(P + "grid done: {} buildings OK, {} with problems", ok, problems);
         int okF = ok, problemsF = problems;
         source.sendSuccess(() -> Component.literal("Garrison grid rebuilt: " + okF + " OK, " + problemsF + " problems (see log)"), true);
         return ok;
     }
 
-    private static void clear(ServerLevel level, BoundingBox box) {
-        for (Entity e : level.getEntities((Entity) null, AABB.of(box).inflate(8),
-                e -> e instanceof Guard || e instanceof ArmorStand || e instanceof ItemEntity || e instanceof AbstractHorse
-                        || BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath().equals("cushion"))) e.discard();
+    /**
+     * Resets the grid box: blocks first (setBlock never drops items, and nothing is left to pop off afterwards), then the
+     * entities. Villagers (the armoury ones included) go only from inside the box itself, so none outside it is touched.
+     */
+    public static void clear(ServerLevel level, BoundingBox box) {
         int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         for (int x = box.minX(); x <= box.maxX(); x++) for (int z = box.minZ(); z <= box.maxZ(); z++) {
@@ -256,6 +261,20 @@ public final class DevCommands {
             p.set(x, box.minY(), z);
             if (!level.getBlockState(p).is(Blocks.GRASS_BLOCK)) level.setBlock(p, Blocks.GRASS_BLOCK.defaultBlockState(), flags);
         }
+        clearEntities(level, box);
+    }
+
+    /** Discards what a build leaves behind: guards, stands, items, horses, cushions (box + 8) and villagers (box only). */
+    static void clearEntities(ServerLevel level, BoundingBox box) {
+        for (Entity e : level.getEntities((Entity) null, AABB.of(box).inflate(8),
+                e -> e instanceof Guard || e instanceof ArmorStand || e instanceof ItemEntity || e instanceof AbstractHorse
+                        || BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath().equals("cushion"))) e.discard();
+        for (Entity e : level.getEntities((Entity) null, AABB.of(box), e -> e instanceof Villager)) e.discard();
+    }
+
+    /** Items popped off by blocks placed next to earlier ones (torches, plants) once everything stands. */
+    static void clearItems(ServerLevel level, BoundingBox box) {
+        for (Entity e : level.getEntities((Entity) null, AABB.of(box).inflate(8), e -> e instanceof ItemEntity)) e.discard();
     }
 
     private static void sign(ServerLevel level, BlockPos pos, String style, String type, String mode) {

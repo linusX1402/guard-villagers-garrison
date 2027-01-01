@@ -50,7 +50,7 @@ import tallestegg.guardvillagers.common.entities.Guard;
  */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
 public final class GuardScreenGameTests {
-    private static final int HEAD = 0, MAINHAND = 4, OFFHAND = 5, INVENTORY_FIRST = 6;
+    private static final int HEAD = 0, MAINHAND = 4, OFFHAND = 5, INVENTORY_FIRST = 10;
 
     private GuardScreenGameTests() {}
 
@@ -105,7 +105,7 @@ public final class GuardScreenGameTests {
     }
 
     private static Settlement settlement(GameTestHelper helper) {
-        return data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(0, 1, 0)), 1);
+        return data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(0, 1, 0)));
     }
 
     private static GuardDuty memberOf(GuardDuty duty, Settlement settlement) {
@@ -192,15 +192,15 @@ public final class GuardScreenGameTests {
         helper.succeed();
     }
 
-    /** Settlement guard: its territory owner and that owner's trusted friend edit it; a stranger does not. */
+    /** Settlement guard: the settlement owner, a whitelisted player and the guard's own player edit it; a stranger does not. */
     private static void settlementAccess(GameTestHelper helper) {
         Settlement settlement = settlement(helper);
         ServerPlayer guardOwner = player(helper);
         ServerPlayer territoryOwner = player(helper);
         ServerPlayer friend = player(helper);
         ServerPlayer stranger = player(helper);
-        data(helper).updateStanding(territoryOwner.getUUID(), s -> s.withTrusted(friend.getUUID(), true));
-        data(helper).putTerritory(Territory.create(UUID.randomUUID(), "T", settlement.id(), territoryOwner.getUUID()));
+        data(helper).setAccess(settlement.id(), io.github.linusx1402.garrison.model.SettlementAccess.NONE.withOwner(Optional.of(territoryOwner.getUUID())).withWhitelisted(friend.getUUID()));
+        data(helper).putTerritory(Territory.create(UUID.randomUUID(), "T", settlement.id()));
         Guard guard = guard(helper, memberOf(ownedBy(guardOwner), settlement));
 
         for (ServerPlayer editor : new ServerPlayer[] {territoryOwner, friend, guardOwner}) {
@@ -219,7 +219,7 @@ public final class GuardScreenGameTests {
         helper.succeed();
     }
 
-    /** Trust gives orders on a personal guard, not gear access. */
+    /** Trust gives gear access to a personal guard too; it ends with the trust. */
     private static void trustedPersonal(GameTestHelper helper) {
         ServerPlayer owner = player(helper);
         ServerPlayer friend = player(helper);
@@ -228,7 +228,11 @@ public final class GuardScreenGameTests {
         GuardMenu menu = menuOf(helper, friend, guard);
         menu.setCarried(new ItemStack(Items.DIAMOND_SWORD));
         click(menu, friend, MAINHAND, 0, ContainerInput.PICKUP);
-        helper.assertTrue(guard.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.IRON_SWORD), "a trusted friend cannot change a personal guard's gear");
+        helper.assertTrue(guard.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.DIAMOND_SWORD), "a trusted friend changes a personal guard's gear");
+        data(helper).updateStanding(owner.getUUID(), s -> s.withTrusted(friend.getUUID(), false));
+        menu.setCarried(new ItemStack(Items.STONE_SWORD));
+        click(menu, friend, MAINHAND, 0, ContainerInput.PICKUP);
+        helper.assertTrue(guard.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.DIAMOND_SWORD), "not any more once the trust is gone, even in an open menu");
         helper.succeed();
     }
 

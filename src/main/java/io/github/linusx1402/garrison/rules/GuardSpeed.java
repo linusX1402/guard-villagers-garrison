@@ -21,6 +21,11 @@ public final class GuardSpeed {
     /** The base mod's item-use slowdown (Guard.USE_ITEM_SPEED_PENALTY, ADD_VALUE, -0.25) while a shield is up. */
     public static final double USE_ITEM_PENALTY = 0.25;
 
+    /** What drawing a bow or loading a crossbow leaves of the real pace on foot (a player keeps 0.2). */
+    public static final double DRAWING_PACE = 0.3;
+    /** The same as an amount on the speed attribute: the real pace grows with the square of it. */
+    public static final double DRAWING_MODIFIER = Math.sqrt(DRAWING_PACE) - 1.0;
+
     private GuardSpeed() {}
 
     /** The modifier to move with: the goal's, or less when the guard would be faster than allowed. */

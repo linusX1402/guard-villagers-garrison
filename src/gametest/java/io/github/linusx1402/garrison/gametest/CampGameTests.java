@@ -251,7 +251,7 @@ public final class CampGameTests {
         refused(a, CampService.assign(stranger, guard, Optional.empty()), "message.guardvillagersgarrison.order.denied", "a stranger");
 
         // A settlement-owned member and a stray are refused.
-        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.ground(0, 0), 1);
+        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.ground(0, 0));
         a.onRelease(() -> a.data().removeSettlement(s.id()));
         Guard member = a.guard(a.ground(6, 4), Memberships.joined(GuardDuty.UNASSIGNED.withCommander(Optional.of(owner.getUUID())),
                 s.id(), Rosters.now(a.level.getServer())), true);

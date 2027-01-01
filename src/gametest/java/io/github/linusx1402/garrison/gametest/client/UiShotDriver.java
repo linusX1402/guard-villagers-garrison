@@ -298,7 +298,7 @@ public final class UiShotDriver {
         add("settle 2", 30, () -> {});
         openBoard(mc);
         shoot(mc, "hub-commander");
-        for (String page : List.of("standing", "guards", "territories", "trust", "help")) {
+        for (String page : List.of("standing", "guards", "territories", "players", "help")) {
             add("go " + page, 10, () -> click(mc, LANG + "board.menu." + page));
             if (page.equals("guards") || page.equals("territories")) {
                 add("select in " + page, 10, () -> clickList(mc));
@@ -322,7 +322,7 @@ public final class UiShotDriver {
         // Without the rank.
         page(mc, "guards-empty", "guards", null, null);
         page(mc, "territories-empty-norank", "territories", null, null);
-        page(mc, "trust-empty-norank", "trust", null, null);
+        page(mc, "players-empty-norank", "players", null, null);
         standing(mc, 0, 0, false);
         page(mc, "standing-nothing", "standing", null, null);
         page(mc, "standing-tip-both", "standing", null, () -> hover(mc, LANG + "board.confirm"), 30);
@@ -345,7 +345,7 @@ public final class UiShotDriver {
         add("close", 10, () -> mc.gui.setScreen(null));
         page(mc, "standing-commander", "standing", null, null);
         page(mc, "territories-empty", "territories", null, null);
-        page(mc, "trust-empty", "trust", null, null);
+        page(mc, "players-empty", "players", null, null);
         // Territories.
         add("create territories", 0, () -> {
             ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.CreateTerritory("Northern Watch")));
@@ -376,7 +376,7 @@ public final class UiShotDriver {
         add("second player", 0, () -> onServer(mc, server -> GarrisonData.get(server).recordName(UUID.nameUUIDFromBytes("uishots-alexandra".getBytes(StandardCharsets.UTF_8)), "Alexandra")));
         add("trust", 10, () -> ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.AddTrust("Alexandra"))));
         add("settle trust", 20, () -> {});
-        page(mc, "trust-filled", "trust", null, null);
+        page(mc, "players-filled", "players", null, null);
         // Guards.
         add("summon", 0, () -> {
             for (int i = 0; i < 3; i++) command(mc, "summon guardvillagers:guard " + (board.getX() + 1 + i) + " " + base.getY() + " " + (base.getZ() + 3));
@@ -527,7 +527,7 @@ public final class UiShotDriver {
         add("second player", 0, () -> onServer(mc, server -> GarrisonData.get(server).recordName(UUID.nameUUIDFromBytes("uishots-wide".getBytes(StandardCharsets.UTF_8)), "WWWWWWWWWWWWWWWW")));
         add("trust", 10, () -> ClientPacketDistributor.sendToServer(new BoardActionPayload(board, new BoardAction.AddTrust("WWWWWWWWWWWWWWWW"))));
         add("settle trust", 20, () -> {});
-        page(mc, "trust-long-name", "trust", null, null);
+        page(mc, "players-long-name", "players", null, null);
     }
 
     // ---- m5: the 3D guard preview -------------------------------------------------------------------------------
@@ -2223,7 +2223,7 @@ public final class UiShotDriver {
         page(mc, "own1_board_help_folded", "help", null, null, 10);
         page(mc, "own1_board_help_open_top", "help", null, null, 10, heads);
         page(mc, "own1_board_help_open_bottom", "help", null, () -> scroll(mc, 300), 10, heads);
-        // Guard roles and orders + "When a guard cannot do its duty" open, scrolled so the second heading shows.
+        // Guard roles and orders + "When a guard cannot do the job" open, scrolled so the second heading shows.
         String[] statesHeads = {heads[2], heads[3]};
         String statesKey = heads[2];
         page(mc, "own1_board_help_states", "help", null, () -> scrollToHeading(mc, statesKey, 3), 10, statesHeads);
@@ -2302,7 +2302,7 @@ public final class UiShotDriver {
         // The prompt: 1.5 x the radius from the first settlement's centre (inside the ring), a board placed there is used.
         BlockPos[] first = new BlockPos[1];
         add("remember first centre", 0, () -> first[0] = board);
-        java.util.function.IntSupplier ringX = () -> first[0].getX() - io.github.linusx1402.garrison.GarrisonConfig.SETTLEMENT_RADIUS.get() * 3 / 2;
+        java.util.function.IntSupplier ringX = () -> first[0].getX() - 144;
         java.util.function.IntSupplier ringZ = () -> first[0].getZ();
         goTo(mc, "ring", ringX, ringZ);
         add("board in the ring", 20, () -> {
@@ -2499,7 +2499,7 @@ public final class UiShotDriver {
     private static void restoreCaps() {
         if (!capsTouched) return;
         try {
-            io.github.linusx1402.garrison.GarrisonConfig.SETTLEMENT_GUARD_CAP.set(io.github.linusx1402.garrison.GarrisonConfig.SETTLEMENT_GUARD_CAP.getDefault());
+            io.github.linusx1402.garrison.GarrisonConfig.OUTPOST_MAX_GUARDS.set(io.github.linusx1402.garrison.GarrisonConfig.OUTPOST_MAX_GUARDS.getDefault());
             io.github.linusx1402.garrison.GarrisonConfig.PERSONAL_GUARD_CAP.set(io.github.linusx1402.garrison.GarrisonConfig.PERSONAL_GUARD_CAP.getDefault());
             capsTouched = false;
         } catch (RuntimeException e) {
@@ -2530,7 +2530,7 @@ public final class UiShotDriver {
             var sp = viewer(server, mc);
             GarrisonData data = GarrisonData.get(server);
             var settlement = data.settlementAt(sp.level().dimension(), board).orElseThrow();
-            var sc = io.github.linusx1402.garrison.GarrisonConfig.SETTLEMENT_GUARD_CAP;
+            var sc = io.github.linusx1402.garrison.GarrisonConfig.OUTPOST_MAX_GUARDS;
             var pc = io.github.linusx1402.garrison.GarrisonConfig.PERSONAL_GUARD_CAP;
             int s = settlementCap == CAP_DEFAULT ? sc.getDefault() : settlementCap == CAP_COUNT ? io.github.linusx1402.garrison.settlement.Caps.members(data, settlement) : settlementCap;
             int p = personalCap == CAP_DEFAULT ? pc.getDefault() : personalCap == CAP_COUNT ? io.github.linusx1402.garrison.settlement.Caps.personal(data, sp.getUUID()) : personalCap;
@@ -2582,7 +2582,7 @@ public final class UiShotDriver {
             data.setCustomName(home.id(), LONG_SETTLEMENT);
             var far = data.registerSettlement(kind, sp.level().dimension(), new BlockPos(base.getX() + 600, base.getY(), base.getZ() + 600));
             data.setCustomName(far.id(), "Eichenhain");
-            var watch = io.github.linusx1402.garrison.model.Territory.create(UUID.randomUUID(), "Northern Watch", home.id(), sp.getUUID())
+            var watch = io.github.linusx1402.garrison.model.Territory.create(UUID.randomUUID(), "Northern Watch", home.id())
                     .withAreas(List.of(new AreaEntry(UUID.randomUUID(), RectArea.of(base.getX() - 8, base.getY() - 2, base.getZ() - 8, base.getX() + 8, base.getY() + 8, base.getZ() + 8))))
                     .withPosts(List.of(new Post(UUID.randomUUID(), base.offset(0, 0, 6), "North Gate")));
             data.putTerritory(watch);
@@ -2891,7 +2891,7 @@ public final class UiShotDriver {
             data.setCustomName(far.id(), "Eichenhain");
             Post good = new Post(UUID.randomUUID(), base.offset(0, 0, 6), "North Gate");
             Post floating = new Post(UUID.randomUUID(), base.offset(7, 9, 6), "Watch Tower");
-            var watch = io.github.linusx1402.garrison.model.Territory.create(UUID.randomUUID(), "Northern Watch", home.id(), sp.getUUID())
+            var watch = io.github.linusx1402.garrison.model.Territory.create(UUID.randomUUID(), "Northern Watch", home.id())
                     .withAreas(List.of(
                             new AreaEntry(UUID.randomUUID(), RectArea.of(base.getX() - 8, base.getY() - 2, base.getZ() - 8, base.getX() + 8, base.getY() + 8, base.getZ() + 8), "Gate Yard"),
                             new AreaEntry(UUID.randomUUID(), RectArea.of(base.getX() + 12, base.getY() - 2, base.getZ() + 4, base.getX() + 20, base.getY() + 8, base.getZ() + 14), "Back Field")))
@@ -2899,11 +2899,11 @@ public final class UiShotDriver {
                     .withRoutes(TestRoutes.of(List.of(base.offset(-6, 0, -6), base.offset(6, 0, -6), base.offset(6, 0, 6))));
             data.putTerritory(watch);
             data.markBlocked(watch.id(), new io.github.linusx1402.garrison.model.BlockedSpot(floating.id(), io.github.linusx1402.garrison.model.BlockedSpot.POST, floating.pos(), "no_floor"));
-            var mill = io.github.linusx1402.garrison.model.Territory.create(UUID.randomUUID(), "Mill Quarter", home.id(), sp.getUUID())
+            var mill = io.github.linusx1402.garrison.model.Territory.create(UUID.randomUUID(), "Mill Quarter", home.id())
                     .withAreas(List.of(new AreaEntry(UUID.randomUUID(), RectArea.of(base.getX() - 20, base.getY() - 2, base.getZ() + 20, base.getX() - 10, base.getY() + 8, base.getZ() + 30))))
                     .withPosts(List.of(new Post(UUID.randomUUID(), base.offset(-15, 0, 24), "Mill Door")));
             data.putTerritory(mill);
-            data.putTerritory(io.github.linusx1402.garrison.model.Territory.create(UUID.randomUUID(), "Empty Camp", home.id(), sp.getUUID()));
+            data.putTerritory(io.github.linusx1402.garrison.model.Territory.create(UUID.randomUUID(), "Empty Camp", home.id()));
             LOG.info(P + "settlement {} ({}), far {} ({})", home.id(), data.name(home.id()), far.id(), data.name(far.id()));
         }));
         add("settle settlements", 20, () -> {});
@@ -3125,7 +3125,7 @@ public final class UiShotDriver {
         BlockPos[] first = new BlockPos[1];
         add("remember first centre", 0, () -> first[0] = board);
         java.util.function.IntSupplier ringX = () -> first[0].getX();
-        java.util.function.IntSupplier ringZ = () -> first[0].getZ() + io.github.linusx1402.garrison.GarrisonConfig.SETTLEMENT_RADIUS.get() * 3 / 2;
+        java.util.function.IntSupplier ringZ = () -> first[0].getZ() + 144;
         goTo(mc, "ring", ringX, ringZ);
         goTo(mc, "ring again", ringX, ringZ); // the first platform can fail while the chunks load
         add("board in the ring", 20, () -> {

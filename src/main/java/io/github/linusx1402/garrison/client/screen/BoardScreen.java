@@ -20,7 +20,7 @@ public final class BoardScreen extends GarrisonScreen {
     private static final int REFRESH_TICKS = 100;
 
     enum Page {
-        HOME, STANDING, GUARDS, TERRITORIES, TRUST, SETTLEMENT, HELP;
+        HOME, LAND, GUARDS, TERRITORIES, PLAYERS, SETTLEMENT, STANDING, HELP;
 
         /** Lang key part of this page ({@code board.menu.<key>}). */
         String key() {
@@ -33,7 +33,7 @@ public final class BoardScreen extends GarrisonScreen {
     private int ticks;
 
     BoardScreen(BoardViewPayload view) {
-        super(Component.translatable(K + "title"), 340, 360);
+        super(Component.translatable(K + "title"), 420, 360);
         this.ctx = new BoardContext(this, view);
     }
 
@@ -44,6 +44,8 @@ public final class BoardScreen extends GarrisonScreen {
     /** A newer snapshot for this board. Keeps the page, scroll offsets and selections that still make sense. */
     public void refresh(BoardViewPayload fresh) {
         ctx.view = fresh;
+        // A fresh view also ends an Apply that got no answer; marks that were applied are no longer legal and drop out.
+        ctx.landApplying = false;
         BoardSnapshot s = fresh.snapshot();
         if (ctx.selectedGuard != null && s.guards().stream().noneMatch(g -> g.entityId() == ctx.selectedGuard)) ctx.selectedGuard = null;
         if (ctx.selectedUnloaded != null && s.members().unloaded().stream().noneMatch(r -> r.guard().equals(ctx.selectedUnloaded))) ctx.selectedUnloaded = null;
@@ -51,7 +53,21 @@ public final class BoardScreen extends GarrisonScreen {
             ctx.selectedTerritory = null;
             ctx.confirmDelete = false;
         }
+        if (page == Page.PLAYERS && !ctx.hasPlayersPage()) {
+            open(Page.HOME);
+            return;
+        }
         rebuild();
+    }
+
+    /** The answer to Apply arrives before the fresh snapshot: success clears the marks, a refusal keeps them. */
+    @Override
+    void showResult(io.github.linusx1402.garrison.network.ActionResultPayload result) {
+        if (ctx.landApplying) {
+            ctx.landApplying = false;
+            if (result.success()) ctx.clearLandMarks();
+        }
+        super.showResult(result);
     }
 
     @Override
@@ -72,6 +88,8 @@ public final class BoardScreen extends GarrisonScreen {
         ctx.pickerScroll = 0;
         ctx.confirmDelete = false;
         ctx.confirmDissolve = false;
+        ctx.confirmAbandon = false;
+        ctx.confirmUpgrade = false;
         rebuildFromTop();
     }
 
@@ -125,14 +143,21 @@ public final class BoardScreen extends GarrisonScreen {
         return py + Theme.BELOW_TITLE;
     }
 
+    /** The Land page's map takes the height that is there; the layout would change if the panel shrank around it. */
+    @Override
+    protected boolean fillsPanel() {
+        return page == Page.LAND;
+    }
+
     @Override
     protected void buildContent() {
         switch (page) {
             case HOME -> BoardHomePage.build(ctx);
+            case LAND -> BoardLandPage.build(ctx);
             case STANDING -> BoardStandingPage.build(ctx);
             case GUARDS -> BoardGuardsPage.build(ctx);
             case TERRITORIES -> BoardTerritoriesPage.build(ctx);
-            case TRUST -> BoardTrustPage.build(ctx);
+            case PLAYERS -> BoardPlayersPage.build(ctx);
             case SETTLEMENT -> BoardSettlementPage.build(ctx);
             case HELP -> io.github.linusx1402.garrison.client.screen.help.HelpBook.build(this, ctx.helpState,
                     new io.github.linusx1402.garrison.client.screen.help.HelpContext(ctx.snap().rank()), ctx.x(), ctx.top(), ctx.w());

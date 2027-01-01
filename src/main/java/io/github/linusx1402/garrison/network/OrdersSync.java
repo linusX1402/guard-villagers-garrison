@@ -106,7 +106,7 @@ public final class OrdersSync {
      * The guard whose screen {@code viewer} has open: the guard of their open {@link GuardMenu} (no lease, it lasts as long
      * as the screen), else the guard of a fresh orders view lease. Null when there is none or the guard is gone.
      */
-    private static @Nullable Guard viewedGuard(ServerPlayer viewer) {
+    static @Nullable Guard viewedGuard(ServerPlayer viewer) {
         if (viewer.containerMenu instanceof GuardMenu menu && menu.guard() != null && menu.guard().isAlive()) return menu.guard();
         GuardView view = GUARDS.get(viewer.getUUID());
         if (view == null) return null;
@@ -121,6 +121,20 @@ public final class OrdersSync {
     private static boolean mayReceive(ServerPlayer viewer, Guard guard) {
         return Authority.allowed(viewer, guard) != 0 || io.github.linusx1402.garrison.command.Recruiting.offered(viewer, guard)
                 || viewer.containerMenu instanceof GuardMenu menu && menu.guard() == guard;
+    }
+
+    /**
+     * One player was blacklisted in {@code settlement}: their open desk of it closes at once and their lease is dropped, so
+     * nothing more is pushed to them. A player online who has no such desk open is not told. Returns whether a desk was closed.
+     */
+    public static boolean closeBoardFor(MinecraftServer server, UUID settlement, UUID player, net.minecraft.network.chat.Component message) {
+        ServerPlayer viewer = server.getPlayerList().getPlayer(player);
+        BoardView view = BOARDS.get(player);
+        if (viewer == null || view == null || !view.settlement().equals(settlement)) return false;
+        BOARDS.remove(player);
+        GarrisonNetwork.send(viewer, new BoardClosedPayload(view.pos()));
+        viewer.sendSystemMessage(message, true);
+        return true;
     }
 
     /**

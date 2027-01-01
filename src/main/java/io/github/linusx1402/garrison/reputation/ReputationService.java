@@ -7,6 +7,8 @@ import io.github.linusx1402.garrison.model.LogKind;
 import io.github.linusx1402.garrison.model.PlayerStanding;
 import io.github.linusx1402.garrison.model.RepeatCounter;
 import io.github.linusx1402.garrison.rules.ReputationMath;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
@@ -33,18 +35,44 @@ public final class ReputationService {
      * and is 1 when there is none. Kills add to service, a raid win marks it done.
      */
     public static void reward(ServerPlayer player, Activity activity, Optional<UUID> settlementId) {
+        reward(player, activity, settlementId, base(activity));
+    }
+
+    /** As above with an explicit base amount, for rewards that vary by case (a raid by its Bad Omen level). */
+    public static void reward(ServerPlayer player, Activity activity, Optional<UUID> settlementId, double base) {
         if (!isEligible(player)) return;
         long now = player.level().getGameTime();
         ReputationMath.Curve activityCurve = curve(activity);
         ReputationMath.Curve helpCurve = settlementId.isPresent()
                 ? new ReputationMath.Curve(GarrisonConfig.DECAY_VILLAGE_HELP.get(), GarrisonConfig.RECOVERY_VILLAGE_HELP.get())
                 : new ReputationMath.Curve(1.0, 0.0);
-        double base = base(activity);
         double floor = GarrisonConfig.DECAY_FLOOR.get();
         double min = GarrisonConfig.REPUTATION_MIN.get();
         double max = GarrisonConfig.REPUTATION_MAX.get();
 
         double[] before = new double[1];
+        if (activity == Activity.RAID) {
+            double elsewhere = GarrisonConfig.DECAY_RAID_ELSEWHERE.get();
+            update(player, s -> {
+                before[0] = s.reputation();
+                Map<UUID, ReputationMath.Counter> villages = new HashMap<>();
+                s.raidsBySettlement().forEach((id, c) -> villages.put(id, toCounter(c)));
+                ReputationMath.RaidResult<UUID> r = ReputationMath.raidReward(s.reputation(), base, toCounter(s.activity(activity)),
+                        villages, settlementId.orElse(null), activityCurve, elsewhere,
+                        toCounter(settlementId.map(s::help).orElse(RepeatCounter.ZERO)), helpCurve, now, floor, min, max);
+                Map<UUID, RepeatCounter> raids = new HashMap<>();
+                r.villages().forEach((id, c) -> raids.put(id, new RepeatCounter(c.count(), c.lastTick())));
+                PlayerStanding next = s.withReputation(r.reputation())
+                        .withActivity(activity, new RepeatCounter(r.global().count(), r.global().lastTick()))
+                        .withRaids(raids).withRaidWon(true);
+                if (settlementId.isPresent()) {
+                    next = next.withHelp(settlementId.get(), new RepeatCounter(r.help().count(), r.help().lastTick()));
+                }
+                return next;
+            });
+            settlementId.ifPresent(id -> logActivity(player, id, LogKind.of(activity), standingOf(player).reputation() - before[0], now));
+            return;
+        }
         update(player, s -> {
             before[0] = s.reputation();
             ReputationMath.Result r = ReputationMath.reward(s.reputation(), base, toCounter(s.activity(activity)), activityCurve,
@@ -146,7 +174,7 @@ public final class ReputationService {
             case TRADE -> new ReputationMath.Curve(GarrisonConfig.DECAY_TRADE.get(), GarrisonConfig.RECOVERY_TRADE.get());
             case CURE -> new ReputationMath.Curve(GarrisonConfig.DECAY_CURE.get(), GarrisonConfig.RECOVERY_CURE.get());
             case HOSTILE_KILL -> new ReputationMath.Curve(GarrisonConfig.DECAY_KILL.get(), GarrisonConfig.RECOVERY_KILL.get());
-            case RAID -> new ReputationMath.Curve(GarrisonConfig.DECAY_RAID.get(), GarrisonConfig.RECOVERY_RAID.get());
+            case RAID -> new ReputationMath.Curve(GarrisonConfig.DECAY_RAID_SAME_VILLAGE.get(), GarrisonConfig.RECOVERY_RAID_PER_DAY.get());
         };
     }
 
@@ -155,7 +183,7 @@ public final class ReputationService {
             case TRADE -> GarrisonConfig.REWARD_TRADE.get();
             case CURE -> GarrisonConfig.REWARD_CURE.get();
             case HOSTILE_KILL -> GarrisonConfig.REWARD_HOSTILE_KILL.get();
-            case RAID -> GarrisonConfig.REWARD_RAID.get();
+            case RAID -> GarrisonConfig.REWARD_RAID_FIRST.get();
         };
     }
 }

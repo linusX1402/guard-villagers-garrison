@@ -5,7 +5,7 @@
       "element": {
         "element_type": "minecraft:legacy_single_pool_element",
         "location": "guardvillagersgarrison:village/plains/barracks",
-        "processors": "minecraft:mossify_10_percent",
+        "processors": "guardvillagersgarrison:barracks_plains",
         "projection": "rigid"
       },
       "weight": 2
@@ -13,7 +13,7 @@
     {
       "element": {
         "element_type": "minecraft:legacy_single_pool_element",
-        "location": "guardvillagersgarrison:village/plains/guard_tower",
+        "location": "guardvillagersgarrison:village/plains/guard_tower_1",
         "processors": "minecraft:mossify_10_percent",
         "projection": "rigid"
       },
@@ -22,8 +22,17 @@
     {
       "element": {
         "element_type": "minecraft:legacy_single_pool_element",
+        "location": "guardvillagersgarrison:village/plains/guard_tower_2",
+        "processors": "guardvillagersgarrison:guard_tower_2_plains",
+        "projection": "rigid"
+      },
+      "weight": 1
+    },
+    {
+      "element": {
+        "element_type": "minecraft:legacy_single_pool_element",
         "location": "guardvillagersgarrison:village/plains/armoury",
-        "processors": "minecraft:mossify_10_percent",
+        "processors": "guardvillagersgarrison:armoury_plains",
         "projection": "rigid"
       },
       "weight": 1

@@ -66,7 +66,7 @@ public final class DissolveRulesGameTests {
         Settlement s = a.data().registerSettlement(kind, a.level.dimension(), a.ground(0, 0));
         a.onRelease(() -> {
             a.data().removeSettlement(s.id());
-            a.data().clearDissolved(s.dimension(), s.center(), 1);
+            a.data().clearDissolved(s.dimension(), s.center());
         });
         return s;
     }
@@ -269,6 +269,7 @@ public final class DissolveRulesGameTests {
         a.data().setCustomName(s.id(), "Brückenau");
         ServerPlayer player = a.player(board, true);
         List<CustomPacketPayload> inbox = new ArrayList<>();
+        a.data().setAccess(s.id(), io.github.linusx1402.garrison.model.SettlementAccess.NONE.withOwner(Optional.of(player.getUUID())));
         GarrisonNetwork.intercept(player.getUUID(), inbox::add);
         a.guard(a.ground(2, 2), member(s, Optional.of(player.getUUID()), 10), true);
         a.guard(a.ground(3, 2), member(s, Optional.empty(), 10), true);

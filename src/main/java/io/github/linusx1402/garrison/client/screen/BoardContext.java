@@ -19,11 +19,20 @@ final class BoardContext {
     Integer selectedGuard;
     /** A member that is not loaded, selected for its read-only detail. Only one of the two selections is set. */
     UUID selectedUnloaded;
+    /** The desk list's filter, name search and the sections folded shut; they live while the screen is open. */
+    io.github.linusx1402.garrison.client.RowFilter.Filter guardFilter = io.github.linusx1402.garrison.client.RowFilter.Filter.ALL;
+    String guardSearch = "";
+    final java.util.Set<String> guardSectionsFolded = new java.util.HashSet<>();
     UUID selectedTerritory;
     final GuardPanel.State guardState = new GuardPanel.State();
     String createName = "";
     String renameName = "";
     String trustName = "";
+    /** The Players page tab, the name typed for a settlement list, and the Transfer picker (open, chosen player). */
+    BoardPlayersPage.Tab playersTab = BoardPlayersPage.Tab.WHITELIST;
+    String listName = "";
+    boolean transferOpen;
+    java.util.UUID transferPick;
     /** The Settlement page's rename field; null until the page first shows the current name. */
     String settlementName;
     /** The settlement name the rename field was last filled from, to notice when a rename changes it. */
@@ -31,6 +40,8 @@ final class BoardContext {
     boolean confirmDelete;
     /** The Settlement page's dissolve confirmation is showing. */
     boolean confirmDissolve;
+    /** The Settlement page's abandon confirmation is showing. */
+    boolean confirmAbandon;
     /** The post or route whose name is being edited in the Territories list, its text, and the route waiting for a delete confirmation. */
     UUID renaming;
     /** The marked place whose row is expanded in the Territories details (one at a time). */
@@ -50,9 +61,27 @@ final class BoardContext {
     /** The territory map's zoom and pan: survives rebuilds, falls back to the fit when the selection changes. */
     final io.github.linusx1402.garrison.client.screen.map.MapZoom mapZoom = new io.github.linusx1402.garrison.client.screen.map.MapZoom();
 
+    /** The Land page's marks, map position and zoom, and the confirmation states: survive rebuilds and snapshot refreshes. */
+    io.github.linusx1402.garrison.client.screen.map.LandSelection landSelection;
+    final io.github.linusx1402.garrison.client.screen.map.LandView landView = new io.github.linusx1402.garrison.client.screen.map.LandView();
+    /** Apply was sent and the server has not answered yet. */
+    boolean landApplying;
+    /** The upgrade button asked for its confirmation click. */
+    boolean confirmUpgrade;
+
+    /** Clears the marks (Reset, a successful Apply); the map keeps its position and zoom. */
+    void clearLandMarks() {
+        landSelection = null;
+    }
+
     BoardContext(BoardScreen screen, BoardViewPayload view) {
         this.screen = screen;
         this.view = view;
+    }
+
+    /** Only an owned settlement has a Players page (its lists); the board hides the card and the page otherwise. */
+    boolean hasPlayersPage() {
+        return io.github.linusx1402.garrison.rules.ClaimState.hasPlayersPage(snap().access().claim());
     }
 
     BoardSnapshot snap() {
@@ -95,7 +124,7 @@ final class BoardContext {
     }
 
     int listW() {
-        return w() * 45 / 100;
+        return w() * 38 / 100;
     }
 
     int detailX() {

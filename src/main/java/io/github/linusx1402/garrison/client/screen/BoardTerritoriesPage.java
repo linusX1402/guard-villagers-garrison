@@ -47,7 +47,8 @@ final class BoardTerritoriesPage {
     static void build(BoardContext c) {
         Host host = c.host();
         BoardSnapshot s = c.snap();
-        boolean commander = s.rank().commander();
+        boolean commander = s.access().viewerManages();
+        boolean owned = s.access().claim() == io.github.linusx1402.garrison.rules.ClaimState.OWNED;
         int cx = c.x();
         int listW = c.listW();
         int y = c.top();
@@ -66,7 +67,7 @@ final class BoardTerritoriesPage {
             c.createName = "";
         });
         createButton.active = commander;
-        if (!commander) createButton.whyNot(Component.translatable(K + "need_rank"));
+        if (!commander) createButton.whyNot(Component.translatable(K + (owned ? "need_manager" : "need_rank")));
         host.add(createButton);
         y += Ui.ROW_PITCH + 4;
         // The map goes under the list when the column has room for a useful one; otherwise it stays in the details.
@@ -86,10 +87,10 @@ final class BoardTerritoriesPage {
                 counts = Component.translatable(K + "nothing_to_guard").withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC);
                 full = full.copy().append("\n").append(Component.translatable(K + "nothing_to_guard.tip"));
             }
-            int beyond = t.status().beyondReach().size();
+            int beyond = t.status().outsideLand().size();
             if (beyond > 0) {
                 counts = counts.copy().append(Component.literal(" !").withColor(Theme.WARNING));
-                full = full.copy().append("\n").append(Component.translatable(K + "beyond.tip", s.settlement().shapeReach()).withColor(Theme.WARNING));
+                full = full.copy().append("\n").append(Component.translatable(K + "beyond.tip").withColor(Theme.WARNING));
             }
             rows.add(new ScrollList.Row(List.of(name, counts), List.of(name, full), Swatch.Shape.SQUARE, TerritoryColours.of(colourIndex), selected, () -> {
                 c.selectedTerritory = territory.id();
@@ -172,9 +173,17 @@ final class BoardTerritoriesPage {
         }
         int mapX = x + (w - size) / 2;
         var widget = new TerritoryMapWidget(host.font(), mapX, top, size, c.terrain, c.mapZoom, s.territories(), chosen == null ? -1 : s.territories().indexOf(chosen), s.centre())
-                .reach(s.settlement().shapeReach()).named(s.settlement().name());
+                .named(s.settlement().name())
+                .land(claimed(s));
         host.add(widget);
         return top + widget.getHeight() + 4;
+    }
+
+    /** The claimed chunks of the board snapshot. */
+    private static java.util.Set<net.minecraft.world.level.ChunkPos> claimed(BoardSnapshot s) {
+        java.util.Set<net.minecraft.world.level.ChunkPos> set = new java.util.HashSet<>();
+        for (long l : s.land().chunks()) set.add(net.minecraft.world.level.ChunkPos.unpack(l));
+        return set;
     }
 
     /** "2 areas · 1 post": short enough for a list row; the route count is in the detail and the tooltip. */
@@ -210,9 +219,9 @@ final class BoardTerritoriesPage {
         if (entry.status().nothingToGuard()) {
             y = Ui.text(host, x, y, w, Component.translatable(K + "nothing_to_guard").append(". ").append(Component.translatable(K + "nothing_to_guard.tip")), Theme.MUTED);
         }
-        int beyond = entry.status().beyondReach().size();
+        int beyond = entry.status().outsideLand().size();
         if (beyond > 0) {
-            y = Ui.text(host, x, y, w, Component.translatable(beyond == 1 ? K + "beyond.one" : K + "beyond.many", beyond, s.settlement().shapeReach()), Theme.WARNING);
+            y = Ui.text(host, x, y, w, Component.translatable(beyond == 1 ? K + "beyond.one" : K + "beyond.many", beyond), Theme.WARNING);
         }
         y += 2;
 
@@ -397,7 +406,6 @@ final class BoardTerritoriesPage {
         });
         RowButton row = new RowButton(x, y, w, ROW_H, data, host.font(), b -> data.onSelect().run());
         host.add(row);
-        host.keepTogether(row);
         y += ROW_H + 2;
         if (!expanded) return y;
 
@@ -416,7 +424,6 @@ final class BoardTerritoriesPage {
             SpriteButton saveButton = new SpriteButton(host.font(), x + w - saveW, y, saveW, Ui.BUTTON_H, save,
                     b -> sendEdit(c, territory, p.rename().apply(Limits.clampName(c.renameEntry))));
             host.add(saveButton);
-            host.keepTogether(field, saveButton);
             return y + Ui.BUTTON_H + 3;
         }
         boolean asking = p.id().equals(c.confirmRoute);
@@ -479,7 +486,6 @@ final class BoardTerritoriesPage {
             if (!may) off.whyNot(Component.translatable(K + "place.unassign_denied"));
             host.add(row);
             host.add(off);
-            host.keepTogether(row, off);
             y += 18;
         }
         boolean may = entry.mayEdit() && g.blocked() == null;
@@ -563,7 +569,6 @@ final class BoardTerritoriesPage {
             RowButton row = new RowButton(x, y, w, ROW_H, data, host.font(), b -> pick.run());
             if (!m.loaded()) row.active = false;
             host.add(row);
-            host.keepTogether(row);
             y += ROW_H + 2;
         }
         return y;

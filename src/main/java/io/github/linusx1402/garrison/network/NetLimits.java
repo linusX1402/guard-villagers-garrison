@@ -7,9 +7,11 @@ public final class NetLimits {
     public static final double GUARD_REACH = 8;
     /**
      * The nearest point of an orders scroll target (a shape or spot) must be this close to the player. How far a guard may
-     * be that gets orders with the scroll is the config value {@code scrollOrderRange}.
+     * be that follows or mounts with the scroll is the config value {@code scrollOrderRange}; placement orders have no guard distance.
      */
     public static final double ORDERS_REACH = 64;
+    /** Effect icons in one {@link GuardVitalsPayload}. */
+    public static final int SHOWN_EFFECTS = 32;
     /** Guards listed in one snapshot. */
     public static final int LISTED_GUARDS = 128;
     public static final int TRUSTED_PLAYERS = 64;
@@ -26,6 +28,8 @@ public final class NetLimits {
     /** Rows of the Personal Guards screen: personal guards, and owned settlement guards. */
     public static final int PERSONAL_ROWS = 256;
     public static final int OWNED_ROWS = 128;
+    /** Settlements in the tally of the Personal Guards screen (one row each, so never more than the guards allow). */
+    public static final int SETTLEMENT_TALLIES = 64;
     /** Guards in one multi-select order of the Personal Guards screen. */
     public static final int MULTI_GUARDS = PERSONAL_ROWS + OWNED_ROWS;
 

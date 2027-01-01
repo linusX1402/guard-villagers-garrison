@@ -3,9 +3,12 @@ package io.github.linusx1402.garrison.ai;
 import com.mojang.logging.LogUtils;
 import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
+import io.github.linusx1402.garrison.command.PairOrders;
 import io.github.linusx1402.garrison.model.MountLink;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.neoforged.bus.api.EventPriority;
@@ -30,14 +33,47 @@ public final class MountEvents {
                 && Mounts.link(guard).horse().filter(horse.getUUID()::equals).isPresent()) {
             // Before the dismount: still on its own mount. Our own dismount (the Dismount order) cleared wantsMount first.
             MountLink link = Mounts.link(guard);
-            if (link.wantsMount() && guard.isAlive() && horse.isAlive() && !horse.isRemoved() && Mounts.ridesOwnMount(guard)) {
+            if (link.wantsMount() && guard.isAlive() && horse.isAlive() && !horse.isRemoved() && Seats.ridesLinkedMount(guard)) {
                 guard.setData(ModAttachments.MOUNT, link.withUnseatedAt(guard.level().getGameTime()));
                 LOGGER.debug("Guard {} was unseated from its horse", guard.getUUID());
             }
-            Mounts.removeModifiers(horse);
-            // The horse would finish the leg it was sent on (follow, duty); a remount needs it close.
-            horse.getNavigation().stop();
+            // Only the front rider's leaving matters to the mount: a back rider changes neither speed nor path.
+            if (horse.getFirstPassenger() == guard) {
+                Mounts.removeModifiers(horse);
+                // The horse would finish the leg it was sent on (follow, duty); a remount needs it close.
+                horse.getNavigation().stop();
+            }
         }
+        // The base mod's Guard.stopRiding has just taken its compensator off, also when a back rider leaves.
+        if (event.getEntityMounting() instanceof Guard leaving && event.getEntityBeingMounted() instanceof AbstractHorse mount
+                && mount.getFirstPassenger() instanceof Guard driver && driver != leaving) {
+            Mounts.ensureModifiers(driver);
+        }
+    }
+
+    /**
+     * A camel a player drives keeps its own speed: a player boarding takes the front seat, and the base mod puts its
+     * compensator on whatever a guard boards, also on the back seat behind a player.
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    static void onBoard(EntityMountEvent event) {
+        if (!event.isMounting() || event.getLevel().isClientSide() || event.isCanceled()
+                || !(event.getEntityBeingMounted() instanceof AbstractHorse mount)) return;
+        Entity boarding = event.getEntityMounting();
+        if (boarding instanceof Player || boarding instanceof Guard && mount.getFirstPassenger() instanceof Player) {
+            Mounts.removeModifiers(mount);
+        }
+    }
+
+    /**
+     * A driver that dies hands its camel, duty and follow state to the guard behind it at once; a driver that died on foot
+     * during its remount window does the same for the gunner steering in its place. Skipped when canceled (a totem).
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    static void onDriverDeath(LivingDeathEvent event) {
+        if (event.isCanceled() || !(event.getEntity() instanceof Guard guard) || guard.level().isClientSide()) return;
+        if (Seats.ridesLinkedMount(guard)) PairOrders.driverLeaves(guard);
+        else PairOrders.driverGone(guard);
     }
 
     /**

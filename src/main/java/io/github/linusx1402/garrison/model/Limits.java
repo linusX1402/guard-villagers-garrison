@@ -22,5 +22,16 @@ public final class Limits {
     public static final int CIRCLE_RADIUS = 64;
     public static final int SHAPE_HEIGHT = 64;
 
+    /** Claimed chunks per settlement (codec and stream bound). */
+    public static final int LAND_CHUNKS_MAX = 1024;
+    /** Chunks per claim or release request. */
+    public static final int LAND_BATCH = 64;
+    /** Every chunk of a batch lies within this Chebyshev distance of the desk's chunk. */
+    public static final int LAND_BATCH_REACH = 32;
+    /** Other settlements' chunks sent to a client. */
+    public static final int LAND_NEIGHBOUR_CHUNKS = 2048;
+    /** Neighbouring settlements sent to a client. */
+    public static final int LAND_NEIGHBOURS = 64;
+
     private Limits() {}
 }

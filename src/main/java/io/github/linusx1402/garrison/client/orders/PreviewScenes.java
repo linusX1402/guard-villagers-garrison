@@ -3,8 +3,8 @@ package io.github.linusx1402.garrison.client.orders;
 import io.github.linusx1402.garrison.model.Area;
 import io.github.linusx1402.garrison.model.AreaEntry;
 import io.github.linusx1402.garrison.model.PatrolRoute;
-import io.github.linusx1402.garrison.model.ShapeReach;
 import io.github.linusx1402.garrison.network.ClientCache;
+import io.github.linusx1402.garrison.network.OrdersFrame;
 import io.github.linusx1402.garrison.model.Territory;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
@@ -12,8 +12,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.ChunkPos;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -40,6 +43,32 @@ public final class PreviewScenes {
 
     private PreviewScenes() {}
 
+    /** The claim border and what it was built for: the frame (by identity), the level, the player's chunk. */
+    private record Border(OrdersFrame frame, Object level, int chunkX, int chunkZ, long builtAt, boolean complete, Scene scene) {}
+
+    private @Nullable Border border;
+
+    /** Ticks between rebuilds while some ground of the border was not loaded yet. */
+    static final int BORDER_RETRY_TICKS = 20;
+
+    /**
+     * The claim border for the frame, rebuilt only when the frame, the level or the player's chunk changes (and, while
+     * part of the ground was unloaded, every {@link #BORDER_RETRY_TICKS} ticks), never per rendered frame.
+     * Its height follows the terrain through {@link RingGround} (loaded client chunks, cached), like the camp ring.
+     */
+    private @Nullable Scene border(OrdersFrame f, @Nullable Object level, long now, double px, double py, double pz) {
+        int cx = Mth.floor(px) >> 4;
+        int cz = Mth.floor(pz) >> 4;
+        Border b = border;
+        boolean same = b != null && b.frame() == f && b.level() == level && b.chunkX() == cx && b.chunkZ() == cz;
+        if (!same || (!b.complete() && now - b.builtAt() >= BORDER_RETRY_TICKS)) {
+            LandBorderScene.Built built = LandBorderScene.build(OrdersClient.INSTANCE.land(f), px, pz, RingGround.INSTANCE, py);
+            b = new Border(f, level, cx, cz, now, built.complete(), built.scene());
+            border = b;
+        }
+        return b.scene().isEmpty() ? null : b.scene();
+    }
+
     /** Areas in scan priority order: the candidate, the active territory, then the others. */
     static List<Area> scanOrder(@Nullable Area candidate, Territory active, List<Territory> all) {
         List<Area> out = new ArrayList<>();
@@ -52,21 +81,16 @@ public final class PreviewScenes {
         return out;
     }
 
-    /** Distance from the reach edge within which the settlement's edge ring shows. */
-    static final double EDGE_SHOW = 16;
-
-    /** True when the player, or the candidate area's farthest point, is within {@link #EDGE_SHOW} of the reach edge. */
-    static boolean nearReachEdge(BlockPos centre, int reach, @Nullable Area candidate, double px, double pz) {
-        if (reach <= 0) return false;
-        double d = Math.hypot(px - (centre.getX() + 0.5), pz - (centre.getZ() + 0.5));
-        if (Math.abs(d - reach) <= EDGE_SHOW) return true;
-        return candidate != null && ShapeReach.farthest(candidate, centre.getX(), centre.getZ()) >= reach - EDGE_SHOW;
+    /** Lang key suffix of the zone the player stands in: "inside" the claimed chunks or in the "outskirts". */
+    static String zoneKey(Set<ChunkPos> land, double px, double pz) {
+        return land.contains(new ChunkPos(Mth.floor(px) >> 4, Mth.floor(pz) >> 4)) ? "inside" : "outskirts";
     }
 
     public void reset() {
         territories.clear();
         candidate = null;
         hover = null;
+        border = null;
         RingGround.INSTANCE.reset();
     }
 
@@ -96,11 +120,8 @@ public final class PreviewScenes {
         if (OrdersClient.INSTANCE.guards.hidesMode()) return out;
         if (!camp) {
             ClientCache.orders().frame().ifPresent(f -> {
-                if (nearReachEdge(f.centre(), f.shapeReach(), eval.area(), px, pz)) {
-                    Scene s = new Scene();
-                    PreviewBuilder.limitRing(s, f.centre().getX(), f.centre().getZ(), f.shapeReach(), RingGround.INSTANCE, py, PreviewBuilder.LIMIT, px, pz);
-                    out.add(s);
-                }
+                Scene s = border(f, mcLevel, now, px, py, pz);
+                if (s != null) out.add(s);
             });
         }
 

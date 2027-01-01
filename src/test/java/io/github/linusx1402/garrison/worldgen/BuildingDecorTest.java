@@ -18,14 +18,14 @@ class BuildingDecorTest {
     private static final String MOD = "guardvillagersgarrison";
 
     @Test
-    void onlyTheSixteenBuildingsMatch() {
-        // the buildings that exist: three per style, and the stable in plains only
-        List<String> buildings = new ArrayList<>(List.of("plains/stable"));
+    void onlyTheSeventeenBuildingsMatch() {
+        // the buildings that exist: three per style, and the stables of plains and desert
+        List<String> buildings = new ArrayList<>(List.of("plains/stable", "desert/stable"));
         for (String style : List.of("plains", "desert", "savanna", "taiga", "snowy"))
             for (String type : List.of("barracks", "guard_tower", "armoury")) buildings.add(style + "/" + type);
-        assertEquals(16, buildings.size());
+        assertEquals(17, buildings.size());
         assertTrue(buildings.contains("plains/stable"));
-        assertFalse(buildings.contains("desert/stable"));
+        assertTrue(buildings.contains("desert/stable"));
         for (String building : buildings) {
             String[] parts = building.split("/");
             assertEquals(Optional.of(new BuildingDecor.Building(parts[0], parts[1])), BuildingDecor.building(MOD, MOD, "village/" + building));
@@ -38,9 +38,40 @@ class BuildingDecorTest {
     }
 
     @Test
+    void aVariantSuffixIsLeftOutOfTheType() {
+        for (String name : List.of("guard_tower", "guard_tower_1", "guard_tower_2", "guard_tower_12"))
+            assertEquals(Optional.of(new BuildingDecor.Building("plains", "guard_tower")), BuildingDecor.building(MOD, MOD, "village/plains/" + name), name);
+        assertEquals(Optional.of(new BuildingDecor.Building("snowy", "barracks")), BuildingDecor.building(MOD, MOD, "village/snowy/barracks_1"));
+        assertTrue(BuildingDecor.building(MOD, MOD, "village/plains/guard_tower_").isEmpty());
+        assertTrue(BuildingDecor.building(MOD, MOD, "village/plains/guard_tower_x").isEmpty());
+        assertTrue(BuildingDecor.building(MOD, MOD, "village/plains/guard_tower_1_2").isEmpty());
+    }
+
+    @Test
+    void onlyTheUpperShelvesOfThePlainsBarracksStayEmpty() {
+        for (int y = 0; y < 12; y++) assertEquals(y >= 4, BuildingDecor.shelfStaysEmpty("plains", "barracks", y), "plains barracks y=" + y);
+        for (String style : List.of("plains", "desert", "savanna", "taiga", "snowy"))
+            for (String type : List.of("barracks", "guard_tower", "armoury", "stable"))
+                if (!(type.equals("barracks") && (style.equals("plains") || style.equals("snowy"))))
+                    for (int y = 0; y < 20; y++) assertFalse(BuildingDecor.shelfStaysEmpty(style, type, y), style + "/" + type + " y=" + y);
+    }
+
+    @Test
+    void theGroundFloorShelfOfTheSnowyBarracksStaysEmpty() {
+        for (int y = 0; y < 12; y++) assertEquals(y < 5, BuildingDecor.shelfStaysEmpty("snowy", "barracks", y), "snowy barracks y=" + y);
+        assertTrue(BuildingDecor.shelfStaysEmpty("snowy", "barracks", 2));
+        assertFalse(BuildingDecor.shelfStaysEmpty("snowy", "barracks", 6));
+        assertFalse(BuildingDecor.shelfStaysEmpty("snowy", "barracks", 7));
+        assertEquals("barracks_snowy", BuildingDecor.shelfKind("snowy", "barracks"));
+        assertEquals(Optional.of(new BuildingDecor.Building("snowy", "barracks")), BuildingDecor.building(MOD, MOD, "village/snowy/barracks_1"));
+    }
+
+    @Test
     void shelfKinds() {
         assertEquals("barracks_snowy", BuildingDecor.shelfKind("snowy", "barracks"));
-        assertEquals("barracks", BuildingDecor.shelfKind("plains", "barracks"));
+        assertEquals("barracks_plains", BuildingDecor.shelfKind("plains", "barracks"));
+        assertEquals("barracks", BuildingDecor.shelfKind("desert", "barracks"));
+        assertEquals("barracks", BuildingDecor.shelfKind("taiga", "barracks"));
         assertEquals("armoury", BuildingDecor.shelfKind("snowy", "armoury"));
         assertEquals("guard_tower", BuildingDecor.shelfKind("taiga", "guard_tower"));
     }
@@ -85,6 +116,16 @@ class BuildingDecorTest {
         }
         assertEquals(BuildingDecor.bedColour(List.of("blue", "white", "red"), Set.of("white"), 42),
                 BuildingDecor.bedColour(List.of("blue", "white", "red"), Set.of("white"), 42));
+    }
+
+    @Test
+    void cushionsTakeTheColourOfTheBeds() {
+        assertEquals(Optional.of("blue"), BuildingDecor.cushionColour(Set.of("white"), Optional.of("blue")));
+        assertEquals(Optional.of("white"), BuildingDecor.cushionColour(Set.of("white"), Optional.empty()));
+        assertEquals(Optional.of("blue"), BuildingDecor.cushionColour(Set.of("white", "red"), Optional.of("blue")));
+        assertTrue(BuildingDecor.cushionColour(Set.of("white", "red"), Optional.empty()).isEmpty());
+        assertTrue(BuildingDecor.cushionColour(Set.of(), Optional.of("blue")).isEmpty());
+        assertTrue(BuildingDecor.cushionColour(Set.of(), Optional.empty()).isEmpty());
     }
 
     @Test

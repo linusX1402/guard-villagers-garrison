@@ -129,6 +129,7 @@ public final class DutyGameTests {
         GameTestArena.register(event, "settlement_bell", 200, DutyGameTests::bellSettlement);
         GameTestArena.register(event, "settlement_dissolved_village_stays_gone", 200, DutyGameTests::dissolvedVillageStaysGone);
         GameTestArena.register(event, "settlement_board_ignores_no_village_cache", 200, DutyGameTests::boardIgnoresNoVillageCache);
+        GameTestArena.register(event, "settlement_place_registers_no_village", 200, DutyGameTests::placeDoesNotRegisterVillage);
         GameTestArena.register(event, "settlement_without_bell", 200, DutyGameTests::settlementWithoutBell);
     }
 
@@ -1030,7 +1031,8 @@ public final class DutyGameTests {
     private static void leaderOfflineHoldsThenReturns(GameTestArena a) {
         int before = GarrisonConfig.FOLLOW_HOLD_TIMEOUT_TICKS.get();
         GarrisonConfig.FOLLOW_HOLD_TIMEOUT_TICKS.set(200);
-        BlockPos spot = a.at(30, 0);
+        // Outside the home radius (32): inside it the guard only strolls and comes closer by chance.
+        BlockPos spot = a.at(60, 0);
         // A leader UUID with no player in the level: the guard holds, the timer runs.
         Guard guard = a.spawn(GuardEntityType.GUARD.get(), spot, g -> {
             g.setData(ModAttachments.GUARD_DUTY, a.home(a.centre).withLeader(Optional.of(UUID.randomUUID())));
@@ -1043,7 +1045,7 @@ public final class DutyGameTests {
                 })
                 .thenWaitUntil(() -> a.check(!guard.isFollowing() && duty(guard).leader().isEmpty(), "the follow ends after the timeout"))
                 .thenExecute(() -> a.check(duty(guard).home().orElseThrow().pos().equals(a.centre), "its home is kept: " + duty(guard)))
-                .thenWaitUntil(() -> a.check(flatDistance(guard, a.centre) <= 12, "it walks back, at " + flatDistance(guard, a.centre)))
+                .thenWaitUntil(() -> a.check(flatDistance(guard, a.centre) <= 32, "it walks back, at " + flatDistance(guard, a.centre)))
                 .thenExecute(() -> {
                     GarrisonConfig.FOLLOW_HOLD_TIMEOUT_TICKS.set(before);
                     a.succeed();
@@ -1129,7 +1131,9 @@ public final class DutyGameTests {
         double[] farthest = {0};
         int window = 2000;
         a.helper.startSequence()
-                .thenWaitUntil(() -> a.check(DutyState.of(guard).isStuck(), "guard becomes stuck, fails so far " + DutyGoal.fails(guard)))
+                .thenWaitUntil(() -> a.check(DutyState.of(guard).isStuck(), "guard becomes stuck, fails so far " + DutyGoal.fails(guard)
+                        + ", give-ups " + DutyGoal.giveUps(guard) + ", searches " + DutyGoal.searches(guard) + ", at " + guard.blockPosition().subtract(a.centre)
+                        + ", path running " + !guard.getNavigation().isDone() + ", target " + guard.getTarget() + ", health " + guard.getHealth()))
                 .thenExecute(() -> {
                     a.check(DutyGoal.fails(guard) >= 1, "the failed paths counted");
                     a.check(DutyState.of(guard).stuckTarget().equals(Optional.of(t.posts().getFirst().id())), "stuck at its post");
@@ -1355,8 +1359,8 @@ public final class DutyGameTests {
     private static void zoneFallbacks(GameTestArena a) {
         GarrisonData data = new GarrisonData();
         Settlement s = data.registerSettlement(SettlementKind.BOARD, Level.OVERWORLD, a.centre);
-        Territory empty = Territory.create(UUID.randomUUID(), "Empty", s.id(), UUID.randomUUID());
-        Territory onePoint = Territory.create(UUID.randomUUID(), "One", s.id(), UUID.randomUUID())
+        Territory empty = Territory.create(UUID.randomUUID(), "Empty", s.id());
+        Territory onePoint = Territory.create(UUID.randomUUID(), "One", s.id())
                 .withAreas(List.of(new AreaEntry(UUID.randomUUID(), a.rect(0, 0, 4, 4)))).withRoutes(TestRoutes.of(List.of(a.centre)));
         Territory route = empty.withRoutes(TestRoutes.of(List.of(a.centre, a.at(40, 0))));
         data.putTerritory(empty);
@@ -1417,10 +1421,10 @@ public final class DutyGameTests {
         a.check(SettlementDetector.findOrRegister(a.level, a.at(-10, 0)).isEmpty(), "nor from another spot");
         a.check(a.data().settlements().stream().noneMatch(s -> s.center().equals(bell)), "nothing registered at the bell");
 
-        Settlement back = io.github.linusx1402.garrison.block.GarrisonBoardBlock.resolveSettlement(a.level, a.at(5, 0));
+        Settlement back = io.github.linusx1402.garrison.block.GarrisonBoardBlock.resolveSettlement(a.level, a.at(24, 0));
         a.check(back.kind() == SettlementKind.VILLAGE && back.center().equals(bell) && !back.id().equals(village.id()),
                 "a board used there registers it again: " + back);
-        a.check(!a.data().isDissolved(a.level.dimension(), bell, 10), "the mark is cleared");
+        a.check(!a.data().isDissolved(a.level.dimension(), bell), "the mark is cleared");
         a.check(SettlementDetector.findOrRegister(a.level, a.centre).orElseThrow().id().equals(back.id()), "found by the guard path again");
         a.level.removeBlock(bell, false);
         a.succeed();
@@ -1436,8 +1440,31 @@ public final class DutyGameTests {
         a.check(a.level.getPoiManager().take(type -> type.is(PoiTypeTags.VILLAGE), (type, p) -> p.equals(bell), bell, 1).isPresent(),
                 "point of interest can be taken");
         a.check(SettlementDetector.findOrRegister(a.level, a.centre).isEmpty(), "the cache still answers no village");
-        Settlement joined = io.github.linusx1402.garrison.block.GarrisonBoardBlock.resolveSettlement(a.level, a.at(5, 0));
+        Settlement joined = io.github.linusx1402.garrison.block.GarrisonBoardBlock.resolveSettlement(a.level, a.at(24, 0));
         a.check(joined.kind() == SettlementKind.VILLAGE && joined.center().equals(bell), "the board joined the village: " + joined);
+        a.level.removeBlock(bell, false);
+        a.succeed();
+    }
+
+    /** Placing a desk in an unregistered village registers nothing and sends nothing; the right-click registers the village. */
+    private static void placeDoesNotRegisterVillage(GameTestArena a) {
+        BlockPos bell = a.at(30, 0);
+        a.level.setBlockAndUpdate(bell, Blocks.BELL.defaultBlockState());
+        occupyPoi(a, bell);
+        int settlements = a.data().settlements().size();
+        BlockPos board = a.at(5, 0);
+        a.level.setBlockAndUpdate(board, io.github.linusx1402.garrison.registry.ModBlocks.GARRISON_BOARD.get().defaultBlockState());
+        net.minecraft.server.level.ServerPlayer player = a.helper.makeMockServerPlayerInLevel();
+        player.setPos(board.getX() + 2.5, board.getY(), board.getZ() + 0.5);
+        List<net.minecraft.network.protocol.common.custom.CustomPacketPayload> inbox = new java.util.ArrayList<>();
+        io.github.linusx1402.garrison.network.GarrisonNetwork.intercept(player.getUUID(), inbox::add);
+        io.github.linusx1402.garrison.registry.ModBlocks.GARRISON_BOARD.get().setPlacedBy(a.level, board,
+                a.level.getBlockState(board), player, new net.minecraft.world.item.ItemStack(io.github.linusx1402.garrison.registry.ModItems.GARRISON_BOARD.get()));
+        a.check(a.data().settlements().size() == settlements, "placing registered no village");
+        a.check(a.data().binding(a.level.dimension(), board).isEmpty() && inbox.isEmpty(), "no binding and no packet");
+        io.github.linusx1402.garrison.network.ServerHandlers.openBoard(player, board);
+        a.check(a.data().settlements().size() == settlements + 1, "the right-click registers the village");
+        a.check(!inbox.isEmpty(), "and answers with the board");
         a.level.removeBlock(bell, false);
         a.succeed();
     }

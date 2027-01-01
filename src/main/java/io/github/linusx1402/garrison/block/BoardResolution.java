@@ -11,14 +11,14 @@ public sealed interface BoardResolution {
     record Bound(Settlement settlement) implements BoardResolution {}
 
     /**
-     * The board stands outside every settlement's radius but within twice the radius of {@code candidate}: the player
-     * chooses between joining it and founding a new settlement.
-     *
-     * @param distance horizontal blocks from the candidate's centre to the board, rounded
+     * The board stands in the padding ring of {@code settlement}: no claimed chunk, no village found. It may only join that
+     * settlement; founding is refused here. In the padding of two settlements the nearer centre wins.
      */
-    record Prompt(Settlement candidate, int distance) implements BoardResolution {}
+    record Padding(Settlement settlement) implements BoardResolution {}
 
-    /** Nothing covers the board and this path may not found or register anything. */
+    /**
+     * Nothing claims or pads the board's chunk. A player-driven path may found here; a path that only reads founds nothing.
+     */
     record Unbound() implements BoardResolution {}
 
     default Settlement settlementOrNull() {

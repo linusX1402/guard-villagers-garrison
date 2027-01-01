@@ -81,7 +81,7 @@ public final class MembershipGameTests {
     // ---- helpers --------------------------------------------------------------------------------------------
 
     private static Settlement settlement(M3aArena a, SettlementKind kind, BlockPos centre) {
-        Settlement s = a.data().registerSettlement(kind, a.level.dimension(), centre, 1);
+        Settlement s = TestLand.settlement(a.level, kind, centre, 2);
         a.onRelease(() -> a.data().removeSettlement(s.id()));
         return s;
     }
@@ -103,7 +103,7 @@ public final class MembershipGameTests {
     }
 
     private static Territory territoryWithArea(M3aArena a, Settlement s, UUID owner) {
-        Territory t = Territory.create(UUID.randomUUID(), "Gate", s.id(), owner).withAreas(List.of(new AreaEntry(UUID.randomUUID(),
+        Territory t = Territory.create(UUID.randomUUID(), "Gate", s.id()).withAreas(List.of(new AreaEntry(UUID.randomUUID(),
                 CircleArea.of(s.center().getX(), s.center().getZ(), 5, s.center().getY() - 2, s.center().getY() + 8))));
         a.data().putTerritory(t);
         return t;

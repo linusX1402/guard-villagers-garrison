@@ -50,9 +50,9 @@ public final class ConfigCopyGameTests {
         helper.assertTrue(bound != null && same(bound, world), "the loaded config should be bound to " + world + " but is " + bound);
 
         CommentedConfig file = TomlFormat.instance().createParser().parse(world, FileNotFoundAction.THROW_ERROR);
-        Object inFile = file.get("guards.settlementGuardCap");
-        helper.assertTrue(inFile instanceof Number, "the copy should hold guards.settlementGuardCap");
-        int loaded = GarrisonConfig.SETTLEMENT_GUARD_CAP.get();
+        Object inFile = file.get("levels.outpostMaxGuards");
+        helper.assertTrue(inFile instanceof Number, "the copy should hold levels.outpostMaxGuards");
+        int loaded = GarrisonConfig.OUTPOST_MAX_GUARDS.get();
         helper.assertTrue(((Number) inFile).intValue() == loaded,
                 "GarrisonConfig reads " + loaded + " but the world file holds " + inFile);
         helper.succeed();

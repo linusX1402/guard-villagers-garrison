@@ -101,6 +101,10 @@ public final class AuthReviewGameTests {
         register(event, "fix_m2_cure_of_spawned_zombie_villager", 60, AuthReviewGameTests::m2Cure);
         register(event, "fix_m2_spawner_with_custom_data", 60, AuthReviewGameTests::m2CustomDataSpawner);
         register(event, "fix_l1_refused_action_sends_no_view", 60, AuthReviewGameTests::l1);
+        register(event, "gender_rename_choice_stored_and_synced", 60, AuthReviewGameTests::genderRename);
+        register(event, "gender_clear_name_keeps_pick", 60, AuthReviewGameTests::genderClearNameKeepsPick);
+        register(event, "gender_rename_unauthorised_changes_nothing", 60, AuthReviewGameTests::genderUnauthorised);
+        register(event, "gender_old_save_derives_from_name", 60, AuthReviewGameTests::genderMigration);
         register(event, "fix_l2_spectator_and_dead_refused", 60, AuthReviewGameTests::l2);
         register(event, "fix_l3_order_claims_no_guard", 60, AuthReviewGameTests::l3);
         register(event, "fix_l5_moved_home_guard_keeps_home", 20_000, AuthReviewGameTests::l5);
@@ -400,6 +404,102 @@ public final class AuthReviewGameTests {
         helper.succeed();
     }
 
+
+    // ---- gender ---------------------------------------------------------------------------------------------
+
+    private static String nameOfGender(io.github.linusx1402.garrison.naming.GuardGender wanted) {
+        return io.github.linusx1402.garrison.naming.GuardNames.firstNames().stream()
+                .filter(n -> io.github.linusx1402.garrison.naming.GuardNames.genderOf(n) == wanted).findFirst().orElseThrow();
+    }
+
+    private static Optional<io.github.linusx1402.garrison.naming.GuardGender> stored(Guard guard) {
+        return guard.getData(ModAttachments.GUARD_GENDER);
+    }
+
+    private static void genderRename(GameTestHelper helper) {
+        var male = io.github.linusx1402.garrison.naming.GuardGender.MALE;
+        var female = io.github.linusx1402.garrison.naming.GuardGender.FEMALE;
+        var neutral = io.github.linusx1402.garrison.naming.GuardGender.NEUTRAL;
+        ServerPlayer owner = player(helper, true);
+        data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)));
+        Guard guard = guard(helper, commandedBy(owner));
+        guard.setCustomName(net.minecraft.network.chat.Component.literal(nameOfGender(male)));
+        List<CustomPacketPayload> got = new ArrayList<>();
+        GarrisonNetwork.intercept(owner.getUUID(), got::add);
+        // The page's choice She is stored and shows in the snapshot, whatever the new (male) name says. NEUTRAL is also the
+        // default of a GuardEntry, so only a non-default value proves that SnapshotFactory passes the stored gender on.
+        ServerHandlers.onGuardAction(owner, new GuardActionPayload(guard.getId(), Optional.empty(),
+                new GuardAction.Rename(nameOfGender(male), Optional.of(female))));
+        expect(helper, stored(guard).equals(Optional.of(female)), "the chosen She is stored: " + stored(guard));
+        expect(helper, got.stream().filter(GuardOrdersViewPayload.class::isInstance).map(GuardOrdersViewPayload.class::cast)
+                .anyMatch(v -> v.snapshot().guard().gender() == female), "the snapshot carries the new gender: " + got);
+        // They is a stored choice too (store only).
+        ServerHandlers.onGuardAction(owner, new GuardActionPayload(guard.getId(), Optional.empty(),
+                new GuardAction.Rename(nameOfGender(male), Optional.of(neutral))));
+        expect(helper, stored(guard).equals(Optional.of(neutral)), "the chosen They is stored: " + stored(guard));
+        // A rename without a choice (Personal screen) keeps it, even to a female first name.
+        String femaleName = nameOfGender(female);
+        ServerHandlers.onGuardAction(owner, new GuardActionPayload(guard.getId(), Optional.empty(), new GuardAction.Rename(femaleName)));
+        expect(helper, guard.hasCustomName() && guard.getCustomName().getString().equals(femaleName),
+                "the rename happened: " + guard.getCustomName());
+        expect(helper, stored(guard).equals(Optional.of(neutral)), "a rename without a choice keeps They: " + stored(guard));
+        helper.succeed();
+    }
+
+    /** S1: a stored gender wins over the generated name, also when the pick and the cleared name come in one rename. */
+    private static void genderClearNameKeepsPick(GameTestHelper helper) {
+        var female = io.github.linusx1402.garrison.naming.GuardGender.FEMALE;
+        ServerPlayer owner = player(helper, true);
+        data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)));
+        Guard guard = guard(helper, commandedBy(owner));
+        guard.setCustomName(net.minecraft.network.chat.Component.literal(nameOfGender(io.github.linusx1402.garrison.naming.GuardGender.MALE)));
+        expect(helper, GuardOrders.rename(owner, guard, "", Optional.of(female)).success(), "the rename works");
+        expect(helper, !guard.hasCustomName(), "the name is cleared");
+        expect(helper, stored(guard).equals(Optional.of(female)), "the pick stays with the name cleared: " + stored(guard));
+        expect(helper, io.github.linusx1402.garrison.naming.GuardGenders.of(guard) == female, "an unnamed guard still reports the stored gender");
+        // The generated name returns, and the stored gender does not follow it.
+        expect(helper, io.github.linusx1402.garrison.naming.GuardNaming.nameIfUnnamed(guard), "a generated name is set");
+        expect(helper, stored(guard).equals(Optional.of(female)), "the generated name did not replace the pick: " + stored(guard));
+        helper.succeed();
+    }
+
+    private static void genderUnauthorised(GameTestHelper helper) {
+        ServerPlayer owner = player(helper, true);
+        ServerPlayer stranger = player(helper, false);
+        data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)));
+        Guard guard = guard(helper, commandedBy(owner));
+        String before = nameOfGender(io.github.linusx1402.garrison.naming.GuardGender.MALE);
+        guard.setCustomName(net.minecraft.network.chat.Component.literal(before));
+        io.github.linusx1402.garrison.naming.GuardGenders.of(guard);
+        List<CustomPacketPayload> got = new ArrayList<>();
+        GarrisonNetwork.intercept(stranger.getUUID(), got::add);
+        ServerHandlers.onGuardAction(stranger, new GuardActionPayload(guard.getId(), Optional.empty(),
+                new GuardAction.Rename("Mallory", Optional.of(io.github.linusx1402.garrison.naming.GuardGender.FEMALE))));
+        expect(helper, stored(guard).equals(Optional.of(io.github.linusx1402.garrison.naming.GuardGender.MALE)), "the stranger changed no gender: " + stored(guard));
+        expect(helper, guard.getCustomName().getString().equals(before), "nor the name");
+        expect(helper, !got.isEmpty(), "the stranger still gets the refusal");
+        expect(helper, got.stream().noneMatch(GuardOrdersViewPayload.class::isInstance), "and gets no orders view");
+        helper.succeed();
+    }
+
+    private static void genderMigration(GameTestHelper helper) {
+        ServerPlayer owner = player(helper, true);
+        data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)));
+        Guard guard = guard(helper, commandedBy(owner));
+        // An old save: a name, no gender field.
+        guard.setCustomName(net.minecraft.network.chat.Component.literal(nameOfGender(io.github.linusx1402.garrison.naming.GuardGender.FEMALE)));
+        expect(helper, stored(guard).isEmpty(), "an old guard has nothing stored");
+        // A rename that would replace the name settles the gender from the old name first.
+        expect(helper, GuardOrders.rename(owner, guard, "Renamed").success(), "the rename works");
+        expect(helper, stored(guard).equals(Optional.of(io.github.linusx1402.garrison.naming.GuardGender.FEMALE)),
+                "the gender came from the old name: " + stored(guard));
+        // The attachment itself round-trips as the saved format, a stored They included.
+        var codec = io.github.linusx1402.garrison.naming.GuardGender.CODEC;
+        expect(helper, codec.parse(com.mojang.serialization.JsonOps.INSTANCE, codec.encodeStart(com.mojang.serialization.JsonOps.INSTANCE,
+                io.github.linusx1402.garrison.naming.GuardGender.NEUTRAL).getOrThrow()).getOrThrow() == io.github.linusx1402.garrison.naming.GuardGender.NEUTRAL, "They survives the codec");
+        helper.succeed();
+    }
+
     // ---- L2 -------------------------------------------------------------------------------------------------
 
     private static void ring(GameTestHelper helper, ServerPlayer player, BlockPos bell) {
@@ -471,7 +571,7 @@ public final class AuthReviewGameTests {
                 case 1 -> GuardOrders.setHome(deputy, led);
                 default -> {
                     Settlement s = data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(BlockPos.ZERO));
-                    Territory t = withArea(Territory.create(UUID.randomUUID(), "T", s.id(), deputy.getUUID()));
+                    Territory t = withArea(Territory.create(UUID.randomUUID(), "T", s.id()));
                     data(helper).putTerritory(t);
                     yield GuardOrders.assign(deputy, led, t.id(), GuardRole.AREA, Optional.empty());
                 }
@@ -536,7 +636,7 @@ public final class AuthReviewGameTests {
             ServerPlayer p = spectator ? mock(helper, GameType.SPECTATOR, true) : player(helper, true);
             Guard own = guard(helper, commandedBy(p));
             Guard free = guard(helper, GuardDuty.UNASSIGNED);
-            Territory t = Territory.create(UUID.randomUUID(), "T", settlement.id(), p.getUUID());
+            Territory t = Territory.create(UUID.randomUUID(), "T", settlement.id());
             data(helper).putTerritory(t);
             if (!spectator) p.setHealth(0);
             String who = spectator ? "spectator" : "dead player";
@@ -590,7 +690,8 @@ public final class AuthReviewGameTests {
     private static void l8Reach(GameTestHelper helper) {
         ServerPlayer p = player(helper, true);
         Settlement settlement = data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)));
-        Territory t = withArea(Territory.create(UUID.randomUUID(), "T", settlement.id(), p.getUUID()));
+        expect(helper, data(helper).access(settlement.id()).owner().isEmpty(), "the settlement is this test's own, without an owner");
+        Territory t = withArea(Territory.create(UUID.randomUUID(), "T", settlement.id()));
         data(helper).putTerritory(t);
         p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.ORDERS_SCROLL.get()));
         p.getMainHandItem().set(ModDataComponents.ACTIVE_TERRITORY.get(), t.id());
@@ -601,7 +702,7 @@ public final class AuthReviewGameTests {
         p.setPos(spot.x + 33, spot.y, spot.z);
         OrdersActionPayload assign = new OrdersActionPayload(t.id(), new OrdersAction.AssignArea(guard.getUUID()));
         ServerHandlers.onOrdersAction(p, assign);
-        expect(helper, duty(guard).equals(owned), "orders scroll assign from 33 blocks is refused");
+        expect(helper, duty(guard).role() == GuardRole.AREA, "orders scroll assign has no range limit (placement order): " + duty(guard));
         p.setPos(spot.x + 9, spot.y, spot.z);
         List<CustomPacketPayload> got = new ArrayList<>();
         GarrisonNetwork.intercept(p.getUUID(), got::add);
@@ -620,7 +721,7 @@ public final class AuthReviewGameTests {
     private static void l8Operators(GameTestHelper helper) {
         Settlement settlement = settlementHere(helper);
         ServerPlayer owner = player(helper, true);
-        Territory t = Territory.create(UUID.randomUUID(), "T", settlement.id(), owner.getUUID());
+        Territory t = Territory.create(UUID.randomUUID(), "T", settlement.id());
         data(helper).putTerritory(t);
         ServerPlayer op = player(helper, false);
         var list = helper.getLevel().getServer().getPlayerList();

@@ -101,7 +101,7 @@ public final class ArmouryVillagerGameTests {
         helper.assertTrue(a.equals(b), style + " armoury villagers stand on different spots: " + a + " vs " + b);
         discardAll(level, box);
 
-        for (String other : List.of("barracks", "guard_tower")) {
+        for (String other : BuildingLootGameTests.templateNames(style, List.of("barracks", "guard_tower"))) {
             BoundingBox otherBox = place(level, style, other, armouryAt.offset(0, 0, 0), false);
             helper.assertTrue(villagers(level, otherBox).isEmpty(), style + " " + other + " should get no armoury villagers");
             discardAll(level, otherBox);
@@ -118,7 +118,8 @@ public final class ArmouryVillagerGameTests {
             helper.assertTrue(v.isPersistenceRequired(), what + ": villager is not persistent");
         }
         int guards = level.getEntitiesOfClass(Guard.class, AABB.of(box.inflatedBy(2))).size();
-        helper.assertTrue(guards == 2, what + " should still have its 2 guards, has " + guards);
+        int wanted = what.startsWith("plains") ? 3 : 2; // the plains armoury has 3 guard markers
+        helper.assertTrue(guards == wanted, what + " should still have its " + wanted + " guards, has " + guards);
     }
 
     private static List<Villager> villagers(ServerLevel level, BoundingBox box) {

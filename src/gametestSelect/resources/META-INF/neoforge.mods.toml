@@ -1,0 +1,12 @@
+# Dev-only mod for the GameTest runs. Its source set is never packaged into the release jar.
+modLoader="javafml"
+loaderVersion="${loader_version_range}"
+license="${mod_license}"
+
+[[mods]]
+modId="garrison_gametest_select"
+version="${mod_version}"
+displayName="Garrison GameTest selection (dev only)"
+
+[[mixins]]
+config="garrison_gametest_select.mixins.json"

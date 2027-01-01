@@ -1,5 +1,8 @@
 package io.github.linusx1402.garrison.rules;
 
+import java.util.HashMap;
+import java.util.Map;
+
 /** Diminishing returns for reputation. No Minecraft classes, no config access: all numbers are passed in. */
 public final class ReputationMath {
     public static final long TICKS_PER_DAY = 24000L;
@@ -43,6 +46,43 @@ public final class ReputationMath {
         double delta = base * multiplier(a.count(), activityCurve.decay(), floor) * multiplier(h.count(), helpCurve.decay(), floor);
         double next = clamp(reputation + delta, min, max);
         return new Result(next, next - reputation, new Counter(a.count() + 1, a.lastTick()), new Counter(h.count() + 1, h.lastTick()));
+    }
+
+    /** Outcome of a raid reward: the new reputation, the global raid counter, the per-village counters and the help counter. */
+    public record RaidResult<K>(double reputation, double delta, Counter global, Map<K, Counter> villages, Counter help) {}
+
+    /**
+     * Applies the reward for a won raid. A raid in village {@code village} weighs
+     * {@code decay^count(village) * decayElsewhere^(counts of all other villages + the old global counter)}, never below
+     * {@code floor}; afterwards only {@code count(village)} rises. The global counter only fades (it comes from saves
+     * from before raids were counted per village). A raid without a village ({@code village == null}) uses the global
+     * counter as its own, counts all village counters as elsewhere, and raises the global counter. Villages whose
+     * counter has recovered to 0 are dropped from the result.
+     */
+    public static <K> RaidResult<K> raidReward(double reputation, double base, Counter global, Map<K, Counter> villages, K village,
+                                               Curve raidCurve, double decayElsewhere, Counter help, Curve helpCurve,
+                                               long now, double floor, double min, double max) {
+        Counter g = recover(global, now, raidCurve);
+        Counter h = recover(help, now, helpCurve);
+        Map<K, Counter> recovered = new HashMap<>();
+        double elsewhere = village == null ? 0.0 : g.count();
+        double own = village == null ? g.count() : 0.0;
+        for (Map.Entry<K, Counter> e : villages.entrySet()) {
+            Counter c = recover(e.getValue(), now, raidCurve);
+            if (e.getKey().equals(village)) own = c.count();
+            else elsewhere += c.count();
+            recovered.put(e.getKey(), c);
+        }
+        double weight = Math.max(floor, Math.pow(raidCurve.decay(), own) * Math.pow(decayElsewhere, elsewhere));
+        double delta = base * weight * multiplier(h.count(), helpCurve.decay(), floor);
+        double next = clamp(reputation + delta, min, max);
+        if (village == null) {
+            g = new Counter(g.count() + 1, g.lastTick());
+        } else {
+            recovered.put(village, new Counter(own + 1, now));
+        }
+        recovered.values().removeIf(c -> c.count() <= 0.0);
+        return new RaidResult<>(next, next - reputation, g, Map.copyOf(recovered), new Counter(h.count() + 1, h.lastTick()));
     }
 
     /** Penalties skip the multipliers and the counters. {@code penalty} is a positive number. */

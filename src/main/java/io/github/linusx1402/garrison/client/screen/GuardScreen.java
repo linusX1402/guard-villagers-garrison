@@ -1,11 +1,13 @@
 package io.github.linusx1402.garrison.client.screen;
 
+import io.github.linusx1402.garrison.client.screen.widget.EffectRow;
+import io.github.linusx1402.garrison.client.screen.widget.HeartRow;
 import io.github.linusx1402.garrison.client.screen.widget.IconButton;
 import io.github.linusx1402.garrison.client.screen.widget.InkText;
-import io.github.linusx1402.garrison.client.screen.widget.LineClipped;
 import io.github.linusx1402.garrison.menu.GuardMenu;
 import io.github.linusx1402.garrison.network.ActionResultPayload;
 import io.github.linusx1402.garrison.network.GuardOrdersSnapshot;
+import io.github.linusx1402.garrison.network.ClientCache;
 import io.github.linusx1402.garrison.network.GuardOrdersViewPayload;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,13 +37,12 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
     private static final int WINDOW_MARGIN = 8;
     private static final int STRIP = 12;
     private static final int SCROLL_STEP = 18;
-    private static final int STATUS_H = 20;
     // Preview box, relative to the panel: armour column ends at x 24 (+1 frame), hand slots start at x 152 (-1 frame);
-    // y runs from the first gear slot (31) down; the note line sits under it, above the inventory label (y 106).
+    // y and height are those of the four armour slots with frames (30..102); the effect row sits under it, above the pouch (y 117).
     private static final int PREVIEW_W = 64;
-    private static final int PREVIEW_H = 54;
+    private static final int PREVIEW_H = GuardScreenLayout.ARMOUR_H;
     private static final int PREVIEW_X = 25 + (151 - 25 - PREVIEW_W) / 2;
-    private static final int PREVIEW_Y = GuardMenu.GEAR_Y;
+    private static final int PREVIEW_Y = GuardScreenLayout.armourTop(GuardMenu.GEAR_Y);
     private static final int IMAGE_H = GuardMenu.INV_Y + 76 + 8;
 
     /** Panel width: 360, or less in a narrow window; set in {@link #init()} (imageWidth is final). */
@@ -60,7 +61,6 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
     private final List<AbstractWidget> content = new ArrayList<>();
     private final List<AbstractWidget> fixedWidgets = new ArrayList<>();
     private final List<AbstractWidget> footerPending = new ArrayList<>();
-    private final List<List<AbstractWidget>> groups = new ArrayList<>();
 
     public GuardScreen(GuardMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title, FULL_W, IMAGE_H);
@@ -102,7 +102,6 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
         content.clear();
         fixedWidgets.clear();
         footerPending.clear();
-        groups.clear();
         int px = leftPos, py = topPos;
         cardX = px + LEFT;
         cardW = pw - LEFT - 8 - STRIP;
@@ -118,28 +117,42 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
         // label for the inventory.
         addRenderableWidget(new InkText(font, px + GuardMenu.INV_X, py + GuardMenu.INV_Y - 11, 120,
                 Component.translatable("container.inventory"), Theme.TEXT).maxLines(1));
+        InkText storeLabel = new InkText(font, px + GuardMenu.INV_X, py + GuardMenu.STORE_Y - 11, PREVIEW_X - GuardMenu.INV_X - 2,
+                Component.translatable("screen.guardvillagersgarrison.guard.store"), Theme.TEXT).maxLines(1);
+        storeLabel.setTooltip(Tooltip.create(Component.translatable("screen.guardvillagersgarrison.guard.store.tooltip")));
+        addRenderableWidget(storeLabel);
         int previewX = px + PREVIEW_X;
         addRenderableWidget(new GuardPreviewWidget(previewX, py + PREVIEW_Y, PREVIEW_W, PREVIEW_H, snapshot.guard()));
         if (!shownEditable) {
-            InkText hint = new InkText(font, previewX - 20, py + PREVIEW_Y + PREVIEW_H + 3, PREVIEW_W + 40,
+            InkText hint = new InkText(font, previewX, py + PREVIEW_Y + PREVIEW_H + 2, PREVIEW_W,
                     Component.translatable("screen.guardvillagersgarrison.guard.readonly_short"), Theme.MUTED).maxLines(1);
             hint.setTooltip(Tooltip.create(Component.translatable("screen.guardvillagersgarrison.guard.readonly")
                     .append("\n").append(Component.translatable("screen.guardvillagersgarrison.guard.readonly_tip"))));
             addRenderableWidget(hint);
         }
 
+        // Effect icons: one row under the preview (y 104-116, above the pouch slots at 117). With the read-only hint there,
+        // the row moves to the right of the pouch slots instead.
+        int effectsX = shownEditable ? previewX : px + GuardMenu.INV_X + GuardMenu.STORE_SLOTS * 18 + 4;
+        int effectsY = shownEditable ? py + PREVIEW_Y + PREVIEW_H + 2 : py + GuardMenu.STORE_Y + 2;
+        int effectsH = EffectRow.ICON;
+        addRenderableWidget(new EffectRow(font, effectsX, effectsY, previewX + PREVIEW_W - effectsX, effectsH, menu.guardId()));
+
         contentTop = py + Theme.BELOW_TITLE;
-        int statusY = py + imageHeight - 8 - STATUS_H + 3;
+        int bottomLine = GuardScreenLayout.bottomLine(py, imageHeight);
+        boolean hasStatus = !status.getString().isEmpty();
+        int statusY = GuardScreenLayout.statusY(bottomLine);
         rideShown = io.github.linusx1402.garrison.client.RideBlockersState.buttonNow();
-        contentBottom = statusY - 6 - (rideShown == io.github.linusx1402.garrison.client.RideBlockersState.Button.NONE ? 0 : Ui.BUTTON_H + 2);
+        contentBottom = GuardScreenLayout.contentBottom(bottomLine, hasStatus,
+                rideShown == io.github.linusx1402.garrison.client.RideBlockersState.Button.NONE ? 0 : Ui.BUTTON_H);
         collecting = true;
         GuardPanel.build(this, cardX, contentTop, cardW, snapshot.guard(), snapshot.territories(), Optional.empty(), state);
         collecting = false;
         for (AbstractWidget w : footerPending) addRenderableWidget(w);
         applyScroll();
-        addRenderableWidget(new InkText(font, cardX, statusY, cardW + STRIP, status, statusColour).maxLines(2));
+        if (hasStatus) addRenderableWidget(new InkText(font, cardX, statusY, cardW + STRIP, status, statusColour).maxLines(2));
         if (rideShown != io.github.linusx1402.garrison.client.RideBlockersState.Button.NONE) {
-            addRenderableWidget(Ui.rideBlockersButton(cardX, statusY - 2 - Ui.BUTTON_H, cardW + STRIP, rideShown, this::rebuild));
+            addRenderableWidget(Ui.rideBlockersButton(cardX, (hasStatus ? statusY - 2 : bottomLine) - Ui.BUTTON_H, cardW + STRIP, rideShown, this::rebuild));
         }
     }
 
@@ -148,21 +161,9 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
     private void applyScroll() {
         int bottom = contentTop;
         for (AbstractWidget w : content) bottom = Math.max(bottom, w.getBottom());
-        int max = Math.max(0, bottom - contentBottom);
+        int max = ScrolledContent.maxScroll(bottom, contentBottom);
         contentScroll = Math.max(0, Math.min(max, contentScroll));
-        for (AbstractWidget w : content) {
-            w.setY(w.getY() - contentScroll);
-            if (w instanceof LineClipped text) {
-                text.clipTo(contentTop, contentBottom);
-                w.setVisible(w.getBottom() > contentTop && w.getY() < contentBottom);
-            } else {
-                w.setVisible(w.getY() >= contentTop && w.getBottom() <= contentBottom);
-            }
-        }
-        for (List<AbstractWidget> group : groups) {
-            boolean whole = group.stream().allMatch(w -> w.getY() >= contentTop && w.getBottom() <= contentBottom);
-            for (AbstractWidget w : group) w.setVisible(whole);
-        }
+        ScrolledContent.place(this, content, contentScroll, contentTop, contentBottom);
         if (max > 0) {
             int size = STRIP - 2;
             int sx = leftPos + pw - 8 - size;
@@ -175,6 +176,11 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
             addRenderableWidget(up);
             addRenderableWidget(down);
         }
+    }
+
+    @Override
+    public java.util.Optional<net.minecraft.client.gui.components.events.GuiEventListener> getChildAt(double x, double y) {
+        return ScrolledContent.childAt(children(), content, x, y, contentTop, contentBottom);
     }
 
     private void scrollContent(int delta) {
@@ -216,7 +222,7 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
     public void extractContents(GuiGraphicsExtractor graphics) {
         super.extractContents(graphics);
         if (shownEditable) return;
-        for (int i = 0; i < GuardMenu.GEAR_SLOTS; i++) {
+        for (int i = 0; i < GuardMenu.STORE_START + GuardMenu.STORE_SLOTS; i++) {
             Slot slot = menu.slots.get(i);
             int sx = leftPos + slot.x, sy = topPos + slot.y;
             graphics.fill(sx, sy, sx + 16, sy + 16, 0x90808080);
@@ -233,7 +239,9 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
     @Override
     protected void containerTick() {
         super.containerTick();
-        if (editable() != shownEditable || io.github.linusx1402.garrison.client.RideBlockersState.buttonNow() != rideShown) rebuild();
+        if (editable() != shownEditable || io.github.linusx1402.garrison.client.RideBlockersState.buttonNow() != rideShown
+                || content.stream().anyMatch(w -> w instanceof HeartRow hearts && hearts.outgrown())
+                || fixedWidgets.stream().anyMatch(w -> w instanceof HeartRow hearts && hearts.outgrown())) rebuild();
     }
 
     @Override
@@ -243,6 +251,8 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
 
     @Override
     public void removed() {
+        // Another screen on top (a recipe viewer) leaves the menu open and returns here, so keep the vitals for that.
+        if (minecraft.player == null || minecraft.player.containerMenu != menu) ClientCache.dropVitals();
         GuardPreviewWidget.clearCache();
         super.removed();
     }
@@ -258,11 +268,6 @@ public final class GuardScreen extends AbstractContainerScreen<GuardMenu> implem
         if (collecting && !fixedMode) content.add(widget);
         if (collecting && fixedMode) fixedWidgets.add(widget);
         return addRenderableWidget(widget);
-    }
-
-    @Override
-    public void keepTogether(AbstractWidget... widgets) {
-        if (collecting && !fixedMode && !footerCollecting) groups.add(List.of(widgets));
     }
 
     @Override

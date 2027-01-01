@@ -28,7 +28,7 @@ final class ViewerHoldGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        return guard.getTarget() == null && !guard.isUsingItem() && heldByViewer();
+        return guard.getTarget() == null && !guard.isUsingItem() && !RetreatState.isRetreating(guard) && heldByViewer(guard);
     }
 
     @Override
@@ -46,7 +46,8 @@ final class ViewerHoldGoal extends Goal {
         return true;
     }
 
-    private boolean heldByViewer() {
+    /** Someone who may use this guard's screen has it open. A retreating guard runs anyway; {@link RetreatGoal} holds it once it is safe. */
+    static boolean heldByViewer(Guard guard) {
         if (!(guard.level() instanceof ServerLevel level) || !guard.isAlive()) return false;
         for (ServerPlayer player : level.players()) {
             if (player.isSpectator() || !player.isAlive()) continue;

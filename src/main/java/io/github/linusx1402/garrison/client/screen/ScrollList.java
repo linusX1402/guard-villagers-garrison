@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.client.screen;
 
 import io.github.linusx1402.garrison.client.screen.widget.IconButton;
 import io.github.linusx1402.garrison.client.screen.widget.Swatch;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.network.chat.Component;
@@ -11,25 +12,36 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A scrollable column of selectable rows built from plain buttons, so keyboard focus and narration come from
- * vanilla. Only the visible rows exist as widgets; the offset lives in the screen's map and survives rebuilds.
+ * vanilla. Only the visible rows exist as widgets; the offset lives in the screen's map and survives rebuilds. Space
+ * left over after the whole rows shows a part of the next row (at the end of the list: of the row before the first).
  */
 final class ScrollList {
     record Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
                boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape, boolean dim, boolean locked, boolean header,
-               boolean following, boolean mounted) {
+               boolean following, boolean mounted, @Nullable Compact compact) {
         Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
             boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape, boolean dim, boolean locked, boolean header) {
-            this(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, false, false);
+            this(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, false, false, null);
         }
 
         /** The same row with the saddle icon (the guard rides its own mount); greyed on a dimmed, unlocked (not loaded) row. */
         Row mounted(boolean mounted) {
-            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, following, mounted);
+            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, following, mounted, compact);
+        }
+
+        /** The same row drawn in the one-line compact style (see {@link Compact}). */
+        Row withCompact(Compact compact) {
+            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, following, mounted, compact);
+        }
+
+        /** A section header that folds and unfolds its rows when clicked. */
+        static Row header(Component text, List<Component> tooltip, Runnable onToggle) {
+            return new Row(List.of(text), tooltip, null, null, null, false, onToggle, 0, null, true, false, true);
         }
 
         /** The same row with the follow icon (the guard follows the viewer). */
         Row following(boolean following) {
-            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, following, mounted);
+            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, dim, locked, header, following, mounted, compact);
         }
         Row(List<Component> lines, List<Component> tooltip, @Nullable Identifier icon, @Nullable ItemStack item, @Nullable Component badge,
             boolean selected, Runnable onSelect, int swatch, Swatch.@Nullable Shape swatchShape) {
@@ -48,7 +60,7 @@ final class ScrollList {
 
         /** Greyed and marked with a small lock: a guard the viewer cannot give orders to. Still selectable. */
         Row asLocked() {
-            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, true, true, header, following, mounted);
+            return new Row(lines, tooltip, icon, item, badge, selected, onSelect, swatch, swatchShape, true, true, header, following, mounted, compact);
         }
 
         /** A greyed row (every line muted, icon and badge dimmed): a guard that is not loaded. Still selectable. */
@@ -86,7 +98,15 @@ final class ScrollList {
         }
     }
 
+    /**
+     * The data of a one-line compact guard row: the names (one, or two for a camel pair, front first) and whether the guard
+     * is stuck. Drawn by RowButton's own compact path.
+     */
+    record Compact(List<Component> names, boolean stuck) {}
+
     private static final int ARROW_W = 12;
+    /** A row cut to less than this is not drawn. */
+    private static final int MIN_PART = 4;
     /** A section header row is this high; guard rows are {@code rowH}. */
     static final int HEADER_H = 14;
 
@@ -121,6 +141,34 @@ final class ScrollList {
             n++;
         }
         return n;
+    }
+
+    /** A row to draw: its visible top and height, and how much of the row is cut off above that. */
+    record Slot(int index, int y, int height, int cutTop) {}
+
+    /** The rows that fit from the current offset on, plus the cut one that fills the space left over. */
+    List<Slot> slots() {
+        int offset = offset();
+        int shown = visibleFrom(offset);
+        int left = h;
+        for (int i = offset; i < offset + shown; i++) left -= rows.get(i).height(rowH);
+        List<Slot> slots = new ArrayList<>();
+        int yy = y;
+        boolean atEnd = offset + shown >= rows.size();
+        if (atEnd && offset > 0 && left > MIN_PART) {
+            // One pixel of the space is the gap below the cut row.
+            slots.add(new Slot(offset - 1, y, left - 1, rows.get(offset - 1).height(rowH) - left));
+            yy += left;
+        }
+        for (int i = offset; i < offset + shown; i++) {
+            int rh = rows.get(i).height(rowH);
+            slots.add(new Slot(i, yy, rh - 1, 0));
+            yy += rh;
+        }
+        if (!atEnd && left >= MIN_PART) {
+            slots.add(new Slot(offset + shown, yy, Math.min(left, rows.get(offset + shown).height(rowH) - 1), 0));
+        }
+        return slots;
     }
 
     /** The first row index from which the rest of the list fits (or one row less than the end, at least). */
@@ -181,13 +229,10 @@ final class ScrollList {
         offsets.put(key, offset);
         boolean scrollable = maxOffset() > 0;
         int rw = scrollable ? w - ARROW_W : w;
-        int shown = visibleFrom(offset);
-        int yy = y;
-        for (int i = 0; i < shown; i++) {
-            Row row = rows.get(offset + i);
-            int rh = row.height(rowH);
-            host.add(new RowButton(x, yy, rw, rh - 1, row, host.font(), b -> row.onSelect().run()));
-            yy += rh;
+        for (Slot slot : slots()) {
+            Row row = rows.get(slot.index());
+            host.add(new RowButton(x, slot.y(), rw, slot.height(), row, host.font(), b -> row.onSelect().run())
+                    .partOf(row.height(rowH) - 1, slot.cutTop()));
         }
         if (scrollable) {
             Component upLabel = Component.translatable("screen.guardvillagersgarrison.scroll_up");

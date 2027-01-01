@@ -4,6 +4,10 @@ import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
 import io.github.linusx1402.garrison.command.GuardOrders;
+import io.github.linusx1402.garrison.command.Authority;
+import io.github.linusx1402.garrison.command.SettlementService;
+import io.github.linusx1402.garrison.model.SettlementAccess;
+import java.util.Optional;
 import io.github.linusx1402.garrison.command.TerritoryService;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.*;
@@ -37,7 +41,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 
-/** Phase 2: the shape reach of villages and boards, shapes beyond it, and the autoDetectVillages switch. */
+/** Phase 2: shapes only inside claimed land, shapes outside it, and the autoDetectVillages switch. */
 // Dedicated-server dist only: the integrated server of runClient would otherwise sync these tests to the client and fail the join.
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
 public final class SettlementGameTests {
@@ -48,11 +52,12 @@ public final class SettlementGameTests {
 
     @SubscribeEvent
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
-        register(event, "settlement_village_reach", SettlementGameTests::villageReach);
-        register(event, "settlement_board_reach", SettlementGameTests::boardReach);
-        register(event, "settlement_far_shapes_in_snapshot_and_route_extend", SettlementGameTests::farShapes);
+        register(event, "settlement_land_limits", SettlementGameTests::landLimits);
+        register(event, "settlement_landless_refuses_shapes", SettlementGameTests::landless);
+        register(event, "settlement_outside_shapes_in_snapshot_and_route_extend", SettlementGameTests::outsideShapes);
         register(event, "settlement_auto_detect_off", SettlementGameTests::autoDetectOff);
         register(event, "settlement_rename_at_board", SettlementGameTests::renameAtBoard);
+        register(event, "settlement_ownership_rights", SettlementGameTests::ownershipRights);
         register(event, "settlement_names_without_waystones", SettlementGameTests::namesWithoutWaystones);
     }
 
@@ -105,6 +110,19 @@ public final class SettlementGameTests {
             return centre.offset(x, 0, z);
         }
 
+        /** The block at {@code bx}/{@code bz} (0 to 15) inside the chunk {@code chunkDx}/{@code chunkDz} from the centre's chunk. */
+        BlockPos in(int chunkDx, int bx, int chunkDz, int bz) {
+            return new BlockPos(((centre.getX() >> 4) + chunkDx) * 16 + bx, centre.getY(), ((centre.getZ() >> 4) + chunkDz) * 16 + bz);
+        }
+
+        /** Replaces the land of {@code s} by one row of chunks along +x, from chunk {@code from} to {@code to} (all forced). */
+        void claim(Settlement s, int from, int to) {
+            java.util.Set<net.minecraft.world.level.ChunkPos> chunks = new java.util.HashSet<>();
+            for (int x = from; x <= to; x++) chunks.add(new net.minecraft.world.level.ChunkPos((centre.getX() >> 4) + x, centre.getZ() >> 4));
+            data().setLand(new io.github.linusx1402.garrison.land.SettlementLand(s.id(),
+                    io.github.linusx1402.garrison.rules.SettlementLevels.fitting(chunks.size(), 0), chunks, false));
+        }
+
         void pad(BlockPos spot) {
             level.setBlock(spot.below(), Blocks.STONE.defaultBlockState(), 3);
             level.setBlock(spot, Blocks.AIR.defaultBlockState(), 3);
@@ -123,7 +141,7 @@ public final class SettlementGameTests {
         }
 
         Territory territory(Settlement in, ServerPlayer owner) {
-            Territory t = Territory.create(UUID.randomUUID(), "T", in.id(), owner.getUUID());
+            Territory t = Territory.create(UUID.randomUUID(), "T", in.id());
             data().putTerritory(t);
             return t;
         }
@@ -152,62 +170,90 @@ public final class SettlementGameTests {
         a.check(key.equals(key(result)), what + ": expected " + key + " but got " + key(result));
     }
 
-    private static void villageReach(Arena a) {
+    /** Posts and areas only inside the claimed chunks: a row of four chunks (0 to 3) with the padding rows next to it. */
+    private static void landLimits(Arena a) {
         Settlement s = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), a.centre);
-        a.check(ShapeReach.of(s) == 128, "a village reaches 96 + 32: " + ShapeReach.of(s));
-        ServerPlayer p = a.player(a.at(110, 0));
+        a.claim(s, 0, 3);
+        ServerPlayer p = a.player(a.in(3, 0, 0, 0));
         Territory t = a.territory(s, p);
-        a.pad(a.at(128, 0));
-        expect(a, "post at 128", "ok", TerritoryService.addPost(p, t.id(), a.at(128, 0), ""));
-        expect(a, "post at 129", TERRITORY + "shape_far_centre", TerritoryService.addPost(p, t.id(), a.at(129, 0), ""));
-        int cx = a.centre.getX();
-        int cz = a.centre.getZ();
+        BlockPos lastInside = a.in(3, 15, 0, 15);
+        BlockPos firstOutside = a.in(4, 0, 0, 15);
+        BlockPos padding = a.in(2, 8, 1, 0);
+        a.pad(lastInside);
+        a.pad(firstOutside);
+        a.pad(padding);
+        expect(a, "post in the last claimed chunk", "ok", TerritoryService.addPost(p, t.id(), lastInside, ""));
+        expect(a, "post in the next chunk", TERRITORY + "shape_outside_land", TerritoryService.addPost(p, t.id(), firstOutside, ""));
+        expect(a, "post in the padding", TERRITORY + "shape_outside_land", TerritoryService.addPost(p, t.id(), padding, ""));
         int y = a.centre.getY();
-        expect(a, "area with its farthest corner at 129", TERRITORY + "shape_far_centre",
-                TerritoryService.addArea(p, t.id(), RectArea.of(cx + 100, y, cz, cx + 128, y + 3, cz + 16)));
-        expect(a, "area with its farthest corner inside 128", "ok",
-                TerritoryService.addArea(p, t.id(), RectArea.of(cx + 100, y, cz, cx + 127, y + 3, cz + 15)));
+        BlockPos in1 = a.in(1, 4, 0, 4);
+        BlockPos in2 = a.in(2, 10, 0, 12);
+        expect(a, "area over two claimed chunks", "ok", TerritoryService.addArea(p, t.id(),
+                RectArea.of(in1.getX(), y, in1.getZ(), in2.getX(), y + 3, in2.getZ())));
+        BlockPos half = a.in(4, 2, 0, 12);
+        expect(a, "area half outside (claimed and unclaimed chunk)", TERRITORY + "shape_outside_land", TerritoryService.addArea(p, t.id(),
+                RectArea.of(lastInside.getX() - 4, y, in1.getZ(), half.getX(), y + 3, in2.getZ())));
+        BlockPos pad = a.in(1, 0, 1, 1);
+        expect(a, "area reaching into the padding", TERRITORY + "shape_outside_land", TerritoryService.addArea(p, t.id(),
+                RectArea.of(in1.getX(), y, a.in(1, 0, 0, 10).getZ(), in1.getX() + 3, y + 3, pad.getZ())));
+        expect(a, "circle reaching out of the row", TERRITORY + "shape_outside_land", TerritoryService.addArea(p, t.id(),
+                CircleArea.of(a.in(0, 2, 0, 8).getX(), a.in(0, 2, 0, 8).getZ(), 6, y, y + 3)));
         a.succeed();
     }
 
-    private static void boardReach(Arena a) {
+    /** A settlement without land refuses every post, area and patrol point. */
+    private static void landless(Arena a) {
         Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.centre);
-        a.check(ShapeReach.of(s) == 192, "a board settlement reaches 192: " + ShapeReach.of(s));
-        ServerPlayer p = a.player(a.at(170, 0));
+        a.data().setLand(new io.github.linusx1402.garrison.land.SettlementLand(s.id(),
+                io.github.linusx1402.garrison.land.SettlementLevel.OUTPOST, java.util.Set.of(), false));
+        BlockPos spot = a.in(0, 8, 0, 8);
+        ServerPlayer p = a.player(spot);
         Territory t = a.territory(s, p);
-        a.pad(a.at(192, 0));
-        expect(a, "post at 192", "ok", TerritoryService.addPost(p, t.id(), a.at(192, 0), ""));
-        expect(a, "post at 193", TERRITORY + "shape_far_centre", TerritoryService.addPost(p, t.id(), a.at(193, 0), ""));
+        a.pad(spot);
+        expect(a, "post without land", TERRITORY + "shape_outside_land", TerritoryService.addPost(p, t.id(), spot, ""));
+        int y = a.centre.getY();
+        expect(a, "area without land", TERRITORY + "shape_outside_land", TerritoryService.addArea(p, t.id(),
+                RectArea.of(spot.getX(), y, spot.getZ(), spot.getX() + 2, y + 3, spot.getZ() + 2)));
+        expect(a, "route without land", TERRITORY + "shape_outside_land", TerritoryService.startRoute(p, t.id(), "", spot));
         a.succeed();
     }
 
-    private static void farShapes(Arena a) {
+    /** Shapes that lie outside stay and are reported; a route with an outside point cannot be extended until it is removed. */
+    private static void outsideShapes(Arena a) {
         Settlement s = a.data().registerSettlement(SettlementKind.VILLAGE, a.level.dimension(), a.centre);
-        ServerPlayer p = a.player(a.at(110, 0));
+        a.claim(s, 0, 3);
+        ServerPlayer p = a.player(a.in(3, 0, 0, 0));
         UUID postId = UUID.randomUUID();
         UUID routeId = UUID.randomUUID();
-        BlockPos near = a.at(100, 0);
-        BlockPos far = a.at(150, 0);
-        Territory t = Territory.create(UUID.randomUUID(), "Far", s.id(), p.getUUID())
+        UUID insideRoute = UUID.randomUUID();
+        BlockPos near = a.in(2, 4, 0, 4);
+        BlockPos far = a.in(5, 4, 0, 4);
+        Territory t = Territory.create(UUID.randomUUID(), "Outside", s.id())
                 .withPosts(List.of(new Post(postId, far, "Far")))
-                .withRoutes(List.of(new PatrolRoute(routeId, "Road", List.of(near, far))));
+                .withRoutes(List.of(new PatrolRoute(routeId, "Road", List.of(near, far)),
+                        new PatrolRoute(insideRoute, "Home", List.of(near, a.in(3, 12, 0, 4)))));
         a.data().putTerritory(t);
         var status = SnapshotFactory.board(p, a.level, s).territories().stream()
                 .filter(e -> e.territory().id().equals(t.id())).findFirst().orElseThrow().status();
-        a.check(status.beyondReach().contains(postId) && status.beyondReach().contains(routeId) && status.beyondReach().size() == 2,
-                "post and route beyond the reach are reported: " + status.beyondReach());
-        a.check(SnapshotFactory.board(p, a.level, s).settlement().shapeReach() == 128, "the snapshot carries the reach");
+        a.check(status.outsideLand().contains(postId) && status.outsideLand().contains(routeId) && status.outsideLand().size() == 2,
+                "post and route outside the land are reported: " + status.outsideLand());
+        a.check(a.data().territory(t.id()).orElseThrow().posts().size() == 1, "the outside post is still stored");
 
-        expect(a, "extend a route with a far point", TERRITORY + "route_beyond_reach",
-                TerritoryService.insertRoutePoint(p, t.id(), routeId, 0, near, a.at(125, 0)));
-        expect(a, "finish a route with a far point", TERRITORY + "route_beyond_reach",
+        BlockPos next = a.in(2, 6, 0, 4);
+        a.pad(next);
+        expect(a, "extend a route with an outside point", TERRITORY + "route_outside_land",
+                TerritoryService.insertRoutePoint(p, t.id(), routeId, 0, near, next));
+        expect(a, "finish a route with an outside point", TERRITORY + "route_outside_land",
                 TerritoryService.finishRoute(p, t.id(), routeId, 0, near));
-        expect(a, "remove the far point", "ok", TerritoryService.removeRoutePoint(p, t.id(), routeId, 1, far));
-        a.pad(a.at(120, 0));
-        expect(a, "extend once the far point is gone", "ok", TerritoryService.insertRoutePoint(p, t.id(), routeId, 0, near, a.at(120, 0)));
+        BlockPos outsideNew = a.in(4, 2, 0, 4);
+        a.pad(outsideNew);
+        expect(a, "extend an inside route with an outside point", TERRITORY + "shape_outside_land",
+                TerritoryService.insertRoutePoint(p, t.id(), insideRoute, 1, a.in(3, 12, 0, 4), outsideNew));
+        expect(a, "remove the outside point", "ok", TerritoryService.removeRoutePoint(p, t.id(), routeId, 1, far));
+        expect(a, "extend once the outside point is gone", "ok", TerritoryService.insertRoutePoint(p, t.id(), routeId, 0, near, next));
         var after = SnapshotFactory.board(p, a.level, s).territories().stream()
                 .filter(e -> e.territory().id().equals(t.id())).findFirst().orElseThrow().status();
-        a.check(after.beyondReach().equals(List.of(postId)), "only the post is still beyond the reach: " + after.beyondReach());
+        a.check(after.outsideLand().equals(List.of(postId)), "only the post is still outside: " + after.outsideLand());
         a.succeed();
     }
 
@@ -260,7 +306,7 @@ public final class SettlementGameTests {
         a.pad(a.centre);
         a.level.setBlock(a.centre, ModBlocks.GARRISON_BOARD.get().defaultBlockState(), 3);
         Settlement s = GarrisonBoardBlock.resolveSettlement(a.level, a.centre);
-        Settlement other = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.at(200, 0), 1);
+        Settlement other = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.at(200, 0));
         a.check(!other.id().equals(s.id()), "two settlements");
         String generated = a.data().name(s.id());
         a.check(!generated.isEmpty() && a.data().names(s.id()).source() == NameSource.GENERATED, "a new settlement has a generated name: " + generated);
@@ -269,12 +315,15 @@ public final class SettlementGameTests {
         stranger.setPos(a.centre.getX() + 2.5, a.centre.getY(), a.centre.getZ() + 0.5);
         List<CustomPacketPayload> strangerInbox = new ArrayList<>();
         GarrisonNetwork.intercept(stranger.getUUID(), strangerInbox::add);
-        rename(a, stranger, strangerInbox, "Rabenfels", SETTLEMENT + "no_rank", "without the rank");
+        rename(a, stranger, strangerInbox, "Rabenfels", SETTLEMENT + "only_operators", "unowned: a stranger may not");
         a.check(generated.equals(a.data().name(s.id())), "a refusal changes nothing");
 
         ServerPlayer commander = a.player(a.at(2, 1));
         List<CustomPacketPayload> inbox = new ArrayList<>();
         GarrisonNetwork.intercept(commander.getUUID(), inbox::add);
+        rename(a, commander, inbox, "Rabenfels", SETTLEMENT + "only_operators", "unowned: even a commander may not rename");
+        a.data().setAccess(s.id(), io.github.linusx1402.garrison.model.SettlementAccess.NONE.withOwner(java.util.Optional.of(commander.getUUID())));
+        rename(a, stranger, strangerInbox, "Rabenfels", SETTLEMENT + "only_owner", "owned: only the owner");
         rename(a, commander, inbox, "Bad\u0001Name", SETTLEMENT + "bad_name", "a control character");
         rename(a, commander, inbox, "\u00a7cRed", SETTLEMENT + "bad_name", "a section sign");
         a.data().setCustomName(other.id(), "Burg Eisenwacht");
@@ -298,13 +347,43 @@ public final class SettlementGameTests {
         a.succeed();
     }
 
+    /** Owned: owner and whitelisted (no rank) edit territories, a stranger commander does not; only the owner renames. */
+    private static void ownershipRights(Arena a) {
+        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.centre);
+        a.pad(a.centre);
+        ServerPlayer owner = a.player(a.at(1, 1));
+        ServerPlayer friend = a.helper.makeMockServerPlayerInLevel();
+        friend.setPos(a.centre.getX() + 2.5, a.centre.getY(), a.centre.getZ() + 0.5);
+        ServerPlayer stranger = a.player(a.at(2, 2));
+        a.check(!a.data().standing(friend.getUUID()).commander(), "the whitelisted player has no rank");
+
+        // Unowned: the rank decides for territories; a commander may not rename, a rankless player may not create.
+        a.check(TerritoryService.create(owner, s, "Open").result().success(), "unowned: a commander creates a territory");
+        a.check(!TerritoryService.create(friend, s, "No").result().success(), "unowned: no rank, no territory");
+        a.check(key(SettlementService.rename(owner, s, "Newname")).endsWith("only_operators"), "unowned: a commander may not rename");
+
+        a.data().setAccess(s.id(), SettlementAccess.NONE.withOwner(Optional.of(owner.getUUID())).withWhitelisted(friend.getUUID()));
+        Territory t = a.data().territoriesOf(s.id()).iterator().next();
+        a.check(Authority.mayEditTerritory(owner, t), "the owner edits");
+        a.check(Authority.mayEditTerritory(friend, t), "a whitelisted player without rank edits");
+        a.check(!Authority.mayEditTerritory(stranger, t), "a stranger commander does not");
+        a.check(TerritoryService.create(friend, s, "Friend").result().success(), "the whitelisted player creates");
+        a.check(!TerritoryService.create(stranger, s, "Nope").result().success(), "the stranger commander cannot create");
+        a.check(TerritoryService.rename(friend, t.id(), "Renamed").success() && !TerritoryService.rename(stranger, t.id(), "Hijack").success(), "rename: friend yes, stranger no");
+
+        a.check(key(SettlementService.rename(friend, s, "Friendname")).endsWith("only_owner"), "a whitelisted player may not rename the settlement");
+        a.check(key(SettlementService.rename(stranger, s, "Strangername")).endsWith("only_owner"), "a stranger may not rename the settlement");
+        a.check(SettlementService.rename(owner, s, "Ownername").success(), "the owner renames");
+        a.succeed();
+    }
+
     private static void namesWithoutWaystones(Arena a) {
         a.check(!WaystonesCompat.get().active(), "without the waystones mod the compat is off");
         Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.centre);
         String before = a.data().name(s.id());
         SettlementNaming.refresh(a.level.getServer(), s);
         a.check(before.equals(a.data().name(s.id())) && a.data().names(s.id()).source() == NameSource.GENERATED, "the name stays generated");
-        a.check(a.data().names(s.id()).waystone().isEmpty(), "no waystone name");
+        a.check(a.data().givenWaystoneNames().isEmpty(), "no waystone name given");
         a.succeed();
     }
 }

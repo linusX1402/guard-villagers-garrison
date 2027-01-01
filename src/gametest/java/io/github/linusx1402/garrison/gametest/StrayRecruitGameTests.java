@@ -74,7 +74,7 @@ public final class StrayRecruitGameTests {
     // ---- helpers --------------------------------------------------------------------------------------------
 
     private static Settlement settlement(M3aArena a, BlockPos centre) {
-        Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), centre, 1);
+        Settlement s = TestLand.settlement(a.level, SettlementKind.BOARD, centre, 2);
         a.onRelease(() -> a.data().removeSettlement(s.id()));
         return s;
     }

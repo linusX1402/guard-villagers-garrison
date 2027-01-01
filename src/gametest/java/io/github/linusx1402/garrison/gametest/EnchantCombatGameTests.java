@@ -32,6 +32,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.illager.Pillager;
 import net.minecraft.world.entity.monster.zombie.Husk;
 import net.minecraft.world.entity.projectile.arrow.Arrow;
 import net.minecraft.world.item.CrossbowItem;
@@ -61,6 +62,8 @@ public final class EnchantCombatGameTests {
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         register(event, "enchant_forceful_velocity", 40, EnchantCombatGameTests::forcefulVelocity);
         register(event, "enchant_heavy_draw_damage_and_reload", 40, EnchantCombatGameTests::heavyDraw);
+        register(event, "enchant_heavy_draw_removes_crit", 40, EnchantCombatGameTests::heavyDrawRemovesCrit);
+        register(event, "enchant_heavy_draw_forceful_kills_pillager", 7000, helper -> inArena(helper, area -> heavyDrawForcefulKillsPillager(helper, area)));
         register(event, "enchant_armour_piercing", 7000, helper -> inArena(helper, area -> armourPiercing(helper, area)));
         register(event, "enchant_concussive_triggers", 7000, helper -> inArena(helper, area -> concussiveTriggers(helper, area)));
         register(event, "enchant_concussive_ignores_projectiles", 7000, helper -> inArena(helper, area -> concussiveIgnoresProjectiles(helper, area)));
@@ -214,14 +217,66 @@ public final class EnchantCombatGameTests {
 
         DamageSource src3 = level.damageSources().arrow(arrowFrom(helper, owner, hd3), owner);
         DamageSource src1 = level.damageSources().arrow(arrowFrom(helper, owner, hd1), owner);
-        near(helper, EnchantmentHelper.modifyDamage(level, hd3, target, src3, 10f), 17.5, 0.01, "Heavy Draw III damage");
-        near(helper, EnchantmentHelper.modifyDamage(level, hd1, target, src1, 10f), 12.5, 0.01, "Heavy Draw I damage");
+        near(helper, EnchantmentHelper.modifyDamage(level, hd3, target, src3, 10f), 25, 0.01, "Heavy Draw III damage");
+        near(helper, EnchantmentHelper.modifyDamage(level, hd1, target, src1, 10f), 15, 0.01, "Heavy Draw I damage");
 
         int plainTicks = CrossbowItem.getChargeDuration(plain, owner);
         int hdTicks = CrossbowItem.getChargeDuration(hd3, owner);
         helper.assertTrue(Math.abs(hdTicks - 1.3 * plainTicks) <= 1.0,
                 "Heavy Draw III charge duration " + hdTicks + " should be 1.3 x " + plainTicks);
         helper.succeed();
+    }
+
+    /** Player crossbow arrows carry the crit flag before they join the level; only Heavy Draw takes it away. */
+    private static void heavyDrawRemovesCrit(GameTestHelper helper) {
+        Husk owner = husk(helper, 1.5, 2, 1.5, true);
+        ItemStack both = enchanted(helper, Items.CROSSBOW, ModEnchantments.HEAVY_DRAW, 3);
+        both.enchant(ModEnchantments.holder(helper.getLevel().registryAccess(), ModEnchantments.FORCEFUL).orElseThrow(), 3);
+
+        critAfterJoin(helper, owner, enchanted(helper, Items.CROSSBOW, ModEnchantments.HEAVY_DRAW, 1), false, "Heavy Draw I");
+        critAfterJoin(helper, owner, both, false, "Heavy Draw III + Forceful III");
+        critAfterJoin(helper, owner, new ItemStack(Items.CROSSBOW), true, "plain");
+        critAfterJoin(helper, owner, enchanted(helper, Items.CROSSBOW, ModEnchantments.FORCEFUL, 3), true, "Forceful III");
+        helper.succeed();
+    }
+
+    private static void critAfterJoin(GameTestHelper helper, LivingEntity owner, ItemStack weapon, boolean expected, String what) {
+        Arrow arrow = arrowFrom(helper, owner, weapon);
+        arrow.snapTo(helper.absoluteVec(new Vec3(1.5, 3, 1.5)));
+        arrow.setDeltaMovement(3, 0, 0);
+        arrow.setCritArrow(true);
+        helper.assertTrue(helper.getLevel().addFreshEntity(arrow), what + " arrow was not added");
+        helper.assertTrue(arrow.isCritArrow() == expected, what + " crossbow arrow: crit flag should be " + expected);
+    }
+
+    /** The full build must kill a pillager with one player shot: 3.15 speed x 1.6 x 2 base damage x 2.5 = 25.2, rounded up. */
+    private static void heavyDrawForcefulKillsPillager(GameTestHelper helper, TickingArea area) {
+        ItemStack weapon = enchanted(helper, Items.CROSSBOW, ModEnchantments.HEAVY_DRAW, 3);
+        weapon.enchant(ModEnchantments.holder(helper.getLevel().registryAccess(), ModEnchantments.FORCEFUL).orElseThrow(), 3);
+        Husk owner = husk(helper, area, 1.5, 0.5, true);
+        Pillager pillager = EntityTypes.PILLAGER.create(helper.getLevel(), EntitySpawnReason.COMMAND);
+        helper.assertTrue(pillager != null, "pillager did not spawn");
+        pillager.snapTo(arenaPos(area, 1.5, 0, 5.5));
+        pillager.setNoAi(true);
+        pillager.setSilent(true);
+        pillager.setPersistenceRequired();
+        helper.getLevel().addFreshEntity(pillager);
+
+        afterTicks(helper, 2, () -> {
+            near(helper, pillager.getHealth(), 24, EPS, "pillager health before the shot");
+            Arrow arrow = arrowFrom(helper, owner, weapon);
+            arrow.snapTo(arenaPos(area, 1.5, 1.2, 2.5));
+            arrow.setDeltaMovement(0, 0, 3.15);
+            arrow.setCritArrow(true);
+            helper.assertTrue(helper.getLevel().addFreshEntity(arrow), "arrow was not added");
+            double speed = arrow.getDeltaMovement().length();
+            when(helper, 100, () -> pillager.getHealth() < 24, () -> "the arrow never hit, it is at " + arrow.position(), () -> {
+                helper.assertTrue(pillager.isDeadOrDying(), "pillager survived with " + pillager.getHealth()
+                        + " health, arrow speed was " + speed);
+                area.release();
+                helper.succeed();
+            });
+        }, pillager);
     }
 
     private static Husk armoured(GameTestHelper helper, TickingArea area, double x) {

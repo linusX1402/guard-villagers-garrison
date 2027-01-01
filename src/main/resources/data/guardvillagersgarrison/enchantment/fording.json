@@ -1,0 +1,32 @@
+{
+  "anvil_cost": 2,
+  "description": {
+    "translate": "enchantment.guardvillagersgarrison.fording"
+  },
+  "effects": {
+    "minecraft:attributes": [
+      {
+        "id": "guardvillagersgarrison:enchantment.fording",
+        "attribute": "neoforge:swim_speed",
+        "amount": {
+          "type": "minecraft:linear",
+          "base": 0.5,
+          "per_level_above_first": 0.5
+        },
+        "operation": "add_multiplied_base"
+      }
+    ]
+  },
+  "max_cost": {
+    "base": 35,
+    "per_level_above_first": 10
+  },
+  "max_level": 3,
+  "min_cost": {
+    "base": 5,
+    "per_level_above_first": 10
+  },
+  "slots": ["body"],
+  "supported_items": "#guardvillagersgarrison:enchantable/horse_armor",
+  "weight": 5
+}

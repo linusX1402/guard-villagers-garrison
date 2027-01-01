@@ -21,7 +21,7 @@ public final class Caps {
 
     /** True while one more guard may join the settlement. */
     public static boolean settlementRoom(GarrisonData data, Settlement settlement) {
-        return SettlementCaps.hasRoom(members(data, settlement), SettlementCaps.capFor(settlement));
+        return SettlementCaps.hasRoom(members(data, settlement), SettlementCaps.capFor(data, settlement));
     }
 
     /** True while the player may get one more personal guard. */

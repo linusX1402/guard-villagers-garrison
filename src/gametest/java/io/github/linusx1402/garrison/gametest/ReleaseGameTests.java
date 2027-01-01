@@ -6,6 +6,7 @@ import io.github.linusx1402.garrison.ai.DutyState;
 import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.CircleArea;
+import io.github.linusx1402.garrison.model.SettlementAccess;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.RectArea;
@@ -38,7 +39,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
-import net.minecraft.stats.Stats;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -211,11 +211,16 @@ public final class ReleaseGameTests {
                     .thenWaitUntil(() -> check(flat(areaGuard, at(24, 0)) <= 6, "the recruit walks after its leader"))
                     .thenExecute(() -> {
                         check(order(hero, areaGuard, false, new GuardAction.SetHome()), "set home without the rank");
-                        check(duty(areaGuard).role() == GuardRole.HOME && !areaGuard.isFollowing()
+                        check(duty(areaGuard).role() == GuardRole.HOME && areaGuard.isFollowing()
                                 && duty(areaGuard).home().orElseThrow().pos().equals(areaGuard.blockPosition()), "its home is here: " + duty(areaGuard));
+                        check(order(hero, areaGuard, false, new GuardAction.StopFollowing()), "and it stays there");
                         hero.setPos(at(2, 0).getX() + 0.5, centre.getY(), at(2, 0).getZ() + 0.5);
                         check(!board(hero, new BoardAction.ConfirmRank()) && !board(hero, new BoardAction.CreateTerritory("Early")), "nothing to confirm yet");
-                        hero.awardStat(Stats.RAID_WIN);
+                        // Raids pay only through RaidWinMixin -> onRaidWin. Omen III pays 40 + 2 * 15 = 70, so the trade and the
+                        // defence below reach the threshold of 100 in a few repeats despite their decay.
+                        net.minecraft.world.entity.raid.Raid won = new net.minecraft.world.entity.raid.Raid(centre, net.minecraft.world.Difficulty.NORMAL);
+                        won.setRaidOmenLevel(3);
+                        io.github.linusx1402.garrison.reputation.ReputationEvents.onRaidWin(hero, won);
                         check(data().standing(hero.getUUID()).raidWon() && !board(hero, new BoardAction.ConfirmRank()), "one raid is service, but not enough reputation");
                     })
                     .thenWaitUntil(() -> {
@@ -274,6 +279,8 @@ public final class ReleaseGameTests {
         private void recruit() {
             level.setBlockAndUpdate(centre, ModBlocks.GARRISON_BOARD.get().defaultBlockState());
             settlement = GarrisonBoardBlock.resolveSettlement(level, centre);
+            // The story draws shapes from 35 blocks west to 180 east of the desk: 13 chunks cover that for any alignment.
+            TestLand.give(data(), settlement, 13);
             hero = survivalPlayer("StoryHero", at(2, 0), heroResults);
             rival = survivalPlayer("StoryRival", at(0, 2), rivalResults);
             trader = spawn(EntityTypes.VILLAGER, at(-3, -3));
@@ -342,13 +349,15 @@ public final class ReleaseGameTests {
             // M3b-S3: only members are assigned; the hero moves the converted guard into the settlement at the board first.
             check(board(hero, new BoardAction.MoveIn(areaGuard.getId())), "the converted guard moves into the settlement");
             areaGuard.setPos(at(3, 3).getX() + 0.5, centre.getY(), at(3, 3).getZ() + 0.5);
+            data().setAccess(settlement.id(), SettlementAccess.NONE.withOwner(java.util.Optional.of(hero.getUUID())));
             check(rivalMay() == 0, "a stranger changes nothing, " + rivalMay());
             check(board(hero, new BoardAction.AddTrust("storyrival")), "trust by name");
-            check(rivalMay() == 4, "a trusted commander may do all of it, " + rivalMay());
+            data().setAccess(settlement.id(), data().access(settlement.id()).withWhitelisted(rival.getUUID()));
+            check(rivalMay() == 4, "a trusted, whitelisted commander may do all of it, " + rivalMay());
             check(board(hero, new BoardAction.RemoveTrust(rival.getUUID())), "take the trust away");
+            data().setAccess(settlement.id(), data().access(settlement.id()).without(rival.getUUID()));
             check(rivalMay() == 0, "and is a stranger again, " + rivalMay());
             check(!board(rival, new BoardAction.DeleteTerritory(territory)) && data().territory(territory).isPresent(), "the territory survives");
-            check(data().territory(territory).orElseThrow().ownerId().equals(hero.getUUID()), "and keeps its owner");
         }
 
         private int rivalMay() {

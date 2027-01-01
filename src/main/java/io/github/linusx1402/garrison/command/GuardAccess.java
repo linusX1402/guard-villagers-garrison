@@ -4,12 +4,9 @@ import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.model.GuardKind;
 import io.github.linusx1402.garrison.model.Settlement;
-import io.github.linusx1402.garrison.model.Territory;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.rules.GearAccessRule;
 import io.github.linusx1402.garrison.settlement.Memberships;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.server.level.ServerPlayer;
@@ -26,17 +23,16 @@ public final class GuardAccess {
         GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
         GuardKind kind = Authority.kindOf(data, duty);
         Optional<UUID> owner = duty.owner();
-        List<UUID> territoryOwners = new ArrayList<>();
-        boolean trusted = false;
-        if (kind == GuardKind.SETTLEMENT_OWNED) {
+        boolean trusted = owner.isPresent() && data.standing(owner.get()).trusts(player.getUUID());
+        boolean manages = false;
+        boolean owned = false;
+        if (kind == GuardKind.SETTLEMENT_OWNED || kind == GuardKind.VILLAGE) {
             Optional<Settlement> settlement = Memberships.settlementOf(data, duty);
             if (settlement.isPresent()) {
-                for (Territory t : data.territoriesOf(settlement.get().id())) {
-                    territoryOwners.add(t.ownerId());
-                    if (data.standing(t.ownerId()).trusts(player.getUUID())) trusted = true;
-                }
+                owned = !data.access(settlement.get().id()).openToRank();
+                manages = Authority.manages(player, settlement.get().id());
             }
         }
-        return GearAccessRule.mayEdit(kind, player.getUUID(), owner, territoryOwners, trusted);
+        return GearAccessRule.mayEdit(kind, player.getUUID(), owner, trusted, manages, owned);
     }
 }

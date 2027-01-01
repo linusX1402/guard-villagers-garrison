@@ -1,5 +1,8 @@
 package io.github.linusx1402.garrison.command;
 
+import io.github.linusx1402.garrison.registry.ModAttachments;
+import io.github.linusx1402.garrison.model.GuardRole;
+import io.github.linusx1402.garrison.ai.Seats;
 import io.github.linusx1402.garrison.model.GuardKind;
 import io.github.linusx1402.garrison.rules.CommandPolicy.Order;
 import net.minecraft.network.chat.Component;
@@ -24,33 +27,13 @@ public final class Gates {
     enum FollowRoute { ORDERS, BASE, DENY }
 
     static FollowRoute routeFollow(ServerPlayer player, Guard guard, boolean baseAllows) {
-        // The base route does not check the mode, and a bell or an open menu outlives a mode change.
+        // The base route does not check the mode, and an open menu outlives a mode change.
         if (!Authority.isActing(player)) return FollowRoute.DENY;
         if (Authority.mayOrder(player, guard, Order.FOLLOW)) return FollowRoute.ORDERS;
         // Only strays keep the base behaviour: whoever passes the base check (Hero of the Village) may call them.
-        // Village guards stay in their village, so they ignore the bell and the follow button.
+        // Village guards stay in their village, so they ignore the follow button.
         if (baseAllows && Authority.kindOf(guard) == GuardKind.STRAY) return FollowRoute.BASE;
         return FollowRoute.DENY;
-    }
-
-    /**
-     * Bell: replaces the result of the base {@code canFollow} for one guard. The base mod toggles following right
-     * after a true result, so the leader is recorded to match that toggle.
-     */
-    public static boolean bellMayFollow(Player player, Guard guard, boolean baseAllows) {
-        if (!(player instanceof ServerPlayer serverPlayer)) return baseAllows;
-        if (!GuardOrders.loaded(guard)) return false;
-        return switch (routeFollow(serverPlayer, guard, baseAllows)) {
-            case ORDERS -> {
-                GuardOrders.recordBaseToggle(guard, serverPlayer, !guard.isFollowing());
-                yield true;
-            }
-            case BASE -> {
-                GuardOrders.clearLeader(guard);
-                yield true;
-            }
-            case DENY -> false;
-        };
     }
 
     /** @return true when the base handler may run (only a stray, through Hero of the Village) */
@@ -84,8 +67,11 @@ public final class Gates {
         if (!inventoryOpen(player, guard)) return refuse(player, "no_inventory");
         if (Authority.kindOf(guard) == GuardKind.STRAY) return true;
         // Press means "stand here", release means "back to the home spot", both as ordinary orders.
-        var result = packet.pressed() ? GuardOrders.stay(player, guard, player.blockPosition())
-                : GuardOrders.setHome(player, guard);
+        // Set home alone does not end a hold, so a release during one cancels it (a pair holds through its driver).
+        boolean staying = Seats.driverOf(guard).getData(ModAttachments.GUARD_DUTY).role() == GuardRole.STAY;
+        var result = packet.pressed() ? Homes.groundSpot(player.level(), player.blockPosition())
+                .map(spot -> GuardOrders.stay(player, guard, spot)).orElseGet(() -> GuardOrders.Result.refuse("home_no_floor"))
+                : staying ? GuardOrders.cancelStay(player, guard) : GuardOrders.setHome(player, guard);
         tell(player, result);
         return false;
     }

@@ -16,9 +16,9 @@ import java.util.regex.Pattern;
 public final class BuildingDecor {
     /**
      * Template path (in the mod namespace) of the garrison buildings; streets and everything else never match. Not every
-     * style has a stable (only plains does), a style without one just has no such template.
+     * style has a stable (only plains and desert do), a style without one just has no such template.
      */
-    private static final Pattern BUILDING = Pattern.compile("village/(plains|desert|savanna|taiga|snowy)/(barracks|guard_tower|armoury|stable)");
+    private static final Pattern BUILDING = Pattern.compile("village/(plains|desert|savanna|taiga|snowy)/(barracks|guard_tower|armoury|stable)(?:_[0-9]+)?");
 
     /** Bed colours vanilla uses in the houses of each village style (plan §0.2). */
     public static final Map<String, List<String>> BED_PALETTE = Map.of(
@@ -42,9 +42,26 @@ public final class BuildingDecor {
         return m.matches() ? Optional.of(new Building(m.group(1), m.group(2))) : Optional.empty();
     }
 
-    /** The shelf loot kind of a building: barracks (barracks_snowy in snowy villages), armoury or guard_tower. */
+    /** The shelf loot kind of a building: barracks (barracks_snowy in snowy villages, barracks_plains in plains ones), armoury or guard_tower. */
     public static String shelfKind(String style, String type) {
+        if (style.equals("plains") && type.equals("barracks")) return "barracks_plains";
         return type.equals("barracks") && style.equals("snowy") ? "barracks_snowy" : type;
+    }
+
+    /** First template y (the layer above the ground) of the plains barracks second floor, whose shelves stay empty. */
+    public static final int PLAINS_BARRACKS_UPPER_FLOOR_Y = 4;
+
+    /** First template y of the snowy barracks loft: its shelves below this height (the ground floor) stay empty, the loft ones (y 6 and 7) hold fish. */
+    public static final int SNOWY_BARRACKS_LOFT_Y = 5;
+
+    /**
+     * Whether the shelf at template-relative height {@code templateY} stays empty although its building has shelf loot: the
+     * shelves on the second floor of the plains barracks (y >= {@link #PLAINS_BARRACKS_UPPER_FLOOR_Y}) and the ground floor
+     * shelf of the snowy barracks (y < {@link #SNOWY_BARRACKS_LOFT_Y}).
+     */
+    public static boolean shelfStaysEmpty(String style, String type, int templateY) {
+        if (!type.equals("barracks")) return false;
+        return style.equals("plains") ? templateY >= PLAINS_BARRACKS_UPPER_FLOOR_Y : style.equals("snowy") && templateY < SNOWY_BARRACKS_LOFT_Y;
     }
 
     /** Whether the shelves of a building get loot; the shelves of a stable stay empty. */
@@ -76,6 +93,17 @@ public final class BuildingDecor {
         choices.removeAll(current);
         if (choices.isEmpty()) return Optional.empty();
         return Optional.of(choices.get(random.nextInt(choices.size())));
+    }
+
+    /**
+     * The colour every cushion of a building gets, so cushions match the beds: the new bed colour if the beds are
+     * recoloured, else the template's bed colour. Empty (keep the cushions) if the template has no coloured bed, or beds of
+     * several colours that stay as they are.
+     */
+    public static Optional<String> cushionColour(Collection<String> templateBeds, Optional<String> newBedColour) {
+        if (templateBeds.isEmpty()) return Optional.empty();
+        if (newBedColour.isPresent()) return newBedColour;
+        return templateBeds.size() == 1 ? Optional.of(templateBeds.iterator().next()) : Optional.empty();
     }
 
     /** {@code count} distinct slots out of {@code 0..size-1}, in random order (partial Fisher-Yates). */

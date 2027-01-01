@@ -2,22 +2,27 @@ package io.github.linusx1402.garrison.rules;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import io.github.linusx1402.garrison.model.Settlement;
-import io.github.linusx1402.garrison.model.SettlementKind;
-import java.util.UUID;
-import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.Level;
+import io.github.linusx1402.garrison.land.SettlementLevel;
 import org.junit.jupiter.api.Test;
 
 class SettlementCapsTest {
-    private static final Settlement VILLAGE = new Settlement(UUID.randomUUID(), SettlementKind.VILLAGE, Level.OVERWORLD, BlockPos.ZERO);
-    private static final Settlement BOARD = new Settlement(UUID.randomUUID(), SettlementKind.BOARD, Level.NETHER, new BlockPos(500, 64, -500));
+    private static final SettlementLevels.LevelTable DEFAULTS = new SettlementLevels.LevelTable(
+            new SettlementLevels.LevelSpec(16, 8, 0), new SettlementLevels.LevelSpec(36, 16, 150),
+            new SettlementLevels.LevelSpec(64, 32, 200), new SettlementLevels.LevelSpec(100, 48, 250),
+            new SettlementLevels.LevelSpec(144, 64, 300));
 
-    @Test void capForReturnsTheConfiguredValueForEverySettlement() {
-        assertEquals(32, SettlementCaps.capFor(VILLAGE, 32));
-        assertEquals(32, SettlementCaps.capFor(BOARD, 32));
-        assertEquals(0, SettlementCaps.capFor(VILLAGE, 0));
-        assertEquals(1024, SettlementCaps.capFor(BOARD, 1024));
+    @Test void capForFollowsTheLevelTable() {
+        assertEquals(8, SettlementCaps.capFor(SettlementLevel.OUTPOST, DEFAULTS));
+        assertEquals(16, SettlementCaps.capFor(SettlementLevel.HAMLET, DEFAULTS));
+        assertEquals(32, SettlementCaps.capFor(SettlementLevel.VILLAGE, DEFAULTS));
+        assertEquals(48, SettlementCaps.capFor(SettlementLevel.TOWN, DEFAULTS));
+        assertEquals(64, SettlementCaps.capFor(SettlementLevel.CASTLE, DEFAULTS));
+    }
+
+    @Test void aNegativeConfiguredCapClampsToZero() {
+        SettlementLevels.LevelTable negative = new SettlementLevels.LevelTable(
+                new SettlementLevels.LevelSpec(16, -5, 0), DEFAULTS.hamlet(), DEFAULTS.village(), DEFAULTS.town(), DEFAULTS.castle());
+        assertEquals(0, SettlementCaps.capFor(SettlementLevel.OUTPOST, negative));
     }
 
     @Test void roomBelowTheCapOnly() {

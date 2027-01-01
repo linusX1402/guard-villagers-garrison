@@ -82,7 +82,7 @@ public final class OrdersGameTests {
         register(event, "mixin_patrol_packet", OrdersGameTests::patrolPacket);
         register(event, "mixin_patrol_packet_forged", OrdersGameTests::patrolPacketForged);
         register(event, "mixin_bell_stranger", OrdersGameTests::bellStranger);
-        register(event, "mixin_bell_own_and_hero", OrdersGameTests::bellOwnAndHero);
+        register(event, "bell_changes_no_follow", OrdersGameTests::bellChangesNoFollow);
         register(event, "release_command", OrdersGameTests::releaseCommand);
     }
 
@@ -155,17 +155,20 @@ public final class OrdersGameTests {
 
     // ---- matrix ---------------------------------------------------------------------------------------------
 
-    /** OWN is a personal guard (P1: its owner renames and releases without the rank); OWN_MEMBER is an owned settlement guard (full orders need the rank). */
-    private enum Owner { OWN, OWN_MEMBER, UNCLAIMED, OTHER, OTHER_TRUSTS }
+    /** OWN is a personal guard (P1: its owner renames and releases without the rank); OWN_MEMBER is a guard of an unowned settlement, OWN_MEMBER_OWNED one of a settlement owned by someone else (the own player does not manage it). */
+    private enum Owner { OWN, OWN_MEMBER, OWN_MEMBER_OWNED, UNCLAIMED, OTHER, OTHER_TRUSTS }
 
     /** The permission table (M3b-S1: an unclaimed guard here is a stray, which takes no orders), written out independently of CommandPolicy. */
     private static boolean expected(Owner owner, boolean rank, CommandKind kind) {
         return switch (owner) {
             case OWN -> true; // simple orders, and rename and release (P1); mayCommand(FULL) counts any full bit
-            case OWN_MEMBER -> rank || kind == CommandKind.SIMPLE;
+            // Unowned settlement: as before ownership, and the own player may always release (so a full bit is always held).
+            case OWN_MEMBER -> true;
+            // Owned by someone else and not managed: only release at the guard itself (a full bit); simple orders are refused.
+            case OWN_MEMBER_OWNED -> kind == CommandKind.FULL;
             case UNCLAIMED -> false;
             case OTHER -> false;
-            case OTHER_TRUSTS -> rank;
+            case OTHER_TRUSTS -> true; // trust needs no rank
         };
     }
 
@@ -179,6 +182,12 @@ public final class OrdersGameTests {
                         case OWN -> guard(helper, commandedBy(actor));
                         case OWN_MEMBER -> guard(helper, commandedBy(actor).withMembership(
                                 io.github.linusx1402.garrison.model.Membership.NONE.joined(settlementAt(helper).id(), 1L)));
+                        case OWN_MEMBER_OWNED -> {
+                            UUID id = settlementAt(helper).id();
+                            data(helper).setAccess(id, io.github.linusx1402.garrison.model.SettlementAccess.NONE.withOwner(Optional.of(other.getUUID())));
+                            yield guard(helper, commandedBy(actor).withMembership(
+                                    io.github.linusx1402.garrison.model.Membership.NONE.joined(id, 1L)));
+                        }
                         case UNCLAIMED -> guard(helper);
                         case OTHER, OTHER_TRUSTS -> guard(helper, commandedBy(other));
                     };
@@ -204,9 +213,8 @@ public final class OrdersGameTests {
         expect(helper, GuardOrders.stay(owner, own, new BlockPos(5, 6, 7)).success(), "own recruit stays");
         expect(helper, !own.isFollowing() && duty(own).leader().isEmpty() && duty(own).role() == GuardRole.STAY
                 && duty(own).home().get().pos().equals(new BlockPos(5, 6, 7)), "stay ends following and sets the spot");
-        own.setPatrolling(true);
-        expect(helper, GuardOrders.setHome(owner, own).success() && duty(own).role() == GuardRole.HOME, "own recruit sets home");
-        expect(helper, !own.isPatrolling(), "set home clears the base Patrolling flag");
+        expect(helper, GuardOrders.setHome(owner, own).success() && duty(own).role() == GuardRole.STAY, "set home during a hold keeps the hold");
+        expect(helper, GuardOrders.cancelStay(owner, own).success() && duty(own).role() == GuardRole.HOME, "own recruit cancels the hold");
         expect(helper, GuardOrders.follow(owner, own).success(), "follows again");
         expect(helper, GuardOrders.stopFollowing(owner, own).success() && !own.isFollowing()
                 && duty(own).leader().isEmpty(), "stop following clears leader");
@@ -214,13 +222,21 @@ public final class OrdersGameTests {
         GuardDuty before = duty(own);
         expectDenied(helper, GuardOrders.assign(owner, own, UUID.randomUUID(), GuardRole.AREA, Optional.empty()), "assign without rank");
         expect(helper, duty(own).equals(before) && own.getCustomName() == null, "denied assign changes nothing");
-        // An owned settlement guard still needs the rank for rename and release.
+        // A guard of an unowned settlement still needs the rank for rename; its own player may release it without rank.
         Guard member = guard(helper, commandedBy(owner).withMembership(
                 io.github.linusx1402.garrison.model.Membership.NONE.joined(settlementAt(helper).id(), 1L)));
         GuardDuty memberBefore = duty(member);
         expectDenied(helper, GuardOrders.rename(owner, member, "Bob"), "member rename without rank");
-        expectDenied(helper, GuardOrders.release(owner, member), "member release without rank");
         expect(helper, duty(member).equals(memberBefore) && member.getCustomName() == null, "denied member orders change nothing");
+        expect(helper, GuardOrders.release(owner, member).success() && duty(member).owner().isEmpty(),
+                "own player releases a member without rank");
+        // Another player without rights over the settlement is still refused.
+        ServerPlayer outsider = player(helper, false);
+        Guard ownersMember = guard(helper, commandedBy(owner).withMembership(
+                io.github.linusx1402.garrison.model.Membership.NONE.joined(settlementAt(helper).id(), 1L)));
+        GuardDuty ownersMemberBefore = duty(ownersMember);
+        expectDenied(helper, GuardOrders.release(outsider, ownersMember), "member release by a player without rights");
+        expect(helper, duty(ownersMember).equals(ownersMemberBefore), "denied release changes nothing");
         expect(helper, GuardOrders.rename(owner, own, "Bob").success() && own.getCustomName() != null
                 && own.getCustomName().getString().equals("Bob"), "P1: rename of an own personal guard without rank");
         expect(helper, GuardOrders.release(owner, own).success() && duty(own).owner().isEmpty(), "P1: release of an own personal guard without rank");
@@ -266,11 +282,12 @@ public final class OrdersGameTests {
         ServerPlayer owner = player(helper, true);
         ServerPlayer stranger = player(helper, true);
         Settlement settlement = data.registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(),
-                helper.absolutePos(new BlockPos(0, 1, 0)), 1);
+                helper.absolutePos(new BlockPos(0, 1, 0)));
         UUID post = UUID.randomUUID();
-        Territory territory = new Territory(UUID.randomUUID(), "T", settlement.id(), owner.getUUID(),
+        Territory territory = new Territory(UUID.randomUUID(), "T", settlement.id(),
                 List.of(area()), List.of(new Post(post, BlockPos.ZERO)), List.of());
         data.putTerritory(territory);
+        data.setAccess(settlement.id(), io.github.linusx1402.garrison.model.SettlementAccess.NONE.withOwner(Optional.of(owner.getUUID())));
 
         // M3b-S3: only members are assigned; the owner's own guard is an owned member of the settlement.
         GuardDuty member = GuardDuty.UNASSIGNED.withMembership(io.github.linusx1402.garrison.model.Membership.NONE.joined(settlement.id(), 1L));
@@ -294,12 +311,12 @@ public final class OrdersGameTests {
         Guard free = guard(helper, member.withCommander(Optional.of(stranger.getUUID())));
         expectDenied(helper, GuardOrders.assign(stranger, free, territory.id(), GuardRole.AREA, Optional.empty()), "territory not editable");
         expect(helper, duty(free).equals(member.withCommander(Optional.of(stranger.getUUID()))), "guard untouched after refused assign");
-        data.updateStanding(owner.getUUID(), s -> s.withTrusted(stranger.getUUID(), true));
-        expect(helper, GuardOrders.assign(stranger, free, territory.id(), GuardRole.AREA, Optional.empty()).success(), "trusted editor assigns");
+        data.setAccess(settlement.id(), data.access(settlement.id()).withWhitelisted(stranger.getUUID()));
+        expect(helper, GuardOrders.assign(stranger, free, territory.id(), GuardRole.AREA, Optional.empty()).success(), "whitelisted player assigns");
         // Own territory, but a guard whose commander does not trust them.
         ServerPlayer third = player(helper, true);
         Guard ownersGuard = guard(helper, commandedBy(owner));
-        Territory thirds = Territory.create(UUID.randomUUID(), "3", settlement.id(), third.getUUID());
+        Territory thirds = Territory.create(UUID.randomUUID(), "3", settlement.id());
         data.putTerritory(thirds);
         expectDenied(helper, GuardOrders.assign(third, ownersGuard, thirds.id(), GuardRole.AREA, Optional.empty()), "guard of an untrusting commander");
         helper.succeed();
@@ -312,7 +329,7 @@ public final class OrdersGameTests {
 
     private static Settlement settlementAt(GameTestHelper helper) {
         return data(helper).registerSettlement(SettlementKind.BOARD, helper.getLevel().dimension(),
-                helper.absolutePos(new BlockPos(0, 1, 0)), 1);
+                helper.absolutePos(new BlockPos(0, 1, 0)));
     }
 
     private static io.github.linusx1402.garrison.model.AreaEntry area() {
@@ -330,7 +347,7 @@ public final class OrdersGameTests {
         GuardDuty owned = commandedBy(owner).withMembership(io.github.linusx1402.garrison.model.Membership.NONE.joined(settlement.id(), 1L));
         Guard guard = guard(helper, owned);
 
-        Territory empty = Territory.create(UUID.randomUUID(), "Empty", settlement.id(), owner.getUUID());
+        Territory empty = Territory.create(UUID.randomUUID(), "Empty", settlement.id());
         data.putTerritory(empty);
         expect(helper, refusedWith(GuardOrders.assign(owner, guard, empty.id(), GuardRole.AREA, Optional.empty()), "nothing_area"), "area without areas");
         expect(helper, refusedWith(GuardOrders.assign(owner, guard, empty.id(), GuardRole.POST, Optional.of(post)), "nothing_post"), "post without posts");
@@ -339,13 +356,13 @@ public final class OrdersGameTests {
 
         // A one-point route is not a patrol.
         var shortRoute = new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "Short", List.of(BlockPos.ZERO));
-        Territory shortOnly = new Territory(UUID.randomUUID(), "Short", settlement.id(), owner.getUUID(), List.of(), List.of(), List.of(shortRoute));
+        Territory shortOnly = new Territory(UUID.randomUUID(), "Short", settlement.id(), List.of(), List.of(), List.of(shortRoute));
         data.putTerritory(shortOnly);
         expect(helper, refusedWith(GuardOrders.assign(owner, guard, shortOnly.id(), GuardRole.PATROL, Optional.empty()), "nothing_patrol"), "patrol with only a one-point route");
 
         // The valid roles still go through.
         var route = new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "Loop", List.of(BlockPos.ZERO, new BlockPos(5, 0, 0)));
-        Territory full = new Territory(UUID.randomUUID(), "Full", settlement.id(), owner.getUUID(), List.of(area()),
+        Territory full = new Territory(UUID.randomUUID(), "Full", settlement.id(), List.of(area()),
                 List.of(new Post(post, BlockPos.ZERO)), List.of(route));
         data.putTerritory(full);
         expect(helper, GuardOrders.assign(owner, guard, full.id(), GuardRole.AREA, Optional.empty()).success(), "area assignment");
@@ -360,10 +377,11 @@ public final class OrdersGameTests {
         ServerPlayer owner = player(helper, true);
         Settlement settlement = settlementAt(helper);
         int max = io.github.linusx1402.garrison.GarrisonConfig.MAX_PATROL_SPACING.get();
+        TestLand.give(data, settlement, 2 * max / 16 + 3); // routes reach 2 * max from the centre, whatever the chunk alignment
         BlockPos a = helper.absolutePos(new BlockPos(1, 1, 1));
         BlockPos b = a.east(2);
         var route = new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "R", List.of(a, b));
-        Territory t = new Territory(UUID.randomUUID(), "T", settlement.id(), owner.getUUID(), List.of(), List.of(), List.of(route));
+        Territory t = new Territory(UUID.randomUUID(), "T", settlement.id(), List.of(), List.of(), List.of(route));
         data.putTerritory(t);
         BlockPos far = b.east(max + 1);
         expect(helper, refusedWith(io.github.linusx1402.garrison.command.TerritoryService.insertRoutePoint(owner, t.id(), route.id(), 1, b, far), "patrol_spacing"),
@@ -385,11 +403,12 @@ public final class OrdersGameTests {
         ServerPlayer owner = player(helper, true);
         Settlement settlement = settlementAt(helper);
         int max = io.github.linusx1402.garrison.GarrisonConfig.MAX_PATROL_SPACING.get();
+        TestLand.give(data, settlement, 2 * max / 16 + 3); // routes reach 2 * max from the centre, whatever the chunk alignment
         BlockPos a = helper.absolutePos(new BlockPos(1, 1, 1));
         BlockPos b = a.east(max);
         BlockPos c = b.east(max);
         var route = new io.github.linusx1402.garrison.model.PatrolRoute(UUID.randomUUID(), "R", List.of(a, b));
-        Territory t = new Territory(UUID.randomUUID(), "T", settlement.id(), owner.getUUID(), List.of(), List.of(), List.of(route));
+        Territory t = new Territory(UUID.randomUUID(), "T", settlement.id(), List.of(), List.of(), List.of(route));
         data.putTerritory(t);
         // C is max from B but 2*max from A: an open route (no join) only checks consecutive points, so this is fine.
         expect(helper, !refusedWith(io.github.linusx1402.garrison.command.TerritoryService.insertRoutePoint(owner, t.id(), route.id(), 1, b, c), "patrol_spacing"),
@@ -628,27 +647,27 @@ public final class OrdersGameTests {
         helper.succeed();
     }
 
-    private static void bellOwnAndHero(GameTestHelper helper) {
+    /** The bell never changes a guard's following: a follower stays a follower, the others do not start, for every kind of player. */
+    private static void bellChangesNoFollow(GameTestHelper helper) {
         BlockPos bell = new BlockPos(3, 1, 3);
         helper.setBlock(bell, Blocks.BELL);
         ServerPlayer owner = player(helper, false);
-        Guard own = guard(helper, commandedBy(owner));
+        Guard follower = guard(helper, commandedBy(owner));
+        Guard idle = guard(helper, commandedBy(owner));
+        GuardOrders.follow(owner, follower);
+        expect(helper, follower.isFollowing() && duty(follower).leader().equals(Optional.of(owner.getUUID())), "set-up: one follows the owner");
+        GuardDuty before = duty(follower);
         ring(helper, owner, bell);
-        expect(helper, own.isFollowing() && duty(own).leader().equals(Optional.of(owner.getUUID())),
-                "the recruiter's bell makes their guard follow without Hero");
-        expect(helper, own.getOwner() == owner, "and the follow goal can see the leader");
+        expect(helper, follower.isFollowing() && duty(follower).equals(before), "the recruiter's bell does not stop a follower");
+        expect(helper, !idle.isFollowing() && duty(idle).leader().isEmpty(), "and does not start the other guard");
         ring(helper, owner, bell);
-        expect(helper, !own.isFollowing() && duty(own).leader().isEmpty(), "the second ring sends it back and clears the leader");
+        expect(helper, follower.isFollowing() && !idle.isFollowing(), "a second ring changes nothing either");
 
         Guard free = guard(helper);
-        ServerPlayer plain = player(helper, false);
-        ring(helper, plain, bell);
-        expect(helper, !free.isFollowing(), "no Hero, no rank: unclaimed guard stays");
         ServerPlayer hero = player(helper, false);
         hero.addEffect(new MobEffectInstance(MobEffects.HERO_OF_THE_VILLAGE, 600));
         ring(helper, hero, bell);
-        expect(helper, free.isFollowing() && duty(free).leader().isEmpty() && duty(free).commander().isEmpty(),
-                "a Hero can still call unclaimed guards, and nobody becomes leader");
+        expect(helper, !free.isFollowing() && duty(free).leader().isEmpty(), "a Hero does not call an unclaimed guard any more");
         helper.succeed();
     }
 

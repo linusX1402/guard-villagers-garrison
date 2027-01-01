@@ -1,6 +1,7 @@
 package io.github.linusx1402.garrison.network;
 
 import java.util.List;
+import io.github.linusx1402.garrison.ai.MainHandMeal;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -36,7 +37,7 @@ public record GuardEquipment(String variant, ItemStack head, ItemStack chest, It
         String variant = guard.getVariant();
         return new GuardEquipment(variant == null || variant.length() > VARIANT_MAX ? "" : variant,
                 one(guard, EquipmentSlot.HEAD), one(guard, EquipmentSlot.CHEST), one(guard, EquipmentSlot.LEGS),
-                one(guard, EquipmentSlot.FEET), one(guard, EquipmentSlot.MAINHAND), one(guard, EquipmentSlot.OFFHAND));
+                one(guard, EquipmentSlot.FEET), previewOf(MainHandMeal.effectiveMainHand(guard)), one(guard, EquipmentSlot.OFFHAND));
     }
 
     /** Components that change how an item looks on the guard; everything else (contents, books, lore...) is dropped. */

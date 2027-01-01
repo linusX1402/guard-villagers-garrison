@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.mixin.worldgen;
 
 import com.mojang.datafixers.util.Either;
 import io.github.linusx1402.garrison.worldgen.ArmouryVillagers;
+import io.github.linusx1402.garrison.worldgen.BuildingPlants;
 import io.github.linusx1402.garrison.worldgen.CellarHatch;
 import io.github.linusx1402.garrison.worldgen.GuardSpawns;
 import io.github.linusx1402.garrison.worldgen.StableSpawns;
@@ -48,5 +49,6 @@ public abstract class SinglePoolElementMixin {
         ArmouryVillagers.afterPlace((SinglePoolElement) (Object) this, id, templates, level, position, rotation, chunkBB);
         StableSpawns.afterPlace((SinglePoolElement) (Object) this, id, templates, level, position, rotation, chunkBB);
         CellarHatch.afterPlace(id, templates, level, position, rotation, chunkBB);
+        BuildingPlants.afterPlace(id, templates, level, position, rotation, chunkBB);
     }
 }

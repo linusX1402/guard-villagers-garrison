@@ -17,8 +17,25 @@ import net.minecraft.network.codec.StreamCodec;
  * state flags (stuck, and later ones).
  */
 public record GuardEntry(int entityId, String name, GuardRole role, Optional<UUID> territoryId, String commanderName,
-                         float health, float maxHealth, Relation relation, boolean maySimple, boolean mayFull,
-                         boolean away, GuardEquipment equipment, Optional<UUID> routeId, GuardStatus status) {
+                         GuardVitals vitals, Relation relation, boolean maySimple, boolean mayFull,
+                         boolean away, GuardEquipment equipment, Optional<UUID> routeId, GuardStatus status,
+                         io.github.linusx1402.garrison.naming.GuardGender gender) {
+    /** Gender not known (old callers and tests): they. */
+    public GuardEntry(int entityId, String name, GuardRole role, Optional<UUID> territoryId, String commanderName,
+                      GuardVitals vitals, Relation relation, boolean maySimple, boolean mayFull,
+                      boolean away, GuardEquipment equipment, Optional<UUID> routeId, GuardStatus status) {
+        this(entityId, name, role, territoryId, commanderName, vitals, relation, maySimple, mayFull, away, equipment, routeId, status,
+                io.github.linusx1402.garrison.naming.GuardGender.NEUTRAL);
+    }
+
+    public float health() {
+        return vitals.health();
+    }
+
+    public float maxHealth() {
+        return vitals.maxHealth();
+    }
+
     public enum Relation {
         OWN, UNCLAIMED, OTHER;
 
@@ -31,8 +48,7 @@ public record GuardEntry(int entityId, String name, GuardRole role, Optional<UUI
             GuardRole.STREAM_CODEC, GuardEntry::role,
             ActionCodecs.OPTIONAL_UUID, GuardEntry::territoryId,
             ByteBufCodecs.stringUtf8(NetLimits.TEXT), GuardEntry::commanderName,
-            ByteBufCodecs.FLOAT, GuardEntry::health,
-            ByteBufCodecs.FLOAT, GuardEntry::maxHealth,
+            GuardVitals.STREAM_CODEC, GuardEntry::vitals,
             Relation.STREAM_CODEC, GuardEntry::relation,
             ByteBufCodecs.BOOL, GuardEntry::maySimple,
             ByteBufCodecs.BOOL, GuardEntry::mayFull,
@@ -40,5 +56,6 @@ public record GuardEntry(int entityId, String name, GuardRole role, Optional<UUI
             GuardEquipment.STREAM_CODEC, GuardEntry::equipment,
             ActionCodecs.OPTIONAL_UUID, GuardEntry::routeId,
             GuardStatus.STREAM_CODEC, GuardEntry::status,
+            io.github.linusx1402.garrison.naming.GuardGender.STREAM_CODEC, GuardEntry::gender,
             GuardEntry::new);
 }

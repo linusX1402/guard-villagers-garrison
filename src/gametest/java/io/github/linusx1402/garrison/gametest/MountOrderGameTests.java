@@ -198,8 +198,8 @@ public final class MountOrderGameTests {
         rider.setData(ModAttachments.MOUNT, new MountLink(Optional.of(horse.getUUID()), true, 0L));
         refusesPicked(a, player, guard, horse.getUUID(), "horse_taken");
         rider.discard();
-        var donkey = a.spawn(EntityTypes.DONKEY, a.at(7, 4), d -> d.setNoAi(true));
-        refusesPicked(a, player, guard, donkey.getUUID(), "horse_wrong_kind");
+        var llama = a.spawn(EntityTypes.LLAMA, a.at(7, 4), l -> l.setNoAi(true));
+        refusesPicked(a, player, guard, llama.getUUID(), "horse_wrong_kind");
         refusesPicked(a, player, guard, java.util.UUID.randomUUID(), "horse_gone");
         a.check(GuardOrders.mountHorse(player, guard, horse.getUUID()).success(), "with nothing wrong the same horse is accepted");
         a.succeed();
@@ -322,7 +322,7 @@ public final class MountOrderGameTests {
     private static void villageRefused(GameTestHelper helper) {
         ServerPlayer player = player(helper);
         GarrisonData data = GarrisonData.get(helper.getLevel().getServer());
-        Settlement s = data.registerSettlement(SettlementKind.VILLAGE, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)), 1);
+        Settlement s = data.registerSettlement(SettlementKind.VILLAGE, helper.getLevel().dimension(), helper.absolutePos(new BlockPos(2, 1, 2)));
         Guard guard = helper.spawn(GuardEntityType.GUARD.get(), new BlockPos(2, 1, 2));
         guard.setPersistenceRequired();
         guard.setData(ModAttachments.GUARD_DUTY, GuardDuty.UNASSIGNED.withMembership(Membership.NONE.joined(s.id(), 1L)));

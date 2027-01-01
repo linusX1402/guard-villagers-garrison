@@ -3,16 +3,21 @@
  *
  * Run from the repository root (plain JDK 25, no build, no dependencies):
  *
- *     java tools/loot/GenLootTables.java
+ *     java tools/loot/GenLootTables.java [output root]
  *
- * It writes into src/main/resources/data/guardvillagersgarrison/loot_table/ and is idempotent:
+ * It writes into src/main/resources/data/guardvillagersgarrison/loot_table/ (or the output root given as the first
+ * argument) and is idempotent: running it on the committed files changes nothing, byte for byte (it writes LF line
+ * endings; a Windows checkout with core.autocrlf shows CRLF in the working tree, git compares the LF blobs). It only
+ * writes the files listed below; it never deletes or touches any other file. The enchanted-book pools (BOOK_CHANCE and
+ * the book entries of the decorated pot and the cellar barrels) are part of its output:
  *
  *   barrels/village/{barracks_loft,barracks,guard_tower,armoury}.json   base tables of the barrels
  *   barrels/village/barracks_loft_snowy.json                            snowy loft barrel: fish instead of crops
  *   barrels/village/desert/armoury_cellar.json                          barrels of the desert armoury cellar
  *   village/tipped_arrows/<style>.json                                  tipped arrows per village style
  *   village/snowy_extras.json                                           ice balls and snowballs for the snowy style
- *   barrels/village/plains/{stable,stable_loft}.json                    barrels of the plains stable (no wrappers)
+ *   barrels/village/{plains,desert}/{stable,stable_loft}.json          barrels of the stables (no wrappers)
+ *   chests/village/desert/{stable,stable_fletcher}.json                 back (camel gear) and front chest of the desert stable
  *   pots/village/decorated_pot.json                                     decorated pots of every building
  *   chests/village/<style>/<type>.json                                  wrappers: base table + arrows (+ snowy extras)
  *   barrels/village/<style>/<kind>.json                                 wrappers, same
@@ -33,7 +38,7 @@ import java.util.*;
 
 public class GenLootTables {
     static final String NS = "guardvillagersgarrison";
-    static final Path ROOT = Path.of("src/main/resources/data/" + NS + "/loot_table");
+    static Path ROOT = Path.of("src/main/resources/data/" + NS + "/loot_table");
     static final List<String> STYLES = List.of("plains", "desert", "savanna", "taiga", "snowy");
 
     /** Percent chance that a container gets the tipped arrows of its style. 0 = the wrapper has no arrow pool. */
@@ -54,6 +59,7 @@ public class GenLootTables {
     static final Map<String, String> BOOK_CHANCE = Map.of("chests/barracks", "0.15", "chests/armoury", "0.25", "barrels/armoury", "0.1");
 
     public static void main(String[] args) throws IOException {
+        if (args.length > 0) ROOT = Path.of(args[0]);
         int n = 0;
         // ---- base tables of the barrels
         write("barrels/village/barracks_loft", barracksLoft(
@@ -68,7 +74,7 @@ public class GenLootTables {
         write("barrels/village/guard_tower", table(
                 pool(uniform(1, 3),
                         item("arrow", 8, 2, 8), item("flint", 5, 1, 3), item("feather", 5, 1, 4), item("stick", 4, 2, 6),
-                        item("string", 4, 1, 3), item("bread", 4, 1, 2), item("lantern", 1, 1, 1),
+                        item("string", 4, 1, 3), item("bread", 4, 1, 2),
                         item("spyglass", 1, 1, 1), empty(4))));
         write("barrels/village/armoury", table(
                 pool(uniform(1, 3),
@@ -91,12 +97,14 @@ public class GenLootTables {
                 pool("1", item("ice_ball", 5, 1, 4), item("snowball", 3, 2, 8), item("ice", 1, 1, 2))));
         n++;
 
-        // ---- decorated pots of every building: 3% enchanted book, 5% splash potion, 5% emeralds, 42% clutter, 45% nothing
+        // ---- decorated pots of every building: 6% enchanted book, 8% splash potion, 12% emeralds,
+        //      8% gold nuggets, 5% iron ingots, 3% gold ingot, 38% clutter, 20% nothing
         write("pots/village/decorated_pot", table(pool("1",
-                enchantedBook(12), splash("strength", 10), splash("swiftness", 10),
-                item("string", 21, 1, 3), item("wheat_seeds", 21, 1, 4), item("flint", 21, 1, 2), item("stick", 21, 1, 4),
-                item("feather", 21, 1, 3), item("bone", 21, 1, 2), item("clay_ball", 21, 1, 3), item("iron_nugget", 21, 1, 3),
-                item("emerald", 20, 1, 2), empty(180))));
+                enchantedBook(24), splash("strength", 16), splash("swiftness", 16),
+                item("string", 19, 1, 3), item("wheat_seeds", 19, 1, 4), item("flint", 19, 1, 2), item("stick", 19, 1, 4),
+                item("feather", 19, 1, 3), item("bone", 19, 1, 2), item("clay_ball", 19, 1, 3), item("iron_nugget", 19, 1, 3),
+                item("emerald", 48, 1, 4), item("gold_nugget", 32, 2, 6), item("iron_ingot", 20, 1, 2),
+                item("gold_ingot", 12, 1, 1), empty(80))));
         n++;
 
         // ---- barrels of the cellar under the desert armoury: mostly junk, sometimes something worth the climb
@@ -130,16 +138,34 @@ public class GenLootTables {
                 n++;
             }
         }
-        // ---- plains stable: ground floor barrels (no food), loft barrels
-        write("barrels/village/plains/stable", table(
-                pool(uniform(1, 2),
-                        item("iron_nugget", 8, 2, 5), item("coal", 6, 1, 3), item("charcoal", 6, 1, 3), item("raw_iron", 4, 1, 2),
-                        item("flint", 3, 1, 2), item("stick", 3, 2, 4), item("iron_ingot", 2, 1, 1), item("iron_chain", 2, 1, 1),
-                        empty(6))));
-        write("barrels/village/plains/stable_loft", table(
-                pool("1",
-                        ref(NS + ":barrels/village/plains/barracks_loft", 1), ref(NS + ":barrels/village/plains/guard_tower", 1),
-                        ref(NS + ":barrels/village/plains/armoury", 1))));
+        // ---- stables: ground floor barrels (no food), loft barrels. The desert barrel holds the same as the plains one
+        for (String style : List.of("plains", "desert")) {
+            write("barrels/village/" + style + "/stable", table(
+                    pool(uniform(1, 2),
+                            item("iron_nugget", 8, 2, 5), item("coal", 6, 1, 3), item("charcoal", 6, 1, 3), item("raw_iron", 4, 1, 2),
+                            item("flint", 3, 1, 2), item("stick", 3, 2, 4), item("iron_ingot", 2, 1, 1), item("iron_chain", 2, 1, 1),
+                            empty(6))));
+            String loft = NS + ":barrels/village/" + style + "/";
+            write("barrels/village/" + style + "/stable_loft", table(
+                    pool("1", ref(loft + "barracks_loft", 1), ref(loft + "guard_tower", 1), ref(loft + "armoury", 1))));
+            n += 2;
+        }
+
+        // ---- desert stable chests: camel gear in the back (no horse armour), fletcher goods in the front
+        write("chests/village/desert/stable", table(
+                chancePool("0.25", item("saddle", 1, 1, 1)),
+                pool(uniform(2, 4),
+                        item("cactus", 10, 1, 3), item("lead", 4, 1, 1), item("leather", 8, 1, 3), item("string", 8, 1, 3),
+                        item("brown_wool", 3, 1, 2), item("white_wool", 3, 1, 2), item("brown_carpet", 3, 1, 2),
+                        item("white_carpet", 3, 1, 2), item("emerald", 1, 1, 1), item("name_tag", 1, 1, 1))));
+        write("chests/village/desert/stable_fletcher", table(
+                pool(uniform(2, 5),
+                        item("arrow", 10, 4, 12), item("flint", 6, 1, 4), item("feather", 6, 1, 4), item("stick", 6, 2, 6),
+                        item("string", 5, 1, 3)),
+                chancePool("0.2", item("bow", 1, 1, 1)),
+                chancePool("0.2", item("crossbow", 1, 1, 1)),
+                pool("1", ref(NS + ":village/tipped_arrows/desert", ARROW_CHANCE.get("chests/guard_tower")),
+                        empty(100 - ARROW_CHANCE.get("chests/guard_tower")))));
         n += 2;
 
         System.out.println("wrote " + n + " loot tables under " + ROOT);
@@ -165,10 +191,15 @@ public class GenLootTables {
                 + "\n      ]\n    }";
     }
 
+    /** A pool of one roll that is only used with the given chance. */
+    static String chancePool(String chance, String entry) {
+        return "    {\n      \"rolls\": 1,\n      \"condition\": { \"type\": \"minecraft:random_chance\", \"chance\": " + chance
+                + " },\n      \"entries\": [\n        " + entry + "\n      ]\n    }";
+    }
+
     /** A pool that holds one random garrison enchanted book, with the given chance. */
     static String bookPool(String chance) {
-        return "    {\n      \"rolls\": 1,\n      \"condition\": { \"type\": \"minecraft:random_chance\", \"chance\": " + chance
-                + " },\n      \"entries\": [\n        " + enchantedBook(null) + "\n      ]\n    }";
+        return chancePool(chance, enchantedBook(null));
     }
 
     static String enchantedBook(Integer weight) {

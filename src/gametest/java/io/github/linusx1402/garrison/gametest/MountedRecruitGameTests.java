@@ -49,7 +49,7 @@ public final class MountedRecruitGameTests {
     }
 
     private static Settlement settlement(M3aArena a, SettlementKind kind, BlockPos centre) {
-        Settlement s = a.data().registerSettlement(kind, a.level.dimension(), centre, 1);
+        Settlement s = a.data().registerSettlement(kind, a.level.dimension(), centre);
         a.onRelease(() -> a.data().removeSettlement(s.id()));
         return s;
     }
@@ -157,7 +157,7 @@ public final class MountedRecruitGameTests {
         });
         GarrisonConfig.STRAY_SCAN_TICKS.set(20);
         GarrisonConfig.STRAY_VILLAGE_RANGE.set(512);
-        settlement(a, SettlementKind.VILLAGE, a.ground(GarrisonConfig.SETTLEMENT_RADIUS.get() + 40, 0));
+        settlement(a, SettlementKind.VILLAGE, a.ground(136, 0));
         Guard guard = guard(a, a.ground(0, 0), GuardDuty.UNASSIGNED, false);
         Horse horse = mount(a, guard, true);
         StrayDriftGoal drift = StrayDriftGoal.of(guard).orElseThrow();

@@ -63,7 +63,7 @@ public final class CapsAuthorityGameTests {
     // ---- helpers --------------------------------------------------------------------------------------------
 
     private static Settlement settlement(M3aArena a, SettlementKind kind, BlockPos centre) {
-        Settlement s = a.data().registerSettlement(kind, a.level.dimension(), centre, 1);
+        Settlement s = a.data().registerSettlement(kind, a.level.dimension(), centre);
         a.onRelease(() -> a.data().removeSettlement(s.id()));
         return s;
     }
@@ -84,7 +84,7 @@ public final class CapsAuthorityGameTests {
     }
 
     private static Territory territoryWithArea(M3aArena a, Settlement s, UUID owner) {
-        Territory t = Territory.create(UUID.randomUUID(), "Gate", s.id(), owner).withAreas(List.of(new AreaEntry(UUID.randomUUID(),
+        Territory t = Territory.create(UUID.randomUUID(), "Gate", s.id()).withAreas(List.of(new AreaEntry(UUID.randomUUID(),
                 CircleArea.of(s.center().getX(), s.center().getZ(), 5, s.center().getY() - 2, s.center().getY() + 8))));
         a.data().putTerritory(t);
         return t;
@@ -104,14 +104,14 @@ public final class CapsAuthorityGameTests {
         return snapshot.guards().stream().map(GuardEntry::entityId).anyMatch(id -> id == guard.getId());
     }
 
-    /** Runs {@code body} with {@code settlementGuardCap} at {@code cap}, restored in every exit path (same tick). */
+    /** Runs {@code body} with {@code outpostMaxGuards} at {@code cap}, restored in every exit path (same tick). */
     private static <T> T withSettlementCap(int cap, Supplier<T> body) {
-        int before = GarrisonConfig.SETTLEMENT_GUARD_CAP.get();
-        GarrisonConfig.SETTLEMENT_GUARD_CAP.set(cap);
+        int before = GarrisonConfig.OUTPOST_MAX_GUARDS.get();
+        GarrisonConfig.OUTPOST_MAX_GUARDS.set(cap);
         try {
             return body.get();
         } finally {
-            GarrisonConfig.SETTLEMENT_GUARD_CAP.set(before);
+            GarrisonConfig.OUTPOST_MAX_GUARDS.set(before);
         }
     }
 
@@ -128,7 +128,7 @@ public final class CapsAuthorityGameTests {
                 "stay, home, assign and rename: " + Integer.toBinaryString(Authority.allowed(commander, village)));
 
         a.check(key(GuardOrders.stay(commander, village)).equals("ok") && duty(village).role() == GuardRole.STAY, "stay: " + duty(village));
-        a.check(key(GuardOrders.setHome(commander, village)).equals("ok") && duty(village).role() == GuardRole.HOME, "home: " + duty(village));
+        a.check(key(GuardOrders.setHome(commander, village)).equals("ok") && key(GuardOrders.cancelStay(commander, village)).equals("ok") && duty(village).role() == GuardRole.HOME, "home: " + duty(village));
         a.check(key(GuardOrders.assign(commander, village, gate.id(), GuardRole.AREA, Optional.empty())).equals("ok")
                 && duty(village).role() == GuardRole.AREA && isMember(village, s), "assigned within its settlement: " + duty(village));
         GuardDuty before = duty(village);
@@ -180,14 +180,6 @@ public final class CapsAuthorityGameTests {
         }
         a.check(duty(stray).equals(GuardDuty.UNASSIGNED) && !stray.hasCustomName(), "the stray is untouched: " + duty(stray));
 
-        ServerPlayer hero = a.player(a.ground(2, 2), false);
-        a.check(Gates.bellMayFollow(hero, stray, true), "the bell's base route still calls a stray");
-        a.check(duty(stray).leader().isEmpty() && duty(stray).owner().isEmpty(), "base route: nobody becomes leader or owner");
-        a.check(!Gates.bellMayFollow(hero, stray, false), "without the base check the stray does not answer");
-
-        Guard village = guard(a, a.ground(4, 2), memberOf(s));
-        a.check(!Gates.bellMayFollow(hero, village, true) && !village.isFollowing(), "a village guard ignores the bell");
-        a.check(!Gates.bellMayFollow(commander, village, true), "also a commander's bell");
         a.finish();
     }
 
@@ -199,15 +191,22 @@ public final class CapsAuthorityGameTests {
         Guard guard = guard(a, a.ground(3, 2), ownedBy(owner));
         a.check(key(GuardOrders.follow(owner, guard)).equals("ok") && guard.isFollowing(), "follow");
         a.check(key(GuardOrders.stay(owner, guard)).equals("ok") && duty(guard).role() == GuardRole.STAY, "stay");
-        a.check(key(GuardOrders.setHome(owner, guard)).equals("ok") && duty(guard).role() == GuardRole.HOME, "home");
+        a.check(key(GuardOrders.setHome(owner, guard)).equals("ok") && duty(guard).role() == GuardRole.STAY, "home during a hold keeps the hold");
+        a.check(key(GuardOrders.cancelStay(owner, guard)).equals("ok") && duty(guard).role() == GuardRole.HOME, "home");
         a.check(key(GuardOrders.assign(owner, guard, gate.id(), GuardRole.AREA, Optional.empty())).equals("denied"), "assign denied");
         a.check(key(GuardOrders.rename(owner, guard, "Bob")).equals("ok"), "P1: an owner renames a personal guard without the rank");
         // P1: release of a personal guard needs no rank either (PersonalViewGameTests dismissWithoutRank); it would end ownership here.
         // As a member of a settlement the guard is a settlement guard again: rename and release need the rank.
         a.check(key(Moving.moveIn(owner, guard, a.level, s.center(), s)).equals("ok"), "moved into S, still without the rank");
         a.check(key(GuardOrders.rename(owner, guard, "Rex")).equals("denied"), "settlement guard: rename denied without the rank");
-        a.check(key(GuardOrders.release(owner, guard)).equals("denied") && duty(guard).owner().equals(Optional.of(owner.getUUID())),
-                "settlement guard: release denied without the rank");
+        // Release at the guard itself needs no rank for its own player; another rankless player is still refused.
+        ServerPlayer stranger = a.player(a.ground(1, 2), false);
+        a.check(key(GuardOrders.release(stranger, guard)).equals("denied") && duty(guard).owner().equals(Optional.of(owner.getUUID())),
+                "settlement guard: release by a player without rights denied");
+        Guard second = guard(a, a.ground(3, 3), ownedBy(owner));
+        a.check(key(Moving.moveIn(owner, second, a.level, s.center(), s)).equals("ok"), "second guard moved into S");
+        a.check(key(GuardOrders.release(owner, second)).equals("ok") && duty(second).owner().isEmpty(),
+                "settlement guard: its own player releases it without the rank");
 
         a.data().updateStanding(owner.getUUID(), st -> st.withCommander(true));
         a.check(key(GuardOrders.assign(owner, guard, gate.id(), GuardRole.AREA, Optional.empty())).equals("ok")
@@ -217,14 +216,17 @@ public final class CapsAuthorityGameTests {
         a.finish();
     }
 
-    /** A trusted, ranked player orders another player's personal guard; an untrusted one is denied. */
+    private static final int EVERY_TRUSTED_ORDER = (io.github.linusx1402.garrison.rules.CommandPolicy.SIMPLE_ORDERS
+            | io.github.linusx1402.garrison.rules.CommandPolicy.FULL_ORDERS) & ~io.github.linusx1402.garrison.rules.CommandPolicy.Order.RELEASE.bit();
+
+    /** A trusted player without the rank orders another player's personal guard; an untrusted one is denied even with it. */
     private static void trustedPlayerOrders(M3aArena a) {
         ServerPlayer owner = a.player(a.ground(1, 1), true);
-        ServerPlayer friend = a.player(a.ground(1, 2), true);
+        ServerPlayer friend = a.player(a.ground(1, 2), false);
         ServerPlayer stranger = a.player(a.ground(1, 3), true);
         a.data().updateStanding(owner.getUUID(), st -> st.withTrusted(friend.getUUID(), true));
         Guard guard = guard(a, a.ground(3, 2), ownedBy(owner));
-        a.check(Authority.allowed(friend, guard) == (io.github.linusx1402.garrison.rules.CommandPolicy.SIMPLE_ORDERS | io.github.linusx1402.garrison.rules.CommandPolicy.FULL_ORDERS), "the trusted player may give every order (M4-S2: camp included)");
+        a.check(Authority.allowed(friend, guard) == EVERY_TRUSTED_ORDER, "the trusted player may give every order except dismissing");
         a.check(key(GuardOrders.stay(friend, guard)).equals("ok") && key(GuardOrders.follow(friend, guard)).equals("ok"), "and does");
         a.check(duty(guard).owner().equals(Optional.of(owner.getUUID())), "the owner stays the owner");
         GuardDuty before = duty(guard);
@@ -266,7 +268,7 @@ public final class CapsAuthorityGameTests {
         withSettlementCap(1, () -> {
             GuardOrders.Result refused = Moving.moveIn(commander, personal, a.level, s.center(), s);
             a.check(key(refused).equals("move_full"), "moving in is refused, S is full: " + refused.refusal());
-            a.check(refused.refusal().getString().contains("1 / 1"), "the message names the count and the cap: " + refused.refusal().getString());
+            a.check(refused.refusal().getString().contains("1/1"), "the message names the count and the cap: " + refused.refusal().getString());
             a.check(!duty(personal).membership().isMember() && duty(personal).role() == GuardRole.UNASSIGNED,
                     "the guard stays a non-member: " + duty(personal));
             a.check(key(GuardOrders.assign(commander, member, gate.id(), GuardRole.AREA, Optional.empty())).equals("ok")
@@ -306,7 +308,7 @@ public final class CapsAuthorityGameTests {
         ServerPlayer viewer = a.player(a.ground(1, 1), true);
         guard(a, a.ground(3, 2), ownedBy(viewer)); // a personal guard of the viewer
         BoardSnapshot plain = SnapshotFactory.board(viewer, a.level, s);
-        a.check(plain.members().cap() == GarrisonConfig.SETTLEMENT_GUARD_CAP.get(), "the cap is the config value: " + plain.members());
+        a.check(plain.members().cap() == GarrisonConfig.OUTPOST_MAX_GUARDS.get(), "the cap is the config value: " + plain.members());
         a.check(plain.members().personal().count() == 1 && plain.members().personal().cap() == GarrisonConfig.PERSONAL_GUARD_CAP.get(),
                 "the viewer's personal count and cap: " + plain.members().personal());
         for (int i = 0; i < 3; i++) guard(a, a.ground(4 + i, 4), memberOf(s));
@@ -337,8 +339,8 @@ public final class CapsAuthorityGameTests {
         a.check(!listed(forFriend, otherOwnedMember) && !SnapshotFactory.listedOnBoard(friend, s, otherOwnedMember),
                 "not even the viewer's own member of another settlement");
         GuardEntry entry = forFriend.guards().stream().filter(g -> g.entityId() == personal.getId()).findFirst().orElseThrow();
-        a.check(entry.relation() == GuardEntry.Relation.OTHER && entry.status().orders() == (io.github.linusx1402.garrison.rules.CommandPolicy.SIMPLE_ORDERS | io.github.linusx1402.garrison.rules.CommandPolicy.FULL_ORDERS) && entry.maySimple() && entry.mayFull(),
-                "the row: another player's guard with every order: " + entry);
+        a.check(entry.relation() == GuardEntry.Relation.OTHER && entry.status().orders() == EVERY_TRUSTED_ORDER && entry.maySimple() && entry.mayFull(),
+                "the row: another player's guard with every order but dismissing: " + entry);
         a.finish();
     }
 }

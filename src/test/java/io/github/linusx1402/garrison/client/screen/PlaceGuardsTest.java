@@ -36,7 +36,7 @@ class PlaceGuardsTest {
     private static final UUID SHORT = new UUID(3, 3);
 
     private static Territory territory() {
-        return new Territory(T, "North", new UUID(9, 9), new UUID(9, 8), List.of(),
+        return new Territory(T, "North", new UUID(9, 9), List.of(),
                 List.of(new Post(POST1, BlockPos.ZERO, "Gate"), new Post(POST2, BlockPos.ZERO, "Tower")),
                 List.of(new PatrolRoute(SHORT, "Stub", List.of(BlockPos.ZERO), Optional.empty()),
                         new PatrolRoute(ROUTE1, "Wall", List.of(BlockPos.ZERO, new BlockPos(5, 0, 0)), Optional.empty()),
@@ -51,7 +51,7 @@ class PlaceGuardsTest {
         GuardStatus status = new GuardStatus(false, GuardKind.SETTLEMENT_OWNED, orders, GuardStatus.RecruitOffer.NONE, GuardStatus.MoveOffer.NONE,
                 new GuardStatus.Ownership("Alex", true, settlement, ""), GuardStatus.Follow.NONE, new UUID(5, id),
                 new GuardAssignment(post, Optional.empty(), number, Optional.empty()));
-        return new GuardEntry(id, name, role, Optional.of(T), "Alex", 20, 20, GuardEntry.Relation.OWN, true, true, false,
+        return new GuardEntry(id, name, role, Optional.of(T), "Alex", new io.github.linusx1402.garrison.network.GuardVitals(20, 20, 0, 0), GuardEntry.Relation.OWN, true, true, false,
                 GuardEquipment.EMPTY, Optional.empty(), status);
     }
 
@@ -144,7 +144,7 @@ class PlaceGuardsTest {
         GuardStatus.Ownership o = s.ownership();
         GuardStatus status = new GuardStatus(s.stuck(), s.kind(), s.orders(), s.recruit(), s.move(),
                 new GuardStatus.Ownership(o.ownerName(), o.ownerIsViewer(), o.settlementName(), o.originName(), Optional.of(id)), s.follow(), s.guard(), s.assignment());
-        return new GuardEntry(e.entityId(), e.name(), e.role(), e.territoryId(), e.commanderName(), e.health(), e.maxHealth(), e.relation(), e.maySimple(),
+        return new GuardEntry(e.entityId(), e.name(), e.role(), e.territoryId(), e.commanderName(), e.vitals(), e.relation(), e.maySimple(),
                 e.mayFull(), e.away(), e.equipment(), e.routeId(), status);
     }
 }

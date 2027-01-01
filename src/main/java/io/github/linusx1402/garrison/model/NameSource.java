@@ -7,9 +7,9 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.util.StringRepresentable;
 
-/** Where a settlement's shown name comes from. Priority: CUSTOM over WAYSTONE over GENERATED. */
+/** Where a settlement's shown name comes from. Priority: CUSTOM over GENERATED. */
 public enum NameSource implements StringRepresentable {
-    GENERATED, WAYSTONE, CUSTOM;
+    GENERATED, CUSTOM;
 
     public static final Codec<NameSource> CODEC = StringRepresentable.fromEnum(NameSource::values);
     public static final StreamCodec<ByteBuf, NameSource> STREAM_CODEC = ByteBufCodecs.enumCodec(NameSource.class, NameSource::ordinal);

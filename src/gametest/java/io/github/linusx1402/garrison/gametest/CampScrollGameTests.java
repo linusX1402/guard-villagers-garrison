@@ -143,7 +143,7 @@ public final class CampScrollGameTests {
         List<CustomPacketPayload> box = box(owner);
         Settlement s = a.data().registerSettlement(SettlementKind.BOARD, a.level.dimension(), a.ground(0, 0));
         a.onRelease(() -> a.data().removeSettlement(s.id()));
-        Territory t = Territory.create(UUID.randomUUID(), "T", s.id(), owner.getUUID());
+        Territory t = Territory.create(UUID.randomUUID(), "T", s.id());
         a.data().putTerritory(t);
         ItemStack scroll = owner.getMainHandItem();
 

@@ -19,10 +19,12 @@ import net.minecraft.network.codec.StreamCodec;
  * {@code move}: the Move in / Move out card at a board (board snapshots only, the viewer's own guards only).
  * {@code follow}: whether it follows this viewer, for the Follow / Unfollow toggle. {@code guard}: its entity UUID, which
  * the scroll selects it by. {@code assignment}: its post, route, fixed number and home. {@code mounted}: it rides its own
- * mount (picks Mount or Dismount on the card, and shows the saddle icon by the name).
+ * mount (picks Mount or Dismount on the card, and shows the saddle icon by the name). {@code mountOrdered}: a Mount order stands and it is not on the mount yet (the card says Cancel mounting).
+ * {@code ride}: its mount and second rider, for the preview. {@code canSwap}: it shares a camel with another guard and the viewer may command both, so the Swap places card is drawn.
  */
 public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffer recruit, MoveOffer move,
-                          Ownership ownership, Follow follow, UUID guard, GuardAssignment assignment, boolean mounted) {
+                          Ownership ownership, Follow follow, UUID guard, GuardAssignment assignment, boolean mounted, boolean canSwap,
+                          boolean mountOrdered, Optional<RideInfo> ride) {
     /** Stands for "not known" (old callers and tests). */
     public static final UUID NO_GUARD = new UUID(0L, 0L);
 
@@ -70,7 +72,26 @@ public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffe
         this(stuck, kind, orders, recruit, move, ownership, follow, guard, assignment, false);
     }
 
+    /** No Swap places card. */
+    public GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffer recruit, MoveOffer move, Ownership ownership, Follow follow,
+                       UUID guard, GuardAssignment assignment, boolean mounted) {
+        this(stuck, kind, orders, recruit, move, ownership, follow, guard, assignment, mounted, false);
+    }
+
+    /** No mount order standing. */
+    public GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffer recruit, MoveOffer move, Ownership ownership, Follow follow,
+                       UUID guard, GuardAssignment assignment, boolean mounted, boolean canSwap) {
+        this(stuck, kind, orders, recruit, move, ownership, follow, guard, assignment, mounted, canSwap, false);
+    }
+
+    /** No camel partner. */
+    public GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffer recruit, MoveOffer move, Ownership ownership, Follow follow,
+                       UUID guard, GuardAssignment assignment, boolean mounted, boolean canSwap, boolean mountOrdered) {
+        this(stuck, kind, orders, recruit, move, ownership, follow, guard, assignment, mounted, canSwap, mountOrdered, Optional.empty());
+    }
+
     public GuardStatus {
+        if (ride == null) ride = Optional.empty();
         if (recruit == null) recruit = RecruitOffer.NONE;
         if (move == null) move = MoveOffer.NONE;
         if (ownership == null) ownership = Ownership.NONE;
@@ -114,10 +135,21 @@ public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffe
      * The Recruit card for one viewer, computed on the server per viewer. {@code reason} {@link RecruitRules.Reason#NONE}:
      * no card; {@code OK}: an active card; any other reason: a greyed-out card that says why. The numbers fill the texts:
      * {@code cost} and {@code emeralds} (in the viewer's inventory), {@code reputation} (the viewer's, rounded down) and
-     * {@code needed} (rounded up), {@code slots} (the personal guard cap). Only drawing depends on it; the server checks again.
+     * {@code needed} (rounded up), {@code slots} (the personal guard cap), {@code used} (the viewer's personal guards now), {@code pair} (a camel pair: the price and the two slots are for both guards). Only drawing depends on it; the server checks again.
      */
-    public record RecruitOffer(RecruitRules.Reason reason, int cost, int emeralds, int reputation, int needed, int slots) {
+    public record RecruitOffer(RecruitRules.Reason reason, int cost, int emeralds, int reputation, int needed, int slots, boolean pair,
+                               int used) {
         public static final RecruitOffer NONE = new RecruitOffer(RecruitRules.Reason.NONE, 0, 0, 0, 0, 0);
+
+        /** A single guard: the card has no pair text. */
+        public RecruitOffer(RecruitRules.Reason reason, int cost, int emeralds, int reputation, int needed, int slots) {
+            this(reason, cost, emeralds, reputation, needed, slots, false);
+        }
+
+        /** The used personal slots are not known (old callers and tests): 0. */
+        public RecruitOffer(RecruitRules.Reason reason, int cost, int emeralds, int reputation, int needed, int slots, boolean pair) {
+            this(reason, cost, emeralds, reputation, needed, slots, pair, 0);
+        }
 
         public RecruitOffer {
             if (reason == null || reason == RecruitRules.Reason.NOT_RECRUITABLE) reason = RecruitRules.Reason.NONE;
@@ -134,6 +166,8 @@ public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffe
                 ByteBufCodecs.VAR_INT, RecruitOffer::reputation,
                 ByteBufCodecs.VAR_INT, RecruitOffer::needed,
                 ByteBufCodecs.VAR_INT, RecruitOffer::slots,
+                ByteBufCodecs.BOOL, RecruitOffer::pair,
+                ByteBufCodecs.VAR_INT, RecruitOffer::used,
                 RecruitOffer::new);
     }
 
@@ -176,7 +210,7 @@ public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffe
                 Follow::new);
     }
 
-    public static final StreamCodec<ByteBuf, GuardStatus> STREAM_CODEC = StreamCodec.composite(
+    public static final StreamCodec<net.minecraft.network.RegistryFriendlyByteBuf, GuardStatus> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.BOOL, GuardStatus::stuck,
             GuardKind.STREAM_CODEC, GuardStatus::kind,
             ByteBufCodecs.VAR_INT, GuardStatus::orders,
@@ -187,5 +221,8 @@ public record GuardStatus(boolean stuck, GuardKind kind, int orders, RecruitOffe
             UUIDUtil.STREAM_CODEC, GuardStatus::guard,
             GuardAssignment.STREAM_CODEC, GuardStatus::assignment,
             ByteBufCodecs.BOOL, GuardStatus::mounted,
+            ByteBufCodecs.BOOL, GuardStatus::canSwap,
+            ByteBufCodecs.BOOL, GuardStatus::mountOrdered,
+            ByteBufCodecs.optional(RideInfo.STREAM_CODEC), GuardStatus::ride,
             GuardStatus::new);
 }

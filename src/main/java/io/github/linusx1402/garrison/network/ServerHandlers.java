@@ -1,6 +1,8 @@
 package io.github.linusx1402.garrison.network;
 
 import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.command.SettlementService;
+import io.github.linusx1402.garrison.rules.SettlementRule;
 import io.github.linusx1402.garrison.block.BoardResolution;
 import io.github.linusx1402.garrison.block.GarrisonBoardBlock;
 import io.github.linusx1402.garrison.ai.Mounts;
@@ -8,6 +10,7 @@ import io.github.linusx1402.garrison.command.Authority;
 import io.github.linusx1402.garrison.command.CampService;
 import io.github.linusx1402.garrison.command.GuardOrders;
 import io.github.linusx1402.garrison.command.Moving;
+import io.github.linusx1402.garrison.command.OwnershipService;
 import io.github.linusx1402.garrison.command.PersonalService;
 import io.github.linusx1402.garrison.command.Recruiting;
 import io.github.linusx1402.garrison.command.TerritoryService;
@@ -91,7 +94,16 @@ public final class ServerHandlers {
             send(player, false, access.refusal());
             return;
         }
+        bindClaimedDesk(access.level(), pos, access.settlement());
         showBoard(player, access.level(), pos, access.settlement());
+    }
+
+    /** A desk that resolved through claimed land is saved as bound, so releasing its chunk is refused. Player-driven only. */
+    private static void bindClaimedDesk(ServerLevel level, BlockPos pos, Settlement settlement) {
+        GarrisonData data = GarrisonData.get(level.getServer());
+        if (data.binding(level.dimension(), pos).isPresent()) return;
+        if (data.settlementAt(level.dimension(), pos).filter(s -> s.id().equals(settlement.id())).isEmpty()) return;
+        data.bind(level.dimension(), pos, settlement.id());
     }
 
     private static void showBoard(ServerPlayer player, ServerLevel level, BlockPos pos, Settlement settlement) {
@@ -100,15 +112,26 @@ public final class ServerHandlers {
         OrdersSync.trackBoard(player, pos, settlement.id());
     }
 
-    /** The join-or-found question for the board at {@code pos}. Nothing is saved: the question is derived. */
-    public static void sendPrompt(ServerPlayer player, BlockPos pos, BoardResolution.Prompt prompt) {
-        String name = GarrisonData.get(player.level().getServer()).name(prompt.candidate().id());
-        GarrisonNetwork.send(player, new BoardPromptPayload(pos.immutable(), prompt.candidate().id(), name, prompt.distance()));
+    /**
+     * The question for the board at {@code pos}: join the settlement whose padding it stands in ({@link BoardResolution.Padding},
+     * the candidate is set and only joining is offered), or found one ({@link BoardResolution.Unbound}, no candidate).
+     * Nothing is saved: the question is derived.
+     */
+    public static void sendPrompt(ServerPlayer player, BlockPos pos, BoardResolution question) {
+        var server = player.level().getServer();
+        GarrisonData data = GarrisonData.get(server);
+        Settlement candidate = question instanceof BoardResolution.Padding p ? p.settlement() : null;
+        String name = candidate == null ? "" : data.name(candidate.id());
+        GarrisonNetwork.send(player, new BoardPromptPayload(pos.immutable(), Optional.ofNullable(candidate).map(Settlement::id), name,
+                SettlementService.foundState(server, player.getUUID()), GarrisonConfig.OWNED_SETTLEMENT_LIMIT.get()));
     }
 
     /**
-     * The answer to the board prompt. Anyone who may use the board answers (no rank, as founding with a board needs
-     * none). The question must still stand with the same candidate; a board answered meanwhile just opens.
+     * The answer to the board prompt. The question is resolved again here, never taken from what the client was shown:
+     * a board in claimed land is already bound, a board in a padding ring may only join (an answer that founds is refused),
+     * a board on free land may only found. Found: rank, limit, name and free land are checked and the sender becomes the
+     * owner. Join: refused when the settlement blacklists the sender. The candidate must still be the same; an already
+     * bound board is left alone.
      */
     public static void onPromptAnswer(Player sender, BoardPromptAnswerPayload payload) {
         if (!(sender instanceof ServerPlayer player) || !admit(player)) return;
@@ -119,27 +142,45 @@ public final class ServerHandlers {
             return;
         }
         ServerLevel level = (ServerLevel) player.level();
+        GarrisonData data = GarrisonData.get(level.getServer());
         Settlement settlement;
         switch (GarrisonBoardBlock.resolve(level, pos, true)) {
-            case BoardResolution.Bound b -> settlement = b.settlement();
-            case BoardResolution.Prompt p when !p.candidate().id().equals(payload.candidate()) -> {
-                send(player, false, reason("prompt_stale"));
-                sendPrompt(player, pos, p);
+            case BoardResolution.Bound b -> {
+                if (SettlementRule.blacklisted(data.access(b.settlement().id()), player.getUUID())) send(player, false, reason("blacklisted"));
+                // Answered meanwhile, or the land is claimed: nothing to found or join.
                 return;
             }
-            case BoardResolution.Prompt p -> {
-                if (payload.join()) {
-                    GarrisonData.get(level.getServer()).bind(level.dimension(), pos, p.candidate().id());
-                    settlement = p.candidate();
-                } else {
-                    // May overlap the candidate's radius; settlementAt gives each position to the nearest centre.
-                    settlement = GarrisonBoardBlock.found(level, pos);
+            case BoardResolution.Padding p -> {
+                if (!payload.candidate().equals(Optional.of(p.settlement().id()))) {
+                    send(player, false, reason("prompt_stale"));
+                    sendPrompt(player, pos, p);
+                    return;
                 }
+                if (!payload.join()) {
+                    send(player, false, reason("found_in_padding", data.name(p.settlement().id())));
+                    sendPrompt(player, pos, p);
+                    return;
+                }
+                if (SettlementRule.blacklisted(data.access(p.settlement().id()), player.getUUID())) {
+                    send(player, false, reason("join_blacklisted"));
+                    return;
+                }
+                data.bind(level.dimension(), pos, p.settlement().id());
+                settlement = p.settlement();
             }
             case BoardResolution.Unbound u -> {
-                // Cannot happen with mayFound; refuse rather than guess.
-                send(player, false, reason("board_unbound"));
-                return;
+                if (payload.join() || payload.candidate().isPresent()) {
+                    // The client still shows a settlement (or joining) that is not there any more.
+                    send(player, false, reason("prompt_stale"));
+                    sendPrompt(player, pos, u);
+                    return;
+                }
+                SettlementService.Founded founded = SettlementService.found(player, level, pos, payload.name());
+                if (founded.settlement() == null) {
+                    send(player, founded.result());
+                    return;
+                }
+                settlement = founded.settlement();
             }
         }
         showBoard(player, level, pos, settlement);
@@ -149,7 +190,8 @@ public final class ServerHandlers {
         if (!(sender instanceof ServerPlayer player) || !admit(player)) return;
         // Refresh only reads; every other board action is player-driven and may found (DECISIONS.md, Settlements).
         // A stale dissolve must never found a new settlement on an unbound board, so it reads only.
-        boolean mayFound = !(payload.action() instanceof BoardAction.Refresh || payload.action() instanceof BoardAction.DissolveSettlement);
+        boolean mayFound = !(payload.action() instanceof BoardAction.Refresh || payload.action() instanceof BoardAction.DissolveSettlement
+                || payload.action() instanceof BoardAction.ApplyLand || payload.action() instanceof BoardAction.UpgradeLevel);
         BoardAccess access = BoardAccess.resolve(player, payload.boardPos(), mayFound);
         if (access.refusal() != null) {
             send(player, false, access.refusal());
@@ -162,6 +204,8 @@ public final class ServerHandlers {
         if (payload.action() instanceof BoardAction.DissolveSettlement) OrdersSync.trackBoard(player, payload.boardPos(), settlement.id());
         // The dissolve's success line with its outcome counts (set by the dissolve case only).
         Component[] dissolved = {null};
+        // The land line (applied, upgraded) of a successful land action.
+        Component[] landDone = {null};
         GuardOrders.Result result = switch (payload.action()) {
             case BoardAction.ConfirmRank x -> ReputationService.confirmRank(player)
                     ? GuardOrders.Result.OK : new GuardOrders.Result(reason("rank_not_ready"));
@@ -182,12 +226,21 @@ public final class ServerHandlers {
             case BoardAction.MoveOut a -> boardGuard(level, a.entityId()).map(g -> Moving.moveOut(player, g, level, settlement))
                     .orElseGet(() -> new GuardOrders.Result(reason("unknown_guard")));
             case BoardAction.UnassignOffline a -> unassignOffline(player, settlement, a.guard());
+            case BoardAction.Claim a -> OwnershipService.claim(player, settlement);
+            case BoardAction.Abandon a -> OwnershipService.abandon(player, settlement);
+            case BoardAction.Transfer a -> OwnershipService.transfer(player, settlement, a.player());
+            case BoardAction.ListAdd a -> OwnershipService.addToList(player, settlement, a.name(), a.blacklist());
+            case BoardAction.ListRemove a -> OwnershipService.removeFromList(player, settlement, a.player(), a.blacklist());
+            case BoardAction.ApplyLand a -> landResult(io.github.linusx1402.garrison.command.LandService.apply(player, payload.boardPos(),
+                    io.github.linusx1402.garrison.command.LandService.batch(a.claim(), a.release())), landDone);
+            case BoardAction.UpgradeLevel a -> landResult(io.github.linusx1402.garrison.command.LandService.upgrade(player, payload.boardPos()), landDone);
             case BoardAction.Refresh a -> GuardOrders.Result.OK;
         };
         if (!refresh) {
             if (result.success() && payload.action() instanceof BoardAction.MoveIn) send(player, true, reason("moved_in"));
             else if (result.success() && payload.action() instanceof BoardAction.MoveOut) send(player, true, reason("moved_out"));
             else if (result.success() && dissolved[0] != null) send(player, true, dissolved[0]);
+            else if (result.success() && landDone[0] != null) send(player, true, landDone[0]);
             else send(player, result);
         }
         if (result.success() && payload.action() instanceof BoardAction.DissolveSettlement) return; // the settlement is gone: its views were closed
@@ -195,6 +248,12 @@ public final class ServerHandlers {
         GarrisonNetwork.send(player, new BoardViewPayload(payload.boardPos(), SnapshotFactory.board(player, level, settlement, payload.boardPos()), false));
         OrdersSync.trackBoard(player, payload.boardPos(), settlement.id());
         if (result.success() && !refresh) OrdersSync.pushViews(level.getServer(), settlement.id(), -1, player);
+    }
+
+    private static GuardOrders.Result landResult(io.github.linusx1402.garrison.command.LandService.LandResult r, Component[] done) {
+        if (!r.ok()) return new GuardOrders.Result(r.component());
+        done[0] = r.component();
+        return GuardOrders.Result.OK;
     }
 
     /** A member of the board's settlement that is not loaded; the same rights as unassigning a loaded one there. */
@@ -223,7 +282,9 @@ public final class ServerHandlers {
     public static void onGuardAction(Player sender, GuardActionPayload payload) {
         if (!(sender instanceof ServerPlayer player) || !admit(player)) return;
         // Entities are looked up in the player's own level only: a guard elsewhere simply does not exist here.
-        Entity entity = player.level().getEntity(payload.entityId());
+        // A home move names its guard by UUID: the guard need not be in the client's tracking range, only loaded here.
+        Entity entity = payload.action() instanceof GuardAction.MoveHome move ? moveHomeGuard(player, move.guard())
+                : player.level().getEntity(payload.entityId());
         if (!(entity instanceof Guard guard) || !guard.isAlive() || guard.isRemoved()) {
             send(player, false, reason("unknown_guard"));
             return;
@@ -231,7 +292,8 @@ public final class ServerHandlers {
         Optional<Settlement> settlement;
         BoardAccess board = null;
         if (payload.action() instanceof GuardAction.MoveHome || payload.action() instanceof GuardAction.MountHorse) {
-            GuardOrders.Result scroll = scrollOrder(player, guard);
+            boolean placement = payload.action() instanceof GuardAction.MoveHome;
+            GuardOrders.Result scroll = placement ? scrollPlacement(player) : scrollOrder(player, guard);
             if (!scroll.success()) {
                 send(player, scroll);
                 return;
@@ -256,26 +318,36 @@ public final class ServerHandlers {
             settlement = Memberships.actingSettlement(GarrisonData.get(player.level().getServer()), guard);
         }
 
+        // The screen may show the rider next to the target (a pair on one camel): remember it, its view changes too.
+        Guard partner = io.github.linusx1402.garrison.ai.Seats.partner(guard).orElse(null);
+        boolean viewsPartner = partner != null && OrdersSync.viewedGuard(player) == partner;
         int paid = 0;
         GuardOrders.Result result = switch (payload.action()) {
             case GuardAction.Follow a -> GuardOrders.follow(player, guard);
             case GuardAction.StopFollowing a -> GuardOrders.stopFollowing(player, guard);
             case GuardAction.Stay a -> GuardOrders.stay(player, guard);
+            case GuardAction.CancelStay a -> GuardOrders.cancelStay(player, guard);
             case GuardAction.SetHome a -> GuardOrders.setHome(player, guard);
             case GuardAction.Assign a -> inSettlement(player, settlement, a.territory())
                     .orElseGet(() -> GuardOrders.assign(player, guard, a.territory(), a.role(), a.post(), a.route()));
-            case GuardAction.Rename a -> GuardOrders.rename(player, guard, a.name());
+            case GuardAction.Rename a -> GuardOrders.rename(player, guard, a.name(), a.gender());
             case GuardAction.Release a -> GuardOrders.release(player, guard);
             case GuardAction.Recruit a -> {
                 Recruiting.Outcome outcome = Recruiting.recruit(player, guard);
                 paid = outcome.paid();
                 yield outcome.result();
             }
+            case GuardAction.MoveOut a -> settlement.isPresent() && guard.level() instanceof ServerLevel level
+                    ? Moving.moveOut(player, guard, level, settlement.get())
+                    : GuardOrders.Result.refuse("move_not_member");
             case GuardAction.Unassign a -> GuardOrders.unassign(player, guard);
             case GuardAction.MoveHome a -> GuardOrders.moveHome(player, guard, a.pos());
+            case GuardAction.RoamSettlement a -> GuardOrders.roamSettlement(player, guard);
             case GuardAction.Mount a -> GuardOrders.mount(player, guard);
             case GuardAction.Dismount a -> GuardOrders.dismount(player, guard);
             case GuardAction.MountHorse a -> GuardOrders.mountHorse(player, guard, a.horse());
+            case GuardAction.SwapSeats a -> GuardOrders.swapSeats(player, guard);
+            case GuardAction.DismountBoth a -> io.github.linusx1402.garrison.command.PairDismount.dismountBoth(player, guard);
         };
         if (result.success() && payload.action() instanceof GuardAction.Recruit) {
             send(player, true, reason("recruited", paid));
@@ -297,6 +369,11 @@ public final class ServerHandlers {
             // The view only goes to someone who could open it; a refused stranger gets the result alone.
             GarrisonNetwork.send(player, new GuardOrdersViewPayload(SnapshotFactory.orders(player, guard)));
             OrdersSync.trackGuard(player, guard);
+            // A screen open at the partner is answered with the partner's view, which the client keeps; the target's view alone would be dropped.
+            if (result.success() && viewsPartner && partner.isAlive() && mayView(player, partner)) {
+                GarrisonNetwork.send(player, new GuardOrdersViewPayload(SnapshotFactory.orders(player, partner)));
+                OrdersSync.trackGuard(player, partner);
+            }
         }
     }
 
@@ -377,12 +454,28 @@ public final class ServerHandlers {
         return GuardOrders.Result.OK;
     }
 
-    /** Gives a scroll order to the guard with this UUID in the player's level, once {@link #scrollOrder} allows it. */
+    /**
+     * What a placement order (move the home, assign to an area, post or route) needs: a scroll in a hand. The guard may
+     * be any distance away; it only has to be loaded in the player's level. The spot itself stays within
+     * {@link NetLimits#ORDERS_REACH} of the player (checked with the spot).
+     */
+    private static GuardOrders.Result scrollPlacement(ServerPlayer player) {
+        if (!TerritoryService.holdsOrders(player)) return new GuardOrders.Result(reason("no_scroll"));
+        return GuardOrders.Result.OK;
+    }
+
+    /** The guard of a home move by UUID; null (so "unknown guard") when it is not loaded here or the player may give it no order at all. */
+    private static @Nullable Entity moveHomeGuard(ServerPlayer player, UUID id) {
+        Entity entity = player.level().getEntity(id);
+        return entity instanceof Guard guard && io.github.linusx1402.garrison.command.Authority.allowed(player, guard) != 0 ? entity : null;
+    }
+
+    /** Gives a placement order to the guard with this UUID in the player's level, once {@link #scrollPlacement} allows it: no distance limit. */
     private static GuardOrders.Result toScrollGuard(ServerPlayer player, UUID guardId, Function<Guard, GuardOrders.Result> order) {
-        if (!(player.level().getEntity(guardId) instanceof Guard guard) || !guard.isAlive() || guard.isRemoved()) {
+        if (!(moveHomeGuard(player, guardId) instanceof Guard guard) || !guard.isAlive() || guard.isRemoved()) {
             return new GuardOrders.Result(reason("unknown_guard"));
         }
-        GuardOrders.Result scroll = scrollOrder(player, guard);
+        GuardOrders.Result scroll = scrollPlacement(player);
         return scroll.success() ? order.apply(guard) : scroll;
     }
 
@@ -514,6 +607,7 @@ public final class ServerHandlers {
             case PersonalAction.Follow a -> PersonalService.follow(player, a.guard());
             case PersonalAction.Unfollow a -> PersonalService.unfollow(player, a.guard());
             case PersonalAction.Stay a -> PersonalService.stay(player, a.guard());
+            case PersonalAction.CancelStay a -> PersonalService.cancelStay(player, a.guard());
             case PersonalAction.GuardCamp a -> PersonalService.guardCamp(player, a.guard(), a.post());
             case PersonalAction.MoveIn a -> {
                 BoardAccess access = BoardAccess.resolve(player, a.board(), false);
@@ -533,6 +627,8 @@ public final class ServerHandlers {
                         : PersonalService.multiMoveIn(player, a.guards(), access.level(), a.board().get(), access.settlement());
             }
             case PersonalAction.Unassign a -> PersonalService.unassign(player, a.guard());
+            case PersonalAction.AddTrusted a -> new PersonalService.Done(TrustService.add(player, a.name()), null);
+            case PersonalAction.RemoveTrusted a -> new PersonalService.Done(TrustService.remove(player, a.player()), null);
         };
         if (done.success()) send(player, true, done.message());
         else send(player, done.result());
@@ -625,9 +721,10 @@ public final class ServerHandlers {
             send(player, false, reason("unknown_territory"));
             return;
         }
-        MountedDutyCheck.Result result = MountedDutyCheck.check(level, owner, zone, role, post, route, null);
+        MountedDutyCheck.Result result = MountedDutyCheck.check(level, owner, zone, role, post, route, null, io.github.linusx1402.garrison.rules.MountKind.HORSE);
         if (result.ok()) {
-            send(player, true, reason("ride_check_ok"));
+            boolean horsesOnly = io.github.linusx1402.garrison.ai.MountedDutyCheck.horsesOnly(level, owner, zone, role, post, route, result);
+            send(player, true, reason(horsesOnly ? "ride_check_horses_only" : "ride_check_ok"));
             GarrisonNetwork.send(player, new RideBlockersPayload(owner, shape, List.of()));
             return;
         }
@@ -644,14 +741,14 @@ public final class ServerHandlers {
     }
 
     /** Whether the held scroll shows this settlement: a ranked holder, with it the active territory's or the one the player stands in. */
-    private static boolean scrollShows(ServerPlayer player, GarrisonData data, Settlement settlement) {
+    public static boolean scrollShows(ServerPlayer player, GarrisonData data, Settlement settlement) {
         net.minecraft.world.item.ItemStack stack = TerritoryService.heldOrders(player);
-        if (stack.isEmpty() || !data.standing(player.getUUID()).commander()) return false;
+        if (stack.isEmpty() || !Authority.manages(player, settlement.id())) return false;
         // As SnapshotFactory.orders: no territories while the scroll has the camp selected.
         if (stack.has(io.github.linusx1402.garrison.registry.ModDataComponents.ACTIVE_CAMP.get())) return false;
         UUID activeId = stack.get(io.github.linusx1402.garrison.registry.ModDataComponents.ACTIVE_TERRITORY.get());
         Optional<Settlement> shown = activeId == null
-                ? data.settlementAt(player.level().dimension(), player.blockPosition())
+                ? (player.level() instanceof ServerLevel sl ? SnapshotFactory.displayedAt(data, sl, player.blockPosition()) : Optional.<Settlement>empty())
                 : data.territory(activeId).flatMap(t -> data.settlement(t.settlementId()))
                         .filter(s -> s.dimension().equals(player.level().dimension()));
         return shown.isPresent() && shown.get().id().equals(settlement.id());
