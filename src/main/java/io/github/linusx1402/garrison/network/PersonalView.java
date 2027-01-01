@@ -73,7 +73,7 @@ public record PersonalView(List<PersonalRow> personal, List<PersonalRow> settlem
                 : List.copyOf(settlementOwned);
     }
 
-    public static final StreamCodec<ByteBuf, PersonalView> STREAM_CODEC = StreamCodec.composite(
+    public static final StreamCodec<net.minecraft.network.RegistryFriendlyByteBuf, PersonalView> STREAM_CODEC = StreamCodec.composite(
             PersonalRow.STREAM_CODEC.apply(ByteBufCodecs.list(NetLimits.PERSONAL_ROWS)), PersonalView::personal,
             PersonalRow.STREAM_CODEC.apply(ByteBufCodecs.list(NetLimits.OWNED_ROWS)), PersonalView::settlementOwned,
             ByteBufCodecs.optional(CampSummary.STREAM_CODEC), PersonalView::camp,

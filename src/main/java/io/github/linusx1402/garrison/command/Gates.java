@@ -1,5 +1,7 @@
 package io.github.linusx1402.garrison.command;
 
+import io.github.linusx1402.garrison.registry.ModAttachments;
+import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.ai.Seats;
 import io.github.linusx1402.garrison.model.GuardKind;
 import io.github.linusx1402.garrison.rules.CommandPolicy.Order;
@@ -65,8 +67,11 @@ public final class Gates {
         if (!inventoryOpen(player, guard)) return refuse(player, "no_inventory");
         if (Authority.kindOf(guard) == GuardKind.STRAY) return true;
         // Press means "stand here", release means "back to the home spot", both as ordinary orders.
-        var result = packet.pressed() ? GuardOrders.stay(player, guard, player.blockPosition())
-                : GuardOrders.setHome(player, guard);
+        // Set home alone does not end a hold, so a release during one cancels it (a pair holds through its driver).
+        boolean staying = Seats.driverOf(guard).getData(ModAttachments.GUARD_DUTY).role() == GuardRole.STAY;
+        var result = packet.pressed() ? Homes.groundSpot(player.level(), player.blockPosition())
+                .map(spot -> GuardOrders.stay(player, guard, spot)).orElseGet(() -> GuardOrders.Result.refuse("home_no_floor"))
+                : staying ? GuardOrders.cancelStay(player, guard) : GuardOrders.setHome(player, guard);
         tell(player, result);
         return false;
     }

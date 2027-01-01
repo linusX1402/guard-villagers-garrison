@@ -41,6 +41,7 @@ public final class SettlementsSection {
         y = HelpWidgets.iconRow(host, x, y, w, new ItemStack(Items.GOLD_INGOT), t("settlements.border.label"), t("settlements.border"));
         y = HelpWidgets.iconRow(host, x, y, w, new ItemStack(Items.IRON_PICKAXE), t("settlements.break.label"), t("settlements.break"));
         y = HelpWidgets.iconRow(host, x, y, w, new ItemStack(Items.TNT), t("settlements.dissolve.label"), t("settlements.dissolve"));
+        y = HelpWidgets.iconRow(host, x, y, w, new ItemStack(Items.OAK_DOOR), t("settlements.abandon.label"), t("settlements.abandon"));
         y = HelpWidgets.iconRow(host, x, y, w, new ItemStack(Items.SPYGLASS), t("settlements.detect.label"),
                 t(c.autoDetectVillages() ? "settlements.detect_on" : "settlements.detect_off"));
         return HelpWidgets.inset(host, x, y, w, t("good"),

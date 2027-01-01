@@ -9,6 +9,7 @@ import com.mojang.brigadier.suggestion.SuggestionProvider;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.model.Settlement;
+import io.github.linusx1402.garrison.model.SettlementAccess;
 import io.github.linusx1402.garrison.network.OrdersSync;
 import io.github.linusx1402.garrison.reputation.GarrisonCommand;
 import java.util.Comparator;
@@ -150,7 +151,7 @@ public final class SettlementCommand {
         GarrisonData data = GarrisonData.get(source.getServer());
         Settlement settlement = resolve(source, data, near);
         var current = data.access(settlement.id());
-        var next = current.withOwner(Optional.ofNullable(newOwner).map(ServerPlayer::getUUID));
+        var next = newOwner == null ? SettlementAccess.NONE : current.withOwner(Optional.of(newOwner.getUUID()));
         String name = shown(data.name(settlement.id()));
         if (next.equals(current)) {
             source.sendSuccess(() -> Component.translatable(KEY + "owner.unchanged", name), false);

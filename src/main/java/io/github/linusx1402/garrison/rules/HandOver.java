@@ -51,6 +51,6 @@ public final class HandOver {
     /** {@code to} with the assignment of {@code from}. */
     public static GuardDuty received(GuardDuty from, GuardDuty to) {
         return to.withRole(from.role()).withLeader(from.leader()).withTerritoryId(from.territoryId())
-                .withPostId(from.postId()).withRouteId(from.routeId()).withHome(from.home());
+                .withPostId(from.postId()).withRouteId(from.routeId()).withHome(from.home()).withHeldHome(from.heldHome());
     }
 }

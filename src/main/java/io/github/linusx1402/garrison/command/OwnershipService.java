@@ -32,7 +32,9 @@ public final class OwnershipService {
     public static ClaimState claimState(ServerPlayer player, UUID settlement) {
         GarrisonData data = GarrisonData.get(player.level().getServer());
         UUID id = player.getUUID();
-        return ClaimState.of(data.access(settlement).owner().isPresent(), data.standing(id).commander(), data.ownedCount(id),
+        SettlementAccess access = data.access(settlement);
+        boolean whitelistOnly = access.owner().isEmpty() && !access.whitelist().isEmpty() && !access.whitelist().contains(id);
+        return ClaimState.of(access.owner().isPresent(), whitelistOnly, data.standing(id).commander(), data.ownedCount(id),
                 GarrisonConfig.OWNED_SETTLEMENT_LIMIT.get(), Recruiting.emeralds(player), price(player), player.isCreative());
     }
 
@@ -44,6 +46,7 @@ public final class OwnershipService {
         if (!Authority.isActing(player)) return refuse("denied");
         switch (claimState(player, settlement.id())) {
             case OWNED -> { return refuse("claim_owned"); }
+            case WHITELIST_ONLY -> { return refuse("claim_whitelist_only"); }
             case NO_RANK -> { return refuse("claim_no_rank"); }
             case LIMIT -> { return new GuardOrders.Result(Component.translatable(KEY + "claim_limit", GarrisonConfig.OWNED_SETTLEMENT_LIMIT.get())); }
             case NO_EMERALDS -> { return new GuardOrders.Result(Component.translatable(KEY + "claim_emeralds", price(player))); }
@@ -53,6 +56,21 @@ public final class OwnershipService {
         if (price > 0 && !Recruiting.take(player, price)) return new GuardOrders.Result(Component.translatable(KEY + "claim_emeralds", price));
         GarrisonData data = GarrisonData.get(player.level().getServer());
         data.setAccess(settlement.id(), data.access(settlement.id()).withOwner(Optional.of(player.getUUID())));
+        return GuardOrders.Result.OK;
+    }
+
+    /**
+     * Owner only: leaves the settlement. Only the owner goes: guards, land, level, name, territories and the player's personal guards stay.
+     * With an empty whitelist it is then open to anyone with the rank (the blacklist is cleared); otherwise only the whitelisted
+     * players manage and claim it. Nothing is paid back.
+     */
+    public static GuardOrders.Result abandon(ServerPlayer player, Settlement settlement) {
+        if (!Authority.isActing(player)) return refuse("denied");
+        GarrisonData data = GarrisonData.get(player.level().getServer());
+        SettlementAccess access = data.access(settlement.id());
+        GuardOrders.Result denied = ownerCheck(access, player);
+        if (denied != null) return denied;
+        data.setAccess(settlement.id(), access.withOwner(Optional.empty()));
         return GuardOrders.Result.OK;
     }
 

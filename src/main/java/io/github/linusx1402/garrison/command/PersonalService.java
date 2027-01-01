@@ -105,6 +105,11 @@ public final class PersonalService {
         return f.refusal() != null ? Done.of(f.refusal()) : Done.of(GuardOrders.stay(player, f.guard()));
     }
 
+    public static Done cancelStay(ServerPlayer player, UUID id) {
+        Found f = findPersonal(player, id);
+        return f.refusal() != null ? Done.of(f.refusal()) : Done.of(GuardOrders.cancelStay(player, f.guard()));
+    }
+
     public static Done guardCamp(ServerPlayer player, UUID id, Optional<UUID> post) {
         Found f = findPersonal(player, id);
         return f.refusal() != null ? Done.of(f.refusal()) : Done.of(CampService.assign(player, f.guard(), post));
@@ -250,6 +255,7 @@ public final class PersonalService {
                             : Done.of(GuardOrders.stopFollowing(player, f.guard()));
                 }
                 case STAY -> stay(player, id);
+                case CANCEL_STAY -> cancelStay(player, id);
                 case SET_HOME -> setHome(player, id);
                 case MOVE_IN -> level == null || board == null || settlement == null ? Done.of(refuse("no_guards"))
                         : moveIn(player, id, level, board, settlement);

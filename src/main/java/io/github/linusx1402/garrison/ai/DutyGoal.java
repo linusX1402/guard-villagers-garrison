@@ -9,6 +9,9 @@ import io.github.linusx1402.garrison.model.AreaEntry;
 import io.github.linusx1402.garrison.model.BlockedSpot;
 import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Post;
+import io.github.linusx1402.garrison.model.GuardDuty;
+import io.github.linusx1402.garrison.registry.ModAttachments;
+import io.github.linusx1402.garrison.settlement.Memberships;
 import io.github.linusx1402.garrison.rules.Footing;
 import java.util.ArrayList;
 import java.util.Optional;
@@ -63,6 +66,8 @@ public final class DutyGoal extends Goal {
     /** A long trip aims at a random block of a claimed chunk, which may be a roof: anywhere near it counts as arrived. */
     private static final double CLAIM_REACH = 3.0;
     private static final int CLAIM_ATTEMPTS = 10;
+    /** Blocks around a guard searched for other guards of its settlement when a trip is chosen. */
+    private static final int SPREAD_RANGE = 160;
     /** A horse is two blocks wide and stops up to a block short, so its rider counts as arrived a little earlier. */
     private static final double MOUNTED_POINT_REACH = 2.0;
     private static final int CHANGE_AREA_CHANCE = 6;
@@ -261,13 +266,40 @@ public final class DutyGoal extends Goal {
 
     /** A stroll, or with a claim now and then a long trip to a random loaded claimed chunk. No random call without a claim. */
     private @Nullable Trip homeTrip(DutyZone zone, long now) {
-        if (zone.claim() != null && guard.getRandom().nextInt(GarrisonConfig.CLAIM_LONG_TRIP_CHANCE.get()) == 0) {
-            for (int attempt = 0; attempt < CLAIM_ATTEMPTS; attempt++) {
-                BlockPos target = zone.randomClaimColumn(guard.getRandom(), this::chunkLoaded).map(this::surface).orElse(null);
-                if (target != null) return new Trip(Kind.CLAIM, target, null);
+        if (zone.claim() != null) {
+            List<BlockPos> others = otherGuards();
+            int chance = Spread.tripChance(GarrisonConfig.CLAIM_LONG_TRIP_CHANCE.get(), Spread.crowded(guard.blockPosition(), others));
+            if (guard.getRandom().nextInt(chance) == 0) {
+                List<BlockPos> candidates = new ArrayList<>();
+                for (int attempt = 0; attempt < CLAIM_ATTEMPTS && candidates.size() < Spread.TRIP_CANDIDATES; attempt++) {
+                    BlockPos target = zone.randomClaimColumn(guard.getRandom(), this::chunkLoaded).map(this::surface).orElse(null);
+                    if (target != null) candidates.add(target);
+                }
+                BlockPos farthest = Spread.farthest(candidates, others);
+                if (farthest != null) return new Trip(Kind.CLAIM, farthest, null);
             }
+            return stroll(zone, now, others);
         }
-        return stroll(zone, now);
+        return stroll(zone, now, List.of());
+    }
+
+    /**
+     * Where the other guards of this guard's settlement are, or are heading on a long trip; empty without a settlement.
+     * Searches the area around the guard, so call it only when a trip is chosen. Guards sharing a mount count once.
+     */
+    private List<BlockPos> otherGuards() {
+        GuardDuty duty = guard.getData(ModAttachments.GUARD_DUTY);
+        Optional<UUID> settlement = duty.membership().settlement();
+        if (settlement.isEmpty()) return List.of();
+        Map<Object, BlockPos> found = new HashMap<>();
+        for (Guard other : guard.level().getEntitiesOfClass(Guard.class, guard.getBoundingBox().inflate(SPREAD_RANGE, 64, SPREAD_RANGE),
+                g -> g != guard && g.isAlive() && g.getTarget() == null
+                        && (g.getVehicle() == null || g.getVehicle() != guard.getVehicle())
+                        && Memberships.isMemberOf(g.getData(ModAttachments.GUARD_DUTY), settlement.get()))) {
+            BlockPos at = claimTarget(other);
+            found.put(other.getVehicle() != null ? other.getVehicle() : other, at != null ? at : other.blockPosition());
+        }
+        return new ArrayList<>(found.values());
     }
 
     /** The anchor, or with a claim the block of the claim nearest to the guard, at the surface when that chunk is loaded. */
@@ -316,6 +348,11 @@ public final class DutyGoal extends Goal {
     }
 
     private @Nullable Trip stroll(DutyZone zone, long now) {
+        return stroll(zone, now, List.of());
+    }
+
+    /** A stroll; with {@code others} (guards of the settlement) spots away from them are preferred. */
+    private @Nullable Trip stroll(DutyZone zone, long now, List<BlockPos> others) {
         RandomSource random = guard.getRandom();
         // Positions weighted negative infinity are never picked.
         if (Mounts.ridesOwnMount(guard)) {
@@ -323,7 +360,7 @@ public final class DutyGoal extends Goal {
             List<BlockPos> candidates = new ArrayList<>();
             for (int i = 0; i < MountedStroll.CANDIDATES; i++) {
                 Vec3 candidate = LandRandomPos.getPos(guard, STROLL_RANGE, VERTICAL_RANGE,
-                        p -> zone.contains(p) ? random.nextDouble() : Double.NEGATIVE_INFINITY);
+                        p -> zone.contains(p) ? Spread.strollWeight(random.nextDouble(), p, others) : Double.NEGATIVE_INFINITY);
                 if (candidate != null) candidates.add(BlockPos.containing(candidate));
             }
             BlockPos picked = MountedStroll.pick(guard.level(), candidates,
@@ -333,7 +370,7 @@ public final class DutyGoal extends Goal {
             return null;
         }
         Vec3 pos = LandRandomPos.getPos(guard, STROLL_RANGE, VERTICAL_RANGE,
-                p -> zone.contains(p) ? random.nextDouble() : Double.NEGATIVE_INFINITY);
+                p -> zone.contains(p) ? Spread.strollWeight(random.nextDouble(), p, others) : Double.NEGATIVE_INFINITY);
         if (pos != null) return new Trip(Kind.STROLL, BlockPos.containing(pos), null);
         pauseUntil = now + pauseAfter(Kind.STROLL);
         return null;

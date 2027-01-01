@@ -1,9 +1,13 @@
 /*
  * Imports and builds the village buildings of Guard Villagers: Garrison as vanilla structure templates.
  *
- * 17 pieces: barracks, guard_tower and armoury for each of the 5 village styles (plains, desert, savanna, taiga, snowy),
- * the plains stable and the desert armoury cellar. Only the buildings in BUILDINGS exist; the other styles have no stable.
+ * 18 pieces: barracks, guard_tower and armoury for each of the 5 village styles (plains, desert, savanna, taiga, snowy),
+ *  the plains stable and the desert armoury cellar. The plains has two guard towers, plains/guard_tower_1 and
+ * plains/guard_tower_2 (a building with several variants gets a _<number> suffix; the rules use the type without it). Only the buildings in BUILDINGS exist; the other styles have no stable.
  * Output: src/main/resources/data/guardvillagersgarrison/structure/village/<biome>/<type>.nbt
+ *
+ * plains/guard_tower.nbt, snowy/barracks.nbt, savanna/barracks.nbt and savanna/guard_tower.nbt (without suffix) are NOT built here any more. They are the legacy templates of version 0.1.0, shipped
+ * unchanged, in no template pool, so villages saved by 0.1.0 and guard replacement in old worlds still find them.
  *
  * The buildings are built by hand in the test world and saved there with a structure block. This tool turns those saves
  * into the shipped templates. It needs only a plain JDK 25 (no build, no dependencies). Run it from the repository root:
@@ -30,7 +34,7 @@
  *   guards, dropped items) is dropped and printed. The keys UUID, Pos, Motion and Waystones* are removed from kept ones;
  *   vanilla rewrites the position and block_pos when it places the template.
  * - Blocks: the save structure block and the ground layer at y=0 (dirt, grass, sand, ...) are dropped, so the village
- *   terrain stays. KEEP_GROUND lists the exceptions (the desert barracks keep their sand for the processor list). Data markers are kept. Empty Items:[] and components:{} keys are removed.
+ *   terrain stays. Air at y=0 is dropped too in DROP_GROUND_AIR. KEEP_GROUND lists the exceptions (the desert barracks keep their sand for the processor list). Data markers are kept. Empty Items:[] and components:{} keys are removed.
  * - Containers: chests, trapped chests and barrels lose their items and get a LootTable (see lootTable()). Decorated
  *   pots get the shared pot table and keep their sherds. Shelves and
  *   chiseled bookshelves lose their items (they have no loot table support in 26.4; the mod fills them at worldgen), and
@@ -48,6 +52,10 @@
  * west entrances) are not dropped but become minecraft:lime_wool, which armoury_plains.json turns into dirt_path (30%) or
  * grass_block. All other ground is dropped as everywhere. Row z=0 is never shipped, because the street runs there when a
  * north entrance connects; andesite is not in GROUND and stays (the processor list turns 40% into gravel).
+ *
+ * The plains barracks keeps minecraft:green_wool (18 blocks at y=0, the porch floor); it is not in GROUND. barracks_plains.json turns
+ * it into cobblestone (40%), dirt_path (40%) or grass_block (20%), so no wool is left in the world.
+ * The savanna armoury ships its coarse_dirt (KEEP_GROUND): armoury_savanna.json leaves out 10% of it, so the terrain shows.
  *
  * The stables differ: only grass_block is dropped at y=0 (their floor is real: coarse_dirt, smooth_stone, sand); besides
  * the one entrance jigsaw they have spawn jigsaws (minecraft:bottom, facing up, non-empty final_state, pool in SPAWN_POOLS
@@ -82,7 +90,12 @@ public class GenStructures {
     /** Styles whose armoury has a cellar template (an optional jigsaw child, see template_pool/village/STYLE/armoury_cellar). */
     static final List<String> CELLAR_STYLES = List.of("desert");
 
-    record Building(String style, String type) {}
+    /** variant is "" or "_<number>" (a building with several templates, e.g. plains/guard_tower_1); rules use the type only. */
+    record Building(String style, String type, String variant) {
+        Building(String style, String type) { this(style, type, ""); }
+        String name() { return style + "/" + type + variant; }
+        String file() { return type + variant; }
+    }
 
     /** Every building that exists. --import copies only these. */
     static final List<Building> BUILDINGS = buildings();
@@ -96,7 +109,13 @@ public class GenStructures {
     static List<Building> buildings() {
         List<Building> list = new ArrayList<>();
         for (String style : List.of("plains", "desert", "savanna", "taiga", "snowy"))
-            for (String type : List.of("barracks", "guard_tower", "armoury")) list.add(new Building(style, type));
+            for (String type : List.of("barracks", "guard_tower", "armoury")) {
+                if (type.equals("barracks") && (style.equals("snowy") || style.equals("savanna")) || style.equals("savanna") && type.equals("guard_tower")) list.add(new Building(style, type, "_1"));
+                else if (style.equals("plains") && type.equals("guard_tower")) {
+                    list.add(new Building(style, type, "_1"));
+                    list.add(new Building(style, type, "_2"));
+                } else list.add(new Building(style, type));
+            }
         for (String style : List.of("plains", "desert")) list.add(new Building(style, STABLE));
         for (String style : CELLAR_STYLES) list.add(new Building(style, CELLAR));
         return List.copyOf(list);
@@ -113,7 +132,10 @@ public class GenStructures {
     static final Set<String> STABLE_GROUND = Set.of("minecraft:dirt", "minecraft:coarse_dirt", "minecraft:smooth_stone",
             "minecraft:podzol", "minecraft:sand", "minecraft:snow_block", "minecraft:red_sand");
     static final Map<String, Set<String>> KEEP_GROUND = Map.of("desert/barracks", Set.of("minecraft:sand"),
+            "savanna/armoury", Set.of("minecraft:coarse_dirt"),
             "plains/stable", STABLE_GROUND, "desert/stable", STABLE_GROUND);
+    /** Buildings saved with air instead of ground around them at y=0. Not the savanna tower on stilts: y=0 is inside it, and plants are only cleared in air cells. */
+    static final Set<String> DROP_GROUND_AIR = Set.of("savanna/armoury");
     /** Ground cells (x0, x1, z0, z1, inclusive) that become the lime_wool marker instead of being dropped, per building. */
     static final Map<String, int[]> MARKED_GROUND = Map.of("plains/armoury", new int[]{0, 2, 1, 9});
     static final String MARKER_BLOCK = "minecraft:lime_wool";
@@ -152,7 +174,7 @@ public class GenStructures {
         if (importDir != null) importSaves(importDir, only);
         Set<String> used = new TreeSet<>();
         StringBuilder report = new StringBuilder();
-        for (Building b : BUILDINGS) build(b.style(), b.type(), used, report);
+        for (Building b : BUILDINGS) build(b, used, report);
         System.out.print(report);
         if (validateDir != null) validate(validateDir, used);
     }
@@ -168,14 +190,14 @@ public class GenStructures {
      */
     static void importSaves(Path dir, String only) throws IOException {
         Files.createDirectories(HAND_BUILT);
-        List<Building> buildings = BUILDINGS.stream().filter(b -> only == null || only.equals(b.style() + "/" + b.type())).toList();
+        List<Building> buildings = BUILDINGS.stream().filter(b -> only == null || only.equals(b.name())).toList();
         if (buildings.isEmpty()) throw new IOException("import: no building named " + only);
         for (Building b : buildings) {
-            Path from = dir.resolve(b.style()).resolve(b.type() + ".nbt");
+            Path from = dir.resolve(b.style()).resolve(b.file() + ".nbt");
             if (!Files.exists(from)) throw new IOException("import: missing " + from);
         }
         for (Building b : buildings) {
-            Path from = dir.resolve(b.style()).resolve(b.type() + ".nbt"), to = HAND_BUILT.resolve(b.style() + "_" + b.type() + ".nbt");
+            Path from = dir.resolve(b.style()).resolve(b.file() + ".nbt"), to = HAND_BUILT.resolve(b.style() + "_" + b.file() + ".nbt");
             boolean same = Files.exists(to) && Files.mismatch(from, to) == -1;
             Files.copy(from, to, StandardCopyOption.REPLACE_EXISTING);
             System.out.println("import " + from + " -> " + to + (same ? " (unchanged)" : ""));
@@ -184,9 +206,9 @@ public class GenStructures {
 
     // ------------------------------------------------------------------ build one template
 
-    static void build(String style, String type, Set<String> used, StringBuilder report) throws IOException {
-        String name = style + "/" + type;
-        Path file = HAND_BUILT.resolve(style + "_" + type + ".nbt");
+    static void build(Building b, Set<String> used, StringBuilder report) throws IOException {
+        String style = b.style(), type = b.type(), name = b.name();
+        Path file = HAND_BUILT.resolve(style + "_" + b.file() + ".nbt");
         if (!Files.exists(file))
             throw new IOException(name + ": missing hand build " + file + " (run with --import to copy it from the test world)");
         Grid g = load(file);
@@ -194,11 +216,12 @@ public class GenStructures {
             System.out.println("warning: " + file + " has DataVersion " + g.dataVersion + ", expected " + DATA_VERSION);
         Summary s = new Summary();
         cleanBlocks(g, KEEP_GROUND.getOrDefault(name, Set.of()), MARKED_GROUND.get(name), s);
+        if (DROP_GROUND_AIR.contains(name)) dropGroundAir(g, s);
         cleanEntities(g, s);
         cleanBlockEntities(g, style, type, s);
         checks(g, type, name, s);
         g.finish();
-        write(style, type, g, used, s);
+        write(style, b.file(), g, used, s);
         report.append(s.render(name, g));
     }
 
@@ -247,6 +270,16 @@ public class GenStructures {
                 g.set(x, y, z, null);
                 s.ground.merge(idOf(b).substring(10), 1, Integer::sum);
             }
+        }
+    }
+
+    /** Drops the air at y=0, so nothing of the build touches the terrain around it. */
+    static void dropGroundAir(Grid g, Summary s) {
+        for (int x = 0; x < g.sx; x++) for (int z = 0; z < g.sz; z++) {
+            String b = g.get(x, 0, z);
+            if (b == null || !idOf(b).equals("minecraft:air")) continue;
+            g.set(x, 0, z, null);
+            s.ground.merge("air", 1, Integer::sum);
         }
     }
 
@@ -490,6 +523,27 @@ public class GenStructures {
             if (marked ? !MARKER_BLOCK.equals(b) : (x == 5 && z == 5 ? b == null : b != null))
                 throw new IllegalStateException("selftest: armoury marker at " + x + "," + z + ": " + b);
         }
+        // variants: file names and rules
+        Building t2 = new Building("plains", "guard_tower", "_2");
+        if (!t2.name().equals("plains/guard_tower_2") || !t2.file().equals("guard_tower_2") || !t2.type().equals("guard_tower"))
+            throw new IllegalStateException("selftest: variant names");
+        if (new Building("plains", "barracks").name().equals("plains/barracks_1") || !new Building("plains", "barracks").file().equals("barracks"))
+            throw new IllegalStateException("selftest: building without variant");
+        for (String n : List.of("plains/guard_tower_1", "plains/guard_tower_2", "savanna/barracks_1"))
+            if (BUILDINGS.stream().noneMatch(b -> b.name().equals(n))) throw new IllegalStateException("selftest: missing " + n);
+        if (BUILDINGS.stream().anyMatch(b -> b.name().equals("plains/guard_tower") || b.name().equals("savanna/barracks")))
+            throw new IllegalStateException("selftest: a legacy template must not be built");
+        if (!lootTable("plains", t2.type(), "minecraft:barrel", 1, 1, 1, 1).equals(NS + ":barrels/village/plains/guard_tower"))
+            throw new IllegalStateException("selftest: tower variant loot table");
+        Grid savanna = new Grid(4, 2, 1);
+        savanna.set(0, 0, 0, "coarse_dirt");
+        savanna.set(1, 0, 0, "air");
+        savanna.set(2, 0, 0, "grass_block");
+        savanna.set(3, 1, 0, "air");
+        cleanBlocks(savanna, KEEP_GROUND.get("savanna/armoury"), new Summary());
+        dropGroundAir(savanna, new Summary());
+        if (savanna.get(0, 0, 0) == null || savanna.get(1, 0, 0) != null || savanna.get(2, 0, 0) != null || savanna.get(3, 1, 0) == null)
+            throw new IllegalStateException("selftest: savanna armoury ground");
         System.out.println("selftest passed");
     }
 
@@ -621,7 +675,7 @@ public class GenStructures {
         return g;
     }
 
-    static void write(String style, String type, Grid g, Set<String> used, Summary s) throws IOException {
+    static void write(String style, String file, Grid g, Set<String> used, Summary s) throws IOException {
         List<String> palette = new ArrayList<>();
         Map<String, Integer> index = new HashMap<>();
         List<Map<String, Object>> solid = new ArrayList<>(), rest = new ArrayList<>();
@@ -650,14 +704,14 @@ public class GenStructures {
         root.put("palette", pal);
         root.put("DataVersion", DATA_VERSION);
 
-        Path file = OUT.resolve(style).resolve(type + ".nbt");
-        Files.createDirectories(file.getParent());
-        try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(file))))) {
+        Path path = OUT.resolve(style).resolve(file + ".nbt");
+        Files.createDirectories(path.getParent());
+        try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(path))))) {
             out.writeByte(10);
             out.writeUTF("");
             writePayload(out, root);
         }
-        System.out.println("wrote " + file + " (" + g.sx + "x" + g.sy + "x" + g.sz + ", " + pal.size() + " states, "
+        System.out.println("wrote " + path + " (" + g.sx + "x" + g.sy + "x" + g.sz + ", " + pal.size() + " states, "
                 + blocks.size() + " blocks, " + g.entities.size() + " entities)");
     }
 

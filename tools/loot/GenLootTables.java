@@ -74,7 +74,7 @@ public class GenLootTables {
         write("barrels/village/guard_tower", table(
                 pool(uniform(1, 3),
                         item("arrow", 8, 2, 8), item("flint", 5, 1, 3), item("feather", 5, 1, 4), item("stick", 4, 2, 6),
-                        item("string", 4, 1, 3), item("bread", 4, 1, 2), item("lantern", 1, 1, 1),
+                        item("string", 4, 1, 3), item("bread", 4, 1, 2),
                         item("spyglass", 1, 1, 1), empty(4))));
         write("barrels/village/armoury", table(
                 pool(uniform(1, 3),

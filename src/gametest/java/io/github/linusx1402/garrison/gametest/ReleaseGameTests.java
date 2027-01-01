@@ -211,8 +211,9 @@ public final class ReleaseGameTests {
                     .thenWaitUntil(() -> check(flat(areaGuard, at(24, 0)) <= 6, "the recruit walks after its leader"))
                     .thenExecute(() -> {
                         check(order(hero, areaGuard, false, new GuardAction.SetHome()), "set home without the rank");
-                        check(duty(areaGuard).role() == GuardRole.HOME && !areaGuard.isFollowing()
+                        check(duty(areaGuard).role() == GuardRole.HOME && areaGuard.isFollowing()
                                 && duty(areaGuard).home().orElseThrow().pos().equals(areaGuard.blockPosition()), "its home is here: " + duty(areaGuard));
+                        check(order(hero, areaGuard, false, new GuardAction.StopFollowing()), "and it stays there");
                         hero.setPos(at(2, 0).getX() + 0.5, centre.getY(), at(2, 0).getZ() + 0.5);
                         check(!board(hero, new BoardAction.ConfirmRank()) && !board(hero, new BoardAction.CreateTerritory("Early")), "nothing to confirm yet");
                         // Raids pay only through RaidWinMixin -> onRaidWin. Omen III pays 40 + 2 * 15 = 70, so the trade and the

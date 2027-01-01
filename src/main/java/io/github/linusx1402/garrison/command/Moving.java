@@ -184,8 +184,9 @@ public final class Moving {
         guard.setFollowing(false);
         guard.setPatrolling(false);
         DutyState.of(guard).orderGiven();
-        GlobalPos here = GlobalPos.of(level.dimension(), guard.blockPosition().immutable());
-        GuardDuty next = before.withRole(GuardRole.STAY).withHome(Optional.of(here)).withLeader(Optional.empty())
+        GlobalPos here = GlobalPos.of(level.dimension(),
+                Homes.groundSpot(guard).orElseGet(() -> guard.blockPosition().immutable()));
+        GuardDuty next = before.withRole(GuardRole.STAY).withHeldHome(Optional.empty()).withHome(Optional.of(here)).withLeader(Optional.empty())
                 .withTerritoryId(Optional.empty()).withPostId(Optional.empty()).withRouteId(Optional.empty());
         GuardDuties.set(guard, Memberships.left(next));
         return GuardOrders.Result.OK;

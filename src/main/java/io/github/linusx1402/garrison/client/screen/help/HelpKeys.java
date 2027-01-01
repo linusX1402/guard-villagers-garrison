@@ -47,6 +47,7 @@ public final class HelpKeys {
             Map.entry("getting.gear", List.of("10", "5")),
             Map.entry("roles.repair", List.of("25", "16")),
             Map.entry("roles.cooldown", List.of("5")),
+            Map.entry("roles.home", List.of("16")),
             Map.entry("mounted.from", List.of("6", "2")),
             Map.entry("mounted.horses", List.of("16")),
             Map.entry("mounted.scroll", List.of("32")),

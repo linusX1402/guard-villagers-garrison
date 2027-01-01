@@ -137,9 +137,9 @@ class PayloadCodecTest {
                 new GuardAction.Assign(A, GuardRole.AREA, Optional.empty(), Optional.empty()),
                 new GuardAction.Assign(A, GuardRole.PATROL, Optional.empty(), Optional.of(B)),
                 new GuardAction.Assign(A, GuardRole.PATROL, Optional.empty(), Optional.empty()), new GuardAction.Rename("Bob"), new GuardAction.Rename("Bob", Optional.of(io.github.linusx1402.garrison.naming.GuardGender.NEUTRAL)), new GuardAction.Release(), new GuardAction.Recruit(),
-                new GuardAction.Unassign(), new GuardAction.MoveHome(new BlockPos(-3, 70, 12)), new GuardAction.Mount(),
+                new GuardAction.Unassign(), new GuardAction.MoveHome(B, new BlockPos(-3, 70, 12)), new GuardAction.Mount(),
                 new GuardAction.Dismount(), new GuardAction.MountHorse(A), new GuardAction.MoveOut(),
-                new GuardAction.SwapSeats())) {
+                new GuardAction.SwapSeats(), new GuardAction.DismountBoth(), new GuardAction.RoamSettlement(), new GuardAction.CancelStay())) {
             for (Optional<BlockPos> board : List.of(Optional.<BlockPos>empty(), Optional.of(new BlockPos(5, 6, 7)))) {
                 GuardActionPayload p = new GuardActionPayload(77, board, a);
                 assertEquals(p, roundTrip(GuardActionPayload.STREAM_CODEC, p));
@@ -149,15 +149,15 @@ class PayloadCodecTest {
 
     @Test
     void mountActionsHaveTheirFixedTags() {
-        for (var e : java.util.Map.<GuardAction, Integer>of(new GuardAction.Mount(), 10, new GuardAction.Dismount(), 11, new GuardAction.MoveOut(), 13, new GuardAction.SwapSeats(), 14).entrySet()) {
+        for (var e : java.util.Map.<GuardAction, Integer>of(new GuardAction.Mount(), 10, new GuardAction.Dismount(), 11, new GuardAction.MoveOut(), 13, new GuardAction.SwapSeats(), 14, new GuardAction.DismountBoth(), 15, new GuardAction.RoamSettlement(), 16, new GuardAction.CancelStay(), 17).entrySet()) {
             ByteBuf buf = Unpooled.buffer();
             GuardAction.STREAM_CODEC.encode(buf, e.getKey());
             assertEquals(e.getValue(), buf.readUnsignedByte(), "tag of " + e.getKey());
             assertEquals(0, buf.readableBytes(), "a unit action has no body");
         }
         ByteBuf unknown = Unpooled.buffer();
-        unknown.writeByte(15);
-        assertThrows(DecoderException.class, () -> GuardAction.STREAM_CODEC.decode(unknown), "tag 15 is free, not defined");
+        unknown.writeByte(18);
+        assertThrows(DecoderException.class, () -> GuardAction.STREAM_CODEC.decode(unknown), "tag 18 is free, not defined");
     }
 
     @Test
@@ -274,15 +274,15 @@ class PayloadCodecTest {
     @Test
     void statusFieldsRoundTrip() {
         GuardStatus stuck = new GuardStatus(true);
-        assertEquals(stuck, roundTrip(GuardStatus.STREAM_CODEC, stuck));
+        assertEquals(stuck, roundTripReg(GuardStatus.STREAM_CODEC, stuck));
         assertEquals(GuardKind.STRAY, stuck.kind(), "the one-argument constructor defaults to a stray");
         for (GuardKind kind : GuardKind.values()) {
             for (boolean isStuck : new boolean[] {false, true}) {
                 GuardStatus status = new GuardStatus(isStuck, kind);
-                assertEquals(status, roundTrip(GuardStatus.STREAM_CODEC, status));
+                assertEquals(status, roundTripReg(GuardStatus.STREAM_CODEC, status));
             }
         }
-        assertEquals(GuardStatus.NONE, roundTrip(GuardStatus.STREAM_CODEC, GuardStatus.NONE));
+        assertEquals(GuardStatus.NONE, roundTripReg(GuardStatus.STREAM_CODEC, GuardStatus.NONE));
         TerritoryStatus status = status();
         assertEquals(status, roundTrip(TerritoryStatus.STREAM_CODEC, status));
         assertEquals(5, roundTrip(TerritoryStatus.STREAM_CODEC, new TerritoryStatus(List.of(), List.of(), 5)).missing());
@@ -302,7 +302,7 @@ class PayloadCodecTest {
         for (var reason : io.github.linusx1402.garrison.rules.RecruitRules.Reason.values()) {
             GuardStatus.RecruitOffer offer = new GuardStatus.RecruitOffer(reason, 12, 7, -40, 150, 8, reason.ordinal() % 2 == 0);
             GuardStatus status = new GuardStatus(true, GuardKind.VILLAGE, 0b000110, offer);
-            GuardStatus back = roundTrip(GuardStatus.STREAM_CODEC, status);
+            GuardStatus back = roundTripReg(GuardStatus.STREAM_CODEC, status);
             assertEquals(status, back);
             assertEquals(reason == io.github.linusx1402.garrison.rules.RecruitRules.Reason.NOT_RECRUITABLE
                     ? io.github.linusx1402.garrison.rules.RecruitRules.Reason.NONE : reason, back.recruit().reason(),
@@ -324,7 +324,7 @@ class PayloadCodecTest {
             for (var reason : io.github.linusx1402.garrison.rules.MoveRules.Reason.values()) {
                 GuardStatus status = new GuardStatus(false, GuardKind.PERSONAL, 0b11, GuardStatus.RecruitOffer.NONE,
                         new GuardStatus.MoveOffer(kind, reason, 33, 32));
-                assertEquals(status, roundTrip(GuardStatus.STREAM_CODEC, status));
+                assertEquals(status, roundTripReg(GuardStatus.STREAM_CODEC, status));
             }
         }
         GuardEntry entry = new GuardEntry(9, "", GuardRole.STAY, Optional.empty(), "Alex", new io.github.linusx1402.garrison.network.GuardVitals(10, 20, 0, 2),
@@ -344,17 +344,18 @@ class PayloadCodecTest {
         for (boolean mounted : new boolean[]{false, true}) {
             GuardStatus status = new GuardStatus(false, GuardKind.PERSONAL, 0b11, GuardStatus.RecruitOffer.NONE, GuardStatus.MoveOffer.NONE,
                     GuardStatus.Ownership.NONE, GuardStatus.Follow.NONE, GuardStatus.NO_GUARD, GuardAssignment.NONE, mounted);
-            assertEquals(status, roundTrip(GuardStatus.STREAM_CODEC, status));
-            assertEquals(mounted, roundTrip(GuardStatus.STREAM_CODEC, status).mounted());
+            assertEquals(status, roundTripReg(GuardStatus.STREAM_CODEC, status));
+            assertEquals(mounted, roundTripReg(GuardStatus.STREAM_CODEC, status).mounted());
         }
     }
     @Test
-    void partnerNameRoundTrip() {
-        assertEquals(java.util.Optional.empty(), new GuardStatus(false, GuardKind.PERSONAL, 3).partnerName(), "old constructors have no partner");
-        for (java.util.Optional<String> partner : java.util.List.of(java.util.Optional.<String>empty(), java.util.Optional.of(""), java.util.Optional.of("Astrid"))) {
+    void rideRoundTrip() {
+        assertEquals(java.util.Optional.empty(), new GuardStatus(false, GuardKind.PERSONAL, 3).ride(), "old constructors have no ride");
+        MountLook look = new MountLook(io.github.linusx1402.garrison.rules.MountKind.CAMEL, 0, net.minecraft.world.item.ItemStack.EMPTY, true);
+        for (java.util.Optional<RideInfo> ride : java.util.List.of(java.util.Optional.<RideInfo>empty(), java.util.Optional.of(new RideInfo(4, look, false, java.util.Optional.empty())))) {
             GuardStatus status = new GuardStatus(false, GuardKind.PERSONAL, 0b11, GuardStatus.RecruitOffer.NONE, GuardStatus.MoveOffer.NONE,
-                    GuardStatus.Ownership.NONE, GuardStatus.Follow.NONE, GuardStatus.NO_GUARD, GuardAssignment.NONE, true, true, false, partner);
-            assertEquals(partner, roundTrip(GuardStatus.STREAM_CODEC, status).partnerName());
+                    GuardStatus.Ownership.NONE, GuardStatus.Follow.NONE, GuardStatus.NO_GUARD, GuardAssignment.NONE, true, true, false, ride);
+            assertEquals(ride, roundTripReg(GuardStatus.STREAM_CODEC, status).ride());
         }
     }
 
@@ -365,7 +366,7 @@ class PayloadCodecTest {
         for (boolean ordered : new boolean[]{false, true}) {
             GuardStatus status = new GuardStatus(false, GuardKind.PERSONAL, 0b11, GuardStatus.RecruitOffer.NONE, GuardStatus.MoveOffer.NONE,
                     GuardStatus.Ownership.NONE, GuardStatus.Follow.NONE, GuardStatus.NO_GUARD, GuardAssignment.NONE, false, false, ordered);
-            assertEquals(ordered, roundTrip(GuardStatus.STREAM_CODEC, status).mountOrdered());
+            assertEquals(ordered, roundTripReg(GuardStatus.STREAM_CODEC, status).mountOrdered());
         }
     }
 
@@ -375,8 +376,8 @@ class PayloadCodecTest {
         for (FollowState state : FollowState.values()) {
             GuardStatus status = new GuardStatus(false, GuardKind.PERSONAL, 0b11, GuardStatus.RecruitOffer.NONE, GuardStatus.MoveOffer.NONE,
                     GuardStatus.Ownership.NONE, new GuardStatus.Follow(state));
-            assertEquals(status, roundTrip(GuardStatus.STREAM_CODEC, status));
-            assertEquals(state, roundTrip(GuardStatus.STREAM_CODEC, status).follow().state());
+            assertEquals(status, roundTripReg(GuardStatus.STREAM_CODEC, status));
+            assertEquals(state, roundTripReg(GuardStatus.STREAM_CODEC, status).follow().state());
         }
         assertEquals(GuardStatus.Follow.NONE, new GuardStatus.Follow(null), "a missing state is NONE");
         assertEquals(GuardStatus.Follow.NONE, new GuardStatus(false, GuardKind.PERSONAL, 0, GuardStatus.RecruitOffer.NONE, GuardStatus.MoveOffer.NONE,
@@ -390,7 +391,7 @@ class PayloadCodecTest {
                 new GuardStatus.Ownership("Alex", true, "", "Weißenfels-Zweite"), new GuardStatus.Ownership("", false, "A".repeat(NetLimits.TEXT), "B".repeat(NetLimits.TEXT)),
                 new GuardStatus.Ownership("Alex", true, "Eastbrook", "", Optional.of(A)))) {
             GuardStatus status = new GuardStatus(false, GuardKind.SETTLEMENT_OWNED, 0b11, GuardStatus.RecruitOffer.NONE, GuardStatus.MoveOffer.NONE, own);
-            assertEquals(status, roundTrip(GuardStatus.STREAM_CODEC, status));
+            assertEquals(status, roundTripReg(GuardStatus.STREAM_CODEC, status));
         }
         RosterRow mine = new RosterRow(A, "Bob", "Alex", GuardKind.PERSONAL, GuardRole.HOME, Optional.empty(), GlobalPos.of(Level.END, BlockPos.ZERO), false, true);
         assertEquals(mine, roundTrip(RosterRow.STREAM_CODEC, mine));
@@ -402,7 +403,7 @@ class PayloadCodecTest {
         assertEquals(0, new GuardStatus(true, GuardKind.VILLAGE).orders(), "the two-argument constructor allows no orders");
         for (int orders : new int[] {0, 1, 0b011110, 0b111111, io.github.linusx1402.garrison.rules.CommandPolicy.SIMPLE_ORDERS}) {
             GuardStatus status = new GuardStatus(false, GuardKind.SETTLEMENT_OWNED, orders);
-            assertEquals(status, roundTrip(GuardStatus.STREAM_CODEC, status));
+            assertEquals(status, roundTripReg(GuardStatus.STREAM_CODEC, status));
         }
         GuardEntry entry = new GuardEntry(7, "Wächter", GuardRole.AREA, Optional.of(A), "Alex", new io.github.linusx1402.garrison.network.GuardVitals(10, 20, 0, 2),
                 GuardEntry.Relation.OTHER, true, true, false, GuardEquipment.EMPTY, Optional.empty(),
@@ -450,7 +451,7 @@ class PayloadCodecTest {
 
         List<RosterRow> over = new ArrayList<>(atCap);
         over.add(row(999, "one too many", "", GuardKind.STRAY, Level.OVERWORLD));
-        ByteBuf tooMany = Unpooled.buffer();
+        RegistryFriendlyByteBuf tooMany = reg();
         listBytes(RosterRow.STREAM_CODEC, over, tooMany);
         ByteBufCodecs.VAR_INT.encode(tooMany, 5);
         assertThrows(DecoderException.class, () -> MembersInfo.STREAM_CODEC.decode(tooMany));
@@ -482,6 +483,9 @@ class PayloadCodecTest {
         io.netty.buffer.ByteBuf buf = io.netty.buffer.Unpooled.buffer();
         BoardAction.STREAM_CODEC.encode(buf, new BoardAction.UnassignOffline(A));
         assertEquals(12, buf.readUnsignedByte());
+        buf.clear();
+        BoardAction.STREAM_CODEC.encode(buf, new BoardAction.Abandon());
+        assertEquals(19, buf.readUnsignedByte());
         for (int tag = 13; tag <= 16; tag++) {
             BoardAction action = switch (tag) {
                 case 13 -> new BoardAction.Claim();
@@ -494,7 +498,7 @@ class PayloadCodecTest {
             assertEquals(tag, b.readUnsignedByte());
         }
         io.netty.buffer.ByteBuf bad = io.netty.buffer.Unpooled.buffer();
-        bad.writeByte(19);
+        bad.writeByte(20);
         assertThrows(DecoderException.class, () -> BoardAction.STREAM_CODEC.decode(bad));
     }
 
@@ -648,6 +652,26 @@ class PayloadCodecTest {
             Optional.of(GlobalPos.of(Level.NETHER, new BlockPos(-7, 70, 9))));
 
     @Test
+    void assignmentModeIsWorkedOutFromRoleHomeAndCentreAndRoundTrips() {
+        GlobalPos centre = GlobalPos.of(Level.OVERWORLD, new BlockPos(10, 64, 10));
+        GlobalPos own = GlobalPos.of(Level.OVERWORLD, new BlockPos(14, 64, 12));
+        GuardAssignment circle = GuardAssignment.of(Optional.empty(), Optional.empty(), 0, Optional.of(own), "", GuardRole.HOME, Optional.of(centre));
+        assertEquals(HomeMode.CIRCLE, circle.mode());
+        assertEquals(true, circle.mayRoam());
+        GuardAssignment roam = GuardAssignment.of(Optional.empty(), Optional.empty(), 0, Optional.of(centre), "", GuardRole.HOME, Optional.of(centre));
+        assertEquals(HomeMode.SETTLEMENT, roam.mode());
+        assertEquals(false, roam.mayRoam());
+        GuardAssignment loner = GuardAssignment.of(Optional.empty(), Optional.empty(), 0, Optional.of(own), "", GuardRole.HOME, Optional.empty());
+        assertEquals(HomeMode.CIRCLE, loner.mode());
+        assertEquals(false, loner.mayRoam(), "no settlement, nothing to roam");
+        GuardAssignment posted = GuardAssignment.of(Optional.empty(), Optional.empty(), 0, Optional.of(own), "", GuardRole.POST, Optional.of(centre));
+        assertEquals(HomeMode.NONE, posted.mode());
+        assertEquals(false, posted.mayRoam());
+        for (GuardAssignment g : List.of(circle, roam, loner, posted)) assertEquals(g, roundTrip(GuardAssignment.STREAM_CODEC, g));
+        assertEquals(HomeMode.NONE, POSTED.mode());
+    }
+
+    @Test
     void assignmentPlaceRoundTripsAndOldConstructorHasNone() {
         assertEquals("", POSTED.place());
         GuardAssignment named = new GuardAssignment(POSTED.post(), POSTED.route(), 3, POSTED.home(), "Gate");
@@ -663,7 +687,7 @@ class PayloadCodecTest {
         assertEquals(POSTED, roundTrip(GuardAssignment.STREAM_CODEC, POSTED));
         assertEquals(GuardAssignment.NONE, roundTrip(GuardAssignment.STREAM_CODEC, GuardAssignment.NONE));
         GuardStatus status = new GuardStatus(true, GuardKind.VILLAGE, 7, null, null, null, null, B, POSTED);
-        assertEquals(status, roundTrip(GuardStatus.STREAM_CODEC, status));
+        assertEquals(status, roundTripReg(GuardStatus.STREAM_CODEC, status));
         assertEquals(GuardStatus.NO_GUARD, new GuardStatus(false, GuardKind.VILLAGE, 0, null, null, null, null).guard());
         RosterRow row = new RosterRow(A, "Ulf", "Alex", GuardKind.VILLAGE, GuardRole.POST, Optional.of(B),
                 GlobalPos.of(Level.OVERWORLD, BlockPos.ZERO), false, true, POSTED);
@@ -674,10 +698,10 @@ class PayloadCodecTest {
         PersonalRow p = personalRow(3, false);
         PersonalRow posted = new PersonalRow(p.guard(), p.entityId(), p.name(), p.kind(), p.role(), p.place(), p.lastPos(), p.loaded(),
                 p.distance(), p.stuck(), p.follow(), p.savedFollowing(), p.maySimple(), p.mayFull(), p.settlementName(), p.mayMoveOut(), POSTED);
-        assertEquals(posted, roundTrip(PersonalRow.STREAM_CODEC, posted));
+        assertEquals(posted, roundTripReg(PersonalRow.STREAM_CODEC, posted));
         PersonalRow mounted = new PersonalRow(p.guard(), p.entityId(), p.name(), p.kind(), p.role(), p.place(), p.lastPos(), p.loaded(),
                 p.distance(), p.stuck(), p.follow(), p.savedFollowing(), p.maySimple(), p.mayFull(), p.settlementName(), p.mayMoveOut(), POSTED, true);
-        assertEquals(mounted, roundTrip(PersonalRow.STREAM_CODEC, mounted));
+        assertEquals(mounted, roundTripReg(PersonalRow.STREAM_CODEC, mounted));
     }
 
     @Test
@@ -738,12 +762,12 @@ class PayloadCodecTest {
         PersonalRow member = new PersonalRow(p.guard(), p.entityId(), p.name(), GuardKind.SETTLEMENT_OWNED, p.role(), p.place(), p.lastPos(),
                 p.loaded(), p.distance(), p.stuck(), p.follow(), p.savedFollowing(), p.maySimple(), p.mayFull(), "Oakridge", true,
                 GuardAssignment.NONE, false, Optional.empty(), "", false, io.github.linusx1402.garrison.naming.GuardGender.FEMALE, Optional.of(oak));
-        assertEquals(member, roundTrip(PersonalRow.STREAM_CODEC, member));
-        assertEquals(Optional.empty(), roundTrip(PersonalRow.STREAM_CODEC, p).settlementId());
+        assertEquals(member, roundTripReg(PersonalRow.STREAM_CODEC, member));
+        assertEquals(Optional.empty(), roundTripReg(PersonalRow.STREAM_CODEC, p).settlementId());
         GlobalPos here = GlobalPos.of(Level.OVERWORLD, BlockPos.ZERO);
         PersonalView view = new PersonalView(List.of(p), List.of(member), Optional.empty(), Optional.empty(), here, true, 8, 1, 300,
                 PersonalView.NO_RANK, List.of(), List.of(), List.of(new SettlementTally(oak, "Oakridge", 300, 2, 12), new SettlementTally(A, "Far", 1, 0, -1)));
-        PersonalView back = roundTrip(PersonalView.STREAM_CODEC, view);
+        PersonalView back = roundTripReg(PersonalView.STREAM_CODEC, view);
         assertEquals(view, back);
         assertEquals(300, back.settlements().get(0).count());
         assertEquals(-1, back.settlements().get(1).nearest());
@@ -760,13 +784,13 @@ class PayloadCodecTest {
         for (int i = 0; i < NetLimits.MULTI_GUARDS; i++) atCap.add(new UUID(0L, i));
         PersonalAction.Multi full = new PersonalAction.Multi(atCap, PersonalAction.MultiOrder.STAY, Optional.empty());
         assertEquals(full, roundTrip(PersonalActionPayload.STREAM_CODEC, new PersonalActionPayload(full)).action());
-        ByteBuf tooMany = Unpooled.buffer();
+        RegistryFriendlyByteBuf tooMany = reg();
         tooMany.writeByte(12);
         ByteBufCodecs.VAR_INT.encode(tooMany, NetLimits.MULTI_GUARDS + 1);
         assertThrows(DecoderException.class, () -> PersonalAction.STREAM_CODEC.decode(tooMany));
     }
 
-    /** Every personal action round-trips with its fixed tag (0-12); an unknown tag and an overlong name fail to decode. */
+    /** Every personal action round-trips with its fixed tag (0-15); an unknown tag and an overlong name fail to decode. */
     @Test
     void personalActionsRoundTripWithTheirTags() {
         List<PersonalAction> actions = List.of(new PersonalAction.Refresh(), new PersonalAction.Follow(A), new PersonalAction.Unfollow(B),
@@ -774,7 +798,7 @@ class PayloadCodecTest {
                 new PersonalAction.MoveOut(A), new PersonalAction.Dismiss(B), new PersonalAction.Rename(A, "Rex"), new PersonalAction.RecallAll(),
                 new PersonalAction.Unassign(B), new PersonalAction.FollowAll(true),
                 new PersonalAction.Multi(List.of(A, B), PersonalAction.MultiOrder.STAY, Optional.empty()),
-                new PersonalAction.AddTrusted("Steve"), new PersonalAction.RemoveTrusted(B));
+                new PersonalAction.AddTrusted("Steve"), new PersonalAction.RemoveTrusted(B), new PersonalAction.CancelStay(A));
         for (int tag = 0; tag < actions.size(); tag++) {
             PersonalActionPayload p = new PersonalActionPayload(actions.get(tag));
             assertEquals(p, roundTrip(PersonalActionPayload.STREAM_CODEC, p));
@@ -786,8 +810,10 @@ class PayloadCodecTest {
         assertEquals(stopAll, roundTrip(PersonalActionPayload.STREAM_CODEC, stopAll));
         PersonalActionPayload noPost = new PersonalActionPayload(new PersonalAction.GuardCamp(A, Optional.empty()));
         assertEquals(noPost, roundTrip(PersonalActionPayload.STREAM_CODEC, noPost));
+        PersonalActionPayload cancelAll = new PersonalActionPayload(new PersonalAction.Multi(List.of(A, B), PersonalAction.MultiOrder.CANCEL_STAY, Optional.empty()));
+        assertEquals(cancelAll, roundTrip(PersonalActionPayload.STREAM_CODEC, cancelAll));
         ByteBuf unknown = Unpooled.buffer();
-        unknown.writeByte(15);
+        unknown.writeByte(16);
         assertThrows(DecoderException.class, () -> PersonalAction.STREAM_CODEC.decode(unknown));
         ByteBuf longName = Unpooled.buffer();
         longName.writeByte(8);
@@ -808,12 +834,12 @@ class PayloadCodecTest {
         PersonalView full = new PersonalView(rows, List.of(personalRow(40, true)), Optional.of(CampSummary.of(camp, 24, 2)),
                 Optional.of(new PersonalView.NearBoard(new BlockPos(0, 64, 0), "Oakridge", 3, 8)), here, true, 8, 12, 1,
                 new RankProgress(120.5, 100, 7, 25, false, false, true, 150, 200), List.of(new TrustEntry(A, "Bob"), new TrustEntry(B, "")), List.of("Alma", "Zora"));
-        assertEquals(full, roundTrip(PersonalViewPayload.STREAM_CODEC, new PersonalViewPayload(full)).view());
+        assertEquals(full, roundTripReg(PersonalViewPayload.STREAM_CODEC, new PersonalViewPayload(full)).view());
         CampSummary routed = CampSummary.of(camp.withRoutes(List.of(new io.github.linusx1402.garrison.model.PatrolRoute(B, "Fence", List.of(new BlockPos(11, 70, -4)), Optional.of(0)))), 24, 2);
         assertEquals(routed, roundTrip(CampSummary.STREAM_CODEC, routed));
         assertEquals(1, routed.routes().size());
         PersonalView empty = PersonalView.empty(here, 8);
-        assertEquals(empty, roundTrip(PersonalView.STREAM_CODEC, empty));
+        assertEquals(empty, roundTripReg(PersonalView.STREAM_CODEC, empty));
 
         PersonalRow longNames = new PersonalRow(A, 5, "n".repeat(100), GuardKind.SETTLEMENT_OWNED, GuardRole.AREA, "p".repeat(100), here,
                 true, 3, false, FollowState.NONE, false, true, true, "s".repeat(100), true);
@@ -828,10 +854,10 @@ class PayloadCodecTest {
         PersonalView capped = new PersonalView(many, manyOwned, Optional.empty(), Optional.empty(), here, false, 8, many.size(), manyOwned.size(), PersonalView.NO_RANK);
         assertEquals(NetLimits.PERSONAL_ROWS, capped.personal().size());
         assertEquals(NetLimits.OWNED_ROWS, capped.settlementOwned().size());
-        assertEquals(capped, roundTrip(PersonalView.STREAM_CODEC, capped));
+        assertEquals(capped, roundTripReg(PersonalView.STREAM_CODEC, capped));
 
         // A hand-made packet with one row too many fails to decode.
-        ByteBuf tooMany = Unpooled.buffer();
+        RegistryFriendlyByteBuf tooMany = reg();
         ByteBufCodecs.VAR_INT.encode(tooMany, NetLimits.PERSONAL_ROWS + 1);
         assertThrows(DecoderException.class, () -> PersonalView.STREAM_CODEC.decode(tooMany));
     }
@@ -854,7 +880,7 @@ class PayloadCodecTest {
         atCap.add(new RideBlockersPayload.BlockerCell(BlockPos.ZERO, io.github.linusx1402.garrison.rules.Rideable.Reason.LADDER));
         assertEquals(io.github.linusx1402.garrison.rules.RideCheck.MAX_BLOCKERS, new RideBlockersPayload(A, B, atCap).cells().size());
 
-        ByteBuf tooMany = Unpooled.buffer();
+        RegistryFriendlyByteBuf tooMany = reg();
         UUIDUtil.STREAM_CODEC.encode(tooMany, A);
         UUIDUtil.STREAM_CODEC.encode(tooMany, B);
         ByteBufCodecs.VAR_INT.encode(tooMany, io.github.linusx1402.garrison.rules.RideCheck.MAX_BLOCKERS + 1);

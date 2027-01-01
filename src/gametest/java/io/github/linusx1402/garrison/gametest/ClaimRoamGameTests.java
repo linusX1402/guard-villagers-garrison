@@ -4,6 +4,7 @@ import io.github.linusx1402.garrison.GarrisonConfig;
 import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.ai.DutyGoal;
 import io.github.linusx1402.garrison.ai.DutyZone;
+import io.github.linusx1402.garrison.ai.Spread;
 import io.github.linusx1402.garrison.data.GarrisonData;
 import io.github.linusx1402.garrison.land.ClaimWalk;
 import io.github.linusx1402.garrison.land.LandGeometry;
@@ -14,7 +15,9 @@ import io.github.linusx1402.garrison.model.GuardRole;
 import io.github.linusx1402.garrison.model.Membership;
 import io.github.linusx1402.garrison.model.Settlement;
 import io.github.linusx1402.garrison.model.SettlementKind;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
@@ -52,6 +55,7 @@ public final class ClaimRoamGameTests {
         GameTestArena.register(event, "claim_trip_search_budget", 1000, ClaimRoamGameTests::searchBudget);
         GameTestArena.register(event, "claim_trip_ground_height", 2000, ClaimRoamGameTests::groundHeight);
         GameTestArena.register(event, "claim_trip_never_unloaded", 1500, ClaimRoamGameTests::neverUnloaded);
+        GameTestArena.register(event, "claim_guards_spread_out", 3000, ClaimRoamGameTests::spreadOut);
     }
 
     private static Settlement settlement(GameTestArena a, int chunkRadius) {
@@ -182,6 +186,32 @@ public final class ClaimRoamGameTests {
                     a.succeed();
                 });
     }
+
+    /** Six guards placed together spread over the claim: far from their nearest neighbour after a while, all on the land. */
+    private static void spreadOut(GameTestArena a) {
+        Settlement s = settlement(a, 3);
+        DutyZone zone = zone(a, s);
+        List<Guard> guards = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            guards.add(a.guard(a.centre.offset(i % 3, 0, i / 3), member(s)));
+        }
+        double[] worst = {0};
+        a.helper.startSequence().thenExecuteFor(2800, () -> {
+            for (Guard g : guards) worst[0] = Math.max(worst[0], zone.distance(g.blockPosition()));
+        }).thenExecute(() -> {
+            double sum = 0;
+            for (Guard g : guards) {
+                List<BlockPos> others = new ArrayList<>();
+                for (Guard o : guards) if (o != g) others.add(o.blockPosition());
+                sum += Spread.nearest(g.blockPosition(), others);
+            }
+            double mean = sum / guards.size();
+            a.check(mean >= 28, "mean distance to the nearest other guard is " + mean);
+            a.check(worst[0] <= 3, "a guard left the land by " + worst[0]);
+            a.succeed();
+        });
+    }
+
 
     private static void staysInside(GameTestArena a) {
         Runnable restore = everyRound();

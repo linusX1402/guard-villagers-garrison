@@ -4,8 +4,8 @@
     {
       "element": {
         "element_type": "minecraft:legacy_single_pool_element",
-        "location": "guardvillagersgarrison:village/savanna/barracks",
-        "processors": "minecraft:empty",
+        "location": "guardvillagersgarrison:village/savanna/barracks_1",
+        "processors": "guardvillagersgarrison:barracks_savanna",
         "projection": "rigid"
       },
       "weight": 2
@@ -13,7 +13,7 @@
     {
       "element": {
         "element_type": "minecraft:legacy_single_pool_element",
-        "location": "guardvillagersgarrison:village/savanna/guard_tower",
+        "location": "guardvillagersgarrison:village/savanna/guard_tower_1",
         "processors": "minecraft:empty",
         "projection": "rigid"
       },
@@ -23,7 +23,7 @@
       "element": {
         "element_type": "minecraft:legacy_single_pool_element",
         "location": "guardvillagersgarrison:village/savanna/armoury",
-        "processors": "minecraft:empty",
+        "processors": "guardvillagersgarrison:armoury_savanna",
         "projection": "rigid"
       },
       "weight": 1

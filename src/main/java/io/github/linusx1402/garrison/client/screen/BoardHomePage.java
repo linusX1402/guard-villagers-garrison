@@ -19,8 +19,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 
 /**
- * The hub (layout "map and tile grid", arithmetic in {@link HomeLayout}): left a small map of the claimed land with the
- * settlement's name, level and three bars, right a two-column grid of page tiles, along the bottom the recent activity.
+ * The hub (arithmetic in {@link HomeLayout}): left the map of the claimed land with the settlement's name and level and two groups
+ * of bars, "Settlement" and "Your standing"; right the page tiles with the recent activity under them.
  * Nothing scrolls at the smallest window.
  */
 final class BoardHomePage {
@@ -50,7 +50,8 @@ final class BoardHomePage {
                 .filter(p -> p != BoardScreen.Page.HOME && (p != BoardScreen.Page.PLAYERS || c.hasPlayersPage())).toList();
         int ox = c.x();
         int oy = c.top();
-        HomeLayout.Result l = HomeLayout.compute(c.w(), host.contentBottom() - oy, pages.size(), ActivityRow.ROW_PITCH);
+        HomeLayout.Result l = HomeLayout.compute(c.w(), host.contentBottom() - oy, pages.size(), ActivityRow.ROW_PITCH,
+                c.snap().recent().size());
 
         summary(c, l, ox, oy);
         for (int i = 0; i < pages.size(); i++) {
@@ -92,6 +93,8 @@ final class BoardHomePage {
         Component where = Component.translatable(K + "home.where", centre.getX(), centre.getY(), centre.getZ());
         line(host, ox, oy, l.kind(), kindLine, name.isEmpty() ? Theme.TEXT : Theme.MUTED, Component.empty().append(kindLine).append("\n").append(Component.translatable(K + "settlement.kind", kindText)).append("\n").append(where));
 
+        heading(host, ox, oy, l.settlementHead(), K + "home.group.settlement");
+        heading(host, ox, oy, l.standingHead(), K + "home.group.standing");
         int members = c.snap().members().members();
         int cap = c.snap().members().cap();
         bar(host, ox, oy, l.bars().get(0), fraction(land.chunks().size(), land.maxChunks()),
@@ -119,6 +122,10 @@ final class BoardHomePage {
         }
         line(host, ox, oy, l.rank(), rank, Theme.TEXT, next == null ? null : Component.empty().append(rank).append("\n").append(next));
         if (l.next() != null && next != null) line(host, ox, oy, l.next(), next, Theme.TEXT, null);
+    }
+
+    private static void heading(Host host, int ox, int oy, HomeLayout.Rect r, String key) {
+        if (r != null) line(host, ox, oy, r, Component.translatable(key).withStyle(ChatFormatting.BOLD), Theme.MUTED, null);
     }
 
     /** One line of ink text, cut with "…" when too long; the tooltip is the whole text, or the given one. */

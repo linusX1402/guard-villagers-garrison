@@ -71,7 +71,7 @@ public final class Authority {
         SettlementAccess access = existing.map(data::access).orElse(SettlementAccess.NONE);
         boolean commander = data.standing(player).commander();
         boolean manages = existing.isPresent() && SettlementRule.manages(access, player, commander);
-        return CommandPolicy.allowed(kind, player, commander, owner, trusted, manages, access.owner().isPresent(),
+        return CommandPolicy.allowed(kind, player, commander, owner, trusted, manages, !access.openToRank(),
                 GarrisonConfig.MANAGERS_MAY_REMOVE_GUARDS.get());
     }
 
@@ -119,7 +119,7 @@ public final class Authority {
      */
     public static boolean mayUseGuardSlots(ServerPlayer player, UUID settlementId) {
         GarrisonData data = GarrisonData.get(player.level().getServer());
-        return data.access(settlementId).owner().isEmpty() || manages(player, settlementId);
+        return data.access(settlementId).openToRank() || manages(player, settlementId);
     }
 
     /** Editing a territory (shapes, name, delete) follows {@link #manages}. */

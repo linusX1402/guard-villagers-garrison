@@ -52,10 +52,11 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     static final int REFRESH_TICKS = 40;
     private static final String K = "screen.guardvillagersgarrison.personal.";
     private static final String G = "screen.guardvillagersgarrison.guard.";
-    private static final int ROW_H = 33;
-    /** Two-line rows for small windows (name and state; the place is in the tooltip). */
-    private static final int ROW_H_COMPACT = 23;
-    private int rowH = ROW_H;
+    /** One-line rows, the same as the Scribe's Desk list. */
+    private static final int ROW_H = GuardRows.ROW_H;
+    /** The preview of the selected guard needs a window at least this tall; it grows from 48 up to {@link #PREVIEW_H}. */
+    private static final int PREVIEW_MIN_WINDOW = 300;
+    private static final int PREVIEW_H = 72;
 
     enum Page { MAIN, RENAME, DISMISS, CAMP, BREAK, STANDING, TRUSTED, MULTI_DISMISS }
     private static final int MAP_SIZE = 64;
@@ -85,7 +86,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
     private boolean refreshNow;
 
     PersonalGuardsScreen(PersonalView view) {
-        super(Component.translatable(K + "title"), 340, 360);
+        super(Component.translatable(K + "title"), 420, 360);
         this.view = view;
     }
 
@@ -290,6 +291,10 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
             standing();
             return;
         }
+        if (page == Page.DISMISS && sel != null && !(sel.partner().isPresent() && !sel.partnerMayFull())) {
+            dismissPage(sel);
+            return;
+        }
         PersonalRow chosen = sel;
         footer(fy -> controls(cx, fy, cw, chosen));
         int x = cx;
@@ -301,7 +306,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
             int y = contentTop;
             int count = view.personal().size() + view.settlementOwned().size();
             // The list keeps a header and up to MIN_LIST_ROWS compact rows before the map block takes room.
-            int listMin = none ? 0 : ScrollList.HEADER_H + Math.min(count, MIN_LIST_ROWS) * ROW_H_COMPACT;
+            int listMin = none ? 0 : ScrollList.HEADER_H + Math.min(count, MIN_LIST_ROWS) * ROW_H;
             if (block) {
                 y = topButtons(x, y, w);
                 y = campBlock(x, y, w, listMin);
@@ -311,9 +316,8 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
                 Ui.text(this, x, y, w, Component.translatable(K + "empty"), Theme.MUTED);
                 return;
             }
-            rowH = io.github.linusx1402.garrison.client.ListFit.rowHeight(contentBottom - y, ScrollList.HEADER_H, ROW_H, ROW_H_COMPACT, 2);
             if (openSettlement != null) y = settlementHead(x, y, w);
-            list(openSettlement == null ? "personal" : "settlement", x, y, w, rowH, rows());
+            list(openSettlement == null ? "personal" : "settlement", x, y, w, ROW_H, rows());
         });
     }
 
@@ -392,13 +396,13 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
             List<PersonalRow> here = PersonalRows.inSettlement(view.settlementOwned(), openSettlement);
             Component head = Component.translatable(K + "settlement_header", tally.name(), countText(tally)).withStyle(ChatFormatting.BOLD);
             rows.add(ScrollList.Row.header(head, List.of(head, Component.translatable(K + "settlement_note"))));
-            for (PersonalRow r : here) rows.add(row(r));
+            addGuardRows(rows, here);
             return rows;
         }
         Component personalHeader = Component.translatable(K + "header_personal", view.personalCount(), view.personalCap())
                 .withStyle(ChatFormatting.BOLD).withColor(personalColour());
         rows.add(ScrollList.Row.header(personalHeader, List.of(personalHeader)));
-        for (PersonalRow r : view.personal()) rows.add(row(r));
+        addGuardRows(rows, view.personal());
         if (!view.settlements().isEmpty()) {
             Component owned = Component.translatable(K + "header_settlements", view.settlements().size()).withStyle(ChatFormatting.BOLD);
             rows.add(ScrollList.Row.header(owned, List.of(owned, Component.translatable(K + "settlements_note"))));
@@ -455,22 +459,54 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         return y;
     }
 
-    private ScrollList.Row row(PersonalRow r) {
+    /** The list rows of some guards: a camel pair is one row, every other guard one row of its own. */
+    private void addGuardRows(List<ScrollList.Row> out, List<PersonalRow> guards) {
+        List<GuardRows.Keyed> keyed = new ArrayList<>();
+        for (var row : io.github.linusx1402.garrison.client.PairRows.groupPersonal(guards)) {
+            keyed.add(new GuardRows.Keyed(displayName(row.members().get(0)).getString(), row(row)));
+        }
+        out.addAll(GuardRows.sorted(keyed));
+    }
+
+    /** One compact line, shared with the Scribe's Desk: place and health first, the rest in the tooltip. */
+    private ScrollList.Row row(io.github.linusx1402.garrison.client.PairRows.Row<PersonalRow> row) {
+        List<PersonalRow> members = row.members();
+        PersonalRow first = members.get(0);
+        boolean pair = members.size() > 1;
+        boolean selected = false;
+        List<Component> names = new ArrayList<>();
+        List<Component> tooltip = new ArrayList<>();
+        for (PersonalRow r : members) {
+            selected |= selection.contains(r.guard());
+            names.add(displayName(r));
+            if (pair) tooltip.add(Component.translatable("screen.guardvillagersgarrison.board.pair_rider", displayName(r),
+                    Component.translatable(r == first ? "screen.guardvillagersgarrison.board.pair_front" : "screen.guardvillagersgarrison.board.pair_back")));
+            tooltip.addAll(tooltipOf(r));
+            r.vitals().ifPresent(v -> tooltip.add(Component.translatable("screen.guardvillagersgarrison.board.row_health", Ui.whole(v.health()), Ui.whole(v.maxHealth()))));
+        }
+        boolean noDuty = first.role() == GuardRole.UNASSIGNED || first.role() == GuardRole.HOME;
+        boolean stuck = members.stream().anyMatch(PersonalRow::stuck);
+        ScrollList.Row built = GuardRows.compact(names, stuck, tooltip,
+                noDuty ? null : Ui.roleIcon(first.role()), noDuty ? new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_SWORD) : null,
+                selected, () -> select(members)).following(GuardPanel.showsFollowIcon(first.follow())).mounted(first.mounted());
+        if (first.loaded()) return built;
+        // Not loaded: dimmed like the desk's unloaded rows.
+        return new ScrollList.Row(built.lines(), built.tooltip(), built.icon(), built.item(), null, selected, built.onSelect(), 0, null, true)
+                .mounted(first.mounted()).withCompact(built.compact());
+    }
+
+    private List<Component> tooltipOf(PersonalRow r) {
         Component name = displayName(r);
-        Component state = stateLine(r);
-        Component where = whereLine(r);
-        Component badge = r.distance() >= 0 ? Component.translatable(K + "distance", r.distance()) : null;
-        List<Component> tooltip = new ArrayList<>(List.of(name, state));
+        List<Component> tooltip = new ArrayList<>(List.of(name, stateLine(r)));
         boolean noDuty = r.role() == GuardRole.UNASSIGNED || r.role() == GuardRole.HOME;
         if (!noDuty) tooltip.add(dutyText(r));
-        tooltip.add(where);
+        tooltip.add(whereLine(r));
         if (r.distance() >= 0) tooltip.add(Component.translatable(K + "distance_line", r.distance()));
         GuardPanel.homeLine(r.assignment().home()).ifPresent(tooltip::add);
         if (r.follow().unfollowOffered()) tooltip.add(Component.translatable(G + "following_you"));
         if (!r.loaded()) tooltip.add(Component.translatable(G + "not_loaded"));
         if (r.mounted()) tooltip.add(GuardPanel.mountedLine(r.loaded()));
-        return new ScrollList.Row(rowH < ROW_H ? List.of(name, state) : List.of(name, state, where), tooltip, noDuty ? null : Ui.roleIcon(r.role()), null, badge,
-                selection.contains(r.guard()), () -> select(r), 0, null, !r.loaded()).following(GuardPanel.showsFollowIcon(r.follow())).mounted(r.mounted());
+        return tooltip;
     }
 
     /** The exact duty: "Camp post: Gate", "Camp area"; for a settlement guard the role's name (the view has no post or route names). */
@@ -486,6 +522,54 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         page = Page.MAIN;
         followFor = null;
         rebuildFromTop();
+    }
+
+    /** A click on a row: a camel pair row selects (shift: toggles) both riders; a plain click shows the front one's controls. */
+    private void select(List<PersonalRow> members) {
+        if (members.size() == 1) {
+            select(members.get(0));
+            return;
+        }
+        selection.clickGroup(members.stream().map(PersonalRow::guard).toList(), minecraft != null && minecraft.hasShiftDown());
+        page = Page.MAIN;
+        followFor = null;
+        rebuildFromTop();
+    }
+
+    /**
+     * The 3D preview of the selected guard with its mount and rider(s), and for a camel pair the Front/Back switch on top. Only for
+     * a loaded guard (the server sends the look then) and only when the window is tall enough to leave the list its room.
+     */
+    private int detailTop(int x, int y, int w, PersonalRow sel) {
+        PersonalRow other = rowOf(sel.partner().orElse(null));
+        boolean pair = other != null && sel.ride().isPresent();
+        if (pair) {
+            PersonalRow front = sel.ride().get().front() ? sel : other;
+            PersonalRow back = front == sel ? other : sel;
+            y = RiderSwitch.build(this, x, y, w, displayName(front).getString(), displayName(back).getString(), sel == front,
+                    chooseFront -> {
+                        selection.click((chooseFront ? front : back).guard(), false);
+                        followFor = null;
+                        rebuildFromTop();
+                    });
+        }
+        var subject = GuardPreviewWidget.subjectOf(sel);
+        if (subject.isPresent() && height >= PREVIEW_MIN_WINDOW) {
+            int h = Math.min(PREVIEW_H, (height - PREVIEW_MIN_WINDOW) / 2 + 48);
+            add(new GuardPreviewWidget(x, y, w, h, subject.get()).showSeatTags(pair));
+            y += h + 3;
+        }
+        return y;
+    }
+
+    /** The question before a dismissal: the shared recruit and dismiss page with the preview of everybody who leaves. */
+    private void dismissPage(PersonalRow sel) {
+        RecruitPage.build(this, cx, contentTop, cw, RecruitPage.Input.of(sel), () -> {
+            page = Page.MAIN;
+            selection.clearAll();
+            act(new PersonalAction.Dismiss(sel.guard()));
+            rebuildFromTop();
+        }, this::back);
     }
 
     /** The name with its fixed number ("Ulf #2"), not the running index of the list. */
@@ -538,6 +622,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
         if (sel == null) return Ui.text(this, x, y + 2, w, Component.translatable(K + "pick"), Theme.MUTED);
         y += 2;
         y = Ui.text(this, x, y, w, displayName(sel).copy().withStyle(ChatFormatting.BOLD), Theme.TEXT, 1);
+        if (page == Page.MAIN) y = detailTop(x, y, w, sel);
         return switch (page) {
             case MAIN -> main(x, y, w, sel);
             case RENAME -> rename(x, y, w, sel);
@@ -592,7 +677,9 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
             followExpected = unfollow ? FollowState.NONE : FollowState.FOLLOWING_YOU;
             rebuild();
         }));
-        cmds.add(new Cmd("stay", loaded && sel.maySimple(), noOrders, () -> act(new PersonalAction.Stay(id))));
+        boolean holding = sel.role() == io.github.linusx1402.garrison.model.GuardRole.STAY;
+        cmds.add(new Cmd(holding ? "cancel_stay" : "stay", loaded && sel.maySimple(), noOrders,
+                () -> act(holding ? new PersonalAction.CancelStay(id) : new PersonalAction.Stay(id))));
         var camp = view.camp();
         boolean posts = camp.isPresent() && !camp.get().posts().isEmpty();
         cmds.add(new Cmd("camp", loaded && sel.maySimple() && camp.isPresent(), Component.translatable(K + (camp.isEmpty() && loaded ? "no_camp" : loaded ? "no_orders" : "not_loaded")), () -> {
@@ -712,27 +799,11 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
                 new Ui.Btn(Component.translatable(G + "cancel"), b -> back()).variant(SpriteButton.Variant.GREY)));
     }
 
-    /**
-     * "Dismiss Ulf? He will no longer serve you." with Yes and No; nothing is sent before Yes. A guard on a camel with a
-     * partner names both, as the server releases both; if the partner may not be dismissed the server refuses, so only Back is offered.
-     */
+    /** The refusal of a dismissal that would take a camel partner the viewer may not dismiss; only Back is offered. */
     private int dismiss(int x, int y, int w, PersonalRow sel) {
-        Component who = displayName(sel);
-        if (sel.partner().isPresent() && !sel.partnerMayFull()) {
-            y = Ui.text(this, x, y, w, Component.translatable(K + "dismiss_pair_refused", who, partnerName(sel)), Theme.NEGATIVE, 3);
-            return Ui.buttons(this, x, y, w, List.of(new Ui.Btn(Component.translatable(G + "cancel"), b -> back()).variant(SpriteButton.Variant.GREY)));
-        }
-        Component text = sel.partner().isPresent() ? Component.translatable(K + "dismiss_pair_confirm", who, partnerName(sel))
-                : GuardText.of(K + "dismiss_confirm", sel.gender(), who);
-        y = Ui.text(this, x, y, w, text, Theme.NEGATIVE, 3);
-        return Ui.buttons(this, x, y, w, List.of(
-                new Ui.Btn(Component.translatable(K + "yes"), b -> {
-                    page = Page.MAIN;
-                    selection.clearAll();
-                    act(new PersonalAction.Dismiss(sel.guard()));
-                    rebuildFromTop();
-                }).variant(SpriteButton.Variant.RED),
-                new Ui.Btn(Component.translatable(K + "no"), b -> back()).variant(SpriteButton.Variant.GREY)));
+        // The question itself is the shared page ({@link #dismissPage}); only the refusal of a pair stays here.
+        y = Ui.text(this, x, y, w, Component.translatable(K + "dismiss_pair_refused", displayName(sel), partnerName(sel)), Theme.NEGATIVE, 3);
+        return Ui.buttons(this, x, y, w, List.of(new Ui.Btn(Component.translatable(G + "cancel"), b -> back()).variant(SpriteButton.Variant.GREY)));
     }
 
     /** The name of the camel partner of {@code r}: from its own row when listed (with its number), else the name that came along. */
@@ -826,6 +897,8 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
                 && (r.follow().unfollowOffered() || sameDimension(r)));
         boolean unfollowOk = rows.stream().anyMatch(r -> r.kind() == GuardKind.PERSONAL && r.loaded() && r.maySimple()
                 && r.follow().unfollowOffered());
+        boolean holdOk = rows.stream().anyMatch(r -> r.kind() == GuardKind.PERSONAL && r.loaded() && r.maySimple()
+                && r.role() == io.github.linusx1402.garrison.model.GuardRole.STAY);
         boolean outOk = rows.stream().anyMatch(PersonalRow::mayMoveOut);
         boolean anyLoadedPersonal = rows.stream().anyMatch(r -> r.kind() == GuardKind.PERSONAL && r.loaded());
         var board = view.nearBoard();
@@ -838,6 +911,7 @@ public final class PersonalGuardsScreen extends GarrisonScreen {
                 () -> sendMulti(PersonalAction.MultiOrder.FOLLOW, Optional.empty())));
         cmds.add(new Cmd("unfollow", unfollowOk, noOrders, () -> sendMulti(PersonalAction.MultiOrder.UNFOLLOW, Optional.empty())));
         cmds.add(new Cmd("stay", simple, noOrders, () -> sendMulti(PersonalAction.MultiOrder.STAY, Optional.empty())));
+        cmds.add(new Cmd("cancel_stay", holdOk, noOrders, () -> sendMulti(PersonalAction.MultiOrder.CANCEL_STAY, Optional.empty())));
         cmds.add(new Cmd("set_home", simple, noOrders, () -> sendMulti(PersonalAction.MultiOrder.SET_HOME, Optional.empty())));
         cmds.add(new Cmd("move_in", room && anyLoadedPersonal, moveWhy,
                 () -> sendMulti(PersonalAction.MultiOrder.MOVE_IN, board.map(PersonalView.NearBoard::pos))));

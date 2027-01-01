@@ -106,7 +106,7 @@ public final class OrdersSync {
      * The guard whose screen {@code viewer} has open: the guard of their open {@link GuardMenu} (no lease, it lasts as long
      * as the screen), else the guard of a fresh orders view lease. Null when there is none or the guard is gone.
      */
-    private static @Nullable Guard viewedGuard(ServerPlayer viewer) {
+    static @Nullable Guard viewedGuard(ServerPlayer viewer) {
         if (viewer.containerMenu instanceof GuardMenu menu && menu.guard() != null && menu.guard().isAlive()) return menu.guard();
         GuardView view = GUARDS.get(viewer.getUUID());
         if (view == null) return null;
