@@ -20,6 +20,11 @@ public final class HornRules {
     public static final int RETRY_TICKS = 200;
     /** How often (ticks) a guard with a horn looks at the fight it is in. */
     public static final int WATCH_INTERVAL = 20;
+
+    /** Goals are only asked on ticks where tick count plus entity id is even, so the id has to be in here, or odd guards never look. */
+    public static boolean watchTick(int tickCount, int entityId) {
+        return (tickCount + entityId) % WATCH_INTERVAL == 0;
+    }
     /** The target change is held for this long at most: falling back and the blow. */
     public static final int HOLD_TICKS = FALL_BACK_TICKS + 30 + 40;
     public static final int MIN_ENEMIES = 3;

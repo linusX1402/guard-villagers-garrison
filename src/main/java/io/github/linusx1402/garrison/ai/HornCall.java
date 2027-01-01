@@ -71,7 +71,7 @@ public final class HornCall {
      * true when it starts its horn now ({@link HornGoal} takes over).
      */
     static boolean watch(ServerLevel level, Guard guard) {
-        if (!GarrisonConfig.HORN_ENABLED.get() || guard.tickCount % HornRules.WATCH_INTERVAL != 0) return false;
+        if (!GarrisonConfig.HORN_ENABLED.get()) return false;
         LivingEntity target = guard.getTarget();
         if (target == null && guard.getLastHurtByMob() != null && guard.tickCount - guard.getLastHurtByMobTimestamp() < HornRules.HURT_TICKS) target = guard.getLastHurtByMob();
         if (target == null || !(target instanceof Enemy) || !target.isAlive() || DutyState.of(guard).hornTarget() != null) return false;
@@ -82,7 +82,7 @@ public final class HornCall {
     private static boolean begin(ServerLevel level, Guard guard, LivingEntity target) {
         DutyState state = DutyState.of(guard);
         long now = level.getGameTime();
-        if (state.hornDoneFor(target.getUUID(), now) || state.help(guard) != null || GuardHorns.find(guard) == null) return false;
+        if (state.hornPaused(now) || state.hornDoneFor(target.getUUID(), now) || state.help(guard) != null || GuardHorns.find(guard) == null) return false;
         // Badly hurt guards use the normal retreat.
         if (guard.getHealth() <= guard.getMaxHealth() * (GarrisonConfig.RETREAT_BELOW_PERCENT.get() + 10) / 100.0F) return false;
         // Only for a target it may really fight (after every veto and its duty zone): else the village comes for nothing.

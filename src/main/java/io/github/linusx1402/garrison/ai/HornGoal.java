@@ -50,7 +50,7 @@ public final class HornGoal extends Goal {
     public boolean canUse() {
         if (active()) return true;
         // In a fight that is already running: the guard looks at it now and then (only guards that carry a horn).
-        return guard.level() instanceof ServerLevel level && guard.tickCount % HornRules.WATCH_INTERVAL == 0 && GuardHorns.find(guard) != null
+        return guard.level() instanceof ServerLevel level && HornRules.watchTick(guard.tickCount, guard.getId()) && GuardHorns.find(guard) != null
                 && HornCall.watch(level, guard) && active();
     }
 
@@ -118,7 +118,14 @@ public final class HornGoal extends Goal {
     @Override
     public void stop() {
         LivingEntity target = target();
-        DutyState.of(guard).endHorn();
+        DutyState state = DutyState.of(guard);
+        if (phase == Phase.FALL_BACK && state.hornTarget() != null && guard.level() instanceof ServerLevel level) {
+            // Broken off on the way (a retreat, say): nothing was blown, so somebody else of the settlement may.
+            state.pauseHorn(level.getGameTime() + HornRules.RETRY_TICKS);
+            HornCall.refund(level, guard);
+        }
+        phase = Phase.BLOW;
+        state.endHorn();
         giveBack();
         // Always back to the fight: whatever ended the blow, the guard has its target again.
         if (target != null && guard.getTarget() == null && guard.isAlive()) guard.setTarget(target);
@@ -131,7 +138,7 @@ public final class HornGoal extends Goal {
             return;
         }
         DutyState state = DutyState.of(guard);
-        state.hornDone(target.getUUID(), level.getGameTime() + HornRules.RETRY_TICKS);
+        state.pauseHorn(level.getGameTime() + HornRules.RETRY_TICKS);
         state.endHorn();
         HornCall.refund(level, guard);
         guard.setTarget(target);

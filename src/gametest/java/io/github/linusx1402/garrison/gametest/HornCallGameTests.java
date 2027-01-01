@@ -48,7 +48,8 @@ public final class HornCallGameTests {
         M3aArena.register(event, "horn_post_guard_does_not_blow_for_a_target_it_may_not_fight", 100, 8_000, Z, a -> wide(a, HornCallGameTests::postRefuses));
         M3aArena.register(event, "horn_helpers_go_on_to_the_next_enemy_and_walk_back", 900, 10_000, Z, a -> wide(a, HornCallGameTests::goOnAndReturn));
         M3aArena.register(event, "horn_post_helper_far_from_post_retreats", 100, 12_000, Z, a -> wide(a, HornCallGameTests::postHelperRetreats));
-        M3aArena.register(event, "horn_blows_in_a_running_fight", 200, 14_000, Z, a -> wide(a, HornCallGameTests::blowsInARunningFight));
+        M3aArena.register(event, "horn_blows_in_a_running_fight", 200, 14_000, Z, a -> wide(a, x -> blowsInARunningFight(x, 0)));
+        M3aArena.register(event, "horn_blows_in_a_running_fight_odd_id", 200, 15_000, Z, a -> wide(a, x -> blowsInARunningFight(x, 1)));
         M3aArena.register(event, "horn_falls_back_then_blows", 400, 16_000, Z, a -> wide(a, HornCallGameTests::fallsBackThenBlows));
         M3aArena.register(event, "horn_post_does_not_blow_with_an_enemy_close", 200, 18_000, Z, a -> wide(a, HornCallGameTests::postDoesNotBlowWithAnEnemyClose));
     }
@@ -215,9 +216,19 @@ public final class HornCallGameTests {
     }
 
     /** A fight that is already running: a guard with one enemy sees two more come into view and blows within a second. */
-    private static void blowsInARunningFight(M3aArena a) {
+    private static void blowsInARunningFight(M3aArena a, int parity) {
         Settlement s = settlement(a);
         Guard blower = blower(a, s, 70);
+        // Goals start only on every second tick, which one depends on the entity id.
+        for (int i = 0; i < 50 && blower.getId() % 2 != parity; i++) {
+            blower.discard();
+            blower = blower(a, s, 70);
+        }
+        a.check(blower.getId() % 2 == parity, "a guard with the wanted id");
+        runningFight(a, s, blower);
+    }
+
+    private static void runningFight(M3aArena a, Settlement s, Guard blower) {
         Guard post = idle(a, 0, duty(a, s, GuardRole.POST));
         Zombie first = zombie(a, 85, 0);
         blower.setTarget(first);
@@ -236,11 +247,11 @@ public final class HornCallGameTests {
         Settlement s = settlement(a);
         Guard blower = blower(a, s, 70);
         Guard post = idle(a, 0, duty(a, s, GuardRole.POST));
-        Zombie target = zombie(a, 73, 0);
-        zombie(a, 73, 2);
-        zombie(a, 74, 1);
-        // Let the guard land first: a guard in the air has no path.
+        // Let the guard land first: a guard in the air has no path. The enemies come after that, or it would be in a fight already.
         a.later(10, () -> {
+            Zombie target = zombie(a, 73, 0);
+            zombie(a, 73, 2);
+            zombie(a, 74, 1);
             double start = blower.distanceTo(target);
             blower.setTarget(target);
             a.check(DutyState.of(blower).hornTarget() != null, "the blower holds its target");
@@ -263,9 +274,16 @@ public final class HornCallGameTests {
         a.check(GuardHorns.rollSpawn(post, a.level.registryAccess(), RandomSource.create(5), 1.0), "the horn was given");
         Guard other = idle(a, 72, duty(a, s, GuardRole.STAY));
         Zombie target = zombie(a, 72, 1);
-        zombie(a, 73, 3);
+        Zombie second = zombie(a, 73, 3);
         zombie(a, 74, 2);
         post.setTarget(target);
+        a.later(6, () -> {
+            a.check(DutyState.of(post).hornTarget() == null, "given up at once, nothing can be blown here");
+            post.setTarget(null);
+            post.setTarget(second);
+            a.check(DutyState.of(post).hornTarget() == null, "no new try right away because of another target");
+            post.setTarget(target);
+        });
         a.later(HornRules.BLOW_TICKS + 20, () -> {
             a.check(!called(other), "no blow with an enemy within 3 blocks");
             a.check(post.getTarget() == target, "the guard fights on");

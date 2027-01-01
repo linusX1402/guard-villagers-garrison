@@ -181,6 +181,7 @@ public final class DutyState {
     private @Nullable UUID hornTarget;
     private long hornStart;
     private boolean hornBlowing;
+    private long hornPausedUntil;
     /** The enemy the guard has blown for and charges now, until when; the target change then passes without another horn. */
     private @Nullable UUID hornDoneTarget;
     private long hornDoneUntil;
@@ -212,6 +213,15 @@ public final class DutyState {
     public void endHorn() {
         this.hornTarget = null;
         this.hornBlowing = false;
+    }
+
+    /** The guard gave its horn up: no new try for any target until then, or it would step back again with every new target. */
+    public void pauseHorn(long until) {
+        this.hornPausedUntil = until;
+    }
+
+    public boolean hornPaused(long now) {
+        return now < hornPausedUntil;
     }
 
     public void hornDone(UUID target, long until) {
