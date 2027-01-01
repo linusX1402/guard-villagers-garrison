@@ -10,6 +10,7 @@ import io.github.linusx1402.garrison.GarrisonMod;
 import io.github.linusx1402.garrison.ai.DutyState;
 import io.github.linusx1402.garrison.ai.HelpCall;
 import io.github.linusx1402.garrison.ai.Helping;
+import io.github.linusx1402.garrison.ai.MainHandMeal;
 import io.github.linusx1402.garrison.ai.RetreatGoal;
 import io.github.linusx1402.garrison.ai.RetreatState;
 import io.github.linusx1402.garrison.model.GuardDuty;
@@ -27,6 +28,7 @@ import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -72,6 +74,10 @@ public final class RetreatGameTests {
         reg(event, "retreat_keeps_running_while_hunted_behind_friends", 400, RetreatGameTests::huntedKeepsRunning);
         reg(event, "retreat_rests_behind_friends_when_enemy_switches_target", 300, RetreatGameTests::huntedEnds);
         reg(event, "retreat_hunted_guard_stays_within_leash_of_its_zone", 440, RetreatGameTests::huntedStaysNearHome);
+        reg(event, "retreat_hunted_by_zombie_that_targets_a_friend_keeps_running", 400, RetreatGameTests::huntedByZombieThatTargetsAFriend);
+        reg(event, "retreat_hunted_by_skeleton_far_away_keeps_running", 400, RetreatGameTests::huntedBySkeletonFarAway);
+        reg(event, "retreat_eats_soon_and_runs_again_soon", 500, RetreatGameTests::eatsSoonAndRunsAgainSoon);
+        reg(event, "retreat_no_flicker_while_enemy_switches_target", 400, RetreatGameTests::noFlickerWhileTheEnemySwitchesTarget);
         reg(event, "retreat_walk_back_avoids_enemies", 480, RetreatGameTests::walkBackAvoids);
     }
 
@@ -613,6 +619,123 @@ public final class RetreatGameTests {
         a.later(260, () -> {
             a.check(RetreatState.isRetreating(guard), "still retreating (resting)");
             a.check(RetreatState.phase(guard) == RetreatRules.Phase.REST, "it rests once the enemy lost it, phase " + RetreatState.phase(guard));
+            a.finish();
+        });
+    }
+
+    // ---- Round 5: hunted by any mob, and eat sooner ----
+
+    /** Room to run: outside the loaded chunks the guard would freeze. */
+    private static void withRoom(M3aArena a, Runnable body) {
+        for (int z : new int[] {-40, 0, 40}) a.force(a.ground(-20, z));
+        for (int z : new int[] {-40, 40}) a.force(a.ground(-60, z));
+        a.forceThen(a.ground(-60, 0), body);
+    }
+
+    /**
+     * A hostile mob 5 blocks (a shooter 20) behind the fleeing guard on every tick; it never targets the guard unless
+     * {@code targetsGuard}. The guard runs on past the friend either way.
+     */
+    private static void huntedBy(M3aArena a, net.minecraft.world.entity.EntityType<? extends Mob> type, double distance, boolean targetsGuard) {
+        Settlement s = HelpingGameTests.settlement(a);
+        Guard guard = hurtGuard(a, s, 0, 0.2F);
+        Guard friend = a.guard(a.ground(-10, 0), HelpingGameTests.duty(a, s, GuardRole.HOME), false);
+        Zombie zombie = chaser(a, guard, 6); // only the starter of the fight
+        zombie.discard();
+        Mob hunter = type.create(a.level, EntitySpawnReason.COMMAND);
+        hunter.setPos(guard.getX() + distance, guard.getY(), guard.getZ());
+        hunter.setPersistenceRequired();
+        hunter.setNoAi(false);
+        a.level.addFreshEntity(hunter);
+        a.track(hunter);
+        hunter.removeAllGoals(goal -> true);
+        hunter.targetSelector.removeAllGoals(goal -> true);
+        a.later(2, () -> guard.setTarget(hunter));
+        for (int t = 3; t < 160; t++) {
+            a.later(t, () -> {
+                hunter.setTarget(targetsGuard ? guard : friend);
+                hunter.setPos(guard.getX() + distance, guard.getY(), guard.getZ());
+                hunter.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+            });
+        }
+        a.later(160, () -> {
+            a.check(RetreatState.isRetreating(guard) && RetreatState.phase(guard) == RetreatRules.Phase.FLEE, "still fleeing, phase " + RetreatState.phase(guard));
+            a.check(guard.getX() < friend.getX() - 6 || guard.distanceTo(friend) > 10, "it ran on past the friend, " + guard.position() + " friend " + friend.position());
+            a.finish();
+        });
+    }
+
+    private static void huntedByZombieThatTargetsAFriend(M3aArena a) {
+        withRoom(a, () -> huntedBy(a, EntityTypes.ZOMBIE, 5, false));
+    }
+
+    private static void huntedBySkeletonFarAway(M3aArena a) {
+        withRoom(a, () -> huntedBy(a, EntityTypes.SKELETON, 20, true));
+    }
+
+    /**
+     * The food is in the pouch and the enemy is gone at tick 60 (removed). Counted from then: the first bite. Then a new
+     * enemy appears next to the guard at tick 160: counted from then, the guard runs (phase FLEE) and puts the food away.
+     */
+    private static void eatsSoonAndRunsAgainSoon(M3aArena a) {
+        Settlement s = HelpingGameTests.settlement(a);
+        Guard guard = hurtGuard(a, s, 0, 0.2F);
+        a.guard(a.ground(-10, 0), HelpingGameTests.duty(a, s, GuardRole.HOME), false);
+        GuardStore.of(guard).insert(new ItemStack(Items.COOKED_BEEF, 4));
+        Zombie zombie = chaser(a, guard, 6);
+        zombie.removeAllGoals(goal -> true);
+        zombie.targetSelector.removeAllGoals(goal -> true);
+        a.later(2, () -> fight(guard, zombie));
+        int[] bite = {-1};
+        int[] run = {-1};
+        int[] spawnedAt = {0};
+        Zombie[] second = new Zombie[1];
+        a.later(60, zombie::discard);
+        for (int t = 61; t < 400; t++) {
+            int now = t;
+            a.later(t, () -> {
+                if (bite[0] < 0 && MainHandMeal.isEating(guard)) bite[0] = now - 60;
+                if (bite[0] >= 0 && now == 60 + bite[0] + 8) {
+                    spawnedAt[0] = now;
+                    second[0] = chaser(a, guard, 5);
+                    second[0].setPos(guard.getX() + 5, guard.getY(), guard.getZ());
+                    second[0].removeAllGoals(goal -> true);
+                    second[0].targetSelector.removeAllGoals(goal -> true);
+                }
+                if (spawnedAt[0] > 0 && now > spawnedAt[0] && run[0] < 0 && second[0] != null && RetreatState.phase(guard) == RetreatRules.Phase.FLEE) run[0] = now - spawnedAt[0];
+            });
+        }
+        a.later(400, () -> {
+            a.check(bite[0] >= 0 && bite[0] <= 20, "first bite " + bite[0] + " ticks after the enemy left (want <= 20)");
+            a.check(run[0] >= 0 && run[0] <= 6, "running again " + run[0] + " ticks after a new enemy (want <= 6)");
+            a.finish();
+        });
+    }
+
+    /** A mob close by that now targets the guard, now a friend, now nobody: the guard does not switch between running and resting. */
+    private static void noFlickerWhileTheEnemySwitchesTarget(M3aArena a) {
+        Settlement s = HelpingGameTests.settlement(a);
+        Guard guard = hurtGuard(a, s, 0, 0.2F);
+        Guard friend = a.guard(a.ground(-10, 0), HelpingGameTests.duty(a, s, GuardRole.HOME), false);
+        GuardStore.of(guard).insert(new ItemStack(Items.COOKED_BEEF, 4));
+        Zombie hunter = chaser(a, guard, 6);
+        hunter.removeAllGoals(goal -> true);
+        hunter.targetSelector.removeAllGoals(goal -> true);
+        a.later(2, () -> fight(guard, hunter));
+        int[] changes = {0};
+        RetreatRules.Phase[] last = {null};
+        for (int t = 3; t < 300; t++) {
+            int now = t;
+            a.later(t, () -> {
+                hunter.setTarget(now % 13 < 4 ? guard : now % 13 < 8 ? friend : null);
+                hunter.setPos(guard.getX() + 5 + (now % 40 < 20 ? 0 : 5), guard.getY(), guard.getZ());
+                RetreatRules.Phase p = RetreatState.phase(guard);
+                if (now > 40 && p != last[0]) changes[0]++;
+                last[0] = p;
+            });
+        }
+        a.later(300, () -> {
+            a.check(changes[0] <= 2, "phase changed " + changes[0] + " times (want <= 2)");
             a.finish();
         });
     }

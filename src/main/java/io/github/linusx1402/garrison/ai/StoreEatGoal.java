@@ -13,6 +13,8 @@ import tallestegg.guardvillagers.common.entities.Guard;
  */
 final class StoreEatGoal extends Goal {
     private static final int CHECK_TICKS = 20;
+    /** A resting retreating guard checks more often: it eats soon after it is safe. */
+    private static final int RESTING_CHECK_TICKS = 4;
     private static final int RECENTLY_HURT_TICKS = 100;
 
     private final Guard guard;
@@ -28,13 +30,17 @@ final class StoreEatGoal extends Goal {
     private boolean inCombat() {
         boolean recentlyHurt = guard.getLastHurtByMobTimestamp() != 0
                 && guard.tickCount - guard.getLastHurtByMobTimestamp() < RECENTLY_HURT_TICKS;
+        // The retreat decides when the danger is over: a resting guard counts only what it targets.
+        if (RetreatState.isRetreating(guard) && RetreatState.phase(guard) == RetreatRules.Phase.REST) return guard.getTarget() != null;
         return guard.getTarget() != null || recentlyHurt;
     }
 
     @Override
     public boolean canUse() {
+        boolean resting = RetreatState.phase(guard) == RetreatRules.Phase.REST;
+        if (resting && cooldown > RESTING_CHECK_TICKS) cooldown = RESTING_CHECK_TICKS;
         if (--cooldown > 0) return false;
-        cooldown = CHECK_TICKS;
+        cooldown = resting ? RESTING_CHECK_TICKS : CHECK_TICKS;
         if (guard.level().isClientSide() || !guard.isAlive() || guard.isUsingItem() || guard.interacting
                 || MainHandMeal.isEating(guard)) return false;
         // Running away it would put the food back at once: it eats when it rests.

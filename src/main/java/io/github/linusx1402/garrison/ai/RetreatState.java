@@ -39,7 +39,7 @@ import tallestegg.guardvillagers.common.entities.Guard;
  * the guard is {@link RetreatGoal}. Reached through {@link DutyState#retreat()}.
  */
 public final class RetreatState {
-    private static final int SCAN_INTERVAL = 10;
+    private static final int SCAN_INTERVAL = 4;
     private static final int REFUGE_SCAN_INTERVAL = 40;
     private static final int REFUGE_UPDATE_INTERVAL = 20;
 
@@ -303,7 +303,7 @@ public final class RetreatState {
 
     private static boolean hurtByLiving(Guard guard) {
         LivingEntity by = guard.getLastHurtByMob();
-        return by != null && by.isAlive() && RetreatRules.hurtRecently(guard.tickCount, guard.getLastHurtByMobTimestamp(), true);
+        return by != null && by.isAlive() && guard.distanceTo(by) <= RetreatRules.ENEMY_SCAN_RADIUS && RetreatRules.hurtRecently(guard.tickCount, guard.getLastHurtByMobTimestamp(), true);
     }
 
     private void begin(Guard guard, ServerLevel level, long now) {
@@ -370,10 +370,10 @@ public final class RetreatState {
         RetreatGuarding.end(guard);
     }
 
-    /** Looks around (every 10 ticks): threat, safety, phase changes, end conditions. */
+    /** Looks around (every 4 ticks): threat, safety, phase changes, end conditions. */
     private void scan(Guard guard, ServerLevel level, long now) {
         findThreat(guard, level);
-        boolean safe = RetreatRules.safe(hurtByLiving(guard), threatDistance);
+        boolean safe = RetreatRules.safe(hurtByLiving(guard), threatDistance) && !RetreatRules.stillHunted(now, huntedUntil);
         if (safe) {
             if (safeSince < 0) safeSince = now;
             unsafeSince = -1;
@@ -453,17 +453,20 @@ public final class RetreatState {
         List<LivingEntity> candidates = new ArrayList<>();
         if (guard.getTarget() != null) candidates.add(guard.getTarget());
         if (hurtByLiving(guard)) candidates.add(guard.getLastHurtByMob());
-        List<Mob> found = level.getEntitiesOfClass(Mob.class, guard.getBoundingBox().inflate(RetreatRules.THREAT_RADIUS),
-                m -> m != guard && m.isAlive() && m.getTarget() == guard);
-        List<Mob> hunters = found.stream().filter(m -> !m.isNoAi()).toList(); // a mob without AI cannot chase
+        List<Mob> found = level.getEntitiesOfClass(Mob.class, guard.getBoundingBox().inflate(RetreatRules.SHOOTER_HUNTER_RADIUS),
+                m -> m != guard && m.isAlive() && !m.isNoAi() && isHunter(guard, m)); // a mob without AI cannot chase
+        List<Mob> targeting = level.getEntitiesOfClass(Mob.class, guard.getBoundingBox().inflate(RetreatRules.THREAT_RADIUS),
+                m -> m != guard && m.isAlive() && m.isNoAi() && m.getTarget() == guard);
+        List<Mob> hunters = found;
         candidates.addAll(found);
+        candidates.addAll(targeting);
         long tick = level.getGameTime();
         hunterDistance = -1;
         for (Mob m : hunters) {
             double d = guard.distanceTo(m);
             if (hunterDistance < 0 || d < hunterDistance) hunterDistance = d;
         }
-        huntedUntil = RetreatRules.huntedUntil(tick, hunterDistance, RetreatRules.THREAT_RADIUS, huntedUntil);
+        huntedUntil = RetreatRules.huntedUntil(tick, hunterDistance, RetreatRules.SHOOTER_HUNTER_RADIUS, huntedUntil);
         huntedCloseUntil = RetreatRules.huntedUntil(tick, hunterDistance, RetreatRules.HUNTED_FOLLOWER_RADIUS, huntedCloseUntil);
         for (LivingEntity e : candidates) {
             if (!e.isAlive()) continue;
@@ -475,6 +478,19 @@ public final class RetreatState {
         }
         threatId = best == null ? null : best.getUUID();
         threatDistance = best == null ? -1 : bestDistance;
+    }
+
+    /** Whether the mob hunts the guard (see {@link RetreatRules#closeHunter}): it may target anyone, a friend holding it in melee excepted. */
+    private static boolean isHunter(Guard guard, Mob m) {
+        double d = guard.distanceTo(m);
+        if (d > RetreatRules.SHOOTER_HUNTER_RADIUS) return false;
+        LivingEntity target = m.getTarget();
+        boolean targetsGuard = target == guard;
+        boolean shooter = m instanceof net.minecraft.world.entity.monster.RangedAttackMob || m instanceof net.minecraft.world.entity.monster.CrossbowAttackMob;
+        boolean held = target != null && !targetsGuard && m.distanceTo(target) <= RetreatRules.HELD_BY_FRIEND
+                && d > RetreatRules.HELD_BY_FRIEND && (target instanceof Guard || target instanceof Villager || target instanceof net.minecraft.world.entity.player.Player);
+        boolean sight = guard.hasLineOfSight(m);
+        return RetreatRules.closeHunter(d, sight, targetsGuard, shooter, m instanceof Enemy, held);
     }
 
     /** Enemies the guard can attack within {@link RetreatRules#ENEMY_SCAN_RADIUS} blocks, and the threat. */
