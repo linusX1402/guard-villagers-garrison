@@ -1,0 +1,11 @@
+{
+  "values": [
+    "minecraft:ravager",
+    "minecraft:evoker",
+    "minecraft:illusioner",
+    "minecraft:warden",
+    "minecraft:wither",
+    "minecraft:elder_guardian",
+    "minecraft:piglin_brute"
+  ]
+}

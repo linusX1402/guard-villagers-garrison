@@ -86,10 +86,11 @@ public final class CasterFocus {
         drop(guard.getUUID(), guard.level().getGameTime(), 0);
     }
 
-    /** An enemy within self defence range that hit the guard just now (never the caster, never a vex), or null. */
+    /** An enemy within self defence range that hit the guard just now (never the caster, never a vex, never a guard of its own side whose arrow went astray), or null. */
     static @Nullable LivingEntity closeHitter(Guard guard, UUID caster) {
         LivingEntity hitter = guard.getLastHurtByMob();
         if (hitter == null || !hitter.isAlive() || hitter.getUUID().equals(caster)) return null;
+        if (hitter instanceof Guard other && CasterFocusGoal.sameSide(guard, other)) return null;
         int since = guard.tickCount - guard.getLastHurtByMobTimestamp();
         return CasterFocusRules.shouldPause(guard.distanceTo(hitter), since, hitter.is(LOW_PRIORITY)) ? hitter : null;
     }

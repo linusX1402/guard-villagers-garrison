@@ -41,6 +41,7 @@ public final class CasterFocusGameTests {
         M3aArena.register(event, "caster_close_hitter_pauses_then_returns", 260, 10_000, Z, CasterFocusGameTests::pause);
         M3aArena.register(event, "caster_far_arrow_keeps_focus", 120, 12_000, Z, CasterFocusGameTests::farArrow);
         M3aArena.register(event, "caster_claim_freed_when_caster_dies", 120, 14_000, Z, CasterFocusGameTests::casterDies);
+        M3aArena.register(event, "caster_focus_survives_a_comrades_arrow", 120, 15_000, Z, CasterFocusGameTests::comradesArrow);
         M3aArena.register(event, "caster_config_off_none", 120, 16_000, Z, CasterFocusGameTests::configOff);
         M3aArena.register(event, "caster_lone_guard_none", 120, 18_000, Z, CasterFocusGameTests::lone);
     }
@@ -167,6 +168,28 @@ public final class CasterFocusGameTests {
             focuser.setTarget(skeleton);
             a.later(10, () -> {
                 a.check(focuser.getTarget() == witch, "an arrow from 15 blocks does not end the focus");
+                a.finish();
+            });
+        });
+    }
+
+    /** A stray arrow of the other guard must not pause the focus: it is no enemy. */
+    private static void comradesArrow(M3aArena a) {
+        Settlement s = settlement(a);
+        Guard g1 = guard(a, s, 0, 0, true);
+        Guard g2 = guard(a, s, 2, 0, true);
+        Mob witch = mob(a, EntityTypes.WITCH, 10, 0);
+        Mob pillager = mob(a, EntityTypes.PILLAGER, 8, 3);
+        g1.setTarget(pillager);
+        g2.setTarget(pillager);
+        a.later(25, () -> {
+            Guard focuser = CasterFocus.holds(g1) ? g1 : g2;
+            Guard other = focuser == g1 ? g2 : g1;
+            a.check(CasterFocus.holds(focuser), "a claim is held");
+            focuser.setLastHurtByMob(other);
+            a.later(3, () -> {
+                a.check(CasterFocus.holds(focuser), "the claim is still held after a comrade's arrow");
+                a.check(focuser.getTarget() == witch, "the witch is still the target");
                 a.finish();
             });
         });

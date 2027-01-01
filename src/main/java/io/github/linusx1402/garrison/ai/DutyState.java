@@ -127,12 +127,34 @@ public final class DutyState {
     public @Nullable HelpCall help(Guard guard) {
         HelpCall call = help;
         if (call == null) return null;
-        if (!(guard.level() instanceof ServerLevel level) || level.getGameTime() >= call.until()
-                || !(level.getEntity(call.threat()) instanceof LivingEntity threat) || !threat.isAlive()) {
+        if (!(guard.level() instanceof ServerLevel level) || level.getGameTime() >= call.until()) {
             endHelp();
             return null;
         }
+        if (!(level.getEntity(call.threat()) instanceof LivingEntity threat) || !threat.isAlive()) {
+            // A horn call is for a whole fight: on to the nearest enemy of it. A normal call ends with its threat.
+            HelpCall next = call.range() > 0 ? nextOfFight(level, call) : null;
+            if (next == null) {
+                endHelp();
+                return null;
+            }
+            help = next;
+            call = next;
+        }
         return call;
+    }
+
+    /** The nearest living enemy within {@link HornRules#FIGHT_RADIUS} of where the call's threat was last seen, as a call of the same range and end. */
+    private static @Nullable HelpCall nextOfFight(ServerLevel level, HelpCall call) {
+        BlockPos last = level.getEntity(call.threat()) instanceof LivingEntity old ? old.blockPosition() : call.pos();
+        double radius = HornRules.FIGHT_RADIUS;
+        LivingEntity best = null;
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new net.minecraft.world.phys.AABB(last).inflate(radius, 64, radius),
+                e -> e instanceof net.minecraft.world.entity.monster.Enemy && e.isAlive() && !e.getUUID().equals(call.threat())
+                        && DutyZone.horizontal(e.blockPosition(), last) <= radius)) {
+            if (best == null || DutyZone.horizontal(e.blockPosition(), last) < DutyZone.horizontal(best.blockPosition(), last)) best = e;
+        }
+        return best == null ? null : new HelpCall(best.getUUID(), best.blockPosition(), call.until(), call.range());
     }
 
     public void answer(HelpCall call, BlockPos start) {
@@ -153,6 +175,39 @@ public final class DutyState {
     public void endHelp() {
         this.help = null;
         this.helpStart = null;
+    }
+
+    /** The horn this guard is blowing before a fight: the enemy it will charge and when it began; transient, never saved. */
+    private @Nullable UUID hornTarget;
+    private long hornStart;
+    /** The enemy the guard has blown for and charges now, until when; the target change then passes without another horn. */
+    private @Nullable UUID hornDoneTarget;
+    private long hornDoneUntil;
+
+    public @Nullable UUID hornTarget() {
+        return hornTarget;
+    }
+
+    public long hornStart() {
+        return hornStart;
+    }
+
+    public void startHorn(UUID target, long now) {
+        this.hornTarget = target;
+        this.hornStart = now;
+    }
+
+    public void endHorn() {
+        this.hornTarget = null;
+    }
+
+    public void hornDone(UUID target, long until) {
+        this.hornDoneTarget = target;
+        this.hornDoneUntil = until;
+    }
+
+    public boolean hornDoneFor(UUID target, long now) {
+        return target.equals(hornDoneTarget) && now < hornDoneUntil;
     }
 
     public MountGoal.@Nullable Target mountTarget() {
@@ -253,6 +308,8 @@ public final class DutyState {
         if (stuckSpot != null && stuck.holds(level.getGameTime())) return DutyZone.spot(level.dimension(), stuckSpot);
         DutyZone zone = DutyZone.of(duty, GarrisonData.get(level.getServer()))
                 .filter(z -> z.dimension().equals(level.dimension())).orElse(null);
+        // A guard without a zone (a stray) that answers a call goes from where it stands, and the call is its zone while it lasts.
+        if (zone == null && help != null && help(guard) != null) return DutyZone.spot(level.dimension(), helpStart());
         dutyZoneActive = zone != null;
         return zone;
     }

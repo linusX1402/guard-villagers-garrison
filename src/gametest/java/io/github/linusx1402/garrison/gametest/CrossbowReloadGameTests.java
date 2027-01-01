@@ -13,6 +13,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
+import java.util.List;
 import tallestegg.guardvillagers.common.entities.Guard;
 
 /** A guard with an empty crossbow and no target charges it; one with a target leaves it to the base mod's ranged goal. */
@@ -26,12 +27,34 @@ public final class CrossbowReloadGameTests {
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
         M3aArena.register(event, "crossbow_reloads_without_target", 200, -90_000, Z, CrossbowReloadGameTests::reloads);
         M3aArena.register(event, "crossbow_no_reload_with_target", 200, -92_000, Z, CrossbowReloadGameTests::noReloadWithTarget);
+        M3aArena.register(event, "drawing_slows_on_foot", 100, -94_000, Z, CrossbowReloadGameTests::drawingSlows);
     }
 
     private static Guard crossbowGuard(M3aArena a, BlockPos pos) {
         Guard guard = a.guard(pos, GuardDuty.UNASSIGNED, false);
         guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.CROSSBOW));
         return guard;
+    }
+
+    /** Real pace (the square of the speed attribute) while drawing a bow or loading a crossbow, and after it. */
+    private static void drawingSlows(M3aArena a) {
+        for (net.minecraft.world.item.Item weapon : List.of(Items.BOW, Items.CROSSBOW)) {
+            Guard guard = a.guard(a.ground(weapon == Items.BOW ? 0 : 4, 0), GuardDuty.UNASSIGNED, true);
+            guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(weapon));
+            var speed = net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED;
+            double[] before = new double[1];
+            a.later(5, () -> {
+                before[0] = guard.getAttributeValue(speed);
+                guard.startUsingItem(net.minecraft.world.InteractionHand.MAIN_HAND);
+            });
+            a.later(8, () -> {
+                double pace = Math.pow(guard.getAttributeValue(speed) / before[0], 2);
+                a.check(guard.isUsingItem() && pace > 0.2 && pace < 0.35, weapon + ": pace while drawing " + pace);
+                guard.stopUsingItem();
+            });
+            a.later(12, () -> a.check(guard.getAttributeValue(speed) == before[0], weapon + ": full speed after the shot"));
+        }
+        a.later(14, a::finish);
     }
 
     private static void reloads(M3aArena a) {

@@ -1,6 +1,12 @@
 package io.github.linusx1402.garrison.ai;
 
 import io.github.linusx1402.garrison.GarrisonConfig;
+import io.github.linusx1402.garrison.data.GarrisonData;
+import io.github.linusx1402.garrison.model.Settlement;
+import io.github.linusx1402.garrison.registry.ModAttachments;
+import io.github.linusx1402.garrison.settlement.Memberships;
+import io.github.linusx1402.garrison.settlement.Zone;
+import net.minecraft.server.level.ServerLevel;
 import io.github.linusx1402.garrison.rules.RetreatRules;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -154,23 +160,124 @@ final class RetreatMove {
         return pathEnding(guard) && !RetreatRules.arrived(Math.sqrt(path.getEndNode().asBlockPos().distSqr(target)));
     }
 
-    /** A path to a spot away from the threat on dry, safe ground (never water, lava or a portal), or null. The random spots
-     *  can lie sideways or close by, so the ones farthest from the threat are tried first. */
-    static @Nullable Path pathAway(Guard guard, LivingEntity threat, Searches searches) {
+    /**
+     * How far a fleeing guard may roam: {@code limit} blocks past its duty zone, or past {@code origin} (where the retreat began)
+     * for a guard without a usable zone.
+     */
+    record Leash(@Nullable DutyZone zone, BlockPos origin, int limit) {
+        /** Blocks past the limit at {@code pos}; negative inside. */
+        double excess(BlockPos pos) {
+            double d = zone != null ? zone.distance(pos) : Math.hypot(pos.getX() - origin.getX(), pos.getZ() - origin.getZ());
+            return RetreatRules.leashExcess(d, limit);
+        }
+
+        /** Where the guard walks back to: the zone's centre (or its nearest claimed chunk), else the retreat's origin. */
+        BlockPos home(BlockPos from) {
+            if (zone == null) return origin;
+            if (zone.anchor() != null && zone.claim() == null) return zone.anchor();
+            return zone.nearestClaimColumn(from).orElse(zone.anchor() != null ? zone.anchor() : origin);
+        }
+    }
+
+    /** Healthy guards of the guard's side and iron golems near it: the friends a fleeing guard prefers to run towards. */
+    private static List<Vec3> friendsNear(Guard guard) {
+        int returnAt = RetreatRules.effectiveReturn(GarrisonConfig.RETREAT_BELOW_PERCENT.get(), GarrisonConfig.RETREAT_RETURN_PERCENT.get());
+        var box = guard.getBoundingBox().inflate(RetreatRules.FRIEND_REACH + 16);
+        List<Vec3> friends = new ArrayList<>();
+        for (Guard g : guard.level().getEntitiesOfClass(Guard.class, box, g -> g != guard && g.isAlive() && !g.isNoAi()
+                && g.getRootVehicle() != guard.getRootVehicle()
+                && RetreatRules.percent(g.getHealth(), g.getMaxHealth()) >= returnAt && CasterFocusGoal.sameSide(guard, g))) friends.add(g.position());
+        for (var golem : guard.level().getEntitiesOfClass(net.minecraft.world.entity.animal.golem.IronGolem.class, box, g -> g.isAlive())) friends.add(golem.position());
+        return friends;
+    }
+
+    /** The straight line from the guard to {@code pos} passes an enemy (the rule of {@link #pathBlocked}, on a few points of it). */
+    private static boolean lineBlocked(Guard guard, BlockPos pos, List<LivingEntity> enemies) {
+        if (enemies.isEmpty()) return false;
+        List<RetreatRules.Point> line = new ArrayList<>();
+        for (double f : new double[] {0.25, 0.5, 0.75, 1}) {
+            line.add(new RetreatRules.Point(Mth.lerp(f, guard.getX(), pos.getX() + 0.5), pos.getY(), Mth.lerp(f, guard.getZ(), pos.getZ() + 0.5)));
+        }
+        List<RetreatRules.Point> foes = new ArrayList<>();
+        for (LivingEntity e : enemies) foes.add(new RetreatRules.Point(e.getX(), e.getY(), e.getZ()));
+        return RetreatRules.pathBlocked(line, foes, new RetreatRules.Point(guard.getX(), guard.getY(), guard.getZ()));
+    }
+
+    private static boolean dryOk(Guard guard, BlockPos pos) {
+        var level = guard.level();
+        if (Mounts.ridesOwnMount(guard) && MountedStroll.pick(level, List.of(pos), headroom(guard)) == null) return false; // the mount must fit with its rider
+        return level.getFluidState(pos).isEmpty() && level.getFluidState(pos.below()).isEmpty()
+                && !PortalAvoid.isPortal(level.getBlockState(pos)) && !PortalAvoid.isPortal(level.getBlockState(pos.below()));
+    }
+
+    /** Spots sideways and back towards {@code home}, at a safe distance from the threat: the way a guard at its limit circles. */
+    private static List<BlockPos> circleSpots(Guard guard, LivingEntity threat, BlockPos home) {
+        double dx = home.getX() + 0.5 - guard.getX();
+        double dz = home.getZ() + 0.5 - guard.getZ();
+        double len = Math.sqrt(dx * dx + dz * dz);
+        List<BlockPos> spots = new ArrayList<>();
+        if (len < 1.0E-3) return spots;
+        dx /= len;
+        dz /= len;
+        for (double degrees : new double[] {-70, -35, 0, 35, 70}) {
+            double a = Math.toRadians(degrees);
+            double rx = dx * Math.cos(a) - dz * Math.sin(a);
+            double rz = dx * Math.sin(a) + dz * Math.cos(a);
+            double reach = Math.min(14, len);
+            BlockPos w = BlockPos.containing(guard.getX() + rx * reach, guard.getY(), guard.getZ() + rz * reach);
+            BlockPos pos = guard.level().getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, w);
+            if (Math.sqrt(threat.distanceToSqr(Vec3.atCenterOf(pos))) < RetreatRules.CIRCLE_SAFE || !dryOk(guard, pos)) continue;
+            spots.add(pos);
+        }
+        return spots;
+    }
+
+    /** A path to a spot away from the threat on dry, safe ground (never water, lava or a portal), or null. Without a leash the
+     *  spots farthest from the threat come first. With one, spots inside it come first, then the settlement's land and friends
+     *  count (see {@link RetreatRules#awayScore}); near the limit, spots back towards the zone are sampled too; a spot past the limit
+     *  is only tried as the last of the few paths. */
+    static @Nullable Path pathAway(Guard guard, LivingEntity threat, Searches searches, @Nullable Leash leash) {
         List<BlockPos> spots = new ArrayList<>();
         for (int i = 0; i < AWAY_SPOTS; i++) {
             Vec3 spot = DefaultRandomPos.getPosAway(guard, 16, 7, threat.position());
             if (spot == null) continue;
             if (spot.distanceToSqr(guard.position()) < 16) continue; // a spot at its own feet is no way out
             BlockPos pos = BlockPos.containing(spot);
-            var level = guard.level();
-            if (Mounts.ridesOwnMount(guard) && MountedStroll.pick(level, List.of(pos), headroom(guard)) == null) continue; // the mount must fit with its rider
-            if (!level.getFluidState(pos).isEmpty() || !level.getFluidState(pos.below()).isEmpty()
-                    || PortalAvoid.isPortal(level.getBlockState(pos)) || PortalAvoid.isPortal(level.getBlockState(pos.below()))) continue;
-            spots.add(pos);
+            if (dryOk(guard, pos)) spots.add(pos);
         }
-        spots.sort(Comparator.comparingDouble((BlockPos p) -> threat.distanceToSqr(Vec3.atCenterOf(p))).reversed());
-        for (BlockPos pos : spots.subList(0, Math.min(AWAY_PATHS, spots.size()))) {
+        if (leash != null && RetreatRules.nearLimit(leash.excess(guard.blockPosition()))) spots.addAll(circleSpots(guard, threat, leash.home(guard.blockPosition())));
+        List<BlockPos> tried;
+        if (leash == null) {
+            spots.sort(Comparator.comparingDouble((BlockPos p) -> threat.distanceToSqr(Vec3.atCenterOf(p))).reversed());
+            tried = spots.subList(0, Math.min(AWAY_PATHS, spots.size()));
+        } else {
+            double now = Math.sqrt(threat.distanceToSqr(guard));
+            spots.removeIf(p -> Math.sqrt(threat.distanceToSqr(Vec3.atCenterOf(p))) < now); // never towards the threat
+            spots.removeIf(p -> lineBlocked(guard, p, searches.enemies())); // straight through the enemy: its path would be refused anyway
+            List<Vec3> friends = friendsNear(guard);
+            GarrisonData data = guard.level() instanceof ServerLevel sl ? GarrisonData.get(sl.getServer()) : null;
+            Settlement home = data == null ? null
+                    : Memberships.settlementOf(data, guard.getData(ModAttachments.GUARD_DUTY)).orElse(null);
+            java.util.Map<BlockPos, Double> score = new java.util.HashMap<>();
+            for (BlockPos p : spots) {
+                double friend = -1;
+                for (Vec3 f : friends) {
+                    double d = Math.sqrt(f.distanceToSqr(Vec3.atCenterOf(p)));
+                    if (friend < 0 || d < friend) friend = d;
+                }
+                boolean own = home != null && data.zoneAt(guard.level().dimension(), p, home.id()) == Zone.INSIDE;
+                score.put(p, RetreatRules.awayScore(leash.excess(p), own, friend, Math.sqrt(threat.distanceToSqr(Vec3.atCenterOf(p)))));
+            }
+            spots.sort(Comparator.comparingDouble((BlockPos p) -> score.get(p)).reversed());
+            tried = new ArrayList<>(spots.subList(0, Math.min(AWAY_PATHS, spots.size())));
+            // A spot past the limit is the last of the few paths, and only when it is the best way left.
+            BlockPos outside = spots.stream().filter(p -> leash.excess(p) > 0).findFirst().orElse(null);
+            if (outside != null && tried.stream().noneMatch(p -> leash.excess(p) > 0)) {
+                if (tried.size() >= AWAY_PATHS) tried.remove(tried.size() - 1);
+                tried.add(outside);
+            }
+        }
+        for (BlockPos pos : tried) {
             if (!searches.next()) return null;
             Path path = guard.getNavigation().createPath(pos, 0);
             if (searches.blocked(guard, path)) continue;
@@ -218,6 +325,18 @@ final class RetreatMove {
             }
         }
         return best;
+    }
+
+    /** The nearest standable block to {@code pos} (same column, up to 2 up or down) where the guard, and its mount, fit; or null. */
+    static @Nullable BlockPos fitSpot(Guard guard, BlockPos pos) {
+        boolean mounted = Mounts.ridesOwnMount(guard);
+        for (int dy : new int[] {0, -1, 1, -2, 2}) {
+            BlockPos p = pos.offset(0, dy, 0);
+            if (!standable(guard, p)) continue;
+            if (mounted && MountedStroll.pick(guard.level(), List.of(p), headroom(guard)) == null) return null;
+            return p;
+        }
+        return null;
     }
 
     private static boolean standable(Guard guard, BlockPos pos) {

@@ -58,6 +58,10 @@ public final class RetreatState {
     private long lastRefugeUpdate;
     private @Nullable UUID threatId;
     private double threatDistance = -1;
+    /** Distance of the nearest enemy that targets the guard (-1: none), and until when the guard counts as hunted by it. */
+    private double hunterDistance = -1;
+    private long huntedUntil;
+    private long huntedCloseUntil;
     private boolean hurtRecently;
     private int failures;
     private @Nullable UUID corneredTarget;
@@ -69,10 +73,19 @@ public final class RetreatState {
     private boolean wantsPath;
     private List<Refuge> known = List.of();
     private boolean wasMounted;
+    /** Where the current retreat began: the leash of a guard without a usable duty zone. */
+    private @Nullable BlockPos origin;
+    /** A posted or holding guard that began this retreat away from its post on a horn call: it may retreat, and its leash starts where it began. */
+    private boolean fromCall;
+    /** Until when a walk back that found no way waits before it searches again. */
+    private long walkBackWait;
     private @Nullable BlockPos escortSpot;
     private @Nullable BlockPos escortAnchor;
     private long lastEscortPlan = -1000;
     private static final int PATH_CHECK_INTERVAL = 10;
+    /** A walk back is over this close to its goal. */
+    private static final int WALK_BACK_ARRIVED = 2;
+    private static final int WALK_BACK_WAIT_TICKS = 60;
     private long lastPathCheck;
     private long lastHelperPlan = -1000;
     /** The next plan does not wait for the guard's turn (it still needs the budget): a guard must not stand still at the start. */
@@ -180,9 +193,20 @@ public final class RetreatState {
         return guard.isPassenger() && !Mounts.ridesOwnMount(guard) || onPost(guard);
     }
 
+    /** A guard at its fixed post: it fights on. Away from it on a call it may retreat like a home guard. */
     private static boolean onPost(Guard guard) {
+        return postRole(guard) && !awayOnCall(guard);
+    }
+
+    private static boolean postRole(Guard guard) {
         DutyZone zone = DutyState.of(guard).activeZone(guard);
         return zone != null && (zone.role() == GuardRole.POST || zone.role() == GuardRole.CAMP_POST);
+    }
+
+    private static boolean awayOnCall(Guard guard) {
+        DutyState state = DutyState.of(guard);
+        DutyZone zone = state.activeZone(guard);
+        return zone != null && state.help(guard) != null && zone.distance(guard.blockPosition()) > 0;
     }
 
     /** Called every tick of every guard from {@code DutyEvents.onTick}; healthy guards leave after the health check. */
@@ -285,6 +309,9 @@ public final class RetreatState {
     private void begin(Guard guard, ServerLevel level, long now) {
         active = true;
         phase = Phase.FLEE;
+        origin = guard.blockPosition();
+        fromCall = postRole(guard); // only reached for a post role when away on a call (else excluded)
+        walkBackWait = 0;
         starts++;
         unsafeSince = now;
         safeSince = -1;
@@ -295,6 +322,9 @@ public final class RetreatState {
         arrived = false;
         hurry();
         catchingUp = false;
+        huntedUntil = 0;
+        huntedCloseUntil = 0;
+        hunterDistance = -1;
         unreachable.clear();
         escortSpot = null;
         escortAnchor = null;
@@ -349,13 +379,14 @@ public final class RetreatState {
             unsafeSince = -1;
         } else {
             if (unsafeSince < 0) unsafeSince = now;
+            if (RetreatRules.holdsGiveUp(RetreatRules.stillHunted(now, huntedUntil), phase)) unsafeSince = now;
             safeSince = -1;
         }
         int below = GarrisonConfig.RETREAT_BELOW_PERCENT.get();
         int giveUp = GarrisonConfig.RETREAT_GIVE_UP_SECONDS.get();
         RetreatRules.End end = RetreatRules.end(guard.getHealth(), guard.getMaxHealth(), below, GarrisonConfig.RETREAT_RETURN_PERCENT.get(),
                 now, unsafeSince, safeSince, lastRise, giveUp);
-        if (end != RetreatRules.End.NONE || onPost(guard)) {
+        if (end != RetreatRules.End.NONE || postRole(guard) && !fromCall) {
             boolean gaveUp = end == RetreatRules.End.GAVE_UP;
             LivingEntity enemy = threat(level);
             finish(guard, gaveUp ? giveUp * 20 : 0);
@@ -409,7 +440,7 @@ public final class RetreatState {
             hurry();
         }
         LivingEntity threat = threat(level);
-        if (refuge != null && !arrived && threat != null && RetreatRules.cutOff(candidate(guard, threat, refuge))) {
+        if (refuge != null && !arrived && threat != null && RetreatRules.cutOff(candidate(guard, threat, refuge, null))) {
             refuge = null;
             hurry();
         }
@@ -422,8 +453,18 @@ public final class RetreatState {
         List<LivingEntity> candidates = new ArrayList<>();
         if (guard.getTarget() != null) candidates.add(guard.getTarget());
         if (hurtByLiving(guard)) candidates.add(guard.getLastHurtByMob());
-        candidates.addAll(level.getEntitiesOfClass(Mob.class, guard.getBoundingBox().inflate(RetreatRules.THREAT_RADIUS),
-                m -> m != guard && m.isAlive() && m.getTarget() == guard));
+        List<Mob> found = level.getEntitiesOfClass(Mob.class, guard.getBoundingBox().inflate(RetreatRules.THREAT_RADIUS),
+                m -> m != guard && m.isAlive() && m.getTarget() == guard);
+        List<Mob> hunters = found.stream().filter(m -> !m.isNoAi()).toList(); // a mob without AI cannot chase
+        candidates.addAll(found);
+        long tick = level.getGameTime();
+        hunterDistance = -1;
+        for (Mob m : hunters) {
+            double d = guard.distanceTo(m);
+            if (hunterDistance < 0 || d < hunterDistance) hunterDistance = d;
+        }
+        huntedUntil = RetreatRules.huntedUntil(tick, hunterDistance, RetreatRules.THREAT_RADIUS, huntedUntil);
+        huntedCloseUntil = RetreatRules.huntedUntil(tick, hunterDistance, RetreatRules.HUNTED_FOLLOWER_RADIUS, huntedCloseUntil);
         for (LivingEntity e : candidates) {
             if (!e.isAlive()) continue;
             double d = guard.distanceTo(e);
@@ -505,6 +546,18 @@ public final class RetreatState {
         }
         if (r != null) {
             boolean near = RetreatRules.arrived(Math.sqrt(guard.blockPosition().distSqr(r.pos())));
+            if (near && RetreatRules.stillHunted(now, huntedUntil)) {
+                // Behind friends is not safe while the enemy still hunts the guard: on to another refuge, or away.
+                unreachable.put(r.key(), now + RetreatRules.UNREACHABLE_TICKS);
+                refuge = null;
+                r = null;
+                arrived = false;
+                wantsPath = true;
+                hurry();
+            }
+        }
+        if (r != null) {
+            boolean near = RetreatRules.arrived(Math.sqrt(guard.blockPosition().distSqr(r.pos())));
             if (near && !arrived) nav.stop();
             arrived = near;
             // Resting behind a helper: on to a cleric or the bell when there is one (checked with every refuge scan).
@@ -516,9 +569,39 @@ public final class RetreatState {
         // Backing away it plans the next stretch in time, so it does not stop with the enemy behind it.
         if (r == null && phase == Phase.FLEE && RetreatMove.pathEnding(guard)) wantsPath = true;
         boolean idle = nav.isDone();
+        if (r == null && phase == Phase.REST && !follower && walkBack(guard, level, now)) return;
         if (r == null && phase == Phase.REST && !wantsPath) return; // safe and nowhere to go: stay
         if (!wantsPath && !idle) return;
         if (mayPlan(guard, level, now)) plan(guard, level, now, follower);
+    }
+
+    /** The leash of a retreat: blocks past the duty zone (where the retreat began for a guard without one). */
+    private RetreatMove.Leash leash(Guard guard) {
+        return new RetreatMove.Leash(fromCall ? null : DutyState.of(guard).activeZone(guard), origin != null ? origin : guard.blockPosition(), GarrisonConfig.RETREAT_LEASH.get());
+    }
+
+    /** Safe but outside its zone with no refuge: walks back towards the zone. True while that is going on. */
+    private boolean walkBack(Guard guard, ServerLevel level, long now) {
+        RetreatMove.Leash leash = leash(guard);
+        BlockPos here = guard.blockPosition();
+        if (leash.excess(here) <= -leash.limit()) return false; // inside the zone: rests
+        BlockPos home = leash.home(here);
+        if (here.distSqr(home) <= WALK_BACK_ARRIVED * WALK_BACK_ARRIVED) { // as near as the path ends: arrived, rests
+            guard.getNavigation().stop();
+            return false;
+        }
+        var nav = guard.getNavigation();
+        if (!nav.isDone() && !wantsPath) return true;
+        if (now < walkBackWait) return true;
+        if (!mayPlan(guard, level, now)) return true;
+        RetreatMove.Searches searches = new RetreatMove.Searches(DutyGoal.budget(level.dimension()), now, enemies(guard, level, threat(level)));
+        Path path = RetreatMove.towards(guard, home, searches);
+        if (path != null && RetreatMove.move(guard, path, RetreatMove.speed(phase))) {
+            wantsPath = false;
+        } else if (!searches.denied()) {
+            walkBackWait = now + WALK_BACK_WAIT_TICKS; // no way, or only through enemies: wait before the next search
+        }
+        return true;
     }
 
     /** One plan per turn (20 ticks) within the level's budget; an urgent one skips the turn only. */
@@ -534,8 +617,8 @@ public final class RetreatState {
     }
 
     /** Backs away from the threat; three failures in a row with the enemy in reach mean cornered. */
-    private void backAway(Guard guard, LivingEntity threat, RetreatMove.Searches searches) {
-        Path away = RetreatMove.pathAway(guard, threat, searches);
+    private void backAway(Guard guard, LivingEntity threat, RetreatMove.Searches searches, boolean follower) {
+        Path away = RetreatMove.pathAway(guard, threat, searches, follower ? null : leash(guard));
         if (away != null && RetreatMove.move(guard, away, RetreatMove.speed(phase))) {
             wantsPath = false;
             failures = 0;
@@ -575,6 +658,17 @@ public final class RetreatState {
             arrived = false;
             wantsPath = true;
         }
+        if (threat != null && RetreatRules.stillHunted(now, huntedCloseUntil)) {
+            // Behind the player is not safe while the enemy hunts the guard up close: back away, then return to the player.
+            if (escortSpot != null) {
+                escortSpot = null;
+                wantsPath = true;
+            }
+            if (!wantsPath && !nav.isDone() && !RetreatMove.pathEnding(guard)) return;
+            if (!mayPlan(guard, level, now)) return;
+            backAway(guard, threat, new RetreatMove.Searches(DutyGoal.budget(level.dimension()), now, enemies(guard, level, threat)), true);
+            return;
+        }
         BlockPos spot = escortSpot;
         boolean leaderMoved = spot != null && escortAnchor != null && leader.blockPosition().distSqr(escortAnchor) > 9;
         if (spot != null && !leaderMoved && !wantsPath) {
@@ -609,6 +703,7 @@ public final class RetreatState {
         LivingEntity threat = threat(level);
         lastHelperPlan = now;
         Refuge current = refuge;
+        RetreatMove.Leash leash = follower ? null : leash(guard);
         int max = GarrisonConfig.RETREAT_MAX_DISTANCE.get();
         if (now - lastRefugeScan >= REFUGE_SCAN_INTERVAL) {
             lastRefugeScan = now;
@@ -618,7 +713,7 @@ public final class RetreatState {
         List<Refuge> open = new ArrayList<>(known.stream().filter(c -> !unreachable.containsKey(c.key())).toList());
         // Resting behind a helper: only a cleric or the bell are worth leaving it for; none, and it stays.
         if (current != null && arrived && current.group() == RetreatRules.GUARD && phase == Phase.REST) {
-            for (int i : RetreatRules.rank(open.stream().map(c -> candidate(guard, threat, c)).toList(), max, phase)) {
+            for (int i : RetreatRules.rank(open.stream().map(c -> candidate(guard, threat, c, leash)).toList(), max, phase)) {
                 if (goTo(guard, open.get(i), speed, searches, now)) return;
                 if (searches.denied()) {
                     hurry();
@@ -632,12 +727,12 @@ public final class RetreatState {
         if (current != null && !arrived) {
             boolean fit = current.group() == RetreatRules.GUARD
                     ? RetreatRules.helperSpotFree(nearest(searches.enemies(), Vec3.atCenterOf(current.pos())))
-                    : !RetreatRules.cutOff(candidate(guard, threat, current));
+                    : !RetreatRules.cutOff(candidate(guard, threat, current, leash));
             if (fit && goTo(guard, current, speed, searches, now)) return;
             refuge = null;
         }
-        open.addAll(scanHelpers(guard, level, searches.enemies()));
-        for (int i : RetreatRules.rank(open.stream().map(c -> candidate(guard, threat, c)).toList(), max, phase)) {
+        scanHelpers(guard, level, searches.enemies()).stream().filter(c -> !unreachable.containsKey(c.key())).forEach(open::add);
+        for (int i : RetreatRules.rank(open.stream().map(c -> candidate(guard, threat, c, leash)).toList(), max, phase)) {
             if (goTo(guard, open.get(i), speed, searches, now)) return;
             if (searches.denied()) {
                 hurry();
@@ -647,7 +742,7 @@ public final class RetreatState {
         refuge = null;
         arrived = false;
         if (threat == null) wantsPath = false; // nothing to back away from
-        else backAway(guard, threat, searches);
+        else backAway(guard, threat, searches, follower);
     }
 
     private boolean goTo(Guard guard, Refuge to, double speed, RetreatMove.Searches searches, long now) {
@@ -664,11 +759,12 @@ public final class RetreatState {
         return false;
     }
 
-    private static Candidate candidate(Guard guard, @Nullable LivingEntity threat, Refuge r) {
+    private static Candidate candidate(Guard guard, @Nullable LivingEntity threat, Refuge r, RetreatMove.@Nullable Leash leash) {
+        boolean outside = leash != null && leash.excess(r.pos()) > 0;
         // A helper is not skipped for the enemy near it: the guard stops behind it, and the path rule keeps the way free.
-        if (r.group() == RetreatRules.GUARD) return new Candidate(r.group(), r.score(), Double.POSITIVE_INFINITY);
+        if (r.group() == RetreatRules.GUARD) return new Candidate(r.group(), r.score(), Double.POSITIVE_INFINITY, outside);
         double toThreat = threat == null ? Double.POSITIVE_INFINITY : Math.sqrt(threat.blockPosition().distSqr(r.pos()));
-        return new Candidate(r.group(), Math.sqrt(guard.blockPosition().distSqr(r.pos())), toThreat);
+        return new Candidate(r.group(), Math.sqrt(guard.blockPosition().distSqr(r.pos())), toThreat, outside);
     }
 
     /** Distance from {@code at} to the nearest of {@code from}, or -1 for none. */

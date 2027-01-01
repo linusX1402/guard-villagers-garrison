@@ -56,10 +56,16 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue HELP_COOLDOWN_TICKS;
     public static final ModConfigSpec.IntValue HELP_DURATION_TICKS;
     public static final ModConfigSpec.IntValue HELP_ARRIVE_DISTANCE;
+    public static final ModConfigSpec.BooleanValue HORN_ENABLED;
+    public static final ModConfigSpec.IntValue HORN_RANGE;
+    public static final ModConfigSpec.IntValue HORN_COOLDOWN_TICKS;
+    public static final ModConfigSpec.IntValue HORN_MAX_HELPERS;
+    public static final ModConfigSpec.DoubleValue HORN_SPAWN_CHANCE;
     public static final ModConfigSpec.BooleanValue RETREAT_ENABLED;
     public static final ModConfigSpec.IntValue RETREAT_BELOW_PERCENT;
     public static final ModConfigSpec.IntValue RETREAT_RETURN_PERCENT;
     public static final ModConfigSpec.IntValue RETREAT_MAX_DISTANCE;
+    public static final ModConfigSpec.IntValue RETREAT_LEASH;
     public static final ModConfigSpec.IntValue RETREAT_GIVE_UP_SECONDS;
     public static final ModConfigSpec.BooleanValue TARGET_SWITCHING;
     public static final ModConfigSpec.BooleanValue CASTER_FOCUS;
@@ -260,6 +266,19 @@ public final class GarrisonConfig {
                 .defineInRange("arriveDistance", 16, 4, 32);
         b.pop();
 
+        enter(b, "horn", "Guards with a goat horn calling every free guard to a serious fight");
+        HORN_ENABLED = key(b, "enabled").comment("A guard with a goat horn blows it before a serious fight and calls free guards.")
+                .define("enabled", true);
+        HORN_RANGE = key(b, "range").comment("Blocks from the guard within which guards answer a horn.")
+                .defineInRange("range", 96, 16, 256);
+        HORN_COOLDOWN_TICKS = key(b, "cooldownTicks").comment("Ticks before a settlement's guards may blow a horn again (a guard without a settlement: ticks for that guard).")
+                .defineInRange("cooldownTicks", 1200, 100, 24000);
+        HORN_MAX_HELPERS = key(b, "maxHelpers").comment("Most guards one horn call brings.")
+                .defineInRange("maxHelpers", 12, 1, 32);
+        HORN_SPAWN_CHANCE = key(b, "spawnChance").comment("Chance that a newly spawned guard carries a goat horn. Existing guards never get one.")
+                .defineInRange("spawnChance", 0.10, 0.0, 1.0);
+        b.pop();
+
         enter(b, "retreat", "Badly hurt guards falling back from a fight and coming back once healed");
         RETREAT_ENABLED = key(b, "enabled").comment("Guards below the health limit run to a cleric, the bell or a healthy guard instead of fighting on.")
                 .define("enabled", true);
@@ -269,6 +288,8 @@ public final class GarrisonConfig {
                 .defineInRange("returnPercent", 70, 10, 100);
         RETREAT_MAX_DISTANCE = key(b, "maxDistance").comment("Farthest blocks a guard runs to a cleric, the bell or a healthy guard.")
                 .defineInRange("maxDistance", 48, 8, 128);
+        RETREAT_LEASH = key(b, "leash").comment("A fleeing guard tries to stay within this many blocks of its duty zone (where the retreat began, without a zone). It goes farther only if nothing inside works.")
+                .defineInRange("leash", 32, 8, 128);
         RETREAT_GIVE_UP_SECONDS = key(b, "giveUpSeconds").comment("Seconds a guard may stay in danger while retreating before giving up and fighting. The guard does not retreat again for as long.")
                 .defineInRange("giveUpSeconds", 30, 5, 600);
         b.pop();

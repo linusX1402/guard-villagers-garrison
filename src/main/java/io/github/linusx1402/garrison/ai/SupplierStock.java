@@ -27,7 +27,7 @@ final class SupplierStock {
     /** One kind of food on offer: a template stack of one item, and whether it is sold (else carried). */
     private record Choice(ItemStack sample, boolean sold) {}
 
-    /** True when the villager sells or carries food a guard can eat. */
+    /** True when the villager sells or carries food for a guard: food a guard can eat, but nothing raw. */
     static boolean hasFood(Villager villager) {
         return bestFood(villager) != null;
     }
@@ -45,7 +45,7 @@ final class SupplierStock {
     }
 
     private static @Nullable Choice better(@Nullable Choice best, ItemStack stack, boolean sold) {
-        if (stack.isEmpty() || !StoreUses.FOOD.matches(stack)) return best;
+        if (stack.isEmpty() || !StoreUses.FOOD.matches(stack) || stack.is(StoreUses.NEVER_GIVEN)) return best;
         FoodProperties food = stack.get(DataComponents.FOOD);
         if (food == null) return best;
         if (best != null) {

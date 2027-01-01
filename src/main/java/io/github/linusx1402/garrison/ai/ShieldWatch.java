@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.ai;
 
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.InteractionHand;
+import io.github.linusx1402.garrison.rules.RavagerRules;
 import io.github.linusx1402.garrison.rules.ShieldRule;
 import java.util.List;
 import net.minecraft.world.entity.Entity;
@@ -70,11 +71,19 @@ public final class ShieldWatch {
         if (targetRanged && drawing(guard, target)) drawer = target;
         else if (otherShooter != null && drawing(guard, otherShooter)) drawer = otherShooter;
         boolean shot = drawer != null || incoming != null;
+        if (!shot && RavagerEvadeGoal.isEvading(guard)) return Boolean.FALSE; // a raised shield slows the guard down
+        if (!shot && target instanceof Ravager ravager) {
+            Boolean verdict = ravagerVerdict(guard, ravager);
+            if (verdict != null) {
+                if (verdict) swapSpearForShield(guard);
+                return verdict;
+            }
+        }
         ShieldRule.Step step = ShieldRule.decide(ranged, guard.shieldCoolDown > 0, shot, now, holdUntil);
         holdUntil = step.holdUntil();
         if (shot) lookAt = drawer != null ? drawer : incoming;
         if (step.verdict() == ShieldRule.Verdict.DEFER) {
-            boolean blast = target instanceof Creeper || target instanceof Ravager;
+            boolean blast = target instanceof Creeper;
             boolean down = ShieldRule.shieldDownVsWitch(targetWitch, otherAttacker)
                     || ShieldRule.shieldDownForCharge(chargesOnFoot(guard), blast, GuardConfig.COMMON.GuardRaiseShield.get());
             return down ? Boolean.FALSE : null;
@@ -86,6 +95,21 @@ public final class ShieldWatch {
         }
         if (raise) swapSpearForShield(guard);
         return raise;
+    }
+
+    /**
+     * Against a ravager: shield up while it can bite, down to strike once it is stunned, after the roar, or right after a
+     * bite. Null (the base mod decides) while it is out of reach and nothing special happens.
+     */
+    private Boolean ravagerVerdict(Guard guard, Ravager ravager) {
+        RavagerRules.Phase phase = RavagerRules.phase(ravager.getAttackTick(), ravager.getStunnedTick(), ravager.getRoarTick());
+        double distance = guard.distanceTo(ravager);
+        if (RavagerRules.strikeNow(phase)) return Boolean.FALSE;
+        if (RavagerRules.shieldUp(phase, distance)) {
+            if (distance > ShieldRule.STRIKE_RANGE) guard.getLookControl().setLookAt(ravager, 30.0F, 30.0F);
+            return Boolean.TRUE;
+        }
+        return null;
     }
 
     /**

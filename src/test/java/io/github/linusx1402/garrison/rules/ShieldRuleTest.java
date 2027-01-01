@@ -91,4 +91,20 @@ class ShieldRuleTest {
         assertFalse(ShieldRule.shieldDownVsWitch(true, true));
         assertFalse(ShieldRule.shieldDownVsWitch(false, false));
     }
+
+    @Test
+    void ravagerIsNoChargeSpecialCaseAnyMore() {
+        // Only creepers keep the spear guard's shield up; a ravager is handled by RavagerRules (block, then strike).
+        assertTrue(ShieldRule.shieldDownForCharge(true, false, false));
+    }
+
+    @Test
+    void shieldGuardBlocksTheBiteThenStrikes() {
+        // Ravager ready to bite in reach: shield up, no strike. After the blocked bite: strike. Stunned: strike, shield down.
+        assertTrue(RavagerRules.shieldUp(RavagerRules.Phase.IDLE, 2.5));
+        assertFalse(RavagerRules.strikeNow(RavagerRules.Phase.IDLE));
+        assertTrue(RavagerRules.strikeNow(RavagerRules.Phase.WINDUP));
+        assertFalse(RavagerRules.shieldUp(RavagerRules.Phase.STUNNED, 2.5));
+        assertTrue(RavagerRules.strikeNow(RavagerRules.Phase.STUNNED));
+    }
 }

@@ -185,7 +185,7 @@ public final class DutyGoal extends Goal {
         BlockPos threatPos = threat.blockPosition();
         // Some slack, or a helper called from the edge of the range would give up as soon as the threat steps back.
         if (DutyZone.horizontal(state.helpStart(), threatPos)
-                > GarrisonConfig.HELP_RANGE.get() + GarrisonConfig.HELP_ARRIVE_DISTANCE.get()) {
+                > call.reach() + GarrisonConfig.HELP_ARRIVE_DISTANCE.get()) {
             state.endHelp();
             dropHelpTrip();
             return false;
