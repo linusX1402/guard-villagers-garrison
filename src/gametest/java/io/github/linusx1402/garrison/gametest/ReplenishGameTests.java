@@ -226,7 +226,7 @@ public final class ReplenishGameTests {
 
     private static void spotsMatch(M3aArena a) {
         Village v = new Village(a);
-        String[] types = {"barracks", "guard_tower", "armoury"};
+        String[] types = {"barracks", "guard_tower_1", "guard_tower_2", "armoury"}; // plains
         for (Rotation rotation : Rotation.values()) {
             for (String type : types) {
                 String id = "guardvillagersgarrison:village/plains/" + type;
