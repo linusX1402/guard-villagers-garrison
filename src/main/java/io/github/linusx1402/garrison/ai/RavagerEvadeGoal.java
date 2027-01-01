@@ -105,6 +105,11 @@ public final class RavagerEvadeGoal extends Goal {
         return !(left && DutyState.holdsRanged(guard) && outsideNow(HOLD_GAP));
     }
 
+    /** True for a guard that looked for a way out just now, found none and has no shield to hide behind. */
+    public static boolean foundNoWayOut(Guard guard) {
+        return guard.goalSelector.getAvailableGoals().stream().anyMatch(w -> w.getGoal() instanceof RavagerEvadeGoal g && g.stuck && guard.tickCount <= g.retryAt + 2);
+    }
+
     /** True while this guard has no way out and holds its shield up against the roar; the shield goal keeps it raised. */
     public static boolean isCornered(Guard guard) {
         return guard.goalSelector.getAvailableGoals().stream().anyMatch(w -> w.isRunning() && w.getGoal() instanceof RavagerEvadeGoal g && g.cornered);
@@ -278,6 +283,7 @@ public final class RavagerEvadeGoal extends Goal {
         if (Mounts.ridesOwnMount(guard) && guard.getVehicle() != null) width = Math.max(width, guard.getVehicle().getBbWidth());
         return width / 2;
     }
+
     private static double crowd(BlockPos spot, List<Guard> others) {
         double sum = 0;
         for (Guard g : others) {
@@ -285,7 +291,6 @@ public final class RavagerEvadeGoal extends Goal {
         }
         return sum;
     }
-
 
     /** A path to the nearest standable spot outside the roar box and its margin, inside the guard's zone. */
     private @Nullable Path plan(Ravager r) {

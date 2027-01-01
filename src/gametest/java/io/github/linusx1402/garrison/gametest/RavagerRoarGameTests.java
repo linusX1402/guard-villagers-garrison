@@ -38,8 +38,7 @@ public final class RavagerRoarGameTests {
 
     @SubscribeEvent
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
-        GameTestArena.register(event, "ravager_roar_hit_rate", 1500, a -> run(a, cases(false), 0.05));
-        GameTestArena.register(event, "ravager_roar_measure_all", 3000, a -> run(a, cases(true), 1.0));
+        GameTestArena.register(event, "ravager_roar_hit_rate", 3000, a -> run(a, cases(), 0.05));
     }
 
     private static final float HEALTH = 400;
@@ -52,30 +51,30 @@ public final class RavagerRoarGameTests {
 
     private record Spec(Gear gear, double angle, double dist) {}
 
-    private record Case(String name, Setup setup, List<Spec> guards, boolean small) {}
+    private record Case(String name, Setup setup, List<Spec> guards) {}
 
-    private static List<Case> cases(boolean all) {
+    private static List<Case> cases() {
         List<Case> list = new ArrayList<>();
         Gear[] gears = {Gear.SWORD, Gear.SHIELD, Gear.SPEAR, Gear.BOW};
         for (int n = 1; n <= 5; n++) {
             for (Gear g : gears) {
                 List<Spec> specs = new ArrayList<>();
                 for (int i = 0; i < n; i++) specs.add(new Spec(g, 30 + 360.0 * i / n + 17 * n, g == Gear.BOW ? 6 : 2 + 0.3 * (i % 3)));
-                list.add(new Case(g + "x" + n, Setup.PLAIN, specs, n == 1 || n == 3 && g == Gear.SWORD || n == 5 && g == Gear.SHIELD));
+                list.add(new Case(g + "x" + n, Setup.PLAIN, specs));
             }
         }
         list.add(new Case("mixed_cluster", Setup.PLAIN, List.of(new Spec(Gear.SWORD, 0, 2), new Spec(Gear.SHIELD, 20, 2.2), new Spec(Gear.SPEAR, 40, 2.5),
-                new Spec(Gear.SWORD, 10, 3), new Spec(Gear.BOW, 30, 5)), true));
-        list.add(new Case("line_behind_each_other", Setup.PLAIN, List.of(new Spec(Gear.SWORD, 90, 2), new Spec(Gear.SWORD, 90, 3.5), new Spec(Gear.SWORD, 90, 5)), false));
-        list.add(new Case("camel_x1", Setup.PLAIN, List.of(new Spec(Gear.CAMEL, 60, 3)), true));
-        list.add(new Case("camel_x2", Setup.PLAIN, List.of(new Spec(Gear.CAMEL, 60, 3), new Spec(Gear.CAMEL, 200, 3.5)), false));
-        list.add(new Case("wall_behind", Setup.WALL_BEHIND, List.of(new Spec(Gear.SWORD, 0, 2), new Spec(Gear.SHIELD, 0, 2.5)), true));
-        list.add(new Case("walled_in", Setup.WALLED_IN, List.of(new Spec(Gear.SWORD, 45, 2), new Spec(Gear.SHIELD, 225, 2)), false));
-        list.add(new Case("pushed_x2", Setup.PUSHED, List.of(new Spec(Gear.SWORD, 0, 2), new Spec(Gear.SWORD, 180, 2)), true));
-        list.add(new Case("pushed_shield", Setup.PUSHED, List.of(new Spec(Gear.SHIELD, 0, 3)), false));
-        list.add(new Case("two_ravagers_x3", Setup.TWO_RAVAGERS, List.of(new Spec(Gear.SWORD, 80, 2), new Spec(Gear.SWORD, 270, 2.5), new Spec(Gear.SPEAR, 0, 3)), true));
-        list.add(new Case("two_ravagers_shield", Setup.TWO_RAVAGERS, List.of(new Spec(Gear.SHIELD, 90, 3), new Spec(Gear.SHIELD, 0, 3)), false));
-        return all ? list : list.stream().filter(Case::small).toList();
+                new Spec(Gear.SWORD, 10, 3), new Spec(Gear.BOW, 30, 5))));
+        list.add(new Case("line_behind_each_other", Setup.PLAIN, List.of(new Spec(Gear.SWORD, 90, 2), new Spec(Gear.SWORD, 90, 3.5), new Spec(Gear.SWORD, 90, 5))));
+        list.add(new Case("camel_x1", Setup.PLAIN, List.of(new Spec(Gear.CAMEL, 60, 3))));
+        list.add(new Case("camel_x2", Setup.PLAIN, List.of(new Spec(Gear.CAMEL, 60, 3), new Spec(Gear.CAMEL, 200, 3.5))));
+        list.add(new Case("wall_behind", Setup.WALL_BEHIND, List.of(new Spec(Gear.SWORD, 0, 2), new Spec(Gear.SHIELD, 0, 2.5))));
+        list.add(new Case("walled_in", Setup.WALLED_IN, List.of(new Spec(Gear.SWORD, 45, 2), new Spec(Gear.SHIELD, 225, 2))));
+        list.add(new Case("pushed_x2", Setup.PUSHED, List.of(new Spec(Gear.SWORD, 0, 2), new Spec(Gear.SWORD, 180, 2))));
+        list.add(new Case("pushed_shield", Setup.PUSHED, List.of(new Spec(Gear.SHIELD, 0, 3))));
+        list.add(new Case("two_ravagers_x3", Setup.TWO_RAVAGERS, List.of(new Spec(Gear.SWORD, 80, 2), new Spec(Gear.SWORD, 270, 2.5), new Spec(Gear.SPEAR, 0, 3))));
+        list.add(new Case("two_ravagers_shield", Setup.TWO_RAVAGERS, List.of(new Spec(Gear.SHIELD, 90, 3), new Spec(Gear.SHIELD, 0, 3))));
+        return list;
     }
 
     /** One guard under watch: the guard and what else can be hurt with it (its mount). */
@@ -106,7 +105,9 @@ public final class RavagerRoarGameTests {
         final List<Ravager> ravagers = new ArrayList<>();
         final List<BlockPos> walls = new ArrayList<>();
         long stunTime = Long.MIN_VALUE;
-        boolean snapped;
+        float ravagerHealth;
+        /** A guard struck the ravager while it was too late to leave and no roar had come yet. */
+        boolean struckLate;
 
         Run(Case c, BlockPos cell) {
             this.c = c;
@@ -144,7 +145,10 @@ public final class RavagerRoarGameTests {
                 int h = 0;
                 for (Unit u : r.units) if (u.hitAt >= 0) h++;
                 System.out.println("ROARM case " + r.c.name + (r.walled() ? " (walled in)" : "") + " hit " + h + "/" + r.units.size());
-                if (r.walled()) continue;
+                if (r.walled()) {
+                    a.check(r.struckLate, "a walled-in guard without a shield fights on until the roar");
+                    continue;
+                }
                 guards += r.units.size();
                 hit += h;
             }
@@ -228,6 +232,8 @@ public final class RavagerRoarGameTests {
         if (r.c.setup == Setup.TWO_RAVAGERS && t == 15) r.ravagers.get(1).handleEntityEvent((byte) 39);
         if (r.c.setup == Setup.PUSHED && t == 12) r.ravagers.get(0).setDeltaMovement(Math.cos(0) * 0.8, 0, 0);
         Ravager rv0 = r.ravagers.get(0);
+        if (t > 22 && t < 50 && rv0.getHealth() < r.ravagerHealth) r.struckLate = true;
+        r.ravagerHealth = rv0.getHealth();
         for (Unit u : r.units) {
             if (u.evadeAt < 0 && RavagerEvadeGoal.isEvading(u.guard)) u.evadeAt = t;
             boolean hit = u.guard.getHealth() < u.lastGuard - 0.5 || u.camel != null && u.camel.getHealth() < u.lastCamel - 0.5;
