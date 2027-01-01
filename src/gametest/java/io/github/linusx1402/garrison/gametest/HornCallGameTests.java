@@ -51,6 +51,7 @@ public final class HornCallGameTests {
         M3aArena.register(event, "horn_blows_in_a_running_fight", 200, 14_000, Z, a -> wide(a, x -> blowsInARunningFight(x, 0)));
         M3aArena.register(event, "horn_blows_in_a_running_fight_odd_id", 200, 15_000, Z, a -> wide(a, x -> blowsInARunningFight(x, 1)));
         M3aArena.register(event, "horn_falls_back_then_blows", 400, 16_000, Z, a -> wide(a, HornCallGameTests::fallsBackThenBlows));
+        M3aArena.register(event, "horn_gives_its_effect_to_blower_near_and_called_guards", 100, 20_000, Z, a -> wide(a, HornCallGameTests::effects));
         M3aArena.register(event, "horn_post_does_not_blow_with_an_enemy_close", 200, 18_000, Z, a -> wide(a, HornCallGameTests::postDoesNotBlowWithAnEnemyClose));
     }
 
@@ -100,6 +101,31 @@ public final class HornCallGameTests {
                     a.finish();
                 });
             });
+        });
+    }
+
+    private static void effects(M3aArena a) {
+        Settlement s = settlement(a);
+        Guard blower = blower(a, s, 70);
+        Guard follower = idle(a, 72, duty(a, s, GuardRole.HOME));
+        follower.setFollowing(true);
+        Guard foreign = idle(a, 74, Memberships.joined(GuardDuty.UNASSIGNED.withRole(GuardRole.HOME), UUID.randomUUID(), 0L));
+        Guard far = idle(a, 0, duty(a, s, GuardRole.POST));
+        Zombie target = zombie(a, 80, 0);
+        zombie(a, 80, 2);
+        zombie(a, 82, 1);
+        var horn = GuardHorns.find(blower).get(net.minecraft.core.component.DataComponents.INSTRUMENT).instrument().unwrapKey().orElseThrow();
+        var expected = io.github.linusx1402.garrison.ai.HornEffects.of(horn);
+        blower.setTarget(target);
+        a.later(10, () -> {
+            for (Guard g : List.of(blower, follower, far)) {
+                for (var buff : expected) {
+                    var effect = net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT.get(net.minecraft.resources.Identifier.withDefaultNamespace(buff.id())).orElseThrow();
+                    a.check(g.hasEffect(effect), "a guard got " + buff.id());
+                }
+            }
+            a.check(foreign.getActiveEffects().isEmpty(), "a guard of another settlement got nothing");
+            a.finish();
         });
     }
 

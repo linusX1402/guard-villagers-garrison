@@ -57,6 +57,8 @@ public final class GarrisonConfig {
     public static final ModConfigSpec.IntValue HELP_DURATION_TICKS;
     public static final ModConfigSpec.IntValue HELP_ARRIVE_DISTANCE;
     public static final ModConfigSpec.BooleanValue HORN_ENABLED;
+    public static final ModConfigSpec.BooleanValue HORN_EFFECTS;
+    public static final ModConfigSpec.IntValue HORN_EFFECT_SECONDS;
     public static final ModConfigSpec.IntValue HORN_RANGE;
     public static final ModConfigSpec.IntValue HORN_COOLDOWN_TICKS;
     public static final ModConfigSpec.IntValue HORN_MAX_HELPERS;
@@ -277,6 +279,10 @@ public final class GarrisonConfig {
                 .defineInRange("maxHelpers", 12, 1, 32);
         HORN_SPAWN_CHANCE = key(b, "spawnChance").comment("Chance that a newly spawned guard carries a goat horn. Existing guards never get one.")
                 .defineInRange("spawnChance", 0.10, 0.0, 1.0);
+        HORN_EFFECTS = key(b, "effects").comment("A blown horn gives the blower, the guards it calls and the guards of its settlement within 32 blocks a short effect. It depends on the horn.")
+                .define("effects", true);
+        HORN_EFFECT_SECONDS = key(b, "effectSeconds").comment("Seconds a horn effect lasts.")
+                .defineInRange("effectSeconds", 30, 1, 600);
         b.pop();
 
         enter(b, "retreat", "Badly hurt guards falling back from a fight and coming back once healed");
