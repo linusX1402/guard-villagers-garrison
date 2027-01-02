@@ -14,6 +14,7 @@ import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.animal.camel.Camel;
+import net.minecraft.world.entity.animal.equine.Horse;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
 import net.neoforged.api.distmarker.Dist;
@@ -35,6 +36,7 @@ public final class SeatsGameTests {
         GameTestArena.register(event, "partner_and_driver_of", 100, SeatsGameTests::partnerAndDriverOf);
         GameTestArena.register(event, "gunner_survives_save_and_load_in_order", 100, SeatsGameTests::saveAndLoad);
         GameTestArena.register(event, "behind_player_is_gunner", 100, SeatsGameTests::behindPlayer);
+        GameTestArena.register(event, "rider_sits_at_the_saddle_point", 100, SeatsGameTests::sitsAtSaddle);
     }
 
     private static Camel camel(GameTestArena a) {
@@ -144,6 +146,26 @@ public final class SeatsGameTests {
         a.check(Seats.driverOf(guard) == guard && Seats.partner(guard).isEmpty(), "it has no guard partner");
         player.stopRiding();
         a.check(!Seats.isGunner(guard), "alone again it is in front");
+        a.succeed();
+    }
+
+    /** The base guard loses its riding offset at the first dimension refresh; the mixin keeps it, so the feet hang 0.7 below the seat point. */
+    private static void sitsAtSaddle(GameTestArena a) {
+        Camel camel = camel(a);
+        Horse horse = a.spawn(EntityTypes.HORSE, a.at(8, 4), h -> h.setNoAi(true));
+        Guard onCamel = guard(a, 2);
+        Guard onHorse = guard(a, 6);
+        seat(a, onCamel, camel, false);
+        a.check(onHorse.startRiding(horse, true, true), "the guard gets on the horse");
+        for (Guard g : new Guard[] {onCamel, onHorse}) {
+            g.refreshDimensions();
+            Entity mount = g.getVehicle();
+            double lift = g.getVehicleAttachmentPoint(mount).y;
+            a.check(Math.abs(lift - 0.7) < 0.01, "the vehicle attachment is 0.7 (was " + lift + ")");
+            mount.positionRider(g);
+            double below = mount.getPassengerRidingPosition(g).y - g.getY();
+            a.check(Math.abs(below - 0.7) < 0.01, "the feet hang 0.7 below the seat point (were " + below + ")");
+        }
         a.succeed();
     }
 }
