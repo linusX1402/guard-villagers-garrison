@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.1](https://github.com/linusX1402/guard-villagers-garrison/compare/v0.2.0...v0.2.1) (2027-01-02)
+
+
+### Features
+
+* redesigned taiga barracks and armoury ([#68](https://github.com/linusX1402/guard-villagers-garrison/issues/68)) ([5a157f5](https://github.com/linusX1402/guard-villagers-garrison/commit/5a157f5b0a1b9c83a29027a38d6ca12ff4211b9d))
+
+
+### Bug Fixes
+
+* rider seat height, swim speed, water avoidance on duty and rarer enchanted books ([#69](https://github.com/linusX1402/guard-villagers-garrison/issues/69)) ([6137fb4](https://github.com/linusX1402/guard-villagers-garrison/commit/6137fb4a7c2c0b5e630caf7a4e83ce02c6650587))
+
+
+### Miscellaneous
+
+* release dev into main ([#70](https://github.com/linusX1402/guard-villagers-garrison/issues/70)) ([0d1d59e](https://github.com/linusX1402/guard-villagers-garrison/commit/0d1d59e35a80f760cf90c36d9169f4a9cf83f40f))
+
 ## [0.2.0](https://github.com/linusX1402/guard-villagers-garrison/compare/v0.1.0...v0.2.0) (2027-01-01)
 
 
