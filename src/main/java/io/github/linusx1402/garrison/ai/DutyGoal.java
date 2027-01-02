@@ -13,6 +13,8 @@ import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import io.github.linusx1402.garrison.settlement.Memberships;
 import io.github.linusx1402.garrison.rules.Footing;
+import io.github.linusx1402.garrison.rules.WaterRoute;
+import net.minecraft.tags.FluidTags;
 import java.util.ArrayList;
 import java.util.Optional;
 import java.util.Comparator;
@@ -54,6 +56,8 @@ public final class DutyGoal extends Goal {
     /** Closer to the goal than this, a failed path means waiting instead of trying a way around. */
     private static final int DETOUR_DISTANCE = 8;
     private static final int BACKOFF = 200;
+    /** Pause before a stroll or claim trip picks another spot after its path would have swum. */
+    private static final int WET_PAUSE = 20;
     /** Failed path searches after which a help trip is dropped together with its call. */
     private static final int HELP_ATTEMPTS = 2;
     /** A help trip re-aims at the moving threat at most this often. */
@@ -97,6 +101,8 @@ public final class DutyGoal extends Goal {
     private int patrolStep;
     private int failures;
     private long pauseUntil;
+    /** Set by startLeg: the path it found was dropped because a roaming trip would swim. */
+    private boolean tooWet;
     private long backoffUntil;
     /** When this guard may run its next path search. */
     private final PathSchedule.Turn turn = new PathSchedule.Turn();
@@ -404,7 +410,20 @@ public final class DutyGoal extends Goal {
         if (!guard.getNavigation().isDone() || !canPath || !searchDue(now)) return;
         double left = Math.sqrt(current.goal().distSqr(here));
         boolean noProgress = legStart >= 0 && left > legStart - 1;
-        if (noProgress || !startLeg(current, here, left)) fail(current, zone, here, now);
+        if (noProgress) {
+            fail(current, zone, here, now);
+        } else if (!startLeg(current, here, left)) {
+            if (tooWet) {
+                // A roaming trip that needs a swim is dropped; the next one picks another spot after a short pause.
+                tooWet = false;
+                guard.getNavigation().stop();
+                trip = null;
+                detour = false;
+                pauseUntil = now + WET_PAUSE;
+            } else {
+                fail(current, zone, here, now);
+            }
+        }
     }
 
     /**
@@ -441,14 +460,62 @@ public final class DutyGoal extends Goal {
                 legStart = Double.MAX_VALUE;
             }
         }
-        if (step == null) step = left > DIRECT_DISTANCE ? towards(here, goal, LEG_LENGTH / left) : goal;
+        if (step == null) {
+            step = left > DIRECT_DISTANCE ? towards(here, goal, LEG_LENGTH / left) : goal;
+            if (left > DIRECT_DISTANCE && current.kind() != Kind.HELP) step = dryNear(step, goal);
+        }
         PathNavigation navigation = guard.getNavigation();
         searches++;
         // A horse stops up to a block before the end of its path, so its path must lead to the patrol point itself.
         boolean exact = current.kind() == Kind.SPOT || current.kind() == Kind.PATROL && Mounts.ridesOwnMount(guard);
-        Path path = navigation.createPath(step, exact ? 0 : 1);
+        // Duty trips walk around water; a help call crosses it.
+        boolean avoid = current.kind() != Kind.HELP;
+        Path path;
+        if (avoid) WaterAvoid.begin(guard);
+        try {
+            path = navigation.createPath(step, exact ? 0 : 1);
+        } finally {
+            if (avoid) WaterAvoid.end();
+        }
+        tooWet = false;
+        if (path != null && (current.kind() == Kind.STROLL || current.kind() == Kind.CLAIM)) {
+            Path checked = path;
+            tooWet = WaterRoute.tooWet(checked.getNodeCount(), i -> {
+                BlockPos at = checked.getNodePos(i);
+                return guard.level().getFluidState(at).is(FluidTags.WATER);
+            }, WaterRoute.MAX_WET_NODES);
+            if (tooWet) return false;
+        }
         boolean slow = current.kind() == Kind.STROLL || current.kind() == Kind.CLAIM || current.kind() == Kind.PATROL;
         return path != null && navigation.moveTo(path, Camels.dutyModifier(guard, slow, slow ? STROLL_SPEED : TRAVEL_SPEED));
+    }
+
+    private boolean isWater(BlockPos at) {
+        return guard.level().getFluidState(at).is(FluidTags.WATER) || guard.level().getFluidState(at.below()).is(FluidTags.WATER);
+    }
+
+    /** Why: a leg target in a lake forces a swim. Moves it to the dry standing cell nearby that is closest to the goal. */
+    private BlockPos dryNear(BlockPos target, BlockPos goal) {
+        if (!isWater(target)) return target;
+        Level level = guard.level();
+        BlockPos best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (int dx = -6; dx <= 6; dx++) {
+            for (int dz = -6; dz <= 6; dz++) {
+                for (int dy = -3; dy <= 3; dy++) {
+                    BlockPos c = target.offset(dx, dy, dz);
+                    if (isWater(c) || !level.getBlockState(c).getCollisionShape(level, c).isEmpty()
+                            || !level.getBlockState(c.above()).getCollisionShape(level, c.above()).isEmpty()
+                            || level.getBlockState(c.below()).getCollisionShape(level, c.below()).isEmpty()) continue;
+                    double d = c.distSqr(goal);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        best = c;
+                    }
+                }
+            }
+        }
+        return best != null ? best : target;
     }
 
     private static BlockPos towards(BlockPos from, BlockPos to, double part) {

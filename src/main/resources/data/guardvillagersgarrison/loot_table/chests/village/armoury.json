@@ -30,14 +30,6 @@
         { "type": "minecraft:item", "name": "minecraft:shield", "weight": 2 },
         { "type": "minecraft:item", "name": "minecraft:crossbow", "weight": 1 }
       ]
-    },
-    {
-      "rolls": 1,
-      "condition": { "type": "minecraft:random_chance", "chance": 0.25 },
-      "entries": [
-        { "type": "minecraft:item", "name": "minecraft:book",
-          "modifier": { "type": "minecraft:enchant_randomly", "options": "#guardvillagersgarrison:garrison" } }
-      ]
     }
   ]
 }

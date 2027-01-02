@@ -75,6 +75,9 @@ public final class DutyGameTests {
         GameTestArena.register(event, "duty_home_returns", 1500, DutyGameTests::homeReturns);
         GameTestArena.register(event, "duty_home_does_not_drift", 2500, DutyGameTests::homeDoesNotDrift);
         GameTestArena.register(event, "duty_post_holds", 800, DutyGameTests::postHolds);
+        GameTestArena.register(event, "duty_stroll_avoids_water", 1200, DutyGameTests::strollAvoidsWater);
+        GameTestArena.register(event, "duty_stroll_leaves_lake", 300, DutyGameTests::strollLeavesLake);
+        GameTestArena.register(event, "duty_patrol_crosses_ditch", 1500, DutyGameTests::patrolCrossesDitch);
         GameTestArena.register(event, "duty_patrol_in_order", 2500, DutyGameTests::patrolInOrder);
         GameTestArena.register(event, "duty_patrol_join_back", 3000, DutyGameTests::patrolJoinBack);
         GameTestArena.register(event, "duty_patrol_assigned_route", 2500, DutyGameTests::patrolAssignedRoute);
@@ -178,6 +181,61 @@ public final class DutyGameTests {
                 .thenWaitUntil(() -> a.check(guard.blockPosition().equals(post), "guard reaches its post"))
                 .thenExecuteFor(200, () -> a.check(guard.blockPosition().equals(post), "guard holds its post"))
                 .thenExecute(a::succeed);
+    }
+
+    /**
+     * A 3x3 island in a lake 9 blocks wide on every side: every other land spot is at least 8 wet cells away, more than a
+     * roaming trip may swim, so a strolling guard must not leave the island.
+     */
+    private static void strollAvoidsWater(GameTestArena a) {
+        for (int x = -9; x <= 9; x++) {
+            for (int z = -9; z <= 9; z++) {
+                if (Math.abs(x) <= 1 && Math.abs(z) <= 1) continue;
+                BlockPos p = a.at(x, z);
+                a.level.setBlockAndUpdate(p.below(3), Blocks.STONE.defaultBlockState());
+                a.level.setBlockAndUpdate(p.below(2), Blocks.WATER.defaultBlockState());
+                a.level.setBlockAndUpdate(p.below(), Blocks.WATER.defaultBlockState());
+            }
+        }
+        Guard guard = a.guard(a.at(0, 0), a.home(a.at(0, 0)));
+        boolean[] swam = {false};
+        a.helper.onEachTick(() -> {
+            if (guard.isInWater()) swam[0] = true;
+        });
+        a.helper.startSequence().thenExecuteFor(900, () -> {}).thenExecute(() -> {
+            a.check(!swam[0], "a strolling guard stays out of the water");
+            a.succeed();
+        });
+    }
+
+    /** A guard in the middle of a small lake swims out to the shore instead of being stranded. */
+    private static void strollLeavesLake(GameTestArena a) {
+        for (int x = -4; x <= 4; x++) {
+            for (int z = -4; z <= 4; z++) {
+                if (x * x + z * z > 20) continue;
+                BlockPos p = a.at(x, z);
+                a.level.setBlockAndUpdate(p.below(2), Blocks.STONE.defaultBlockState());
+                a.level.setBlockAndUpdate(p.below(), Blocks.WATER.defaultBlockState());
+            }
+        }
+        Territory t = a.territory(List.of(a.rect(-9, -9, 9, 9)), List.of(), List.of());
+        Guard guard = a.guard(a.at(0, 0), assigned(GuardRole.AREA, t));
+        a.helper.startSequence()
+                .thenWaitUntil(() -> a.check(!guard.isInWater() && flatDistance(guard, a.centre) >= 5, "guard swam out to the shore"))
+                .thenExecute(a::succeed);
+    }
+
+    /** A patrol point behind a long 1-wide ditch: no land route, so the guard swims and still arrives. */
+    private static void patrolCrossesDitch(GameTestArena a) {
+        for (int z = -40; z <= 40; z++) {
+            BlockPos p = a.at(5, z);
+            a.level.setBlockAndUpdate(p.below(2), Blocks.STONE.defaultBlockState());
+            a.level.setBlockAndUpdate(p.below(), Blocks.WATER.defaultBlockState());
+        }
+        List<BlockPos> points = List.of(a.at(10, 0), a.at(10, 1));
+        a.guard(a.at(0, 0), assigned(GuardRole.PATROL, a.territory(List.of(), List.of(), points)));
+        Guard guard = (Guard) a.spawned.getFirst();
+        a.helper.startSequence().thenWaitUntil(() -> a.check(flatDistance(guard, points.get(0)) <= 2.0, "guard reaches the far side")).thenExecute(a::succeed);
     }
 
     private static void patrolInOrder(GameTestArena a) {
