@@ -335,8 +335,8 @@ public final class EnchantDataGameTests {
         MinecraftServer server = level.getServer();
         List<String> problems = new ArrayList<>();
 
-        List<String> tables = new ArrayList<>(List.of(GarrisonMod.MOD_ID + ":shelves/village/chiseled_bookshelf",
-                GarrisonMod.MOD_ID + ":chests/village/armoury"));
+        // The base chest table has no book pool: the style wrappers hold the single roll (see BookLootDataTest).
+        List<String> tables = new ArrayList<>(List.of(GarrisonMod.MOD_ID + ":shelves/village/chiseled_bookshelf"));
         for (String style : List.of("plains", "desert", "savanna", "snowy", "taiga"))
             tables.add(GarrisonMod.MOD_ID + ":chests/village/" + style + "/armoury");
         LootParams params = chestParams(level);
