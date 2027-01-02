@@ -189,7 +189,7 @@ public final class LootDevCommands {
                 interiorShot(level, p, "snowy_barracks_shelves", true, false);
             }
         }
-        for (String tower : List.of("plains/guard_tower", "savanna/guard_tower", "taiga/barracks"))
+        for (String tower : List.of("plains/guard_tower", "savanna/guard_tower", "taiga/barracks_1"))
             for (Placed p : placed) if (!shots.containsKey("tower_bookshelf") && p.name().startsWith(tower)) bookshelfShot(level, p);
         shots.put("lootcheck_overview", tp(new Vec3(-24, -30, -30), new Vec3(70, -61, 110)));
         LOG.info(P + "camera spots {}", shots);

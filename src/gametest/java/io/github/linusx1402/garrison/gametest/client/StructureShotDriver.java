@@ -43,10 +43,10 @@ public final class StructureShotDriver {
     private record Piece(String type, int sx, int sy, int sz, List<String> biomes) {}
 
     private static final List<Piece> PIECES = List.of(
-            new Piece("barracks", 10, 9, 13, List.of("desert", "taiga")), new Piece("barracks_1", 10, 10, 13, List.of("snowy")), new Piece("barracks_1", 9, 8, 13, List.of("savanna")), new Piece("barracks", 7, 11, 11, List.of("plains")),
+            new Piece("barracks", 10, 9, 13, List.of("desert")), new Piece("barracks_1", 10, 10, 9, List.of("taiga")), new Piece("barracks_1", 10, 10, 13, List.of("snowy")), new Piece("barracks_1", 9, 8, 13, List.of("savanna")), new Piece("barracks", 7, 11, 11, List.of("plains")),
             new Piece("guard_tower", 9, 19, 9, List.of("desert", "taiga", "snowy")), new Piece("guard_tower_1", 11, 15, 6, List.of("savanna")),
             new Piece("guard_tower_1", 9, 19, 9, List.of("plains")), new Piece("guard_tower_2", 11, 14, 11, List.of("plains")),
-            new Piece("armoury", 11, 10, 10, BIOMES), new Piece("stable", 14, 13, 13, List.of("plains")),
+            new Piece("armoury", 11, 10, 10, List.of("plains", "desert", "savanna", "snowy")), new Piece("armoury_1", 9, 6, 8, List.of("taiga")), new Piece("stable", 14, 13, 13, List.of("plains")),
             new Piece("stable", 16, 13, 14, List.of("desert")));
     private static final List<String> GROUND = List.of("grass_block", "sandstone", "grass_block", "podzol", "snow_block");
 

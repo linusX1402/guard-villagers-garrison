@@ -82,7 +82,7 @@ public final class ArmouryVillagerGameTests {
         BlockPos armouryAt = new BlockPos(cx * 16 + 9, ground, cz * 16 + 9);
 
         // chunk by chunk, as worldgen does it
-        BoundingBox box = place(level, style, "armoury", armouryAt, true);
+        BoundingBox box = place(level, style, BuildingLootGameTests.templateNames(style, List.of("armoury")).get(0), armouryAt, true);
         List<Villager> byChunk = villagers(level, box);
         int chunks = (box.maxX() >> 4) - (box.minX() >> 4) + 1;
         chunks *= (box.maxZ() >> 4) - (box.minZ() >> 4) + 1;
@@ -91,7 +91,7 @@ public final class ArmouryVillagerGameTests {
         discardAll(level, box);
 
         // one box for the whole piece at the same origin: the same villagers
-        place(level, style, "armoury", armouryAt, false);
+        place(level, style, BuildingLootGameTests.templateNames(style, List.of("armoury")).get(0), armouryAt, false);
         List<Villager> whole = villagers(level, box);
         assertArmoury(helper, level, style + " armoury (one box)", box, whole);
         helper.assertTrue(whole.size() == byChunk.size(), style + " armoury gave " + byChunk.size() + " villagers chunk by chunk but "

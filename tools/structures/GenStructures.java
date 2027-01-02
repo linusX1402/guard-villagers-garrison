@@ -6,7 +6,7 @@
  * plains/guard_tower_2 (a building with several variants gets a _<number> suffix; the rules use the type without it). Only the buildings in BUILDINGS exist; the other styles have no stable.
  * Output: src/main/resources/data/guardvillagersgarrison/structure/village/<biome>/<type>.nbt
  *
- * plains/guard_tower.nbt, snowy/barracks.nbt, savanna/barracks.nbt and savanna/guard_tower.nbt (without suffix) are NOT built here any more. They are the legacy templates of version 0.1.0, shipped
+ * plains/guard_tower.nbt, snowy/barracks.nbt, savanna/barracks.nbt, savanna/guard_tower.nbt, taiga/barracks.nbt and taiga/armoury.nbt (without suffix) are NOT built here any more. They are the legacy templates of version 0.1.0, shipped
  * unchanged, in no template pool, so villages saved by 0.1.0 and guard replacement in old worlds still find them.
  *
  * The buildings are built by hand in the test world and saved there with a structure block. This tool turns those saves
@@ -40,6 +40,7 @@
  *   chiseled bookshelves lose their items (they have no loot table support in 26.4; the mod fills them at worldgen), and
  *   every chiseled bookshelf gets slot_N_occupied=false.
  * - Every entrance jigsaw of the snowy barracks and guard tower gets final_state minecraft:spruce_planks.
+ * - The taiga barracks entrance jigsaw gets final_state minecraft:spruce_stairs[facing=east,half=bottom].
  * - Jigsaws into a villagers pool become their final_state: the mod spawns the armoury's villagers itself.
  * - The cellar (desert/armoury_cellar, an optional jigsaw child of the desert armoury): its connector becomes up_east to
  *   match the armoury's down_east. It needs no entrance and no guard marker.
@@ -110,7 +111,7 @@ public class GenStructures {
         List<Building> list = new ArrayList<>();
         for (String style : List.of("plains", "desert", "savanna", "taiga", "snowy"))
             for (String type : List.of("barracks", "guard_tower", "armoury")) {
-                if (type.equals("barracks") && (style.equals("snowy") || style.equals("savanna")) || style.equals("savanna") && type.equals("guard_tower")) list.add(new Building(style, type, "_1"));
+                if (type.equals("barracks") && (style.equals("snowy") || style.equals("savanna") || style.equals("taiga")) || style.equals("taiga") && type.equals("armoury") || style.equals("savanna") && type.equals("guard_tower")) list.add(new Building(style, type, "_1"));
                 else if (style.equals("plains") && type.equals("guard_tower")) {
                     list.add(new Building(style, type, "_1"));
                     list.add(new Building(style, type, "_2"));
@@ -353,6 +354,7 @@ public class GenStructures {
                         continue;
                     }
                     String finalState = style.equals("snowy") && (type.equals("barracks") || type.equals("guard_tower")) ? "minecraft:spruce_planks" : null;
+                    if (style.equals("taiga") && type.equals("barracks")) finalState = "minecraft:spruce_stairs[facing=east,half=bottom]";
                     if (nbt != null && finalState != null) nbt.put("final_state", finalState);
                     s.jigsaws.add(x + "," + y + "," + z + " " + b.substring(id.length()) + " final_state=" + (nbt == null ? "?" : nbt.get("final_state")));
                 }
@@ -529,9 +531,9 @@ public class GenStructures {
             throw new IllegalStateException("selftest: variant names");
         if (new Building("plains", "barracks").name().equals("plains/barracks_1") || !new Building("plains", "barracks").file().equals("barracks"))
             throw new IllegalStateException("selftest: building without variant");
-        for (String n : List.of("plains/guard_tower_1", "plains/guard_tower_2", "savanna/barracks_1"))
+        for (String n : List.of("plains/guard_tower_1", "plains/guard_tower_2", "savanna/barracks_1", "taiga/barracks_1", "taiga/armoury_1"))
             if (BUILDINGS.stream().noneMatch(b -> b.name().equals(n))) throw new IllegalStateException("selftest: missing " + n);
-        if (BUILDINGS.stream().anyMatch(b -> b.name().equals("plains/guard_tower") || b.name().equals("savanna/barracks")))
+        if (BUILDINGS.stream().anyMatch(b -> b.name().equals("plains/guard_tower") || b.name().equals("savanna/barracks") || b.name().equals("taiga/barracks") || b.name().equals("taiga/armoury")))
             throw new IllegalStateException("selftest: a legacy template must not be built");
         if (!lootTable("plains", t2.type(), "minecraft:barrel", 1, 1, 1, 1).equals(NS + ":barrels/village/plains/guard_tower"))
             throw new IllegalStateException("selftest: tower variant loot table");
