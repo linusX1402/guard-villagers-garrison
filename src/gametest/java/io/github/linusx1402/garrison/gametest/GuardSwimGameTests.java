@@ -9,11 +9,10 @@ import net.minecraft.world.level.block.Blocks;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.common.NeoForgeMod;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import tallestegg.guardvillagers.common.entities.Guard;
 
-/** Guards swim a bit faster than without the mod's bonus. */
+/** Guards swim about 2.2 blocks per second, whatever speed the goal asks for. */
 @EventBusSubscriber(modid = GarrisonMod.MOD_ID, value = Dist.DEDICATED_SERVER)
 public final class GuardSwimGameTests {
     private static final int LENGTH = 30;
@@ -22,7 +21,7 @@ public final class GuardSwimGameTests {
 
     @SubscribeEvent
     static void onRegisterGameTests(RegisterGameTestsEvent event) {
-        M3aArena.register(event, "guard_swims_a_bit_faster", 200, 0, -236_000, GuardSwimGameTests::race);
+        M3aArena.register(event, "guard_swims_at_a_steady_pace", 200, 0, -236_000, GuardSwimGameTests::race);
     }
 
     private static void race(M3aArena a) {
@@ -40,22 +39,22 @@ public final class GuardSwimGameTests {
         a.onRelease(() -> {
             for (int y = 3; y >= 0; y--) for (int x = -1; x <= LENGTH; x++) for (int z = 0; z <= 6; z++) a.level.setBlock(base.offset(x, y, z), Blocks.AIR.defaultBlockState(), 2);
         });
-        Guard fast = swimmer(a, base.offset(1, 2, 1));
-        Guard plain = swimmer(a, base.offset(1, 2, 4));
-        a.check(fast.getAttribute(NeoForgeMod.SWIM_SPEED).hasModifier(GuardSwim.ID), "a guard has the swim bonus");
-        plain.getAttribute(NeoForgeMod.SWIM_SPEED).removeModifier(GuardSwim.ID);
+        Guard[] guards = {swimmer(a, base.offset(1, 2, 1)), swimmer(a, base.offset(1, 2, 4))};
+        double[] modifiers = {0.5, 1.0};
         double[] from = new double[2];
         for (int t = 1; t < 100; t++) a.later(t, () -> {
-            for (Guard g : new Guard[] {fast, plain}) g.getMoveControl().setWantedPosition(base.getX() + LENGTH + 20, g.getY(), g.getZ(), 1.0);
+            for (int i = 0; i < 2; i++) guards[i].getMoveControl().setWantedPosition(base.getX() + LENGTH + 20, guards[i].getY(), guards[i].getZ(), modifiers[i]);
         });
         a.later(20, () -> {
-            from[0] = fast.getX();
-            from[1] = plain.getX();
+            for (int i = 0; i < 2; i++) from[i] = guards[i].getX();
         });
-        a.later(90, () -> {
-            double ratio = (fast.getX() - from[0]) / (plain.getX() - from[1]);
-            a.check(fast.isInWater() && plain.isInWater(), "both are still in the water");
-            a.check(ratio > 1.3 && ratio < 1.8, "swims " + ratio + " times as far (" + (fast.getX() - from[0]) + " and " + (plain.getX() - from[1]) + " blocks)");
+        a.later(80, () -> {
+            for (int i = 0; i < 2; i++) {
+                double perSecond = (guards[i].getX() - from[i]) / 3.0;
+                a.check(guards[i].isInWater(), "guard " + i + " is still in the water");
+                a.check(Math.abs(perSecond - GuardSwim.BLOCKS_PER_SECOND) < GuardSwim.BLOCKS_PER_SECOND * 0.15,
+                        "guard " + i + " (modifier " + modifiers[i] + ") swims " + perSecond + " blocks per second");
+            }
             a.finish();
         });
     }
