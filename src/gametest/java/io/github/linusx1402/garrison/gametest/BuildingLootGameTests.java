@@ -77,7 +77,8 @@ public final class BuildingLootGameTests {
         List<String> out = new ArrayList<>();
         for (String type : types) {
             if (style.equals("plains") && type.equals("guard_tower")) { out.add("guard_tower_1"); out.add("guard_tower_2"); }
-            else if ((style.equals("snowy") || style.equals("savanna")) && type.equals("barracks")) out.add("barracks_1");
+            else if ((style.equals("snowy") || style.equals("savanna") || style.equals("taiga")) && type.equals("barracks")) out.add("barracks_1");
+            else if (style.equals("taiga") && type.equals("armoury")) out.add("armoury_1");
             else if (style.equals("savanna") && type.equals("guard_tower")) out.add("guard_tower_1");
             else out.add(type);
         }
@@ -360,7 +361,7 @@ public final class BuildingLootGameTests {
         ServerLevel level = helper.getLevel();
         List<String> problems = new ArrayList<>();
         int shelves = 0, withBooks = 0, n = 0;
-        for (String building : List.of("plains/guard_tower_1", "plains/guard_tower_2", "savanna/guard_tower", "taiga/barracks", "plains/barracks")) for (int k = 0; k < 8; k++) {
+        for (String building : List.of("plains/guard_tower_1", "plains/guard_tower_2", "savanna/guard_tower", "taiga/barracks_1", "plains/barracks")) for (int k = 0; k < 8; k++) {
             String[] sp = building.split("/");
             Placed p = place(helper, sp[0], sp[1], n++, 4);
             try {
@@ -469,7 +470,7 @@ public final class BuildingLootGameTests {
         }
         int seats = 0;
         for (String style : STYLES) for (int k = 0; k < (style.equals("savanna") ? 6 : 2); k++) {
-            Placed p = place(helper, style, "armoury", n++, 2);
+            Placed p = place(helper, style, templateNames(style, List.of("armoury")).get(0), n++, 2);
             try {
                 for (BlockPos pos : blocks(p)) {
                     if (!(level.getBlockState(pos).getBlock() instanceof ShelfBlock)) continue;
