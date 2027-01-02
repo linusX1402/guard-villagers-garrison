@@ -2,6 +2,7 @@ package io.github.linusx1402.garrison.mixin.server;
 
 import io.github.linusx1402.garrison.ai.NodeEvaluatorAccess;
 import io.github.linusx1402.garrison.ai.PortalAvoid;
+import io.github.linusx1402.garrison.ai.WaterAvoid;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
@@ -16,6 +17,9 @@ public abstract class WalkNodeEvaluatorMixin {
     @Inject(method = "getNeighbors", at = @At("RETURN"), cancellable = true, require = 1)
     private void guardvillagersgarrison$aroundPortals(Node[] neighbors, Node node, CallbackInfoReturnable<Integer> cir) {
         NodeEvaluatorAccess self = (NodeEvaluatorAccess) this;
+        if (WaterAvoid.applies(self.guardvillagersgarrison$mob())) {
+            WaterAvoid.raise(neighbors, cir.getReturnValue(), self.guardvillagersgarrison$context());
+        }
         if (!PortalAvoid.appliesToMount(self.guardvillagersgarrison$mob())) return;
         var context = self.guardvillagersgarrison$context();
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();

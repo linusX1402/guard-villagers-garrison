@@ -75,6 +75,8 @@ public final class DutyGameTests {
         GameTestArena.register(event, "duty_home_returns", 1500, DutyGameTests::homeReturns);
         GameTestArena.register(event, "duty_home_does_not_drift", 2500, DutyGameTests::homeDoesNotDrift);
         GameTestArena.register(event, "duty_post_holds", 800, DutyGameTests::postHolds);
+        GameTestArena.register(event, "duty_stroll_avoids_water", 1200, DutyGameTests::strollAvoidsWater);
+        GameTestArena.register(event, "duty_patrol_crosses_ditch", 1500, DutyGameTests::patrolCrossesDitch);
         GameTestArena.register(event, "duty_patrol_in_order", 2500, DutyGameTests::patrolInOrder);
         GameTestArena.register(event, "duty_patrol_join_back", 3000, DutyGameTests::patrolJoinBack);
         GameTestArena.register(event, "duty_patrol_assigned_route", 2500, DutyGameTests::patrolAssignedRoute);
@@ -178,6 +180,42 @@ public final class DutyGameTests {
                 .thenWaitUntil(() -> a.check(guard.blockPosition().equals(post), "guard reaches its post"))
                 .thenExecuteFor(200, () -> a.check(guard.blockPosition().equals(post), "guard holds its post"))
                 .thenExecute(a::succeed);
+    }
+
+    /** A ring of 2-deep water around a 3x3 island: a strolling guard must not swim off it. */
+    private static void strollAvoidsWater(GameTestArena a) {
+        for (int x = -9; x <= 9; x++) {
+            for (int z = -9; z <= 9; z++) {
+                if (Math.abs(x) <= 1 && Math.abs(z) <= 1) continue;
+                if (Math.abs(x) > 7 && Math.abs(z) > 7 || Math.abs(x) >= 4 && Math.abs(z) >= 4 && Math.abs(x) < 8 && Math.abs(z) < 8) continue;
+                BlockPos p = a.at(x, z);
+                a.level.setBlockAndUpdate(p.below(3), Blocks.STONE.defaultBlockState());
+                a.level.setBlockAndUpdate(p.below(2), Blocks.WATER.defaultBlockState());
+                a.level.setBlockAndUpdate(p.below(), Blocks.WATER.defaultBlockState());
+            }
+        }
+        Guard guard = a.guard(a.at(0, 0), a.home(a.at(0, 0)));
+        boolean[] swam = {false};
+        a.helper.onEachTick(() -> {
+            if (guard.isInWater()) swam[0] = true;
+        });
+        a.helper.startSequence().thenExecuteFor(900, () -> {}).thenExecute(() -> {
+            a.check(!swam[0], "a strolling guard stays out of the water");
+            a.succeed();
+        });
+    }
+
+    /** A patrol point behind a long 1-wide ditch: no land route, so the guard swims and still arrives. */
+    private static void patrolCrossesDitch(GameTestArena a) {
+        for (int z = -40; z <= 40; z++) {
+            BlockPos p = a.at(5, z);
+            a.level.setBlockAndUpdate(p.below(2), Blocks.STONE.defaultBlockState());
+            a.level.setBlockAndUpdate(p.below(), Blocks.WATER.defaultBlockState());
+        }
+        List<BlockPos> points = List.of(a.at(10, 0), a.at(10, 1));
+        a.guard(a.at(0, 0), assigned(GuardRole.PATROL, a.territory(List.of(), List.of(), points)));
+        Guard guard = (Guard) a.spawned.getFirst();
+        a.helper.startSequence().thenWaitUntil(() -> a.check(flatDistance(guard, points.get(0)) <= 2.0, "guard reaches the far side")).thenExecute(a::succeed);
     }
 
     private static void patrolInOrder(GameTestArena a) {
