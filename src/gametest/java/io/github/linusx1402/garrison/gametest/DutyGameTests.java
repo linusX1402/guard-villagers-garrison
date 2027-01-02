@@ -182,12 +182,14 @@ public final class DutyGameTests {
                 .thenExecute(a::succeed);
     }
 
-    /** A ring of 2-deep water around a 3x3 island: a strolling guard must not swim off it. */
+    /**
+     * A 3x3 island in a lake 9 blocks wide on every side: every other land spot is at least 8 wet cells away, more than a
+     * roaming trip may swim, so a strolling guard must not leave the island.
+     */
     private static void strollAvoidsWater(GameTestArena a) {
         for (int x = -9; x <= 9; x++) {
             for (int z = -9; z <= 9; z++) {
                 if (Math.abs(x) <= 1 && Math.abs(z) <= 1) continue;
-                if (Math.abs(x) > 7 && Math.abs(z) > 7 || Math.abs(x) >= 4 && Math.abs(z) >= 4 && Math.abs(x) < 8 && Math.abs(z) < 8) continue;
                 BlockPos p = a.at(x, z);
                 a.level.setBlockAndUpdate(p.below(3), Blocks.STONE.defaultBlockState());
                 a.level.setBlockAndUpdate(p.below(2), Blocks.WATER.defaultBlockState());
