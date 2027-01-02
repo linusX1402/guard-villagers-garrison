@@ -77,7 +77,8 @@ public final class BuildingLootGameTests {
         List<String> out = new ArrayList<>();
         for (String type : types) {
             if (style.equals("plains") && type.equals("guard_tower")) { out.add("guard_tower_1"); out.add("guard_tower_2"); }
-            else if ((style.equals("snowy") || style.equals("savanna")) && type.equals("barracks")) out.add("barracks_1");
+            else if ((style.equals("snowy") || style.equals("savanna") || style.equals("taiga")) && type.equals("barracks")) out.add("barracks_1");
+            else if (style.equals("taiga") && type.equals("armoury")) out.add("armoury_1");
             else if (style.equals("savanna") && type.equals("guard_tower")) out.add("guard_tower_1");
             else out.add(type);
         }
@@ -109,6 +110,8 @@ public final class BuildingLootGameTests {
         register(event, "plains_guard_tower_2", BuildingLootGameTests::plainsGuardTower2);
         register(event, "savanna_guard_tower_1", BuildingLootGameTests::savannaGuardTower1);
         register(event, "savanna_barracks_1", BuildingLootGameTests::savannaBarracks1);
+        register(event, "taiga_barracks_1", BuildingLootGameTests::taigaBarracks1);
+        register(event, "taiga_armoury_1", BuildingLootGameTests::taigaArmoury1);
     }
 
     private static void register(RegisterGameTestsEvent event, String name, Consumer<GameTestHelper> body) {
@@ -360,7 +363,7 @@ public final class BuildingLootGameTests {
         ServerLevel level = helper.getLevel();
         List<String> problems = new ArrayList<>();
         int shelves = 0, withBooks = 0, n = 0;
-        for (String building : List.of("plains/guard_tower_1", "plains/guard_tower_2", "savanna/guard_tower", "taiga/barracks", "plains/barracks")) for (int k = 0; k < 8; k++) {
+        for (String building : List.of("plains/guard_tower_1", "plains/guard_tower_2", "savanna/guard_tower", "taiga/barracks_1", "plains/barracks")) for (int k = 0; k < 8; k++) {
             String[] sp = building.split("/");
             Placed p = place(helper, sp[0], sp[1], n++, 4);
             try {
@@ -469,7 +472,7 @@ public final class BuildingLootGameTests {
         }
         int seats = 0;
         for (String style : STYLES) for (int k = 0; k < (style.equals("savanna") ? 6 : 2); k++) {
-            Placed p = place(helper, style, "armoury", n++, 2);
+            Placed p = place(helper, style, templateNames(style, List.of("armoury")).get(0), n++, 2);
             try {
                 for (BlockPos pos : blocks(p)) {
                     if (!(level.getBlockState(pos).getBlock() instanceof ShelfBlock)) continue;
@@ -681,6 +684,101 @@ public final class BuildingLootGameTests {
         if (websKept == 0) problems.add("no cobweb ever stayed (" + webSpots + " places)");
         if (websKept == webSpots) problems.add("no cobweb ever turned to air (" + webSpots + " places)");
         helper.assertTrue(problems.isEmpty(), "savanna barracks 1: " + String.join("; ", problems.stream().limit(20).toList()));
+        helper.succeed();
+    }
+
+    /**
+     * The taiga barracks_1, placed 24 times in all rotations: containers keep their loot table, no jigsaw or structure block is
+     * left, two guards, beds are purple or blue, the two bed-head shelves (template y >= 4) never hold items, the ground
+     * floor shelves do in some placements.
+     */
+    private static void taigaBarracks1(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<String> problems = new ArrayList<>();
+        int lowerShelves = 0, lowerWithItems = 0, upperShelves = 0, beds = 0;
+        for (int n = 0; n < 24; n++) {
+            Placed p = place(helper, "taiga", "barracks_1", n, n % 3 == 0 ? 1 : 4);
+            try {
+                for (BlockPos pos : blocks(p)) {
+                    BlockState state = level.getBlockState(pos);
+                    if (state.is(Blocks.JIGSAW) || state.is(Blocks.STRUCTURE_BLOCK)) problems.add(p.name() + ": " + describe(pos, state) + " is left");
+                    if (state.getBlock() instanceof BedBlock bed) {
+                        beds++;
+                        if (bed.getColor() != net.minecraft.world.item.DyeColor.PURPLE && bed.getColor() != net.minecraft.world.item.DyeColor.BLUE)
+                            problems.add(p.name() + ": bed " + describe(pos, state));
+                    }
+                    if (state.is(Blocks.CHEST)) {
+                        var loot = level.getBlockEntity(pos) instanceof RandomizableContainer c ? c.getLootTable() : null;
+                        if (loot == null || !loot.identifier().toString().equals(GarrisonMod.MOD_ID + ":chests/village/taiga/barracks"))
+                            problems.add(p.name() + ": chest " + pos.toShortString() + " has loot table " + loot);
+                    }
+                    if (state.is(Blocks.BARREL) || state.is(Blocks.DECORATED_POT)) problems.add(p.name() + ": unexpected " + describe(pos, state));
+                    if (state.getBlock() instanceof ShelfBlock) {
+                        boolean upper = BuildingDecor.shelfStaysEmpty("taiga", "barracks", pos.getY() - p.box().minY());
+                        boolean any = items(level, pos).stream().anyMatch(stack -> !stack.isEmpty());
+                        if (upper) {
+                            upperShelves++;
+                            if (any) problems.add(p.name() + ": bed shelf " + pos.toShortString() + " holds items");
+                        } else {
+                            lowerShelves++;
+                            if (any) lowerWithItems++;
+                        }
+                    }
+                }
+                int guards = level.getEntitiesOfClass(Guard.class, AABB.of(p.box()).inflate(1)).size();
+                if (guards != 2) problems.add(p.name() + ": " + guards + " guards, needs 2");
+            } finally {
+                remove(level, p);
+            }
+        }
+        if (upperShelves != 48) problems.add(upperShelves + " bed shelves placed, needs 48");
+        if (lowerShelves != 96) problems.add(lowerShelves + " ground floor shelves placed, needs 96");
+        if (lowerWithItems == 0) problems.add("no ground floor shelf got anything");
+        if (beds == 0) problems.add("no bed placed");
+        helper.assertTrue(problems.isEmpty(), "taiga barracks 1: " + String.join("; ", problems.stream().limit(20).toList()));
+        helper.succeed();
+    }
+
+    /**
+     * The taiga armoury_1, placed 12 times in all rotations: chest and barrel keep their loot tables, no jigsaw or structure block
+     * is left, two guards, three armour stands, and the shelves get items in some placements. Its villagers are covered by
+     * ArmouryVillagerGameTests, which places the armoury of every style.
+     */
+    private static void taigaArmoury1(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<String> problems = new ArrayList<>();
+        int shelves = 0, shelvesWithItems = 0;
+        for (int n = 0; n < 12; n++) {
+            Placed p = place(helper, "taiga", "armoury_1", n, n % 3 == 0 ? 1 : 4);
+            try {
+                int chests = 0, barrels = 0;
+                for (BlockPos pos : blocks(p)) {
+                    BlockState state = level.getBlockState(pos);
+                    if (state.is(Blocks.JIGSAW) || state.is(Blocks.STRUCTURE_BLOCK)) problems.add(p.name() + ": " + describe(pos, state) + " is left");
+                    boolean chest = state.is(Blocks.CHEST), barrel = state.is(Blocks.BARREL);
+                    if (chest || barrel) {
+                        if (chest) chests++; else barrels++;
+                        String table = chest ? "chests/village/taiga/armoury" : "barrels/village/taiga/armoury";
+                        var loot = level.getBlockEntity(pos) instanceof RandomizableContainer c ? c.getLootTable() : null;
+                        if (loot == null || !loot.identifier().toString().equals(GarrisonMod.MOD_ID + ":" + table))
+                            problems.add(p.name() + ": " + describe(pos, state) + " has loot table " + loot);
+                    }
+                    if (state.getBlock() instanceof ShelfBlock) {
+                        shelves++;
+                        if (items(level, pos).stream().anyMatch(stack -> !stack.isEmpty())) shelvesWithItems++;
+                    }
+                }
+                if (chests != 1 || barrels != 1) problems.add(p.name() + ": " + chests + " chests and " + barrels + " barrels, needs 1 each");
+                int guards = level.getEntitiesOfClass(Guard.class, AABB.of(p.box()).inflate(1)).size();
+                if (guards != 2) problems.add(p.name() + ": " + guards + " guards, needs 2");
+                if (stands(level, p).size() != 3) problems.add(p.name() + ": " + stands(level, p).size() + " armour stands, needs 3");
+            } finally {
+                remove(level, p);
+            }
+        }
+        if (shelves != 36) problems.add(shelves + " shelves placed, needs 36");
+        if (shelvesWithItems == 0) problems.add("no shelf got anything");
+        helper.assertTrue(problems.isEmpty(), "taiga armoury 1: " + String.join("; ", problems.stream().limit(20).toList()));
         helper.succeed();
     }
 

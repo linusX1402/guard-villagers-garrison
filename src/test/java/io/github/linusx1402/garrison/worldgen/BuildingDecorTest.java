@@ -52,7 +52,7 @@ class BuildingDecorTest {
         for (int y = 0; y < 12; y++) assertEquals(y >= 4, BuildingDecor.shelfStaysEmpty("plains", "barracks", y), "plains barracks y=" + y);
         for (String style : List.of("plains", "desert", "savanna", "taiga", "snowy"))
             for (String type : List.of("barracks", "guard_tower", "armoury", "stable"))
-                if (!(type.equals("barracks") && (style.equals("plains") || style.equals("snowy"))))
+                if (!(type.equals("barracks") && (style.equals("plains") || style.equals("snowy") || style.equals("taiga"))))
                     for (int y = 0; y < 20; y++) assertFalse(BuildingDecor.shelfStaysEmpty(style, type, y), style + "/" + type + " y=" + y);
     }
 

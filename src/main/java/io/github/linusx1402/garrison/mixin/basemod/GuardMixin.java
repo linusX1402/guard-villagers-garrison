@@ -12,6 +12,10 @@ import io.github.linusx1402.garrison.model.GuardDuty;
 import io.github.linusx1402.garrison.registry.ModAttachments;
 import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityAttachment;
+import net.minecraft.world.entity.EntityAttachments;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
@@ -26,6 +30,16 @@ import tallestegg.guardvillagers.common.entities.Guard;
 
 @Mixin(Guard.class)
 public abstract class GuardMixin {
+    /**
+     * Why: the base mod returns its per-pose dimensions without attachments, so after the first {@code refreshDimensions}
+     * the guard's VEHICLE attachment falls back to zero and the type's {@code ridingOffset(-0.7F)} is lost: a mounted
+     * guard floated about 0.7 blocks above the saddle. Every pose gets the offset back; size and eye height stay.
+     */
+    @ModifyReturnValue(method = "getDefaultDimensions", at = @At("RETURN"))
+    private EntityDimensions garrison$keepRidingOffset(EntityDimensions dims, Pose pose) {
+        return dims.withAttachments(EntityAttachments.builder().attach(EntityAttachment.VEHICLE, 0.0F, 0.7F, 0.0F));
+    }
+
     /** Why: guards plan routes over ladders; see {@link GuardNavigation}. Runs inside the Mob constructor. */
     @Inject(method = "createNavigation", at = @At("HEAD"), cancellable = true)
     private void garrison$ladderNavigation(Level level, CallbackInfoReturnable<PathNavigation> cir) {

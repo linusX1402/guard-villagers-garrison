@@ -46,7 +46,7 @@ public final class ArmouryVillagers {
     /** How far from a guard marker a villager may stand. */
     private static final int RING = 2;
     private static final long SALT = 0x41524D4F5552594CL;
-    private static final Pattern ARMOURY = Pattern.compile("village/(plains|desert|savanna|taiga|snowy)/armoury");
+    private static final Pattern ARMOURY = Pattern.compile("village/(plains|desert|savanna|taiga|snowy)/armoury(?:_[0-9]+)?");
 
     private ArmouryVillagers() {}
 

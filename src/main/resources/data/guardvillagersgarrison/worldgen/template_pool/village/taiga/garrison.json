@@ -4,7 +4,7 @@
     {
       "element": {
         "element_type": "minecraft:legacy_single_pool_element",
-        "location": "guardvillagersgarrison:village/taiga/barracks",
+        "location": "guardvillagersgarrison:village/taiga/barracks_1",
         "processors": "minecraft:mossify_10_percent",
         "projection": "rigid"
       },
@@ -22,7 +22,7 @@
     {
       "element": {
         "element_type": "minecraft:legacy_single_pool_element",
-        "location": "guardvillagersgarrison:village/taiga/armoury",
+        "location": "guardvillagersgarrison:village/taiga/armoury_1",
         "processors": "minecraft:mossify_10_percent",
         "projection": "rigid"
       },

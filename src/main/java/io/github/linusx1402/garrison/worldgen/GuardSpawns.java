@@ -102,7 +102,7 @@ public final class GuardSpawns {
             WorldGenLevel level, BlockPos position, Rotation rotation, BoundingBox chunkBB) {
         try {
             if (template.getNamespace().equals(GarrisonMod.MOD_ID)) {
-                buildingGuards(element, templates, level, position, rotation, chunkBB, template.getPath().endsWith("/armoury"));
+                buildingGuards(element, templates, level, position, rotation, chunkBB, template.getPath().matches(".*/armoury(_[0-9]+)?"));
             } else if (template.getNamespace().equals(Identifier.DEFAULT_NAMESPACE) && TOWN_CENTRE.matcher(template.getPath()).matches()) {
                 villageGuards(element.getBoundingBox(templates, position, rotation), level, chunkBB);
             }

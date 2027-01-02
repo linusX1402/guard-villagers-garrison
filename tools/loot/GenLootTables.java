@@ -22,7 +22,8 @@
  *   chests/village/<style>/<type>.json                                  wrappers: base table + arrows (+ snowy extras)
  *   barrels/village/<style>/<kind>.json                                 wrappers, same
  *
- * The chest base tables chests/village/{barracks,guard_tower,armoury}.json and the stable chest table
+ * The book pool of the chests and the armoury barrel lives only in the wrappers (one roll per container), never in the
+ * base tables they nest. The chest base tables chests/village/{barracks,guard_tower,armoury}.json and the stable chest table
  * chests/village/plains/stable.json are written by hand and not touched here.
  * Shelf, chiseled bookshelf and armour stand tables are not generated here either.
  *
@@ -56,7 +57,7 @@ public class GenLootTables {
     static final int SNOWY_EXTRAS_CHANCE = 35;
 
     /** Chance of one random garrison enchanted book, as an extra pool. Kinds not listed have none. */
-    static final Map<String, String> BOOK_CHANCE = Map.of("chests/barracks", "0.15", "chests/armoury", "0.25", "barrels/armoury", "0.1");
+    static final Map<String, String> BOOK_CHANCE = Map.of("chests/barracks", "0.05", "chests/armoury", "0.1", "barrels/armoury", "0.05");
 
     public static void main(String[] args) throws IOException {
         if (args.length > 0) ROOT = Path.of(args[0]);
@@ -80,8 +81,7 @@ public class GenLootTables {
                 pool(uniform(1, 3),
                         item("iron_nugget", 8, 2, 6), item("coal", 6, 1, 4), item("flint", 4, 1, 3), item("stick", 4, 2, 6),
                         item("leather", 4, 1, 2), item("feather", 3, 1, 3), item("iron_ingot", 2, 1, 2),
-                        item("copper_ingot", 3, 1, 3), empty(4)),
-                bookPool(BOOK_CHANCE.get("barrels/armoury"))));
+                        item("copper_ingot", 3, 1, 3), empty(4))));
         n += 5;
 
         // ---- tipped arrows per style: vanilla shooters where they exist (Stray: slowness, Parched: weakness), else proposals
