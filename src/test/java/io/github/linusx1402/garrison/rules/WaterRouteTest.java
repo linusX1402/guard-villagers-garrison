@@ -24,4 +24,14 @@ class WaterRouteTest {
     void emptyPathPasses() {
         assertFalse(WaterRoute.tooWet(0, i -> true, 2));
     }
+
+    @Test
+    void leadingWetRunIsIgnored() {
+        assertFalse(WaterRoute.tooWet(12, i -> i < 6, 2));
+    }
+
+    @Test
+    void wetNodesAfterTheLeadingRunStillCount() {
+        assertTrue(WaterRoute.tooWet(14, i -> i < 4 || i >= 7 && i <= 9, 2));
+    }
 }

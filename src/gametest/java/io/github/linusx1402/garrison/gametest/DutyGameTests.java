@@ -76,6 +76,7 @@ public final class DutyGameTests {
         GameTestArena.register(event, "duty_home_does_not_drift", 2500, DutyGameTests::homeDoesNotDrift);
         GameTestArena.register(event, "duty_post_holds", 800, DutyGameTests::postHolds);
         GameTestArena.register(event, "duty_stroll_avoids_water", 1200, DutyGameTests::strollAvoidsWater);
+        GameTestArena.register(event, "duty_stroll_leaves_lake", 300, DutyGameTests::strollLeavesLake);
         GameTestArena.register(event, "duty_patrol_crosses_ditch", 1500, DutyGameTests::patrolCrossesDitch);
         GameTestArena.register(event, "duty_patrol_in_order", 2500, DutyGameTests::patrolInOrder);
         GameTestArena.register(event, "duty_patrol_join_back", 3000, DutyGameTests::patrolJoinBack);
@@ -205,6 +206,23 @@ public final class DutyGameTests {
             a.check(!swam[0], "a strolling guard stays out of the water");
             a.succeed();
         });
+    }
+
+    /** A guard in the middle of a small lake swims out to the shore instead of being stranded. */
+    private static void strollLeavesLake(GameTestArena a) {
+        for (int x = -4; x <= 4; x++) {
+            for (int z = -4; z <= 4; z++) {
+                if (x * x + z * z > 20) continue;
+                BlockPos p = a.at(x, z);
+                a.level.setBlockAndUpdate(p.below(2), Blocks.STONE.defaultBlockState());
+                a.level.setBlockAndUpdate(p.below(), Blocks.WATER.defaultBlockState());
+            }
+        }
+        Territory t = a.territory(List.of(a.rect(-9, -9, 9, 9)), List.of(), List.of());
+        Guard guard = a.guard(a.at(0, 0), assigned(GuardRole.AREA, t));
+        a.helper.startSequence()
+                .thenWaitUntil(() -> a.check(!guard.isInWater() && flatDistance(guard, a.centre) >= 5, "guard swam out to the shore"))
+                .thenExecute(a::succeed);
     }
 
     /** A patrol point behind a long 1-wide ditch: no land route, so the guard swims and still arrives. */

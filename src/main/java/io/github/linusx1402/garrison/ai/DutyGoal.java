@@ -460,7 +460,10 @@ public final class DutyGoal extends Goal {
                 legStart = Double.MAX_VALUE;
             }
         }
-        if (step == null) step = left > DIRECT_DISTANCE ? towards(here, goal, LEG_LENGTH / left) : goal;
+        if (step == null) {
+            step = left > DIRECT_DISTANCE ? towards(here, goal, LEG_LENGTH / left) : goal;
+            if (left > DIRECT_DISTANCE && current.kind() != Kind.HELP) step = dryNear(step, goal);
+        }
         PathNavigation navigation = guard.getNavigation();
         searches++;
         // A horse stops up to a block before the end of its path, so its path must lead to the patrol point itself.
@@ -485,6 +488,34 @@ public final class DutyGoal extends Goal {
         }
         boolean slow = current.kind() == Kind.STROLL || current.kind() == Kind.CLAIM || current.kind() == Kind.PATROL;
         return path != null && navigation.moveTo(path, Camels.dutyModifier(guard, slow, slow ? STROLL_SPEED : TRAVEL_SPEED));
+    }
+
+    private boolean isWater(BlockPos at) {
+        return guard.level().getFluidState(at).is(FluidTags.WATER) || guard.level().getFluidState(at.below()).is(FluidTags.WATER);
+    }
+
+    /** Why: a leg target in a lake forces a swim. Moves it to the dry standing cell nearby that is closest to the goal. */
+    private BlockPos dryNear(BlockPos target, BlockPos goal) {
+        if (!isWater(target)) return target;
+        Level level = guard.level();
+        BlockPos best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (int dx = -6; dx <= 6; dx++) {
+            for (int dz = -6; dz <= 6; dz++) {
+                for (int dy = -3; dy <= 3; dy++) {
+                    BlockPos c = target.offset(dx, dy, dz);
+                    if (isWater(c) || !level.getBlockState(c).getCollisionShape(level, c).isEmpty()
+                            || !level.getBlockState(c.above()).getCollisionShape(level, c.above()).isEmpty()
+                            || level.getBlockState(c.below()).getCollisionShape(level, c.below()).isEmpty()) continue;
+                    double d = c.distSqr(goal);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        best = c;
+                    }
+                }
+            }
+        }
+        return best != null ? best : target;
     }
 
     private static BlockPos towards(BlockPos from, BlockPos to, double part) {

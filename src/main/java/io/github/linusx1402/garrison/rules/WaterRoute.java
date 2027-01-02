@@ -12,10 +12,15 @@ public final class WaterRoute {
 
     private WaterRoute() {}
 
-    /** True when more than {@code max} of the {@code nodes} path nodes are wet. */
+    /**
+     * True when more than {@code max} of the {@code nodes} path nodes are wet. The leading run of wet nodes (before
+     * the first dry one) is not counted: a guard that already stands in water may always swim out.
+     */
     public static boolean tooWet(int nodes, IntPredicate wetAt, int max) {
         int wet = 0;
-        for (int i = 0; i < nodes; i++) {
+        int i = 0;
+        while (i < nodes && wetAt.test(i)) i++;
+        for (; i < nodes; i++) {
             if (wetAt.test(i) && ++wet > max) return true;
         }
         return false;
